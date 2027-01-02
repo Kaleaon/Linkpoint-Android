@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -1741,15 +1743,17 @@ private fun McpKillSwitchCard(
     }
 }
 
+internal fun resolveMcpCodeBlockShape(look: ResolvedLook): Shape = look.multilineInputShape
+
 @Composable
-private fun McpCodeBlockSurface(
+internal fun McpCodeBlockSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = LocalLinkpointLook.current.inputShape,
+        shape = resolveMcpCodeBlockShape(LocalLinkpointLook.current),
         useDefaultBorder = false,
         allowBorderlessInBrutalist = false,
         modifier = modifier.fillMaxWidth(),

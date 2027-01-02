@@ -20,6 +20,7 @@ import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.RlvaImGate
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.ContactSets
@@ -73,6 +74,8 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -799,26 +802,16 @@ fun Messages(
                     canShowName = canShowNameFor,
                 )
                 val ledgerEntries by rememberHydratedLindenLedgerEntries(host.lindenLedger)
-                val inv by host.session.inventory.collectAsStateWithLifecycle()
-                val marketplaceState by host.session.marketplaceListings.collectAsStateWithLifecycle()
-                val marketplaceListingRows = remember(inv, marketplaceState.listings) {
-                    MarketplaceListingsLogic.buildMarketplaceListingRows(
-                        state = inv,
-                        slmListings = marketplaceState.listings,
-                    )
-                }
                 val peerNameForLedger = openName.ifBlank { knownNames[id] ?: friendsById[id]?.name.orEmpty() }
-                val matchedPurchases = remember(ledgerEntries, id, peerNameForLedger, marketplaceListingRows) {
-                    MerchantImContextLogic.matchBuyerPurchases(
+                val peerIncomingPayments = remember(ledgerEntries, id, peerNameForLedger) {
+                    MerchantImContextLogic.filterIncomingPeerPayments(
                         ledgerEntries = ledgerEntries,
                         peerId = id,
                         peerName = peerNameForLedger,
-                        listingRows = marketplaceListingRows,
                     )
                 }
-                val matchedListingFolderIds = remember(matchedPurchases) {
-                    MerchantImContextLogic.collectMatchedFolderIds(matchedPurchases)
-                }
+                val hasMerchantContext = id != me && id != Messages.NULL_UUID && peerIncomingPayments.isNotEmpty()
+                val matchedListingFolderIdsRef = remember(id) { MatchedListingFolderIdsRef() }
                 var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
                 ImThreadHeaderAndBanners(
                     host = host,
@@ -846,19 +839,14 @@ fun Messages(
                     onImError = { imError = it },
                     onAddToConference = { showEscalateConferenceSheet = true },
                 )
-                if (id != me && id != Messages.NULL_UUID && matchedPurchases.isNotEmpty()) {
-                    ImMerchantContextBar(
+                if (hasMerchantContext) {
+                    ImMerchantContextSection(
+                        host = host,
                         peerId = id,
-                        purchases = matchedPurchases,
+                        openName = openName,
                         isConnected = isConnected,
-                        onRedeliver = { purchase ->
-                            host.openInventorySharePicker(
-                                recipientId = id,
-                                recipientName = openName,
-                                initialFolderId = purchase.redeliveryFolderId,
-                                matchedListingFolderIds = matchedListingFolderIds,
-                            )
-                        },
+                        peerIncomingPayments = peerIncomingPayments,
+                        onMatchedListingFolderIdsChanged = { matchedListingFolderIdsRef.value = it },
                     )
                 }
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
@@ -1064,8 +1052,10 @@ fun Messages(
                     queueFullMsg = queueFullMsg,
                     imError = imError,
                     onImErrorChange = { imError = it },
-                    matchedPurchases = matchedPurchases,
-                    matchedListingFolderIds = matchedListingFolderIds,
+                    latestIncomingPayment = peerIncomingPayments.firstOrNull(),
+                    matchedListingFolderIdsProvider = {
+                        if (hasMerchantContext) matchedListingFolderIdsRef.value else emptyList()
+                    },
                 )
                 if (showEscalateConferenceSheet) {
                     ImEscalateConferenceSheetHost(
@@ -1448,6 +1438,70 @@ private fun ImEscalateConferenceSheetHost(
     )
 }
 
+private class MatchedListingFolderIdsRef(
+    var value: List<UUID> = emptyList(),
+)
+
+/**
+ * Isolated merchant buyer context subscriber mounted only when the active 1:1 IM peer has
+ * verified incoming payments. Collecting inventory (projected to the Marketplace Listings subtree)
+ * and SLM listings here prevents unrelated inventory updates from recomposing the IM header,
+ * message list, or composer, and avoids subscribing altogether for non-buyer IM threads.
+ */
+@Composable
+private fun ImMerchantContextSection(
+    host: ViewerHost,
+    peerId: UUID,
+    openName: String,
+    isConnected: Boolean,
+    peerIncomingPayments: List<PaymentNotice>,
+    onMatchedListingFolderIdsChanged: (List<UUID>) -> Unit,
+) {
+    val initialSubtreeKey = remember(host.session) {
+        MerchantImContextLogic.marketplaceInventorySubtreeKey(host.session.inventory.value)
+    }
+    val marketplaceSubtreeKey by remember(host.session) {
+        host.session.inventory
+            .map { inv -> MerchantImContextLogic.marketplaceInventorySubtreeKey(inv) }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = initialSubtreeKey)
+    val marketplaceState by host.session.marketplaceListings.collectAsStateWithLifecycle()
+    val marketplaceListingRows = remember(marketplaceSubtreeKey, marketplaceState.listings) {
+        MarketplaceListingsLogic.buildMarketplaceListingRows(
+            state = host.session.inventory.value,
+            slmListings = marketplaceState.listings,
+        )
+    }
+    val matchedPurchases = remember(peerIncomingPayments, marketplaceListingRows) {
+        MerchantImContextLogic.matchBuyerPurchases(
+            incomingPayments = peerIncomingPayments,
+            listingRows = marketplaceListingRows,
+        )
+    }
+    val matchedListingFolderIds = remember(matchedPurchases) {
+        MerchantImContextLogic.collectMatchedFolderIds(matchedPurchases)
+    }
+    SideEffect {
+        onMatchedListingFolderIdsChanged(matchedListingFolderIds)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onMatchedListingFolderIdsChanged(emptyList()) }
+    }
+    ImMerchantContextBar(
+        peerId = peerId,
+        purchases = matchedPurchases,
+        isConnected = isConnected,
+        onRedeliver = { purchase ->
+            host.openInventorySharePicker(
+                recipientId = peerId,
+                recipientName = openName,
+                initialFolderId = purchase.redeliveryFolderId,
+                matchedListingFolderIds = matchedListingFolderIds,
+            )
+        },
+    )
+}
+
 @Composable
 private fun ImChatComposerSection(
     host: ViewerHost,
@@ -1465,8 +1519,8 @@ private fun ImChatComposerSection(
     queueFullMsg: String,
     imError: String?,
     onImErrorChange: (String?) -> Unit,
-    matchedPurchases: List<MerchantBuyerPurchase> = emptyList(),
-    matchedListingFolderIds: List<UUID> = emptyList(),
+    latestIncomingPayment: PaymentNotice? = null,
+    matchedListingFolderIdsProvider: () -> List<UUID> = { emptyList() },
 ) {
     val text by remember(host, imDraftKey) {
         host.chatDrafts.draftFlow(imDraftKey)
@@ -1552,7 +1606,7 @@ private fun ImChatComposerSection(
                         host.openInventorySharePicker(
                             recipientId = id,
                             recipientName = openName,
-                            matchedListingFolderIds = matchedListingFolderIds,
+                            matchedListingFolderIds = matchedListingFolderIdsProvider(),
                         )
                     },
                     testTag = "im_share_inventory_button",
@@ -1569,7 +1623,7 @@ private fun ImChatComposerSection(
                         host.openInventorySharePicker(
                             recipientId = id,
                             recipientName = openName,
-                            matchedListingFolderIds = matchedListingFolderIds,
+                            matchedListingFolderIds = matchedListingFolderIdsProvider(),
                         )
                     },
                     modifier = Modifier
@@ -1593,15 +1647,14 @@ private fun ImChatComposerSection(
         replyTemplatesStripExpanded = replyTemplatesStripExpanded,
         onToggleReplyTemplatesStrip = { replyTemplatesStripExpanded = !replyTemplatesStripExpanded },
         replyTemplatesStrip = {
-            val latestPurchase = matchedPurchases.firstOrNull()
             ImMerchantReplyTemplateStrip(
                 templates = replyTemplates,
                 onSelectTemplate = { template ->
                     val expanded = MerchantImContextLogic.expandReplyTemplate(
                         templateBody = template.body,
                         buyerName = visibleOpenName,
-                        latestItem = latestPurchase?.displayDescription,
-                        latestAmountLinden = latestPurchase?.notice?.amount,
+                        latestItem = latestIncomingPayment?.let { MerchantImContextLogic.displayDescription(it) },
+                        latestAmountLinden = latestIncomingPayment?.amount,
                         buyerFallback = templateBuyerFallback,
                         itemFallback = templateItemFallback,
                         amountFallback = templateAmountFallback,

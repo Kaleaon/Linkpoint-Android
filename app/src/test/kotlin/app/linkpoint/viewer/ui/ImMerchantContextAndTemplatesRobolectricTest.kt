@@ -2,10 +2,13 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,15 +26,20 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.inventory.MarketplaceListingStatus
+import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.MerchantReplyTemplateController
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -41,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -54,6 +63,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.core.net.Messages as CoreMessages
 
 @RunWith(RobolectricTestRunner::class)
 class ImMerchantContextAndTemplatesRobolectricTest {
@@ -530,5 +540,187 @@ class ImMerchantContextAndTemplatesRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertIsNotEnabled()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> sessionMutableFlow(session: ViewerSession, fieldName: String): MutableStateFlow<T> {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        return field.get(session) as MutableStateFlow<T>
+    }
+
+    @Test
+    fun nonBuyerImThreadDoesNotSubscribeToInventoryOrRecomposeOnInventoryEmissionsAndMountsOnIncomingPayment() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val invFlow = sessionMutableFlow<InventoryState>(host.session, "_inventory")
+        val marketplaceFlow = sessionMutableFlow<MarketplaceListingsState>(host.session, "_marketplaceListings")
+        val previousInv = invFlow.value
+        val previousMarketplace = marketplaceFlow.value
+
+        val rootId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val marketplaceId = UUID.randomUUID()
+        val listingId = UUID.randomUUID()
+        val versionId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+
+        val root = InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1)
+        val objects = InventoryFolder(objectsId, rootId, "Objects", typeDefault = 6, version = 1)
+        val mp = InventoryFolder(marketplaceId, rootId, "Marketplace Listings", typeDefault = 53, version = 1)
+        val listing = InventoryFolder(listingId, marketplaceId, "Holo Jacket", typeDefault = -1, version = 1)
+        val version = InventoryFolder(versionId, listingId, "v1.2", typeDefault = ViewerSession.FT_MARKETPLACE_VERSION, version = 1)
+
+        val baseInventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                objectsId to objects,
+                marketplaceId to mp,
+                listingId to listing,
+                versionId to version,
+            ),
+            loaded = setOf(rootId, objectsId, marketplaceId, listingId, versionId),
+        )
+
+        val navState = ChatNavigationStateStore()
+        var showMessages by mutableStateOf(false)
+        var parentRecompositions = 0
+
+        try {
+            host.lindenLedger.reset()
+            invFlow.value = baseInventory
+            marketplaceFlow.value = MarketplaceListingsState()
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("")) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (showMessages) {
+                            SideEffect { parentRecompositions++ }
+                            Messages(
+                                host = host,
+                                ims = emptyList(),
+                                target = peerId to "Aria Resident",
+                                isConnected = true,
+                                chatNavigationState = navState,
+                                consumeHostTargets = false,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val invSubsBefore = invFlow.subscriptionCount.value
+            val mktSubsBefore = marketplaceFlow.subscriptionCount.value
+
+            // Open a 1:1 IM thread for a non-buyer peer (no incoming payments)
+            showMessages = true
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Non-buyer IM thread must not subscribe to host.session.inventory",
+                invSubsBefore,
+                invFlow.subscriptionCount.value,
+            )
+            assertEquals(
+                "Non-buyer IM thread must not subscribe to host.session.marketplaceListings",
+                mktSubsBefore,
+                marketplaceFlow.subscriptionCount.value,
+            )
+            assertTrue(composeRule.onAllNodesWithTag("im_merchant_context_bar").fetchSemanticsNodes().isEmpty())
+
+            // Emit multiple inventory updates (unrelated + marketplace) and verify zero recompositions
+            val recompositionsBeforeInventoryEmissions = parentRecompositions
+            repeat(3) { idx ->
+                val item = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = objectsId,
+                    name = "Chair #$idx",
+                    assetId = UUID.randomUUID(),
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                )
+                invFlow.value = baseInventory.copy(
+                    folders = baseInventory.folders + (objectsId to objects.copy(version = idx + 2)),
+                    items = mapOf(objectsId to listOf(item)),
+                )
+                composeRule.waitForIdle()
+            }
+            assertEquals(
+                "Inventory emissions must not recompose non-buyer IM threads",
+                recompositionsBeforeInventoryEmissions,
+                parentRecompositions,
+            )
+            assertEquals(invSubsBefore, invFlow.subscriptionCount.value)
+            assertEquals(mktSubsBefore, marketplaceFlow.subscriptionCount.value)
+
+            // When a verified incoming L$ payment arrives mid-conversation, the merchant context mounts
+            val incomingPayment = PaymentNotice(
+                id = 77L,
+                direction = PaymentDirection.INCOMING,
+                status = PaymentStatus.RECEIVED,
+                targetId = peerId,
+                targetName = "Aria Resident",
+                isResident = true,
+                amount = 350,
+                description = "Holo Jacket",
+                timestampMs = System.currentTimeMillis(),
+            )
+            host.lindenLedger.onSessionNoticesChanged("test-merchant-account", listOf(incomingPayment))
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Buyer IM thread should mount merchant inventory subscriber",
+                invSubsBefore + 1,
+                invFlow.subscriptionCount.value,
+            )
+            assertEquals(
+                "Buyer IM thread should mount marketplace listings subscriber",
+                mktSubsBefore + 1,
+                marketplaceFlow.subscriptionCount.value,
+            )
+            val _ = composeRule.onNodeWithTag("im_merchant_context_bar").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("im_merchant_redeliver_77").assertIsDisplayed()
+
+            // Emitting unrelated inventory updates while buyer IM thread is open must not recompose parent IM thread
+            val parentRecompositionsWhileBuyerOpen = parentRecompositions
+            val unrelatedBuyerItem = InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = objectsId,
+                name = "Unrelated Lamp",
+                assetId = UUID.randomUUID(),
+                assetType = 6,
+                invType = 6,
+                description = "",
+            )
+            invFlow.value = baseInventory.copy(
+                folders = baseInventory.folders + (objectsId to objects.copy(version = 99)),
+                items = mapOf(objectsId to listOf(unrelatedBuyerItem)),
+            )
+            composeRule.waitForIdle()
+            assertEquals(
+                "Unrelated inventory updates must not recompose the parent IM thread even for buyer threads",
+                parentRecompositionsWhileBuyerOpen,
+                parentRecompositions,
+            )
+            val _ = composeRule.onNodeWithTag("im_merchant_redeliver_77").assertIsDisplayed()
+
+            // System/NULL_UUID threads must never subscribe even if a ledger entry exists
+            navState.openImPeer(CoreMessages.NULL_UUID, "Second Life")
+            host.lindenLedger.onSessionNoticesChanged(
+                "test-merchant-account",
+                listOf(incomingPayment.copy(id = 78L, targetId = CoreMessages.NULL_UUID, targetName = "Second Life")),
+            )
+            composeRule.waitForIdle()
+            assertEquals(invSubsBefore, invFlow.subscriptionCount.value)
+            assertEquals(mktSubsBefore, marketplaceFlow.subscriptionCount.value)
+            assertTrue(composeRule.onAllNodesWithTag("im_merchant_context_bar").fetchSemanticsNodes().isEmpty())
+        } finally {
+            host.lindenLedger.reset()
+            invFlow.value = previousInv
+            marketplaceFlow.value = previousMarketplace
+        }
     }
 }

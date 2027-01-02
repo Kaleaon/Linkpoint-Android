@@ -1042,6 +1042,15 @@
     <string name="core_notice_group_join_failed">无法加入群组</string>
     <string name="core_notice_group_land_contribution_negative">土地贡献不能为负数。</string>
     <string name="core_notice_group_leave_failed">无法退出群组</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">访客交接模式启用期间，对象编辑与建造已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">访客交接模式启用期间，发出的会议聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">访客交接模式启用期间，发出的群组聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">访客交接模式启用期间，发出的即时消息已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">访客交接模式启用期间，物品栏更改已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">访客交接模式启用期间，发出的聊天已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_payment">访客交接模式启用期间，L$ 付款已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">访客交接模式启用期间，社交与群组更改已阻止。</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">访客交接模式启用期间，传送已阻止。</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">余额不足：需要 L$%1$d，当前可用 L$%2$d。</item>
     </plurals>
@@ -2385,6 +2394,7 @@
     <string name="radar_always_render_toggle_enable">始终渲染</string>
     <string name="radar_always_render_toggle_enable_cd">始终以完整细节渲染 %1$s</string>
     <string name="radar_always_render_toggle_restore_cd">恢复 %1$s 的自动渲染</string>
+    <string name="radar_clear_filters">清除筛选</string>
     <string name="radar_jellydoll_toggle_enable_cd">将 %1$s 简化为果冻人</string>
     <string name="radar_jellydoll_toggle_restore">恢复</string>
     <string name="radar_jellydoll_toggle_restore_cd">恢复 %1$s 的完整渲染</string>
@@ -2454,10 +2464,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES 支持 FXAA 和 4x MSAA（ES 2.0 支持 4x MSAA）；TAA 需要 Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">帧率调控器处于节能模式时已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
@@ -2471,6 +2483,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">独立于世界图元和地形控制化身附着物上的 glTF 2.0 PBR 材质。仅基础颜色会跳过法线、ORM 和自发光贴图。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">在受限设备上已禁用 — 化身附着物使用传统 Blinn-Phong 材质。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">骨骼化身与 Animesh 通过 Filament 核心材质在 GPU 上蒙皮</string>
@@ -2494,6 +2507,7 @@
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>
     <string name="settings_graphics_badge_hardware_limit">硬件限制</string>
     <string name="settings_graphics_badge_high_end_tier">高端档位</string>
+    <string name="settings_graphics_badge_low_battery">低电量</string>
     <string name="settings_graphics_badge_thermal_limit">温度限制</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">由 Android 游戏模式（电池）管理</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">由系统省电模式管理</string>
@@ -2503,14 +2517,27 @@
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
     <string name="settings_graphics_dynamic_res_summary_on">在复杂场景下自动调节 GPU 渲染缩放以保持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">在受限设备上限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES 将 %1$s 特效限制为 %2$d 个本地灯光。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">帧率调控器处于平衡模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">帧率调控器处于节能模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">温控保护开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">在受限设备上限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES 将 %1$s 特效限制为 %2$d 个本地灯光。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">帧率调控器处于平衡模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">帧率调控器处于节能模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">温控保护开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>
     <string name="settings_graphics_glow_summary_on">发光表面呈现泛光 — 明亮自发光会柔和融入场景</string>
     <string name="settings_graphics_glow_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
@@ -2541,6 +2568,7 @@
     <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">在受限设备上限制为 %1$dpx 以保护纹理内存。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">受 GPU 硬件限制为 %1$dpx。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">在受限设备上已禁用 — 正在使用标准非 PBR 材质和地形</string>
     <string name="settings_graphics_pbr_materials_summary_off">已关闭 — 使用标准传统漫反射材质和地形</string>
     <string name="settings_graphics_pbr_materials_summary_on">已开启 — 渲染 glTF 2.0 PBR 材质和 PBR 地形图层</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">在 %1$s 上已自动禁用（需要 Vulkan 1.2+）— 正在使用标准非 PBR 材质和地形</string>
@@ -2556,6 +2584,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
     <string name="settings_graphics_ssao_summary_gles">屏幕空间环境光遮蔽需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_ssao_summary_thermal">温控保护生效期间已暂停以保持设备温度安全</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">启用上方的大气/ 动态天光来激活 SSR</string>
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>

@@ -56,7 +56,7 @@ class WaterUnderwaterMaterialTest {
         assertTrue("uFogColor", src.contains("{ type : float3, name : uFogColor }"))
         assertTrue("uFogDensity", src.contains("{ type : float,  name : uFogDensity }"))
         assertTrue("uFogKS", src.contains("{ type : float,  name : uFogKS }"))
-        assertTrue("uWaterHeight", src.contains("{ type : float,  name : uWaterHeight }"))
+        assertTrue("uWaterHeight", src.contains("{ type : float,  name : uWaterHeight, precision : high }"))
         assertTrue("uSurfaceAmbient", src.contains("{ type : float3, name : uSurfaceAmbient }"))
         assertTrue("uLightColor", src.contains("{ type : float3, name : uLightColor }"))
         assertFalse("underwater.mat must not declare mono uCameraPos uniform", src.contains("uCameraPos"))

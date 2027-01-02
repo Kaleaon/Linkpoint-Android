@@ -807,6 +807,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">就地更新现有实时图元需要批准。请打开“编辑”允许就地更新，然后重试。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
@@ -1407,11 +1408,13 @@
     <string name="settings_estate_unnamed">未命名领地</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">省电模式开启时已暂停</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">受限设备已关闭泛光，因此不可调节</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">帧率调控器处于节能模式期间已暂停</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">请先在上方开启发光 / 泛光以应用泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">温控保护生效期间已暂停</string>
     <string name="settings_graphics_draw_distance_label">绘制距离</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_god_rays_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_god_rays_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
     <string name="settings_graphics_max_local_lights_auto">自动</string>
     <string name="settings_graphics_max_local_lights_label">最大本地灯光数</string>
@@ -1419,21 +1422,27 @@
     <string name="settings_graphics_max_local_lights_summary">限制附近的世界灯光数量。设为关闭 (0) 可禁用世界点光源/聚光灯，同时保持摄影工具影棚灯可用。</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">省电模式已开启 — 关闭省电模式前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">帧率调控器处于节能模式 — 体积光、极光和泛光控制已暂停以保护帧节奏。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">温控保护已生效 — 设备降温前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">省电模式已开启 — 关闭省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">当前处于受限设备档位 — 天气控制仍可使用，但降水上限限制为 %1$d 滴以保障帧率。</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">当前处于受限设备档位 — 天气控制仍可使用，但降水上限限制为 %1$d 滴以保障帧率。</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">游戏模式（省电）已开启 — 退出省电游戏模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">帧率调控器处于节能模式 — 降水、风力、闪电和遮蔽控制已暂停以保护帧节奏。</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">系统省电模式已开启 — 关闭系统省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">温控保护已生效 — 设备降温前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
     <string name="settings_graphics_render_attached_lights_summary">渲染佩戴在虚拟形象上的灯光，如面部补光和手持灯。HUD 灯光始终排除。</string>
     <string name="settings_graphics_render_attached_lights_title">附着灯光（面部补光）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">受限设备已限制可选后处理特效，因此不可开启</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
     <string name="settings_graphics_ssr_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssr_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
     <string name="settings_graphics_ssr_summary_gles">屏幕空间反射需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_ssr_summary_thermal">温控保护生效期间已暂停以保持设备温度安全</string>
     <string name="settings_land_experiences_add_button">添加体验</string>
     <string name="settings_land_experiences_add_by_uuid">通过 UUID 添加</string>
@@ -3081,14 +3090,18 @@
     <string name="world_map_passport_button">护照</string>
     <string name="world_map_passport_continent_bellisseria">贝利塞里亚</string>
     <string name="world_map_passport_continent_mainland">主大陆</string>
-    <string name="world_map_passport_continent_progress">%1$s：%2$d / %3$d 个区域</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s：%2$d / %3$d 个区域</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">大陆探索进度</string>
     <string name="world_map_passport_open_cd">打开探索护照</string>
     <string name="world_map_passport_recent_trail_empty">尚未记录已访问区域。探索更多区域来丰富你的护照。</string>
     <string name="world_map_passport_recent_trail_heading">最近足迹</string>
     <string name="world_map_passport_title">探索护照</string>
     <string name="world_map_passport_total_visits_label">总访问次数</string>
-    <string name="world_map_passport_trail_item_cd">%1$s，网格 %2$d，%3$d，已访问 %4$d 次</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s，网格 %2$d，%3$d，已访问 %4$d 次</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">已访问区域</string>
     <string name="world_map_photo_memory_captured_at">拍摄于 %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">复制 SLURL</string>
@@ -3425,6 +3438,7 @@
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_es2_note">SSAO、SSR 和 FXAA 需要 OpenGL ES 3.0+；4x MSAA 在 OpenGL ES 2.0 上仍可使用。</string>
     <string name="world_phototools_quality_gles_note">FXAA、4x MSAA、SSAO 和 SSR 在 OpenGL ES 3.0 上均已启用；TAA 需要 Filament PBR。</string>
+    <string name="world_phototools_quality_governor_conserve_note">帧率调控器处于节能模式时，SSAO、TAA 和 SSR 将暂停。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
     <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>

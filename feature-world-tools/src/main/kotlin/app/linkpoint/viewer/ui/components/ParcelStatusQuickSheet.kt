@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.LocalRecompositionObserver
 import app.linkpoint.viewer.ui.ParcelRestrictionFlag
 import app.linkpoint.viewer.ui.ParcelStatusSnapshot
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -48,6 +49,7 @@ fun ParcelStatusQuickSheet(
     onAddLandmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LocalRecompositionObserver.current?.invoke("ParcelStatusQuickSheet")
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current

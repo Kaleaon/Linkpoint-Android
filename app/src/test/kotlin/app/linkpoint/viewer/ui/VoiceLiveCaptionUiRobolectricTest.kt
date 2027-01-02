@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -52,6 +55,9 @@ import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceCaptionTranslationStatus
+import app.linkpoint.viewer.voice.VoiceLiveCaptionController
+import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -914,5 +920,245 @@ class VoiceLiveCaptionUiRobolectricTest {
         assertEquals(null, export.take())
         assertTrue(export.begin("Next explicit request"))
         assertEquals("Next explicit request", export.take())
+    }
+
+    @Test
+    fun captionOverlayRedactsPreviouslyCapturedSpeakersAndBlocksExportUnderRlvaAndPrivacyShield() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val redactedLabel = app.getString(R.string.social_voice_captions_speaker_redacted)
+        val controllerObjectId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+        var lastCopiedText: String? = null
+        val fakeClipboard = object : Clipboard {
+            override suspend fun getClipEntry(): ClipEntry? = null
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                lastCopiedText = clipEntry?.clipData?.getItemAt(0)?.text?.toString()
+            }
+            override val nativeClipboard: ClipboardManager
+                get() = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        }
+
+        val stateField = VoiceLiveCaptionController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val captionStateFlow = stateField.get(host.voiceLiveCaptions) as MutableStateFlow<VoiceCaptionState>
+        val originalCaptionState = captionStateFlow.value
+        try {
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(false)
+            captionStateFlow.value = VoiceCaptionState(
+                supported = true,
+                enabled = true,
+                active = true,
+                segments = listOf(
+                    VoiceCaptionSegment(
+                        id = 1L,
+                        speakerId = aliceId,
+                        speakerName = "Alice Linden",
+                        text = "Meet by the fountain",
+                        timestampMs = 1_000L,
+                        isFinal = true,
+                    ),
+                    VoiceCaptionSegment(
+                        id = 2L,
+                        speakerId = bobId,
+                        speakerName = "Bob Builder",
+                        text = "On my way",
+                        timestampMs = 2_000L,
+                        isFinal = true,
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalClipboard provides fakeClipboard) {
+                        VoiceLiveCaptionOverlay(host = host)
+                    }
+                }
+            }
+
+            // Unrestricted: both previously captured names render and export.
+            composeRule.onNodeWithText("Alice Linden: Meet by the fountain", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Bob Builder: On my way", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("voice_captions_copy_button").assertIsEnabled()
+            composeRule.onNodeWithTag("voice_captions_save_button").assertIsEnabled()
+
+            // RLVa @shownames=n with per-avatar exception for Bob: Alice is redacted, Bob remains visible.
+            composeRule.runOnIdle {
+                host.setRlvaEnabled(true)
+                val _ = host.session.rlva.processCommand(
+                    controllerObjectId,
+                    "Collar",
+                    "@shownames=n,shownames:$bobId=add",
+                )
+                host.setRlvaEnabled(true)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("$redactedLabel: Meet by the fountain", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Alice Linden", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithText("Bob Builder: On my way", substring = true).assertIsDisplayed()
+
+            composeRule.onNodeWithTag("voice_captions_copy_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val copiedUnderShowNames = lastCopiedText
+            assertNotNull(copiedUnderShowNames)
+            assertTrue(copiedUnderShowNames!!.contains("$redactedLabel: Meet by the fountain"))
+            assertTrue(copiedUnderShowNames.contains("Bob Builder: On my way"))
+            assertFalse(copiedUnderShowNames.contains("Alice Linden"))
+
+            // RLVa @recvchat=n disables copy and save actions on the overlay.
+            composeRule.runOnIdle {
+                val _ = host.session.rlva.processCommand(controllerObjectId, "Collar", "@recvchat=n")
+                host.setRlvaEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("voice_captions_copy_button").assertIsNotEnabled()
+            composeRule.onNodeWithTag("voice_captions_save_button").assertIsNotEnabled()
+
+            // Privacy Shield redacts ALL speakers (overriding per-avatar RLVa exception) and disables export.
+            composeRule.runOnIdle {
+                val _ = host.session.rlva.processCommand(controllerObjectId, "Collar", "@recvchat=y")
+                host.setRlvaEnabled(true)
+                host.setPrivacyShieldManualEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("$redactedLabel: Meet by the fountain", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("$redactedLabel: On my way", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Bob Builder", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("voice_captions_copy_button").assertIsNotEnabled()
+            composeRule.onNodeWithTag("voice_captions_save_button").assertIsNotEnabled()
+        } finally {
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(false)
+            captionStateFlow.value = originalCaptionState
+        }
+    }
+
+    @Test
+    fun mixerHostSectionHidesExportActionsUnderRecvChatAndPrivacyShieldAndRedactsOnCopy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val redactedLabel = app.getString(R.string.social_voice_captions_speaker_redacted)
+        val controllerObjectId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        var lastCopiedText: String? = null
+        val fakeClipboard = object : Clipboard {
+            override suspend fun getClipEntry(): ClipEntry? = null
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                lastCopiedText = clipEntry?.clipData?.getItemAt(0)?.text?.toString()
+            }
+            override val nativeClipboard: ClipboardManager
+                get() = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        }
+        val state = VoiceCaptionState(
+            supported = true,
+            enabled = true,
+            segments = listOf(
+                VoiceCaptionSegment(
+                    id = 1L,
+                    speakerId = aliceId,
+                    speakerName = "Alice Linden",
+                    text = "Private discussion",
+                    timestampMs = 1_000L,
+                    isFinal = true,
+                ),
+            ),
+        )
+
+        try {
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(false)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalClipboard provides fakeClipboard) {
+                        VoiceLiveCaptionsMixerHostSection(
+                            host = host,
+                            captionState = state,
+                        )
+                    }
+                }
+            }
+
+            // Under @shownames=n (with chat allowed), Copy/Save stay visible but export redacted names.
+            composeRule.runOnIdle {
+                host.setRlvaEnabled(true)
+                val _ = host.session.rlva.processCommand(controllerObjectId, "Collar", "@shownames=n")
+                host.setRlvaEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("voice_mixer_captions_copy_button").assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("voice_mixer_captions_save_button").assertIsDisplayed()
+            composeRule.waitForIdle()
+            assertTrue(lastCopiedText.orEmpty().contains("$redactedLabel: Private discussion"))
+            assertFalse(lastCopiedText.orEmpty().contains("Alice Linden"))
+
+            // Under @recvchat=n, Copy and Save are hidden while Clear remains available.
+            composeRule.runOnIdle {
+                val _ = host.session.rlva.processCommand(controllerObjectId, "Collar", "@recvchat=n")
+                host.setRlvaEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("voice_mixer_captions_copy_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("voice_mixer_captions_save_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
+
+            // Under Privacy Shield (even with RLVa off), Copy and Save stay hidden.
+            composeRule.runOnIdle {
+                host.setRlvaEnabled(false)
+                host.setPrivacyShieldManualEnabled(true)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("voice_mixer_captions_copy_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("voice_mixer_captions_save_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
+        } finally {
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun viewerHostVoiceCaptionControllerRedactsSpeakerAtCaptureWithoutUuidFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val redactedLabel = app.getString(R.string.social_voice_captions_speaker_redacted)
+        val controllerObjectId = UUID.randomUUID()
+        val restrictedSpeakerId = UUID.randomUUID()
+        val allowedSpeakerId = UUID.randomUUID()
+        val controller = host.createVoiceLiveCaptionController()
+        val resolveDisplayName = VoiceLiveCaptionController::class.java
+            .getDeclaredMethod("resolveDisplayName", UUID::class.java)
+            .apply { isAccessible = true }
+
+        try {
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(
+                controllerObjectId,
+                "Collar",
+                "@shownames=n,shownames:$allowedSpeakerId=add",
+            )
+            host.setRlvaEnabled(true)
+
+            val restrictedName = resolveDisplayName.invoke(controller, restrictedSpeakerId) as String
+            assertEquals(redactedLabel, restrictedName)
+            assertFalse(restrictedName.contains(restrictedSpeakerId.toString().take(8)))
+
+            val exceptedName = resolveDisplayName.invoke(controller, allowedSpeakerId) as String
+            assertEquals(allowedSpeakerId.toString().take(8), exceptedName)
+
+            host.setPrivacyShieldManualEnabled(true)
+            val shieldName = resolveDisplayName.invoke(controller, allowedSpeakerId) as String
+            assertEquals(redactedLabel, shieldName)
+        } finally {
+            controller.release()
+            host.setPrivacyShieldManualEnabled(false)
+            host.setRlvaEnabled(false)
+        }
     }
 }

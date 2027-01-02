@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -134,8 +135,12 @@ internal fun SoundUiSoundsTabContent(
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var expandedEffectName by rememberSaveable { mutableStateOf<String?>(UiSoundEffect.MONEY_INCREASE.name) }
-    var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
-    var previewsExpanded by rememberSaveable { mutableStateOf(false) }
+    var categoriesExpanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.UI_SOUNDS_CATEGORIES))
+    }
+    var previewsExpanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.UI_SOUNDS_PREVIEWS))
+    }
     var pickerTargetEffect by remember { mutableStateOf<UiSoundEffect?>(null) }
 
     val soundNameByAssetId = remember(inventory.items, cfg.customUiSoundUuids) {
@@ -709,6 +714,7 @@ private fun UiSoundEventCard(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .linkpointHeading()
                         .linkpointExpandableSemantics(
                             expanded = expanded,
                             role = Role.Button,
@@ -1148,7 +1154,9 @@ internal fun SpatialAndRadarControlsSection(
     spatialStatus: app.linkpoint.viewer.audio.SpatializerStatus,
     host: ViewerHost,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable {
+        mutableStateOf(isSoundControlsSectionDefaultExpanded(SoundControlsSectionIds.LOCAL_3D_SPATIAL_RADAR))
+    }
     val defaults = remember { AudioSettings() }
     val hasSpatialOverride = cfg.headTrackedSpatialAudio != defaults.headTrackedSpatialAudio ||
         cfg.environmentAcousticsEnabled != defaults.environmentAcousticsEnabled ||
@@ -1161,6 +1169,7 @@ internal fun SpatialAndRadarControlsSection(
         expanded = expanded,
         onToggle = { expanded = !expanded },
         hasActiveOverride = hasSpatialOverride,
+        activeBadgeTestTag = "sound_spatial_radar_accordion_override_badge",
         modifier = Modifier.testTag("sound_spatial_radar_accordion"),
     ) {
         val density = LocalLinkpointDensity.current

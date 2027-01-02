@@ -432,7 +432,9 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">移除 %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">已取消发送。临时文件夹已保留。</string>
     <string name="inventory_gift_bundle_result_failed">礼物组合包发送失败。未删除临时文件夹。</string>
-    <string name="inventory_gift_bundle_result_partial">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="other">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">物品与权限</string>
     <string name="inventory_gift_bundle_section_package">礼物包装</string>
     <string name="inventory_gift_bundle_section_recipients">接收者 (%1$d)</string>
@@ -507,7 +509,9 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">请在版本文件夹下直接放置单个无子文件夹的 Stock 文件夹。</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Stock 文件夹位置无效</string>
     <string name="inventory_marketplace_check_loading">正在检查商品文件夹…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">扫描已达 %1$d 层文件夹上限；请扁平化深层嵌套文件夹。</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="other">扫描已达 %1$d 层文件夹上限；请扁平化深层嵌套文件夹。</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">已达文件夹嵌套深度上限</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stock 文件夹外的不可复制物品：%1$d（%2$s）；请放入 Stock 文件夹以使用有限库存。</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">不可复制库存检查</string>

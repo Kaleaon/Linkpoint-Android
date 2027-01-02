@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.os.Handler
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -38,6 +39,52 @@ internal val WORLD_ONLY_CORE_MATERIAL_NAMES: Set<String> = setOf(
     "clouds",
     "stars",
 )
+
+/** Holds the 4 particle [Material] bundles when loaded lazily under [MaterialLoadProfile.STUDIO]. */
+internal class ParticleCoreMaterials<T>(
+    val particle: T,
+    val particleAdd: T,
+    val particleMultiply: T,
+    val particleScreen: T,
+) {
+    fun all(): List<T> = listOf(
+        particle,
+        particleAdd,
+        particleMultiply,
+        particleScreen,
+    )
+}
+
+internal val PARTICLE_CORE_MATERIAL_NAMES: List<String> = listOf(
+    "particle",
+    "particle_add",
+    "particle_multiply",
+    "particle_screen",
+)
+
+internal fun <T> loadParticleCoreMaterialsGuarded(
+    loadMaterial: (String) -> T,
+    destroyMaterial: (T) -> Unit,
+): ParticleCoreMaterials<T>? {
+    val loaded = ArrayList<T>(4)
+    return try {
+        val particle = loadMaterial("particle").also { loaded.add(it) }
+        val particleAdd = loadMaterial("particle_add").also { loaded.add(it) }
+        val particleMultiply = loadMaterial("particle_multiply").also { loaded.add(it) }
+        val particleScreen = loadMaterial("particle_screen").also { loaded.add(it) }
+        ParticleCoreMaterials(
+            particle = particle,
+            particleAdd = particleAdd,
+            particleMultiply = particleMultiply,
+            particleScreen = particleScreen,
+        )
+    } catch (_: Throwable) {
+        for (i in loaded.lastIndex downTo 0) {
+            val _ = runCatching { destroyMaterial(loaded[i]) }
+        }
+        null
+    }
+}
 
 /** Holds the 10 world, environment, and particle [Material] bundles when [MaterialLoadProfile.WORLD] is active. */
 internal class WorldCoreMaterials(
@@ -397,6 +444,22 @@ object TextureRebindLogic {
     ): Float = when {
         !hasTexture -> 0f
         requiresShaderSrgbDecode -> 2f
+        else -> 1f
+    }
+
+    /** True when [format] stores two-channel RG tangent normals (`RG8` or `EAC_RG11`) needing shader Z reconstruction. */
+    fun isTwoChannelNormalFormat(format: TexturePixelFormat?): Boolean = format?.isTwoChannel == true
+
+    /**
+     * Resolve `uUseNormalMap` / `uUseClearcoatNormalMap` uniform flag:
+     * `0f` = no normal map, `1f` = 3/4-channel RGBA8 normal map, `2f` = two-channel (`RG8` or `EAC_RG11`) normal map.
+     */
+    fun resolveNormalMapUseFlag(
+        hasTexture: Boolean,
+        isTwoChannelNormal: Boolean,
+    ): Float = when {
+        !hasTexture -> 0f
+        isTwoChannelNormal -> 2f
         else -> 1f
     }
 

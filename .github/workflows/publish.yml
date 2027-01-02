@@ -89,6 +89,18 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           }
 
+          has_green_verify_gate() {
+            local run_id="$1"
+            local jobs_json
+            jobs_json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100")"
+            printf '%s' "$jobs_json" | jq -e '
+              [.[] | (.jobs // [])[]]
+              | map(select(.name == "verify / Verify Gate"))
+              | last
+              | (. != null and .status == "completed" and .conclusion == "success")
+            ' >/dev/null
+          }
+
           LATEST_TAG="$(
             gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" | \
               jq -r '[.[][] | select(.draft == false and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
@@ -103,38 +115,34 @@ jobs:
             fi
 
             DISPATCH_CI_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
-            DISPATCH_CI_RUN="$(
-              printf '%s' "$DISPATCH_CI_JSON" | jq -c --arg sha "$HEAD_SHA" '
+            mapfile -t DISPATCH_SUCCESS_IDS < <(
+              printf '%s' "$DISPATCH_CI_JSON" | jq -r --arg sha "$HEAD_SHA" '
                 (.workflow_runs // [])
                 | map(select(
                     ((.head_sha // "") == $sha)
                     and ((.head_branch // "") == "main")
                     and ((.event // "") != "pull_request")
-                    and ((.conclusion // "") != "cancelled")
-                    and ((.status // "") != "cancelled")
+                    and ((.status // "") == "completed")
+                    and ((.conclusion // "") == "success")
                   ))
                 | sort_by(.created_at // "", (.id // 0))
-                | last // empty
+                | reverse
+                | .[:5]
+                | .[].id
               '
-            )"
-            if [ -n "$DISPATCH_CI_RUN" ]; then
-              DISPATCH_CI_ID="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.id // ""')"
-              DISPATCH_CI_STATUS="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.status // ""')"
-              DISPATCH_CI_CONCLUSION="$(printf '%s' "$DISPATCH_CI_RUN" | jq -r '.conclusion // ""')"
-              if [ "$DISPATCH_CI_STATUS" = "completed" ] && [ "$DISPATCH_CI_CONCLUSION" = "success" ]; then
-                echo "Manual workflow_dispatch matched green ci.yml run ${DISPATCH_CI_ID} on main for ${HEAD_SHA}; promoting via verify gate."
-                write_summary "Proceeding (manual dispatch)" "Matched completed green ci.yml run on main." "${LATEST_TAG:-none}" "$HEAD_SHA" "$DISPATCH_CI_ID" "ci-run"
-                emit_outputs "true" "$HEAD_SHA" "ci-run" "$DISPATCH_CI_ID"
+            )
+            for dispatch_ci_id in "${DISPATCH_SUCCESS_IDS[@]}"; do
+              [ -n "$dispatch_ci_id" ] || continue
+              if has_green_verify_gate "$dispatch_ci_id"; then
+                echo "Manual workflow_dispatch matched green ci.yml run ${dispatch_ci_id} on main for ${HEAD_SHA}; promoting via verify gate."
+                write_summary "Proceeding (manual dispatch)" "Matched completed green ci.yml run on main with verify / Verify Gate=success." "${LATEST_TAG:-none}" "$HEAD_SHA" "$dispatch_ci_id" "ci-run"
+                emit_outputs "true" "$HEAD_SHA" "ci-run" "$dispatch_ci_id"
                 exit 0
               fi
-              echo "Manual workflow_dispatch ci.yml run ${DISPATCH_CI_ID} for ${HEAD_SHA} is not green (status=${DISPATCH_CI_STATUS}, conclusion=${DISPATCH_CI_CONCLUSION:-none}); falling back to full reusable-verify.yml."
-              write_summary "Proceeding (manual dispatch)" "Latest ci.yml run is not green (status=${DISPATCH_CI_STATUS}, conclusion=${DISPATCH_CI_CONCLUSION:-none}); running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "$DISPATCH_CI_ID" "reusable-verify"
-              emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
-              exit 0
-            fi
+            done
 
-            echo "Manual workflow_dispatch triggered with no green ci.yml run on main for ${HEAD_SHA}; running full reusable-verify.yml."
-            write_summary "Proceeding (manual dispatch)" "No green ci.yml run found on main for dispatched commit; running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+            echo "Manual workflow_dispatch triggered with no green verified ci.yml run on main for ${HEAD_SHA}; running full reusable-verify.yml."
+            write_summary "Proceeding (manual dispatch)" "No completed green ci.yml run with verify / Verify Gate=success found on main for dispatched commit; running full reusable-verify.yml." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
             emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
             exit 0
           fi
@@ -210,30 +218,66 @@ jobs:
           # Scheduled releases strictly target main HEAD (github.sha) so SLSA
           # provenance OIDC claims always match the compiled commit and release tag.
           HEAD_CI_RUNS_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100")"
-          LATEST_HEAD_CI_RUN="$(
-            printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
+
+          # 1. Promote main HEAD when a completed green ci.yml run with verify / Verify Gate=success
+          #    exists (and has not been superseded by a newer active or failed run).
+          mapfile -t HEAD_RECENT_RUNS < <(
+            printf '%s' "$HEAD_CI_RUNS_JSON" | jq -r --arg sha "$HEAD_SHA" '
               (.workflow_runs // [])
               | map(select(
                   ((.head_sha // "") == $sha)
                   and ((.head_branch // "") == "main")
                   and ((.event // "") != "pull_request")
-                  and ((.conclusion // "") != "cancelled")
                   and ((.status // "") != "cancelled")
+                  and ((.conclusion // "") != "cancelled")
+                ))
+              | sort_by(.created_at // "", (.id // 0))
+              | reverse
+              | .[:10]
+              | .[] | "\(.id) \(.status // "") \(.conclusion // "")"
+            '
+          )
+          for entry in "${HEAD_RECENT_RUNS[@]}"; do
+            [ -n "$entry" ] || continue
+            read -r candidate_id candidate_status candidate_conclusion <<< "$entry"
+            if [ "$candidate_status" != "completed" ] || [ "$candidate_conclusion" = "failure" ]; then
+              break
+            fi
+            if [ "$candidate_conclusion" = "success" ] && has_green_verify_gate "$candidate_id"; then
+              check_prior_publish_runs "$HEAD_SHA" "$candidate_id"
+              echo "Promoting main HEAD ${HEAD_SHA} verified by green ci.yml run ${candidate_id}."
+              write_summary "Proceeding (promoting main HEAD)" "Selected main HEAD with completed green ci.yml run (verify / Verify Gate=success)." "${LATEST_TAG:-none}" "$HEAD_SHA" "$candidate_id" "ci-run"
+              emit_outputs "true" "$HEAD_SHA" "ci-run" "$candidate_id"
+              exit 0
+            fi
+          done
+
+          # 2. Defer cleanly when a non-cancelled ci.yml verify run (schedule or workflow_dispatch)
+          #    for HEAD_SHA is already queued or in_progress instead of launching a duplicate verify-full.
+          ACTIVE_HEAD_CI_RUN="$(
+            printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
+              (.workflow_runs // [])
+              | map(select(
+                  ((.head_sha // "") == $sha)
+                  and ((.head_branch // "") == "main")
+                  and ((.event // "") == "schedule" or (.event // "") == "workflow_dispatch")
+                  and ((.conclusion // "") != "cancelled")
+                  and ((.status // "") == "queued" or (.status // "") == "in_progress" or (.status // "") == "waiting" or (.status // "") == "pending" or (.status // "") == "requested")
                 ))
               | sort_by(.created_at // "", (.id // 0))
               | last // empty
             '
           )"
-
-          if [ -n "$LATEST_HEAD_CI_RUN" ] && printf '%s' "$LATEST_HEAD_CI_RUN" | jq -e '.status == "completed" and .conclusion == "success" and ((.id // null) != null)' >/dev/null; then
-            HEAD_CI_RUN_ID="$(printf '%s' "$LATEST_HEAD_CI_RUN" | jq -r '.id')"
-            check_prior_publish_runs "$HEAD_SHA" "$HEAD_CI_RUN_ID"
-            echo "Promoting main HEAD ${HEAD_SHA} verified by green ci.yml run ${HEAD_CI_RUN_ID}."
-            write_summary "Proceeding (promoting main HEAD)" "Selected main HEAD with completed green ci.yml run." "${LATEST_TAG:-none}" "$HEAD_SHA" "$HEAD_CI_RUN_ID" "ci-run"
-            emit_outputs "true" "$HEAD_SHA" "ci-run" "$HEAD_CI_RUN_ID"
+          if [ -n "$ACTIVE_HEAD_CI_RUN" ]; then
+            ACTIVE_CI_RUN_ID="$(printf '%s' "$ACTIVE_HEAD_CI_RUN" | jq -r '.id // "none"')"
+            ACTIVE_CI_STATUS="$(printf '%s' "$ACTIVE_HEAD_CI_RUN" | jq -r '.status // "unknown"')"
+            echo "Deferring scheduled release: ci.yml run ${ACTIVE_CI_RUN_ID} for main HEAD ${HEAD_SHA} is currently ${ACTIVE_CI_STATUS}."
+            write_summary "Deferred (ci.yml active)" "Non-cancelled ci.yml run ${ACTIVE_CI_RUN_ID} for main HEAD is currently ${ACTIVE_CI_STATUS}; deferring instead of launching duplicate verify-full." "${LATEST_TAG:-none}" "$HEAD_SHA" "$ACTIVE_CI_RUN_ID" "none"
+            emit_outputs "false" "" "none" "$ACTIVE_CI_RUN_ID"
             exit 0
           fi
 
+          # 3. Fail loud when HEAD_SHA has a completed failed ci.yml run.
           HEAD_FAILED_CI_RUN="$(
             printf '%s' "$HEAD_CI_RUNS_JSON" | jq -c --arg sha "$HEAD_SHA" '
               (.workflow_runs // [])
@@ -257,8 +301,8 @@ jobs:
 
           check_prior_publish_runs "$HEAD_SHA" "none"
 
-          echo "No completed green ci.yml run found for main HEAD ${HEAD_SHA} since ${LATEST_TAG:-none} and HEAD has no failed ci.yml run; falling back to full reusable-verify.yml."
-          write_summary "Proceeding (scheduled verify fallback)" "No completed green ci.yml run found for main HEAD since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
+          echo "No completed green or active ci.yml run found for main HEAD ${HEAD_SHA} since ${LATEST_TAG:-none} and HEAD has no failed ci.yml run; falling back to full reusable-verify.yml."
+          write_summary "Proceeding (scheduled verify fallback)" "No completed green or active ci.yml run found for main HEAD since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
           emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
 
   verify-full:

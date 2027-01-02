@@ -39,13 +39,18 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.drawArtDecoDiamondReticle
 import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
 import app.linkpoint.viewer.ui.components.drawStargatePeripheralChevronTicks
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
 import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
@@ -381,6 +386,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
     when (look.radialHudChrome.centerReticleStyle) {
         RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON -> {
             Canvas(
@@ -389,7 +395,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
                     .coerceAtLeast(1f)
@@ -417,7 +423,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val tickOverhangPx = 2.dp.toPx()
                 val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
@@ -498,6 +504,46 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     color = chevronColors.primaryChevron,
                     radius = pipRadius,
                     center = center,
+                )
+            }
+        }
+
+        RadialHudCenterReticleStyle.ART_DECO_DIAMOND -> {
+            val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+            val artDecoColors = remember(cs, lp, reducedMotion, look.highContrast) {
+                resolveArtDecoRadialHudColors(
+                    metallic = lp.metallic,
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
+                    alternateHalo = cs.onSurface,
+                    reducedMotion = reducedMotion,
+                    highContrast = look.highContrast,
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
+                val haloPadPx = 1.75.dp.toPx()
+                val tickOverhangPx = 1.75.dp.toPx()
+                val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
+                val radius = (size.minDimension * 0.5f - outerInsetPx - tickOverhangPx)
+                    .coerceAtLeast(3.dp.toPx())
+                drawArtDecoDiamondReticle(
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    outerRadiusPx = radius,
+                    colors = artDecoColors,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    tickInnerPx = (radius - 1.dp.toPx()).coerceAtLeast(1f),
+                    tickOuterPx = radius + tickOverhangPx,
+                    centerPipHalfExtentPx = 1.75.dp.toPx(),
+                    pipHaloPadPx = 0.85.dp.toPx(),
                 )
             }
         }

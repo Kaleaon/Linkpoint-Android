@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,7 +32,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -74,6 +77,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.UUID
@@ -1529,5 +1533,142 @@ class AlphaBodyMapSheetComposeRobolectricTest {
             setSessionState(app.host.session, ConnectionState.DISCONNECTED)
             setWornWearables(app.host.session, emptyMap())
         }
+    }
+
+    private fun assertSideBySidePanes(leading: DpRect, trailing: DpRect, label: String) {
+        assertTrue(
+            "Expected $label panes side-by-side (leading=$leading, trailing=$trailing)",
+            leading.right <= trailing.left + 1.dp &&
+                leading.top < trailing.bottom &&
+                trailing.top < leading.bottom,
+        )
+    }
+
+    private fun assertStackedPanes(leading: DpRect, trailing: DpRect, label: String) {
+        assertTrue(
+            "Expected $label panes stacked vertically (leading=$leading, trailing=$trailing)",
+            leading.bottom <= trailing.top + 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun alphaBodyMapSheetUsesWideTwoPaneLayoutOn840dpTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetBounds = composeRule
+            .onNodeWithTag("adaptive_trailing_side_sheet", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected AlphaBodyMapSheet CREATIVE_STUDIO width (${sheetBounds.width}) to exceed 560.dp and stay <= 808.dp on 840x1200",
+            sheetBounds.width > 560.dp && sheetBounds.width <= 808.dp + 1.dp,
+        )
+        val canvasPane = composeRule.onNodeWithTag("alpha_body_map_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("alpha_body_map_controls_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(canvasPane, controlsPane, "AlphaBodyMapSheet (840x1200)")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun alphaBodyMapSheetUsesWideTwoPaneLayoutOn1280dpTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modalBounds = composeRule
+            .onNodeWithTag("adaptive_centered_modal", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected AlphaBodyMapSheet CREATIVE_STUDIO modal width (${modalBounds.width}) to exceed 560.dp and stay <= 1040.dp on 1280x800",
+            modalBounds.width > 560.dp && modalBounds.width <= 1040.dp + 1.dp,
+        )
+        val canvasPane = composeRule.onNodeWithTag("alpha_body_map_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("alpha_body_map_controls_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(canvasPane, controlsPane, "AlphaBodyMapSheet (1280x800)")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun alphaBodyMapSheetStacksSingleColumnOnPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasPane = composeRule.onNodeWithTag("alpha_body_map_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("alpha_body_map_controls_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(canvasPane, controlsPane, "AlphaBodyMapSheet (412x915)")
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun alphaBodyMapSheetFallsBackToSingleColumnOnCompactHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = {},
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasPane = composeRule.onNodeWithTag("alpha_body_map_canvas_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("alpha_body_map_controls_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(canvasPane, controlsPane, "AlphaBodyMapSheet (640x360 compact height)")
     }
 }

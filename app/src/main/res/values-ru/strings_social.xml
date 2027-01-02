@@ -225,7 +225,6 @@
     <string name="radar_band_far">вне зоны</string>
     <string name="radar_band_shout">крик</string>
     <string name="radar_band_whisper">шёпот</string>
-    <string name="radar_clear_filters">Сбросить фильтры</string>
     <string name="radar_estate_ban_confirm_message">Добавить %1$s в чёрный список имения и выселить со всей его территории?</string>
     <string name="radar_estate_ban_confirm_title">Заблокировать резидента в имении?</string>
     <string name="radar_filter_all">Все</string>
@@ -316,7 +315,6 @@
     <string name="social_contact_sets_no_friends_in_set">В наборе «%1$s» нет друзей, соответствующих этому фильтру.</string>
     <string name="social_contact_sets_save">Сохранить</string>
     <string name="social_contact_sets_title">Наборы контактов</string>
-    <string name="social_contacts_add_manual_section">Или введите данные жителя</string>
     <string name="social_group_notice_meta_from">От %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · От %2$s</string>
     <string name="social_group_tab_titles">Титулы</string>

@@ -331,10 +331,6 @@
     <string name="hud_toolbar_button_style_label">Стиль кнопок</string>
     <string name="hud_toolbar_style_icons_and_labels">Значки и подписи</string>
     <string name="hud_toolbar_style_icons_only">Только значки</string>
-    <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
-    <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
-    <string name="im_merchant_template_move_down_cd">Переместить шаблон %1$s вниз</string>
-    <string name="im_merchant_template_move_up_cd">Переместить шаблон %1$s вверх</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Пропущено %1$d изображение больше %2$d МБ.</item>
         <item quantity="few">Пропущено %1$d изображения больше %2$d МБ.</item>
@@ -367,18 +363,6 @@
     <string name="inventory_bulk_permissions_asset_animations">Анимации</string>
     <string name="inventory_bulk_permissions_asset_scripts">Скрипты</string>
     <string name="inventory_bulk_permissions_asset_textures">Текстуры</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d выбранный предмет</item>
-        <item quantity="few">%1$d выбранных предмета</item>
-        <item quantity="many">%1$d выбранных предметов</item>
-        <item quantity="other">%1$d выбранного предмета</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Поделиться %1$d предметом</item>
-        <item quantity="few">Поделиться %1$d предметами</item>
-        <item quantity="many">Поделиться %1$d предметами</item>
-        <item quantity="other">Поделиться %1$d предметами</item>
-    </plurals>
     <string name="inventory_clipboard_clear">Очистить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
     <string name="inventory_clipboard_copied_link_only">«%1$s» скопировано — откройте папку и выберите «Вставить как ссылку».</string>
@@ -768,7 +752,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">Остановить съёмку</string>
     <string name="phototools_timelapse_dim_overlay_title">Запись таймлапса</string>
     <string name="phototools_timelapse_dim_overlay_wake">Включить экран</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d кадров · Оцен. клип %3$s</string>
     <string name="phototools_turnaround_retake_done">Кадр %1$s обновлён.</string>
     <string name="phototools_turnaround_retake_failed">Не удалось переснять ракурс %1$s.</string>
     <string name="phototools_turnaround_retake_step">Пересъёмка %1$s…</string>
@@ -1331,13 +1314,28 @@
     <string name="world_poser_mode_fk">Режим FK</string>
     <string name="world_poser_mode_ik">Режим IK</string>
     <string name="world_poser_mode_section_title">Режим управления и IK конечностей</string>
-    <string name="world_poser_modified_badge_legend">Изменено: %1$d</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">Изменён: %1$d</item>
+        <item quantity="few">Изменено: %1$d</item>
+        <item quantity="many">Изменено: %1$d</item>
+        <item quantity="other">Изменено: %1$d</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Высота таза</string>
     <string name="world_poser_silhouette_action_next_joint">Следующий сустав</string>
     <string name="world_poser_silhouette_action_prev_joint">Предыдущий сустав</string>
     <string name="world_poser_silhouette_back_to_body">Силуэт тела</string>
-    <string name="world_poser_silhouette_body_cd">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</string>
-    <string name="world_poser_silhouette_hand_cd">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменён: %2$d.</item>
+        <item quantity="few">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+        <item quantity="many">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+        <item quantity="other">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменён: %3$d.</item>
+        <item quantity="few">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+        <item quantity="many">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+        <item quantity="other">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Выбор тела и кистей</string>
     <string name="world_poser_silhouette_zoom_left_hand">Левая кисть</string>
     <string name="world_poser_silhouette_zoom_right_hand">Правая кисть</string>

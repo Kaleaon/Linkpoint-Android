@@ -307,10 +307,6 @@
     <string name="hud_toolbar_button_style_label">Schaltflächenstil</string>
     <string name="hud_toolbar_style_icons_and_labels">Symbole &amp; Namen</string>
     <string name="hud_toolbar_style_icons_only">Nur Symbole</string>
-    <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
-    <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
-    <string name="im_merchant_template_move_down_cd">Vorlage %1$s nach unten verschieben</string>
-    <string name="im_merchant_template_move_up_cd">Vorlage %1$s nach oben verschieben</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d Bild über %2$d MB wurde übersprungen.</item>
         <item quantity="other">%1$d Bilder über %2$d MB wurden übersprungen.</item>
@@ -341,14 +337,6 @@
     <string name="inventory_bulk_permissions_asset_animations">Animationen</string>
     <string name="inventory_bulk_permissions_asset_scripts">Skripte</string>
     <string name="inventory_bulk_permissions_asset_textures">Texturen</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d ausgewähltes Element</item>
-        <item quantity="other">%1$d ausgewählte Artikel</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Anteil %1$d-Position</item>
-        <item quantity="other">Aktien %1$d-Positionen</item>
-    </plurals>
     <string name="inventory_clipboard_clear">Leeren</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
     <string name="inventory_clipboard_copied_link_only">„%1$s“ kopiert — Ordner öffnen und Als Link einfügen wählen.</string>
@@ -714,7 +702,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">Aufnahme stoppen</string>
     <string name="phototools_timelapse_dim_overlay_title">Zeitraffer-Aufnahme</string>
     <string name="phototools_timelapse_dim_overlay_wake">Bildschirm aufwecken</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d Bilder · ca. %3$s Clip</string>
     <string name="phototools_turnaround_retake_done">Kachel %1$s aktualisiert.</string>
     <string name="phototools_turnaround_retake_failed">Winkel %1$s konnte nicht neu aufgenommen werden.</string>
     <string name="phototools_turnaround_retake_step">%1$s wird neu aufgenommen…</string>
@@ -1259,13 +1246,22 @@
     <string name="world_poser_mode_fk">FK-Modus</string>
     <string name="world_poser_mode_ik">IK-Modus</string>
     <string name="world_poser_mode_section_title">Steuerungsmodus &amp; Gliedmaßen-IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d geändert</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d Änderung</item>
+        <item quantity="other">%1$d Änderungen</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Beckenhöhe</string>
     <string name="world_poser_silhouette_action_next_joint">Nächstes Gelenk</string>
     <string name="world_poser_silhouette_action_prev_joint">Vorheriges Gelenk</string>
     <string name="world_poser_silhouette_back_to_body">Körperkarte</string>
-    <string name="world_poser_silhouette_body_cd">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</string>
-    <string name="world_poser_silhouette_hand_cd">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d Änderung.</item>
+        <item quantity="other">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d Änderungen.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d Änderung.</item>
+        <item quantity="other">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d Änderungen.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Körper- &amp; Hand-Auswahl</string>
     <string name="world_poser_silhouette_zoom_left_hand">Linke Hand</string>
     <string name="world_poser_silhouette_zoom_right_hand">Rechte Hand</string>

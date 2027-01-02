@@ -542,7 +542,14 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">إزالة %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">تم إلغاء الإرسال. تم الاحتفاظ بالمجلد المؤقت.</string>
     <string name="inventory_gift_bundle_result_failed">فشل إرسال حزمة الهدايا. لم يتم حذف أي مجلد مؤقت.</string>
-    <string name="inventory_gift_bundle_result_partial">تم الإرسال إلى %1$d من %2$d مستلمين. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="zero">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="one">تم الإرسال إلى %1$d من مستلم واحد (%2$d). تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="two">تم الإرسال إلى %1$d من مستلمين (%2$d). تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="few">تم الإرسال إلى %1$d من %2$d مستلمين. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="many">تم الإرسال إلى %1$d من %2$d مستلمًا. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="other">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">العناصر والأذونات</string>
     <string name="inventory_gift_bundle_section_package">حزمة الهدية</string>
     <string name="inventory_gift_bundle_section_recipients">المستلمون (%1$d)</string>
@@ -627,7 +634,14 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">ضع مجلد مخزون واحداً مباشرة داخل مجلد الإصدار بدون مجلدات فرعية.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">موضع مجلد المخزون غير صالح</string>
     <string name="inventory_marketplace_check_loading">جارٍ فحص مجلد القائمة…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="zero">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="one">توقف الفحص بعد مستوى مجلد واحد (%1$d)؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="two">توقف الفحص بعد مستويين للمجلدات (%1$d)؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="few">توقف الفحص بعد %1$d مستويات مجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="many">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</item>
+        <item quantity="other">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">تم بلوغ حد عمق المجلدات</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">عناصر غير قابلة للنسخ خارج مجلد Stock: %1$d (%2$s)؛ ضعها داخل مجلد Stock للمخزون المحدود.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">فحص مخزون العناصر غير القابلة للنسخ</string>

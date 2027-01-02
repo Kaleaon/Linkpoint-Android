@@ -254,7 +254,6 @@
     <string name="transactions_buy_portal_launched">Abriendo el portal de divisa de %1$s.</string>
     <string name="transactions_category_events_tips">Eventos y propinas</string>
     <string name="transactions_category_filter_active">Categoría: %1$s</string>
-    <string name="transactions_category_filter_clear">Limpiar</string>
     <string name="transactions_category_gifts_transfers">Regalos y transferencias</string>
     <string name="transactions_category_other">Otros</string>
     <string name="transactions_category_rent_land">Alquiler y terreno</string>
@@ -425,7 +424,11 @@
         <item quantity="many">Se agregaron %1$d segmentos de sonido a la cola de cotización detallada.</item>
         <item quantity="other">Se agregaron %1$d segmentos de sonido a la cola de cotización detallada.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d de %2$d UUID de segmento vinculado. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+        <item quantity="many">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+        <item quantity="other">%1$d de %2$d UUID de segmentos vinculados. Sube los segmentos primero o guarda el script con los nombres de los segmentos.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Reproductor LSL complementario · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiado al portapapeles.</string>
     <string name="upload_sound_studio_lsl_save_failed">No se pudo guardar el script LSL en el inventario.</string>

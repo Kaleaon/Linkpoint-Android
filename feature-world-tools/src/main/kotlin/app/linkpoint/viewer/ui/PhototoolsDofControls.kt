@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -17,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +50,13 @@ import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.flow.StateFlow
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -177,21 +177,24 @@ fun PhototoolsDofControls(
         DofFocusMode.TRACK_SUBJECT -> FeatureWorldToolsR.string.world_phototools_dof_mode_track_subject
         DofFocusMode.MANUAL -> FeatureWorldToolsR.string.world_phototools_focus_distance_label
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         enabled = enabled,
+        boxedContentPadding = PaddingValues(
+            horizontal = densityTokens.screenPadding,
+            vertical = densityTokens.compactSpacing,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                .padding(horizontal = densityTokens.screenPadding, vertical = densityTokens.compactSpacing),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing, Alignment.CenterVertically),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         ) {
@@ -324,14 +327,19 @@ fun PhototoolsDofControls(
     // Rack Focus Pull accordion (collapsed by default; Set A / Set B, duration, easing, Pull A -> B / B -> A).
     val rack = cinematicLook.dofRackFocus
     val durationTemplate = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_duration_seconds)
-    var rackExpanded by remember { mutableStateOf(false) }
+    var rackExpanded by rememberSaveable {
+        mutableStateOf(isPhototoolsSubPanelSectionDefaultExpanded(PhototoolsSubPanelSectionIds.DOF_RACK_FOCUS))
+    }
+    val hasRackOverride = rack.pointADistanceMeters != null ||
+        rack.pointBDistanceMeters != null ||
+        rack.activePull != null
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_title),
         expanded = rackExpanded,
         onToggle = { rackExpanded = !rackExpanded },
         modifier = Modifier.testTag("phototools_dof_rack_accordion_header"),
         containerModifier = Modifier.testTag("phototools_dof_rack_card"),
-        hasActiveOverride = rack.pointADistanceMeters != null || rack.pointBDistanceMeters != null || rack.activePull != null,
+        hasActiveOverride = hasRackOverride,
         activeBadgeTestTag = "phototools_dof_rack_accordion_override_badge",
     ) {
         val frostedCs = MaterialTheme.colorScheme

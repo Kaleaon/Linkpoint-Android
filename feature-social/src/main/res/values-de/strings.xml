@@ -1048,15 +1048,21 @@
     <string name="social_contacts_clear_search">Suche löschen</string>
     <string name="social_contacts_delete_cd">Kontakt %1$s löschen</string>
     <string name="social_contacts_edit_cd">Kontakt %1$s bearbeiten</string>
+    <string name="social_contacts_edit_sheet_title">Kontakt bearbeiten — %1$s</string>
     <string name="social_contacts_empty_hint">Speichere hier Notizen und externe Links zu Bewohnern. Tippe auf Kontakt hinzufügen, um zu starten.</string>
     <string name="social_contacts_filter_empty">Keine Kontakte für „%1$s“.</string>
+    <string name="social_contacts_filter_set_empty">Keine Freunde oder Kontakte entsprechen den aktuellen Filtern.</string>
     <string name="social_contacts_groups_empty">Du bist noch keinen Gruppen beigetreten.</string>
     <string name="social_contacts_groups_filter_empty">Keine Gruppen für „%1$s“.</string>
     <string name="social_contacts_no_note_or_links">Keine Notiz oder Links</string>
     <string name="social_contacts_open_profile_cd">Profil von %1$s öffnen</string>
+    <string name="social_contacts_save_note_cd">Lokale Notiz für %1$s speichern oder bearbeiten</string>
     <string name="social_contacts_search_label">Verzeichnis durchsuchen</string>
     <string name="social_contacts_search_placeholder">Kontakte, Notizen oder Links suchen</string>
+    <string name="social_contacts_section_grid_friends">Grid-Freunde (%1$d)</string>
+    <string name="social_contacts_section_on_device">Kontakte auf diesem Gerät (%1$d)</string>
     <string name="social_contacts_send_im_cd">IM an %1$s senden</string>
+    <string name="social_contacts_sets_label">Kontaktsets</string>
     <string name="social_group_tab_bans">Sperren</string>
     <string name="social_group_tab_experiences">Erlebnisse</string>
     <string name="social_group_tab_land_and_money">Land &amp; Geld</string>
@@ -1482,6 +1488,22 @@
     <string name="uri_group_inspector_title">Gruppeninformationen</string>
     <string name="venue_profile_auto_revert_summary">Stellt Ihre vorherigen Einstellungen beim Verlassen wieder her</string>
     <string name="venue_profile_auto_revert_title">Beim Verlassen der Parzelle automatisch zurücksetzen</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d Anhang</item>
+        <item quantity="other">%1$d Anhänge</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Unbegrenzte Anh.</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU-Skin</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Wie Welt</string>
+    <string name="venue_profile_avatar_budgets_draw">Sicht %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">Detail %1$sx</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Max. %1$d Avatar</item>
+        <item quantity="other">Max. %1$d Avatare</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Unbegrenzte Avatare</string>
+    <string name="venue_profile_avatar_budgets_pbr">Material PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Physik %1$d%%</string>
     <string name="venue_profile_close_cd">Ortsprofil schließen</string>
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
@@ -1502,7 +1524,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Nicht gespeichert</string>
     <string name="venue_profile_reset_button">Auf Standard zurücksetzen</string>
     <string name="venue_profile_resume_button">Fortsetzen</string>
+    <string name="venue_profile_row_avatar_budgets">Avatar-Budgets</string>
     <string name="venue_profile_row_complexity">Avatar-Komplexität</string>
+    <string name="venue_profile_row_friends_only">Nur Freunde</string>
+    <string name="venue_profile_row_governor_priority">Governor-Priorität</string>
     <string name="venue_profile_row_graphics">Grafik</string>
     <string name="venue_profile_row_media">Parzellen-Medien</string>
     <string name="venue_profile_row_minimap">Minikarte</string>
@@ -1567,6 +1592,11 @@
     <string name="world_minimap_menu_cd">Minikarten-Optionen</string>
     <string name="world_minimap_nearest_avatar_fallback">nächster Avatar</string>
     <string name="world_minimap_north_up">Norden oben</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">Parzellendetails schließen</string>
+    <string name="world_minimap_parcel_for_sale_price">Zu verkaufen · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">Gruppeneigentum</string>
+    <string name="world_minimap_parcel_loading">Parzelle wird geladen…</string>
+    <string name="world_minimap_parcel_unnamed">Parzelle</string>
     <string name="world_minimap_recenter">Neu zentrieren</string>
     <string name="world_minimap_relationship_blocked">Blockiert</string>
     <string name="world_minimap_relationship_friend">Freund</string>

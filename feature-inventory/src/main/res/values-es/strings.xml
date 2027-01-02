@@ -476,7 +476,11 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Quitar a %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Envío cancelado. Se conservó la carpeta temporal.</string>
     <string name="inventory_gift_bundle_result_failed">Error al enviar el paquete de regalo. No se eliminó ninguna carpeta temporal.</string>
-    <string name="inventory_gift_bundle_result_partial">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Enviado a %1$d de %2$d destinatario. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="many">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="other">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Elementos y permisos</string>
     <string name="inventory_gift_bundle_section_package">Paquete de regalo</string>
     <string name="inventory_gift_bundle_section_recipients">Destinatarios (%1$d)</string>
@@ -555,7 +559,11 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Coloca una sola carpeta Stock directamente dentro de la carpeta de versión sin subcarpetas.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ubicación de carpeta Stock no válida</string>
     <string name="inventory_marketplace_check_loading">Revisando carpeta del listado…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Se detuvo el análisis tras %1$d nivel de carpetas; reduce la anidación.</item>
+        <item quantity="many">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</item>
+        <item quantity="other">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Se alcanzó el límite de profundidad</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Artículos sin copia fuera de la carpeta Stock: %1$d (%2$s); colócalos dentro de Stock para inventario limitado.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Revisión de artículos sin copia</string>

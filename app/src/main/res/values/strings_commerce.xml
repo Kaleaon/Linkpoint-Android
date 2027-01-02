@@ -248,7 +248,6 @@
     <string name="transactions_buy_portal_launched">Opening %1$s currency portal.</string>
     <string name="transactions_category_events_tips">Events &amp; Tips</string>
     <string name="transactions_category_filter_active">Category: %1$s</string>
-    <string name="transactions_category_filter_clear">Clear</string>
     <string name="transactions_category_gifts_transfers">Gifts &amp; Transfers</string>
     <string name="transactions_category_other">Other</string>
     <string name="transactions_category_rent_land">Rent &amp; Land</string>
@@ -411,7 +410,10 @@
         <item quantity="one">Queued %1$d sound chunk for itemized fee quoting.</item>
         <item quantity="other">Queued %1$d sound chunks for itemized fee quoting.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d of %2$d chunk UUIDs linked. Upload chunks first or save the script with chunk names.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d of %2$d chunk UUID linked. Upload chunks first or save the script with chunk names.</item>
+        <item quantity="other">%1$d of %2$d chunk UUIDs linked. Upload chunks first or save the script with chunk names.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Companion LSL Player · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">Copied LSL script %1$s to clipboard.</string>
     <string name="upload_sound_studio_lsl_save_failed">Could not save LSL script to inventory.</string>

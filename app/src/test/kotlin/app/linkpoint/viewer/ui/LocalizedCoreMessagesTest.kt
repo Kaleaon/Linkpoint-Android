@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.AvatarHealthActionResult
 import app.linkpoint.core.AvatarHealthOutcome
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.MaterialAuthoringError
 import app.linkpoint.core.MaterialAuthoringIoException
 import app.linkpoint.core.MaterialAuthoringValidationException
@@ -389,6 +390,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = true))
             CofSyncFailureKind.entries.forEach { add(SessionNoticeReason.CofSyncFailed(it)) }
             add(SessionNoticeReason.GesturesDisabled)
+            GuestHandoffBlockedAction.entries.forEach { add(SessionNoticeReason.GuestHandoffBlocked(it)) }
             add(SessionNoticeReason.Generic("Simulator message"))
         }
 

@@ -15,6 +15,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -158,7 +159,8 @@ class InventoryScreenActionRunners(
         block = block,
     )
 
-    fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(
+    @IgnorableReturnValue
+    fun runMutation(actionLabel: String, block: suspend () -> Unit): Job? = launchInventoryMutation(
         ctx = ctx,
         uiScope = uiScope,
         uiState = uiState,
@@ -172,25 +174,27 @@ class InventoryScreenActionRunners(
         command: InventoryUndoCommand,
         snackbarMessage: String,
         block: suspend () -> Unit,
-    ) = launchInventoryMutation(
-        ctx = ctx,
-        uiScope = uiScope,
-        uiState = uiState,
-        actionLabel = actionLabel,
-        isConnected = { host.session.state.value == ConnectionState.CONNECTED },
-        onSuccess = {
-            host.inventoryUndoCoordinator.record(command)
-            uiScope.launch {
-                val _ = showUndoSnackbar(
-                    hostState = snack,
-                    message = snackbarMessage,
-                    undoLabel = undoActionLabel,
-                    onUndo = ::performUndo,
-                )
-            }
-        },
-        block = block,
-    )
+    ) {
+        val _ = launchInventoryMutation(
+            ctx = ctx,
+            uiScope = uiScope,
+            uiState = uiState,
+            actionLabel = actionLabel,
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+            onSuccess = {
+                host.inventoryUndoCoordinator.record(command)
+                val _ = uiScope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snack,
+                        message = snackbarMessage,
+                        undoLabel = undoActionLabel,
+                        onUndo = ::performUndo,
+                    )
+                }
+            },
+            block = block,
+        )
+    }
 
     fun moveSelectionToOtherPane(destTarget: InventoryOtherPaneTarget) {
         if (uiState.mutationBusy || !isConnected || inventoryLocked) return

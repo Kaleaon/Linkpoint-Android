@@ -272,7 +272,6 @@
     <string name="transactions_buy_portal_launched">جارٍ فتح بوابة العملة لـ %1$s.</string>
     <string name="transactions_category_events_tips">الفعاليات والإكراميات</string>
     <string name="transactions_category_filter_active">الفئة: %1$s</string>
-    <string name="transactions_category_filter_clear">مسح</string>
     <string name="transactions_category_gifts_transfers">الهدايا والتحويلات</string>
     <string name="transactions_category_other">أخرى</string>
     <string name="transactions_category_rent_land">الإيجار والأراضي</string>
@@ -467,7 +466,14 @@
         <item quantity="many">تمت إضافة %1$d مقطعًا صوتيًا إلى قائمة التسعير المفصّل.</item>
         <item quantity="other">تمت إضافة %1$d مقطع صوتي إلى قائمة التسعير المفصّل.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">تم ربط %1$d من أصل %2$d معرّفات UUID للمقاطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="zero">تم ربط %1$d من أصل %2$d معرّف UUID للمقطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+        <item quantity="one">تم ربط %1$d من أصل معرّف UUID واحد للمقطع (%2$d). ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+        <item quantity="two">تم ربط %1$d من أصل معرّفي UUID للمقاطع (%2$d). ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+        <item quantity="few">تم ربط %1$d من أصل %2$d معرّفات UUID للمقاطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+        <item quantity="many">تم ربط %1$d من أصل %2$d معرّفًا من UUID للمقاطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+        <item quantity="other">تم ربط %1$d من أصل %2$d معرّف UUID للمقاطع. ارفع المقاطع أولًا أو احفظ النص بأسماء المقاطع.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">مشغل LSL المرافق · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">تم نسخ نص LSL %1$s إلى الحافظة.</string>
     <string name="upload_sound_studio_lsl_save_failed">تعذر حفظ نص LSL في المخزون.</string>

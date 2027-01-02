@@ -12,6 +12,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_preset_mid" -> R.string.settings_graphics_preset_mid
     "settings_graphics_sky_aurora_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_battery_saver
     "settings_graphics_sky_aurora_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_constrained
+    "settings_graphics_sky_aurora_summary_governor_conserve" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_governor_conserve
     "settings_graphics_sky_aurora_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_thermal
     "settings_graphics_slider_effective_value" -> R.string.settings_graphics_slider_effective_value
     "settings_graphics_soft_shadow_pcss_summary" -> R.string.settings_graphics_soft_shadow_pcss_summary
@@ -20,6 +21,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_graphics_ssr_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_battery_saver
     "settings_graphics_ssr_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_constrained
     "settings_graphics_ssr_summary_gles" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_gles
+    "settings_graphics_ssr_summary_governor_conserve" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_governor_conserve
     "settings_graphics_ssr_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_ssr_summary_thermal
     "settings_graphics_status_custom" -> R.string.settings_graphics_status_custom
     "settings_graphics_terrain_triplanar_summary" -> R.string.settings_graphics_terrain_triplanar_summary

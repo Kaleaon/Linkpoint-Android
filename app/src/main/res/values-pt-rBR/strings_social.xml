@@ -214,7 +214,6 @@
     <string name="radar_band_far">fora de alcance</string>
     <string name="radar_band_shout">grito</string>
     <string name="radar_band_whisper">sussurro</string>
-    <string name="radar_clear_filters">Limpar filtros</string>
     <string name="radar_estate_ban_confirm_message">Adicionar %1$s à lista de banidos da propriedade e expulsar de toda a propriedade?</string>
     <string name="radar_estate_ban_confirm_title">Banir residente da propriedade?</string>
     <string name="radar_filter_all">Todos</string>
@@ -302,7 +301,6 @@
     <string name="social_contact_sets_no_friends_in_set">Nenhum amigo em “%1$s” corresponde a este filtro.</string>
     <string name="social_contact_sets_save">Salvar</string>
     <string name="social_contact_sets_title">Conjuntos de contatos</string>
-    <string name="social_contacts_add_manual_section">Ou informe os dados do residente</string>
     <string name="social_group_notice_meta_from">De %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_titles">Títulos</string>

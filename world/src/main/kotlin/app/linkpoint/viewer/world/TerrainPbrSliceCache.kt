@@ -212,7 +212,9 @@ internal fun resampleRgba8Slice(
     val yTable = buildAxisFilterTable(srcHeight, dstDim)
 
     when (usage) {
-        TextureUsage.SRGB_COLOR -> {
+        TextureUsage.SRGB_COLOR,
+        TextureUsage.SRGB_COLOR_ALPHA_MASK,
+        -> {
             for (dy in 0 until dstDim) {
                 val yOff = yTable.offsets[dy]
                 val yCnt = yTable.counts[dy]

@@ -124,7 +124,6 @@
     <string name="evidence_locker_captured_label">캡처 시각</string>
     <string name="evidence_locker_captured_targets_header">캡처된 대상 (%1$d)</string>
     <string name="evidence_locker_clip_action">증거 클립</string>
-    <string name="evidence_locker_clip_to_locker_action">증거 보관함에 클립</string>
     <string name="evidence_locker_clipped_chat_header">클립된 채팅 (%1$d)</string>
     <string name="evidence_locker_delete_cd">증거 삭제</string>
     <string name="evidence_locker_delete_dossier">사건 파일 삭제</string>
@@ -436,6 +435,7 @@
     <plurals name="offline_outbox_banner_subtitle">
         <item quantity="other">검토할 예약 항목 %1$d개 준비됨</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">기존 라이브 프림의 제자리 업데이트 허용</string>
     <string name="offline_outbox_build_quoted_fee_hint">최근 견적 업로드 수수료: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_empty">이 계정에 예약된 작업이 없습니다. 노트카드를 작성하거나 채팅 로그에서 IM 답장을 예약하거나 다음 로그인 시 착용할 의상을 선택하세요.</string>
@@ -984,6 +984,8 @@
     <string name="shell_subview_cache">캐시</string>
     <string name="shell_subview_destinations_categories">카테고리</string>
     <string name="shell_subview_destinations_featured">추천</string>
+    <string name="shell_subview_gestures_editor">단계 편집기</string>
+    <string name="shell_subview_gestures_list">제스처 목록</string>
     <string name="shell_subview_world_camera_short">카메라</string>
     <string name="shell_subview_world_graphics_short">그래픽</string>
     <plurals name="shell_tab_unread_count">

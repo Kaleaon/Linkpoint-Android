@@ -149,7 +149,6 @@
     <string name="evidence_locker_captured_label">تم الالتقاط</string>
     <string name="evidence_locker_captured_targets_header">الأهداف الملتقطة (%1$d)</string>
     <string name="evidence_locker_clip_action">قص الدليل</string>
-    <string name="evidence_locker_clip_to_locker_action">قص إلى خزنة الأدلة</string>
     <string name="evidence_locker_clipped_chat_header">المحادثات المقصوصة (%1$d)</string>
     <string name="evidence_locker_delete_cd">حذف الدليل</string>
     <string name="evidence_locker_delete_dossier">حذف الملف</string>
@@ -551,6 +550,7 @@
         <item quantity="many">%1$d عنصراً جاهزاً للمراجعة</item>
         <item quantity="other">%1$d عنصر جاهز للمراجعة</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">السماح بتحديث العناصر الحية الموجودة في مكانها</string>
     <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
@@ -1244,6 +1244,8 @@
     <string name="shell_subview_cache">التخزين المؤقت</string>
     <string name="shell_subview_destinations_categories">الفئات</string>
     <string name="shell_subview_destinations_featured">مميزة</string>
+    <string name="shell_subview_gestures_editor">محرر الخطوات</string>
+    <string name="shell_subview_gestures_list">قائمة الإيماءات</string>
     <string name="shell_subview_world_camera_short">كاميرا</string>
     <string name="shell_subview_world_graphics_short">رسوم</string>
     <plurals name="shell_tab_unread_count">

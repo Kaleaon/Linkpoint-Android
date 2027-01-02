@@ -96,6 +96,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+/** Number of control items emitted by `controlsItems()` before `sliderItems()` in single-column mode (`shape_header`, `shape_search`, `shape_category_chips`). */
+private const val SINGLE_COLUMN_CONTROL_ITEM_COUNT = 3
+
 /** True when Body Shape Studio's Sync to Grid action should be enabled. */
 fun canSyncBodyShapeToGrid(
     hydrated: Boolean,
@@ -550,10 +554,9 @@ fun BodyShapeStudioContent(
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     val useTwoColumnLayout = adaptiveSheetSpec.twoColumn && !unifiedScroll
     LaunchedEffect(trimmedQuery, useTwoColumnLayout) {
-        // Header + search + category chips fill the first screen in single-column mode;
-        // bring the first matching slider into view when a search is entered.
+        // Single-column search scrolls past controls to the first matching category accordion.
         if (trimmedQuery.isNotEmpty() && grouped.isNotEmpty()) {
-            shapeListState.scrollToItem(if (useTwoColumnLayout) 0 else 4)
+            shapeListState.scrollToItem(if (useTwoColumnLayout) 0 else SINGLE_COLUMN_CONTROL_ITEM_COUNT)
         }
     }
     val listContentPadding = PaddingValues(
@@ -565,6 +568,7 @@ fun BodyShapeStudioContent(
         sectionId = AppearanceEditorsDeclutterLogic.SECTION_UTILITIES,
         manualOverrides = manualSectionOverrides,
     )
+    // Emits SINGLE_COLUMN_CONTROL_ITEM_COUNT (3) items: shape_header, shape_search, shape_category_chips.
     val controlsItems: LazyListScope.() -> Unit = {
         item(key = "shape_header") {
             val headerContent: @Composable () -> Unit = {
@@ -626,14 +630,12 @@ fun BodyShapeStudioContent(
                         host = host,
                         tagPrefix = "shape_studio",
                         showAutoStandToggle = true,
+                        embeddedInAccordion = true,
                     )
                     BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
                     BodyShapePresetChipsRow(
                         selectedPresetId = selectedPresetId,
-                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                            hydrated = editorState.hydrated,
-                            isSyncInProgress = isSyncInProgress,
-                        ),
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(editorState.hydrated, isSyncInProgress),
                         onSelectPreset = ::handleApplyPreset,
                     )
                     val blendStateDesc = if (editorState.morphBlend.active) {
@@ -829,13 +831,13 @@ fun BodyShapeStudioContent(
                         },
                         count = sliders.size,
                         activeCount = modifiedCount,
-                        activeBadgeText = if (modifiedCount > 0) {
-                            stringResource(
-                                ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
-                                modifiedCount,
+                        activeBadgeText = modifiedCount.takeIf { it > 0 }?.let { count ->
+                            val badgeRes = ViewerResourceBridge.pluralResByName(
+                                "world_poser_modified_badge_legend",
+                                "%1\$d modified",
+                                "%1\$d modified",
                             )
-                        } else {
-                            null
+                            pluralStringResource(badgeRes, count, count)
                         },
                         countBadgeTestTag = "shape_cat_count_$category",
                         activeBadgeTestTag = "shape_cat_modified_$category",

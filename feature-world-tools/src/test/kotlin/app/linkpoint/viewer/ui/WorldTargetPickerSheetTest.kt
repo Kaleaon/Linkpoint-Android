@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,19 +20,27 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -423,5 +434,327 @@ class WorldTargetPickerSheetTest {
         assertEquals(TargetPickerFilter.OBJECTS, activeFilter)
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_objects").assertIsSelected()
         val _ = composeRule.onNodeWithTag("world_target_picker_filter_all").assertIsNotSelected()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        (field.get(owner) as MutableStateFlow<T>).value = value
+    }
+
+    private fun currentRecomposeCount(): Long = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
+
+    @Test
+    fun targetPickerPollIntervalMatchesAreaSearchFallbackPoll() {
+        assertEquals(AREA_SEARCH_FALLBACK_POLL_MS, TARGET_PICKER_POLL_INTERVAL_MS)
+        assertEquals(3_000L, TARGET_PICKER_POLL_INTERVAL_MS)
+    }
+
+    @Test
+    fun decorateTargetPickerEntriesPreservesFallbackOrderAndFriendScoping() {
+        val knownAvatarId = UUID(0L, 1001L)
+        val fallbackKnownAvatarId = UUID(0L, 1002L)
+        val propsObjId = UUID(0L, 1003L)
+        val fallbackPropsObjId = UUID(0L, 1004L)
+        val hoverObjId = UUID(0L, 1005L)
+        val unrelatedFriendId = UUID(0L, 1099L)
+
+        val baseEntries = listOf(
+            TargetPickerEntry(
+                localId = 1L,
+                fullId = knownAvatarId,
+                displayName = "Resident #1",
+                isAvatar = true,
+                distanceMeters = 3f,
+                worldPos = Vec3(3f, 0f, 0f),
+            ),
+            TargetPickerEntry(
+                localId = 2L,
+                fullId = fallbackKnownAvatarId,
+                displayName = "Resident #2",
+                isAvatar = true,
+                distanceMeters = 4f,
+                worldPos = Vec3(4f, 0f, 0f),
+            ),
+            TargetPickerEntry(
+                localId = 3L,
+                fullId = propsObjId,
+                displayName = "Hover Label",
+                isAvatar = false,
+                distanceMeters = 5f,
+                worldPos = Vec3(5f, 0f, 0f),
+                hasHoverText = true,
+            ),
+            TargetPickerEntry(
+                localId = 4L,
+                fullId = null,
+                displayName = "Object #4",
+                isAvatar = false,
+                distanceMeters = 6f,
+                worldPos = Vec3(6f, 0f, 0f),
+            ),
+            TargetPickerEntry(
+                localId = 5L,
+                fullId = hoverObjId,
+                displayName = "Hover Sign",
+                isAvatar = false,
+                distanceMeters = 7f,
+                worldPos = Vec3(7f, 0f, 0f),
+                hasHoverText = true,
+            ),
+        )
+
+        val friends = listOf(
+            Friend(id = knownAvatarId, name = "Scoped Friend", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = propsObjId, name = "Not An Avatar", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = unrelatedFriendId, name = "Far Away Friend", online = true, rightsGiven = 0, rightsHas = 0),
+        )
+        val visibleAvatarIds = baseEntries.mapNotNullTo(HashSet()) { if (it.isAvatar) it.fullId else null }
+        val visibleFriendIds = filterFriendIdsForVisibleAvatars(friends, visibleAvatarIds)
+        assertEquals(setOf(knownAvatarId), visibleFriendIds)
+
+        val decorated = decorateTargetPickerEntries(
+            baseEntries = baseEntries,
+            scopedKnownNames = mapOf(
+                knownAvatarId to "Scoped Known Avatar",
+                fallbackKnownAvatarId to "   ",
+            ),
+            scopedObjectProperties = mapOf(
+                knownAvatarId to ObjectInspectInfo(objectId = knownAvatarId, name = "Must Not Apply To Avatar"),
+                propsObjId to ObjectInspectInfo(objectId = propsObjId, name = "Scoped Prop Chair"),
+                hoverObjId to ObjectInspectInfo(objectId = hoverObjId, name = "   "),
+            ),
+            visibleFriendIds = visibleFriendIds,
+            fallbackNameLookup = { id ->
+                when (id) {
+                    knownAvatarId -> "Fallback Should Lose"
+                    fallbackKnownAvatarId -> "Fallback Known Avatar"
+                    else -> null
+                }
+            },
+            fallbackInspectLookup = { localId, _ ->
+                when (localId) {
+                    3L -> ObjectInspectInfo(objectId = propsObjId, name = "Fallback Prop Should Lose")
+                    4L -> ObjectInspectInfo(objectId = fallbackPropsObjId, name = "LocalId Cached Object")
+                    else -> null
+                }
+            },
+        )
+
+        assertEquals("Scoped Known Avatar", decorated[0].displayName)
+        assertTrue(decorated[0].isFriend)
+        assertEquals("Fallback Known Avatar", decorated[1].displayName)
+        assertFalse(decorated[1].isFriend)
+        assertEquals("Scoped Prop Chair", decorated[2].displayName)
+        assertFalse(decorated[2].isFriend)
+        assertEquals("LocalId Cached Object", decorated[3].displayName)
+        assertEquals("Hover Sign", decorated[4].displayName)
+    }
+
+    @Test
+    fun worldTargetPickerSheetIgnoresUnrelatedMetadataAndReflectsVisibleUpdatesImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val session = app.host.session
+        val visibleAvatarId = UUID(0L, 7101L)
+        val visibleObjectId = UUID(0L, 7102L)
+        val unrelatedAvatarId = UUID(0L, 7901L)
+        val unrelatedObjectId = UUID(0L, 7902L)
+        val unrelatedFriendId = UUID(0L, 7903L)
+
+        session.scene.clear()
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(session, "_knownNames", mapOf(visibleAvatarId to "Initial Avatar"))
+        setSessionFlow(
+            session,
+            "_objectProperties",
+            mapOf(visibleObjectId to ObjectInspectInfo(objectId = visibleObjectId, name = "Initial Lamp")),
+        )
+        setSessionFlow(session, "_friends", emptyList<Friend>())
+
+        session.scene.putForTest(
+            SimObject(
+                localId = 7101L,
+                fullId = visibleAvatarId,
+                pcode = PCode.AVATAR,
+                position = Vec3(131f, 128f, 25f),
+            ),
+        )
+        session.scene.putForTest(
+            SimObject(
+                localId = 7102L,
+                fullId = visibleObjectId,
+                pcode = PCode.PRIM,
+                position = Vec3(133f, 128f, 25f),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(360.dp).height(640.dp)) {
+                    WorldTargetPickerSheet(
+                        host = app.host,
+                        onSelectTarget = {},
+                        onOpenAreaSearch = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Initial Avatar", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Initial Lamp", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val baselineCount = currentRecomposeCount()
+
+        // Unrelated region-wide metadata updates must not recompose WorldTargetPickerSheet or rescan SceneStore.
+        setSessionFlow(
+            session,
+            "_knownNames",
+            session.knownNames.value + (unrelatedAvatarId to "Unrelated Resident"),
+        )
+        setSessionFlow(
+            session,
+            "_objectProperties",
+            session.objectProperties.value + (
+                unrelatedObjectId to ObjectInspectInfo(objectId = unrelatedObjectId, name = "Unrelated Tree")
+                ),
+        )
+        setSessionFlow(
+            session,
+            "_friends",
+            listOf(Friend(id = unrelatedFriendId, name = "Unrelated Friend", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Unrelated knownNames, objectProperties, and friends updates must trigger 0 recompositions",
+            baselineCount,
+            currentRecomposeCount(),
+        )
+
+        // Updating metadata for visible entries must reflect immediately.
+        setSessionFlow(
+            session,
+            "_knownNames",
+            session.knownNames.value + (visibleAvatarId to "Renamed Avatar"),
+        )
+        setSessionFlow(
+            session,
+            "_objectProperties",
+            session.objectProperties.value + (
+                visibleObjectId to ObjectInspectInfo(objectId = visibleObjectId, name = "Renamed Lamp")
+                ),
+        )
+        setSessionFlow(
+            session,
+            "_friends",
+            session.friends.value + Friend(id = visibleAvatarId, name = "Renamed Avatar", online = true, rightsGiven = 0, rightsHas = 0),
+        )
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Renamed Avatar", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Renamed Lamp", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Friend", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("world_target_picker_row_7101").assertTextContains("Renamed Avatar", substring = true)
+        val _ = composeRule.onNodeWithTag("world_target_picker_row_7101").assertTextContains("Friend", substring = true)
+        val _ = composeRule.onNodeWithTag("world_target_picker_row_7102").assertTextContains("Renamed Lamp", substring = true)
+    }
+
+    @Test
+    fun worldTargetPickerSheetCoalescesStructuralRevisionBurstsWithin150Ms() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val session = app.host.session
+        val initialObjId = UUID(0L, 8101L)
+
+        session.scene.clear()
+        setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(session, "_knownNames", emptyMap<UUID, String>())
+        setSessionFlow(
+            session,
+            "_objectProperties",
+            mapOf(initialObjId to ObjectInspectInfo(objectId = initialObjId, name = "Anchor Bench")),
+        )
+        setSessionFlow(session, "_friends", emptyList<Friend>())
+
+        session.scene.putForTest(
+            SimObject(
+                localId = 8101L,
+                fullId = initialObjId,
+                pcode = PCode.PRIM,
+                position = Vec3(129f, 128f, 25f),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(360.dp).height(640.dp)) {
+                    WorldTargetPickerSheet(
+                        host = app.host,
+                        onSelectTarget = {},
+                        onOpenAreaSearch = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        // Initial structuralRevision publishes immediately without waiting for the 150 ms window.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Anchor Bench", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val recomposeCountBeforeBurst = currentRecomposeCount()
+
+        // Emit a burst of 8 structural additions in rapid succession inside one 150 ms window.
+        // Place Burst Crate 8 immediately after Anchor Bench so LazyColumn scroll anchoring keeps it visible.
+        val propsUpdate = LinkedHashMap(session.objectProperties.value)
+        for (i in 1..8) {
+            val burstId = UUID(0L, 8200L + i)
+            propsUpdate[burstId] = ObjectInspectInfo(objectId = burstId, name = "Burst Crate $i")
+            session.scene.putForTest(
+                SimObject(
+                    localId = 8200L + i,
+                    fullId = burstId,
+                    pcode = PCode.PRIM,
+                    position = Vec3(130f + (8 - i) * 0.5f, 128f, 25f),
+                ),
+            )
+        }
+        setSessionFlow(session, "_objectProperties", propsUpdate)
+
+        // Advance past the 150 ms coalescing window so the trailing structuralRevision flushes.
+        composeRule.mainClock.advanceTimeBy(AREA_SEARCH_DEBOUNCE_MS + 50L)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Burst Crate 8", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        val recomposeDelta = currentRecomposeCount() - recomposeCountBeforeBurst
+        assertTrue(
+            "Expected 8 structuralRevision updates to coalesce into far fewer than 8 recompositions, got $recomposeDelta",
+            recomposeDelta <= 4L,
+        )
+        val _ = composeRule.onNodeWithTag("world_target_picker_row_8208").assertTextContains("Burst Crate 8", substring = true)
     }
 }

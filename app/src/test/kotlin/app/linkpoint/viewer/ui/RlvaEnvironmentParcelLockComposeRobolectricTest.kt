@@ -299,7 +299,10 @@ class RlvaEnvironmentParcelLockComposeRobolectricTest {
                     clearActiveSelection = {},
                     clearSearchAndFilters = {},
                     applyFindOriginalResolution = {},
-                    runMutation = { label, _ -> recordedMutations += label },
+                    runMutation = { label, _ ->
+                        recordedMutations += label
+                        null
+                    },
                     onPasteClipboard = {},
                     onPasteClipboardAsLink = {},
                     runBulkOperation = { _, _, _, _, _ -> },

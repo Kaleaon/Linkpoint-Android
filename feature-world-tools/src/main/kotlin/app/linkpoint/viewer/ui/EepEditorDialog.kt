@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,12 +31,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,7 +50,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -75,7 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -193,6 +190,7 @@ fun EepEditorDialog(
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
     scopedApplyTarget: EepAdminScope? = null,
+    onDismissGuardStateChange: ((canDismiss: Boolean, isWorking: Boolean) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -604,6 +602,9 @@ fun EepEditorDialog(
         }
     }
     RegisterDockedToolDismissGuard(canDismissNow)
+    LaunchedEffect(working, isDirty, onDismissGuardStateChange) {
+        onDismissGuardStateChange?.invoke(!working && !isDirty, working)
+    }
 
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(FeatureWorldToolsR.string.world_eep_subtitle_parcel, it)
@@ -984,11 +985,7 @@ fun EepEditorDialog(
     }
 
     if (showDiscardConfirm) {
-        ConfirmDestructiveDialog(
-            title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
-            message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
-            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
-            dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        EepDiscardConfirmDialog(
             onConfirm = {
                 showDiscardConfirm = false
                 isTimelinePlaying = false
@@ -997,10 +994,25 @@ fun EepEditorDialog(
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
-            confirmTestTag = "eep_discard_confirm",
-            dismissTestTag = "eep_discard_cancel",
         )
     }
+}
+
+@Composable
+private fun EepDiscardConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
+        message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
+        confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
+        dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "eep_discard_confirm",
+        dismissTestTag = "eep_discard_cancel",
+    )
 }
 
 @Composable
@@ -1424,103 +1436,6 @@ private fun resolveTextureSlotLabel(
 }
 
 @Composable
-internal fun EepTexturePickerRow(
-    slotLabel: String,
-    currentLabel: String,
-    icon: ImageVector,
-    tagPrefix: String,
-    enabled: Boolean,
-    onPick: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag(tagPrefix),
-        containerColor = cs.surfaceContainerLow,
-        contentPadding = density.rowContentPadding,
-        enabled = enabled,
-    ) {
-        val rowCs = MaterialTheme.colorScheme
-        AdaptiveContentActionRow(
-            horizontalSpacing = density.listSpacing,
-            verticalSpacing = density.compactSpacing,
-            content = {
-                ThemedSurface(
-                    modifier = Modifier.size(36.dp),
-                    containerColor = rowCs.surfaceContainerHighest,
-                    enabled = enabled,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(density.listSpacing))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(
-                        text = slotLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = rowCs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = currentLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = rowCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("${tagPrefix}_value"),
-                    )
-                }
-            },
-            actions = {
-                ThemedButton(
-                    onClick = onPick,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = density.textButtonContentPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_pick"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_eep_texture_pick),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onReset,
-                    enabled = enabled,
-                    modifier = Modifier.testTag("${tagPrefix}_reset"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Restart,
-                        contentDescription = stringResource(
-                            FeatureWorldToolsR.string.world_eep_texture_reset_cd,
-                            slotLabel,
-                        ),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            },
-        )
-    }
-}
-
-@Composable
 private fun EepDayCycleTabContent(
     draft: EepDraftState,
     isPlaying: Boolean,
@@ -1911,24 +1826,30 @@ fun EepSaveToInventoryDialog(
                 .worldTextInputFocus(host.worldInput)
                 .testTag("eep_asset_name_input"),
         )
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-        ) {
-            listOf(
-                Triple(0, FeatureWorldToolsR.string.enum_eep_tab_day_cycle, "eep_save_target_day_cycle"),
-                Triple(1, FeatureWorldToolsR.string.enum_eep_tab_sky, "eep_save_target_sky"),
-                Triple(2, FeatureWorldToolsR.string.enum_eep_tab_water, "eep_save_target_water"),
-            ).forEach { (idx, labelRes, tag) ->
-                ThemedChip(
-                    selected = saveTargetIndex == idx,
-                    onClick = { onSelectSaveTarget(idx) },
-                    label = { Text(stringResource(labelRes)) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(tag),
-                )
-            }
-        }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = 0,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_day_cycle),
+                    testTag = "eep_save_target_day_cycle",
+                ),
+                ThemedSegmentedOption(
+                    value = 1,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_sky),
+                    testTag = "eep_save_target_sky",
+                ),
+                ThemedSegmentedOption(
+                    value = 2,
+                    label = stringResource(FeatureWorldToolsR.string.enum_eep_tab_water),
+                    testTag = "eep_save_target_water",
+                ),
+            ),
+            selectedValue = saveTargetIndex,
+            onSelect = onSelectSaveTarget,
+            role = Role.RadioButton,
+            compact = true,
+            minTouchTargetHeight = 48.dp,
+        )
     }
 }
 

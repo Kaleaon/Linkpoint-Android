@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -64,14 +65,17 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.TelemetryPauseController
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.chromeElevationFor
+import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -521,7 +525,54 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
         )
         assertEquals(0.dp, standardBudget.baseHeaderHeight)
-        assertEquals(79.dp, standardBudget.extraFixedHeight)
+        // 3dp accent + (20dp chrome + 48dp 3x16dp rows + 48dp pause toggle + 2dp outer gap) + 8dp rail gaps = 129dp
+        assertEquals(129.dp, standardBudget.extraFixedHeight)
+
+        val pausedStandardBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            isTelemetryPaused = true,
+        )
+        assertEquals(0.dp, pausedStandardBudget.baseHeaderHeight)
+        // Paused adds 6dp badge padding + 16dp labelSmall line + 2dp outer gap = +24dp => 153dp
+        assertEquals(153.dp, pausedStandardBudget.extraFixedHeight)
+
+        // Negative, unspecified, or non-finite outerItemGap sanitizes to 0.dp.
+        val zeroGapLive = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            outerItemGap = 0.dp,
+        )
+        assertEquals(127.dp, zeroGapLive.extraFixedHeight)
+        assertEquals(
+            zeroGapLive,
+            resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                outerItemGap = (-4).dp,
+            ),
+        )
+        assertEquals(
+            zeroGapLive,
+            resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                outerItemGap = Dp.Unspecified,
+            ),
+        )
+        assertEquals(
+            zeroGapLive,
+            resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                outerItemGap = Dp.Infinity,
+            ),
+        )
 
         val tabletMetrics = computeFitRailMetrics(
             availableHeight = 785.dp,
@@ -542,7 +593,17 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
         )
         assertEquals(48.dp, mergedBudget.baseHeaderHeight)
         assertEquals(48.dp, mergedBudget.minHeaderHeight)
-        assertEquals(84.dp, mergedBudget.extraFixedHeight)
+        assertEquals(134.dp, mergedBudget.extraFixedHeight)
+
+        val pausedMergedBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+            isTelemetryPaused = true,
+        )
+        assertEquals(48.dp, pausedMergedBudget.baseHeaderHeight)
+        assertEquals(48.dp, pausedMergedBudget.minHeaderHeight)
+        assertEquals(158.dp, pausedMergedBudget.extraFixedHeight)
 
         for (viewportHeight in listOf(360.dp, 390.dp)) {
             val compactMetrics = computeFitRailMetrics(
@@ -1034,11 +1095,11 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        // Default 16dp labelSmall lineHeight, 20dp strip chrome:
-        // 1.5x => 20 + ceil(16 * 3 * 2 * 1.5) = 164dp strip => 3 + 164 + 8 = 175dp
-        // 2.0x => 20 + ceil(16 * 3 * 2 * 2.0) = 212dp strip => 3 + 212 + 8 = 223dp
-        assertEquals(175.dp, scale15Standard.extraFixedHeight)
-        assertEquals(223.dp, scale20Standard.extraFixedHeight)
+        // Default 16dp labelSmall lineHeight, 20dp strip chrome, 48dp pause toggle + 2dp outerItemGap:
+        // 1.5x live => 20 + ceil(16 * 3 * 2 * 1.5) + 50 = 214dp strip => 3 + 214 + 8 = 225dp
+        // 2.0x live => 20 + ceil(16 * 3 * 2 * 2.0) + 50 = 262dp strip => 3 + 262 + 8 = 273dp
+        assertEquals(225.dp, scale15Standard.extraFixedHeight)
+        assertEquals(273.dp, scale20Standard.extraFixedHeight)
 
         val scale15Merged = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
@@ -1052,10 +1113,38 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             dividerThickness = 1.dp,
             fontScale = 2.0f,
         )
-        assertEquals(180.dp, scale15Merged.extraFixedHeight)
-        assertEquals(228.dp, scale20Merged.extraFixedHeight)
+        assertEquals(230.dp, scale15Merged.extraFixedHeight)
+        assertEquals(278.dp, scale20Merged.extraFixedHeight)
 
-        // Large Type (labelSmall.lineHeight = 22.sp) reserves >= 214dp at 1.5x and >= 280dp at 2.0x.
+        // Paused adds 6dp badge vertical padding + ceil(labelLineHeight * fontScale) + 2dp outerItemGap:
+        // 1.0x paused => 129 + 24 = 153dp, 1.5x paused => 225 + 32 = 257dp, 2.0x paused => 273 + 40 = 313dp
+        val scale10Paused = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.0f,
+            isTelemetryPaused = true,
+        )
+        val scale15Paused = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.5f,
+            isTelemetryPaused = true,
+        )
+        val scale20Paused = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 2.0f,
+            isTelemetryPaused = true,
+        )
+        assertEquals(153.dp, scale10Paused.extraFixedHeight)
+        assertEquals(257.dp, scale15Paused.extraFixedHeight)
+        assertEquals(313.dp, scale20Paused.extraFixedHeight)
+
+        // Large Type (labelSmall.lineHeight = 22.sp) reserves 264dp live / 305dp paused at 1.5x
+        // and 330dp live / 382dp paused at 2.0x.
         val largeType15 = resolveCyberpunkRailChromeBudget(
             baseGap = 4.dp,
             mergeHeaderIntoRail = false,
@@ -1072,8 +1161,28 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             labelLineHeight = 22.dp,
             stripChromeHeight = 16.dp,
         )
-        assertEquals(214.dp, largeType15.extraFixedHeight - 11.dp)
-        assertEquals(280.dp, largeType20.extraFixedHeight - 11.dp)
+        val largeType15Paused = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 1.5f,
+            labelLineHeight = 22.dp,
+            stripChromeHeight = 16.dp,
+            isTelemetryPaused = true,
+        )
+        val largeType20Paused = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+            fontScale = 2.0f,
+            labelLineHeight = 22.dp,
+            stripChromeHeight = 16.dp,
+            isTelemetryPaused = true,
+        )
+        assertEquals(264.dp, largeType15.extraFixedHeight - 11.dp)
+        assertEquals(330.dp, largeType20.extraFixedHeight - 11.dp)
+        assertEquals(305.dp, largeType15Paused.extraFixedHeight - 11.dp)
+        assertEquals(382.dp, largeType20Paused.extraFixedHeight - 11.dp)
 
         // At an intermediate available height where 1.0x fits without compression,
         // 1.5x and 2.0x scaled budgets trigger compression / scrolling earlier.
@@ -2838,5 +2947,132 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                 )
             }
         }
+    }
+
+    private fun assertLandscapeTabletCyberpunkRailDoesNotClip(
+        viewportWidthDp: Int,
+        viewportHeightDp: Int,
+    ) {
+        var reducedMotionPaused by mutableStateOf(false)
+        val previousScale = ReducedMotionTestHarness.enableOsReducedMotion()
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                val effectivePaused = resolveEffectiveTelemetryPaused(
+                    override = if (reducedMotionPaused) null else false,
+                    reducedMotionEnabled = reducedMotionPaused,
+                )
+                val telemetryController = remember(effectivePaused, reducedMotionPaused) {
+                    TelemetryPauseController(
+                        isPaused = effectivePaused,
+                        isPausedByReducedMotionDefault = reducedMotionPaused,
+                        onSetPaused = { paused -> reducedMotionPaused = paused },
+                    )
+                }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 1f),
+                    LocalTelemetryPauseController provides telemetryController,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.requireByKey("cyber_ice"),
+                        layout = LayoutPacks.CYBERPUNK,
+                    ) {
+                        Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                            CyberpunkShell(
+                                state = makeState(
+                                    isWide = true,
+                                    viewportWidthDp = viewportWidthDp.dp,
+                                    telemetry = ShellTelemetrySummary(
+                                        fps = 60,
+                                        simStatus = resolveShellSimStatus(
+                                            ConnectionState.CONNECTED,
+                                            SimTelemetry(simFps = 45f, timeDilation = 1f, updatedAtMs = 1_000L),
+                                        ),
+                                        regionName = "Ahern",
+                                        connectionState = ConnectionState.CONNECTED,
+                                    ),
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (pausedMode in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    reducedMotionPaused = pausedMode
+                }
+                composeRule.waitForIdle()
+
+                val modeLabel = if (pausedMode) "reduced-motion paused" else "live"
+                val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+
+                if (pausedMode) {
+                    val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry_paused_badge").assertExists()
+                } else {
+                    composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry_paused_badge").assertDoesNotExist()
+                }
+
+                for (dest in NavDestination.ALL_ITEMS) {
+                    val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    val _ = tabNode.performScrollTo()
+                    composeRule.waitForIdle()
+                    val tabBounds = tabNode.getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Tab ${dest.name} ($tabBounds) must stay vertically inside rail ($railBounds) at ${viewportWidthDp}x$viewportHeightDp ($modeLabel)",
+                        tabBounds.top >= railBounds.top - 0.5.dp &&
+                            tabBounds.bottom <= railBounds.bottom + 0.5.dp &&
+                            tabBounds.height >= 48.dp - 0.5.dp,
+                    )
+                }
+
+                if (pausedMode) {
+                    val badgeNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry_paused_badge")
+                    val _ = badgeNode.performScrollTo()
+                    composeRule.waitForIdle()
+                    val badgeBounds = badgeNode.getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Paused badge ($badgeBounds) must stay vertically inside rail ($railBounds) at ${viewportWidthDp}x$viewportHeightDp ($modeLabel)",
+                        badgeBounds.top >= railBounds.top - 0.5.dp &&
+                            badgeBounds.bottom <= railBounds.bottom + 0.5.dp &&
+                            badgeBounds.height > 0.dp,
+                    )
+                }
+
+                val pauseToggleNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry_pause_toggle")
+                val _ = pauseToggleNode.performScrollTo()
+                composeRule.waitForIdle()
+                val pauseToggleBounds = pauseToggleNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Pause toggle ($pauseToggleBounds) must stay vertically inside rail ($railBounds) at ${viewportWidthDp}x$viewportHeightDp ($modeLabel)",
+                    pauseToggleBounds.top >= railBounds.top - 0.5.dp &&
+                        pauseToggleBounds.bottom <= railBounds.bottom + 0.5.dp &&
+                        pauseToggleBounds.height >= 48.dp - 0.5.dp,
+                )
+            }
+        } finally {
+            ReducedMotionTestHarness.restoreOsReducedMotion(previousScale)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeTablet1024x768_cyberpunkRailTabsAndPauseToggleDoNotClipInLiveOrPausedState() {
+        assertLandscapeTabletCyberpunkRailDoesNotClip(
+            viewportWidthDp = 1024,
+            viewportHeightDp = 768,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeTablet1280x800_cyberpunkRailTabsAndPauseToggleDoNotClipInLiveOrPausedState() {
+        assertLandscapeTabletCyberpunkRailDoesNotClip(
+            viewportWidthDp = 1280,
+            viewportHeightDp = 800,
+        )
     }
 }

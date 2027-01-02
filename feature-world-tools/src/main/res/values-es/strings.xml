@@ -843,6 +843,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">Las tarifas superan tu límite L$ aprobado. Edita el elemento para aprobar.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Las tarifas de subida (L$%1$d) superan tu límite de L$ aprobado. Edita el elemento en cola para aprobarlo.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">No se pudo leer el archivo .pfs en cola.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">Las actualizaciones en el lugar de prims activos requieren aprobación. Abre Editar para permitirlas y vuelve a intentarlo.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronización interrumpida. Reintenta para reanudar sin duplicar prims.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Los permisos de parcela, impacto de terreno o RLVa bloquearon esta construcción.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">No estás en la región objetivo para esta construcción.</string>
@@ -1447,11 +1448,13 @@
     <string name="settings_estate_unnamed">Propiedad sin nombre</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Desactivado en dispositivos limitados mientras el resplandor está restringido</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Activa Brillo / Bloom arriba para aplicar la intensidad del resplandor</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">En pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_draw_distance_label">Distancia de dibujado</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_god_rays_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_god_rays_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_max_local_lights_auto">Automático</string>
     <string name="settings_graphics_max_local_lights_label">Máx. de luces locales</string>
@@ -1459,21 +1462,29 @@
     <string name="settings_graphics_max_local_lights_summary">Limita las luces cercanas del mundo. Ponlo en Desactivado (0) para desactivar las luces del mundo manteniendo activa la luz de estudio de Phototools.</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Ahorro de batería activo — los controles de rayos solares, aurora y bloom están en pausa hasta desactivarlo.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nivel de dispositivo limitado activo — los controles de rayos solares, aurora y bloom están desactivados para proteger los FPS.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">Regulador de fotogramas en modo Ahorro — los controles de rayos solares, aurora y bloom están en pausa para proteger el ritmo de fotogramas.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protección térmica activa — los controles de rayos solares, aurora y bloom están en pausa hasta que el dispositivo se enfríe.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nivel de dispositivo limitado activo — TAA, 4x MSAA, SSAO y SSR están desactivados; Ninguno y FXAA siguen disponibles en Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Ahorro de batería activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta desactivarlo.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gota para proteger los FPS.</item>
+        <item quantity="many">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</item>
+        <item quantity="other">Nivel de dispositivo limitado activo — los controles de clima siguen disponibles con la precipitación limitada a %1$d gotas para proteger los FPS.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modo de juego (Batería) activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta salir del modo Batería.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">Regulador de fotogramas en modo Ahorro — los controles de precipitación, viento, relámpagos y refugio están en pausa para proteger el ritmo de fotogramas.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Ahorro de energía del sistema activo — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta desactivarlo.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">Protección térmica activa — los controles de precipitación, viento, relámpagos y refugio están en pausa hasta que el dispositivo se enfríe.</string>
     <string name="settings_graphics_render_attached_lights_summary">Renderiza luces llevadas por avatares, como luces faciales y lámparas de mano. Las luces del HUD siempre se excluyen.</string>
     <string name="settings_graphics_render_attached_lights_title">Luces adjuntas (luces faciales)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están restringidos</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssr_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
     <string name="settings_graphics_ssr_summary_gles">Los reflejos en espacio de pantalla requieren OpenGL ES 3.0+ (no disponibles en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_ssr_summary_thermal">En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_land_experiences_add_button">Añadir experiencia</string>
     <string name="settings_land_experiences_add_by_uuid">Añadir por UUID</string>
@@ -3241,14 +3252,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_passport_button">Pasaporte</string>
     <string name="world_map_passport_continent_bellisseria">Continente Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Continente principal</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d regiones</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d región</item>
+        <item quantity="many">%1$s: %2$d / %3$d regiones</item>
+        <item quantity="other">%1$s: %2$d / %3$d regiones</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Progreso por continente</string>
     <string name="world_map_passport_open_cd">Abrir pasaporte de exploración</string>
     <string name="world_map_passport_recent_trail_empty">Aún no hay regiones visitadas registradas. Explora regiones para completar tu pasaporte.</string>
     <string name="world_map_passport_recent_trail_heading">Recorrido reciente</string>
     <string name="world_map_passport_title">Pasaporte de exploración</string>
     <string name="world_map_passport_total_visits_label">Visitas totales</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, cuadrícula %2$d, %3$d, visitada %4$d vez</item>
+        <item quantity="many">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+        <item quantity="other">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Regiones únicas</string>
     <string name="world_map_photo_memory_captured_at">Capturada el %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
@@ -3603,6 +3622,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA y SSR se detienen mientras que el Guardabosques está activo.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR y FXAA requieren OpenGL ES 3.0+; 4x MSAA sigue disponible en OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO y SSR siguen activos en OpenGL ES 3.0; TAA requiere Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA y SSR están en pausa mientras el regulador de fotogramas está en modo Ahorro.</string>
     <string name="world_phototools_quality_overrides">Resuelve la calidad de la instantánea</string>
     <string name="world_phototools_quality_ssao_label">Oclusión ambiental (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflexiones para instantáneas (requiere el Sky dinámico IBL)</string>

@@ -807,6 +807,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">既存のライブプリムのインプレース更新には承認が必要です。「編集」を開いて許可してから再試行してください。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
@@ -1407,11 +1408,13 @@
     <string name="settings_estate_unnamed">名称未設定のエステート</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_draw_distance_label">描画距離</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_max_local_lights_auto">自動</string>
     <string name="settings_graphics_max_local_lights_label">最大ローカルライト数</string>
@@ -1419,21 +1422,27 @@
     <string name="settings_graphics_max_local_lights_summary">近くのワールドライト数を制限します。オフ (0) にするとフォトツールのスタジオライトを維持したままワールドライトを無効にします。</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">フレームガバナーが節約モードです — フレームペーシングを保護するため、ゴッドレイ、オーロラ、ブルームの操作は一時停止しています。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">熱保護が有効です — 端末が冷めるまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">ゲームモード（バッテリー）が有効です — バッテリーモードを解除するまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">フレームガバナーが節約モードです — フレームペーシングを保護するため、降水、風、雷、シェルターの操作は一時停止しています。</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS省電力モードが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">熱保護が有効です — 端末が冷めるまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <string name="settings_graphics_render_attached_lights_summary">フェイスライトや手持ちランプなど、アバターに装着されたライトを描画します。HUDライトは常に除外されます。</string>
     <string name="settings_graphics_render_attached_lights_title">装着ライト（フェイスライト）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_ssr_summary_battery_saver">フレームペーシングを保護するため、バッテリーセーバー有効時は一時停止します</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_ssr_summary_gles">スクリーンスペース反射には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_ssr_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
     <string name="settings_land_experiences_add_button">エクスペリエンスを追加</string>
     <string name="settings_land_experiences_add_by_uuid">UUIDで追加</string>
@@ -3081,14 +3090,18 @@
     <string name="world_map_passport_button">パスポート</string>
     <string name="world_map_passport_continent_bellisseria">ベリセリア</string>
     <string name="world_map_passport_continent_mainland">メインランド</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d リージョン</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s: %2$d / %3$d リージョン</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">大陸の達成状況</string>
     <string name="world_map_passport_open_cd">探索パスポートを開く</string>
     <string name="world_map_passport_recent_trail_empty">訪問済みのリージョンはまだ記録されていません。探索してパスポートを充実させましょう。</string>
     <string name="world_map_passport_recent_trail_heading">最近の軌跡</string>
     <string name="world_map_passport_title">探索パスポート</string>
     <string name="world_map_passport_total_visits_label">総訪問回数</string>
-    <string name="world_map_passport_trail_item_cd">%1$s、グリッド %2$d、%3$d、%4$d回訪問</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s、グリッド %2$d、%3$d、%4$d回訪問</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">訪問リージョン数</string>
     <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
@@ -3425,6 +3438,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
     <string name="world_phototools_quality_es2_note">SSAO、SSR、FXAA には OpenGL ES 3.0+ が必要です。OpenGL ES 2.0 でも 4x MSAA は利用できます。</string>
     <string name="world_phototools_quality_gles_note">OpenGL ES 3.0 では FXAA、4x MSAA、SSAO、SSR が有効です。TAA には Filament PBR が必要です。</string>
+    <string name="world_phototools_quality_governor_conserve_note">フレームガバナーが節約モードの間、SSAO・TAA・SSR は一時停止しています。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>

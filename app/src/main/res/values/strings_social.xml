@@ -202,7 +202,6 @@
     <string name="radar_band_far">out of range</string>
     <string name="radar_band_shout">shout</string>
     <string name="radar_band_whisper">whisper</string>
-    <string name="radar_clear_filters">Clear filters</string>
     <string name="radar_estate_ban_confirm_message">Add %1$s to the estate ban list and evict them from the entire estate?</string>
     <string name="radar_estate_ban_confirm_title">Estate Ban Resident?</string>
     <string name="radar_filter_all">All</string>
@@ -287,7 +286,6 @@
     <string name="social_contact_sets_no_friends_in_set">No friends in “%1$s” match this filter.</string>
     <string name="social_contact_sets_save">Save</string>
     <string name="social_contact_sets_title">Contact Sets</string>
-    <string name="social_contacts_add_manual_section">Or enter resident details</string>
     <string name="social_group_notice_meta_from">From %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · From %2$s</string>
     <string name="social_group_tab_titles">Titles</string>

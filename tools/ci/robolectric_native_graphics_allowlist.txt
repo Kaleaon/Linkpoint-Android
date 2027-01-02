@@ -171,7 +171,7 @@ feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryCreateMenuAnd
 feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryDialogsRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/InventoryDualPaneAndMultiWindowUiTest.kt
 feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryHeaderAndFilterSheetUiTest.kt
-feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheetRobolectricTest.kt
+app/src/test/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheetRobolectricTest.kt
 feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorRobolectricTest.kt
 feature-inventory/src/test/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerUiTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheetRobolectricTest.kt

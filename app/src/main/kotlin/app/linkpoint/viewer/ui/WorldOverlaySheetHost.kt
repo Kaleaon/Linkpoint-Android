@@ -54,7 +54,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     with(boxScope) {
         with(metrics) {
             val activeToolbarPickerEdge = toolbarButtonsPickerEdge
-            if (activeToolbarPickerEdge != null) {
+            if (activeToolbarPickerEdge != null && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 HudToolbarToyboxSheet(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
@@ -369,11 +369,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.GRIEF_GUARD_TRAY -> {
-                                        val evidenceRevision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
                                         val evidenceAccountScope = host.activeEvidenceAccountScope()
-                                        val evidenceCount = remember(evidenceRevision, evidenceAccountScope) {
-                                            host.incidentEvidenceLockerStore.loadDossiers(evidenceAccountScope).size
-                                        }
+                                        val evidenceDossiers by remember(evidenceAccountScope) {
+                                            host.incidentEvidenceLockerStore.observeDossiers(evidenceAccountScope)
+                                        }.collectAsStateWithLifecycle()
+                                        val evidenceCount = evidenceDossiers.size
                                         GriefGuardQuarantineTraySheet(
                                             panicShield = griefPanicShield,
                                             griefGuardState = griefGuardState,
@@ -563,9 +563,25 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    allowVoiceCaptions: Boolean = true,
+): Boolean = allowVoiceCaptions && supported && enabled && (voiceConnected || hasTranscript) &&
     !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+
+internal fun WorldScreenState.shouldShowLiveCaptionsOverlayFor(
+    liveCaptionState: app.linkpoint.viewer.voice.VoiceCaptionState,
+    liveVoiceState: app.linkpoint.core.voice.VoiceSessionState,
+): Boolean = shouldShowLiveCaptionsOverlay(
+    supported = liveCaptionState.supported,
+    enabled = liveCaptionState.enabled,
+    voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+    hasTranscript = liveCaptionState.hasTranscript,
+    zenMode = zenMode,
+    camControlsExpanded = camControlsExpanded,
+    hud2dEditLayoutMode = hud2dEditLayoutMode,
+    activeToolPresentationMode = activeTool.presentationMode,
+    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
+)
 
 internal fun shouldShowLiveCaptionsPlaceholder(
     supported: Boolean,

@@ -7,10 +7,13 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
+@IgnorableReturnValue
 fun launchInventoryMutation(
     ctx: Context,
     uiScope: CoroutineScope,
@@ -19,16 +22,18 @@ fun launchInventoryMutation(
     isConnected: () -> Boolean = { true },
     onSuccess: (() -> Unit)? = null,
     block: suspend () -> Unit,
-) {
+): Job? {
     with(uiState) {
-        if (!isConnected() || mutationBusy || !uiScope.isActive) return
+        if (!isConnected() || mutationBusy || !uiScope.isActive) return null
         mutationBusy = true
         error = null
         canRetryInventoryLoad = false
         lastFailedRefreshFolderId = null
-        var launched = false
+        val entered = AtomicBoolean(false)
+        var launchedJob: Job? = null
         try {
-            val _ = uiScope.launch {
+            val job = uiScope.launch {
+                entered.set(true)
                 var succeeded = false
                 try {
                     block()
@@ -44,12 +49,18 @@ fun launchInventoryMutation(
                     onSuccess?.invoke()
                 }
             }
-            launched = true
+            launchedJob = job
+            val _ = job.invokeOnCompletion {
+                if (!entered.get()) {
+                    mutationBusy = false
+                }
+            }
         } finally {
-            if (!launched) {
+            if (launchedJob == null) {
                 mutationBusy = false
             }
         }
+        return launchedJob
     }
 }
 

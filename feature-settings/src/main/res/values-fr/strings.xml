@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
+    <string name="settings_backup_size_unit_bytes">%1$s o</string>
+    <string name="settings_backup_size_unit_kb">%1$s Ko</string>
+    <string name="settings_backup_size_unit_mb">%1$s Mo</string>
     <string name="settings_backup_store_chat_social_summary">Journaux de chat, IM, brouillons de groupe</string>
     <string name="settings_backup_store_chat_social_title">Chat et journaux sociaux</string>
     <string name="settings_backup_store_economy_summary">Grand livre L$, loyers et baux locataires</string>
@@ -457,16 +460,28 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Impossible de déverrouiller le coffre : phrase secrète incorrecte ou archive modifiée.</string>
     <string name="settings_backup_vault_export_desc">Protégez les réglages du viewer et les données locales du résident avec une phrase secrète avant l\'enregistrement.</string>
     <string name="settings_backup_vault_export_title">Exporter un coffre chiffré</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d fichiers · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d fichier · %2$s</item>
+        <item quantity="many">%1$d fichiers · %2$s</item>
+        <item quantity="other">%1$d fichiers · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">8 caractères minimum. Les mots de passe enregistrés et clés d\'appareil ne sont jamais exportés.</string>
     <string name="settings_backup_vault_passphrase_label">Phrase secrète du coffre</string>
     <string name="settings_backup_vault_passphrase_mismatch">Les phrases secrètes ne correspondent pas.</string>
     <string name="settings_backup_vault_restore_desc">Vérifiez les données résident et réglages détectés, puis choisissez quoi appliquer.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Les données résident ont été restaurées avec succès.</string>
-    <string name="settings_backup_vault_restore_success">%1$d réglages et %2$d fichiers de données résident restaurés.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">%1$d réglage et %2$d fichiers de données résident restaurés.</item>
+        <item quantity="many">%1$d réglages et %2$d fichiers de données résident restaurés.</item>
+        <item quantity="other">%1$d réglages et %2$d fichiers de données résident restaurés.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restaurer un coffre chiffré</string>
     <string name="settings_backup_vault_save_button">Enregistrer le coffre (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Réglages du viewer (%1$d sur %2$d catégorie sélectionnée · %3$d entrées)</item>
+        <item quantity="many">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</item>
+        <item quantity="other">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Données locales du résident</string>
     <string name="settings_backup_vault_unlock_button">Déverrouiller le coffre</string>
     <string name="settings_backup_vault_unlock_desc">Saisissez la phrase secrète du coffre pour inspecter et restaurer son contenu.</string>
@@ -911,6 +926,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Actif — précharge des mipmaps basse résolution (32–128px) dans le frustum élargi avant l\'entrée en vue%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">En pause pendant l’économie d’énergie pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Désactivé sur les appareils limités pour garder les chargements de textures dans le budget</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pause lorsque la protection thermique est active pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde et d’avatar.</string>
@@ -919,6 +935,13 @@
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
     <string name="settings_graphics_preset_low_mid">Bas-Moyen</string>
     <string name="settings_graphics_preset_mid_high">Moyen-Élevé</string>
+    <string name="settings_graphics_preset_scope_all">Tout</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Avatar uniquement</string>
+    <string name="settings_graphics_preset_scope_summary_all">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde, de priorité de charge et d’avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Le curseur et les puces de préréglage mettent à jour uniquement les paramètres d’avatar, sans modifier la qualité du monde ni la priorité de charge.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Le curseur et les puces de préréglage mettent à jour uniquement la qualité du monde et la priorité de charge, tout en conservant vos paramètres d’avatar personnalisés.</string>
+    <string name="settings_graphics_preset_scope_title">Portée des préréglages</string>
+    <string name="settings_graphics_preset_scope_world_only">Monde uniquement</string>
     <string name="settings_graphics_preset_texture_cap_notice">Les textures restent plafonnées à %1$dpx sur cet appareil.</string>
     <string name="settings_graphics_preset_ultra">Extrême</string>
     <string name="settings_graphics_progressive_avatar_summary">Charge votre avatar, les résidents proches et les attachements avant le décor</string>
@@ -951,6 +974,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Soleil / Lune + projecteurs</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Les ombres des projecteurs ponctuels sont en pause pendant l’économie d’énergie</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Les ombres des projecteurs ponctuels sont désactivées sur les appareils limités pour préserver la fluidité</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Les ombres des projecteurs sont suspendues lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Les ombres des projecteurs ponctuels sont en pause lorsque la protection thermique est active</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Plafond %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Échelle de résolution des ombres</string>
@@ -964,6 +988,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Les ombres Soleil/Lune sont suspendues lorsque l\'économiseur de batterie est actif</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Les ombres Soleil/Lune OpenGL ES sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Les ombres Soleil/Lune sont limitées à 1 cascade sur les appareils contraints pour préserver la fluidité</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Les ombres Soleil/Lune sont suspendues lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Les ombres Soleil/Lune sont suspendues lorsque la protection thermique est active</string>
     <string name="settings_graphics_shadows_title">Ombres</string>
     <string name="settings_graphics_sky_aurora">Aurores nocturnes et crépusculaires</string>
@@ -985,6 +1010,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Niveau de détail de la télémétrie</string>
     <string name="settings_graphics_vram_budget_label">Mémoire texture GPU (Budget VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Plafonne la mémoire texture GPU décodée avec éviction LRU pour une fluidité mobile optimale</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Les paramètres du monde diffèrent du préréglage %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Les paramètres du monde diffèrent du niveau %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Verrouille Linkpoint en Mode invité sans épinglage d’écran Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Active l’épinglage d’écran Android à l’entrée et le désactive après déverrouillage vérifié.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Épingler l’application pendant le Mode invité</string>
@@ -1241,7 +1268,6 @@
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_accessibility">affichage accessibilité densité compact grand texte fenêtres flottantes bureau réduire animations taille police</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
-    <string name="settings_search_keywords_firebase_account">firebase compte email google connexion cloud profil firestore</string>
     <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire avatar complexité imposteur préréglage thermique complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interface superposition disposition échelle marge zone sûre</string>
     <string name="settings_search_keywords_keyword_alerts">mots-clés alertes discussion surbrillance mention tonalité veille</string>

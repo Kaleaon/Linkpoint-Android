@@ -4476,12 +4476,14 @@ class UiLocalizationCoverageTest {
     fun viewerUiDoesNotIntroduceHardcodedLocaleUsOutsideDiagnosticBlock() {
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
         val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
+        val worldSharedDir = File(repoRoot, "world/src/main/kotlin/app/linkpoint/viewer/world/shared")
         assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
+        assertTrue("world/shared directory must exist: ${worldSharedDir.path}", worldSharedDir.isDirectory)
 
-        val violations = scanLocaleUsViolations(repoRoot, uiDirs)
+        val violations = scanLocaleUsViolations(repoRoot, uiDirs + worldSharedDir)
 
         assertTrue(
-            "Found hardcoded Locale.US in viewer/ui across manifest modules. " +
+            "Found hardcoded Locale.US in viewer/ui or world/shared across manifest modules. " +
                 "Use LocaleFormatters for user-facing text or Locale.ROOT for ASCII protocol/diagnostic formatting. " +
                 "Violations: $violations",
             violations.isEmpty(),
@@ -5196,11 +5198,11 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
         val uiDirs = UiSourceRootManifest.resolveUiDirs(repoRoot)
         val privacyShieldFile = File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
-        val sceneDiagnosticsFile = File(repoRoot, "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val worldSharedDir = File(repoRoot, "world/src/main/kotlin/app/linkpoint/viewer/world/shared")
         val parcelBudgetModelsFile = File(repoRoot, "core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt")
         assertTrue("Manifest UI roots must not be empty", uiDirs.isNotEmpty())
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
-        assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
+        assertTrue("world/shared directory must exist: ${worldSharedDir.path}", worldSharedDir.isDirectory)
         assertTrue("ParcelBudgetModels.kt must exist: ${parcelBudgetModelsFile.path}", parcelBudgetModelsFile.isFile)
 
         val forbiddenPatterns = listOf(
@@ -5220,7 +5222,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
             "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RootSubViewBarHost.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt" to setOf("locale_root"),
@@ -5245,6 +5247,11 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
             "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt",
             "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt",
             "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PlacesRegionTrackerTabContent.kt",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ResidentVaultBackupSheets.kt",
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryMediaPreviewSheet.kt",
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ParcelVenueProfileSheet.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/SoundStudioWaveform.kt",
+            "world/src/main/kotlin/app/linkpoint/viewer/world/shared/RenderMetadataOverlayCollector.kt",
         ).forEach { migratedPath ->
             assertNull(
                 "$migratedPath must remain migrated and never be in technicalAllowlist",
@@ -5255,7 +5262,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
         val scanFiles = buildList {
             addAll(UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs))
             add("media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt" to privacyShieldFile)
-            add("world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+            addAll(UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, listOf(worldSharedDir)))
             add("core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt" to parcelBudgetModelsFile)
         }
 

@@ -432,7 +432,9 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s を削除</string>
     <string name="inventory_gift_bundle_result_cancelled">送信がキャンセルされました。一時フォルダは保持されています。</string>
     <string name="inventory_gift_bundle_result_failed">ギフトバンドルの送信に失敗しました。一時フォルダは削除されていません。</string>
-    <string name="inventory_gift_bundle_result_partial">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="other">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">アイテムと権限</string>
     <string name="inventory_gift_bundle_section_package">ギフトパッケージ</string>
     <string name="inventory_gift_bundle_section_recipients">宛先 (%1$d)</string>
@@ -507,7 +509,9 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">サブフォルダーを含まない単一の Stock フォルダーをバージョンフォルダー直下に配置してください。</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Stock フォルダーの配置が無効です</string>
     <string name="inventory_marketplace_check_loading">出品フォルダーを確認中…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">%1$d 階層でスキャンを停止しました。深い入れ子フォルダーを整理してください。</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="other">%1$d 階層でスキャンを停止しました。深い入れ子フォルダーを整理してください。</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">フォルダー階層の制限に達しました</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stockフォルダ外のコピー不可アイテム: %1$d (%2$s)。有限在庫としてStockフォルダに入れてください。</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">コピー不可在庫チェック</string>

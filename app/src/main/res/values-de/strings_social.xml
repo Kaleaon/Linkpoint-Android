@@ -203,7 +203,6 @@
     <string name="radar_band_far">außer Reichweite</string>
     <string name="radar_band_shout">Rufen</string>
     <string name="radar_band_whisper">Flüstern</string>
-    <string name="radar_clear_filters">Filter zurücksetzen</string>
     <string name="radar_estate_ban_confirm_message">%1$s zur Estate-Sperrliste hinzufügen und aus dem gesamten Estate ausweisen?</string>
     <string name="radar_estate_ban_confirm_title">Bewohner vom Estate sperren?</string>
     <string name="radar_filter_all">Alle</string>
@@ -288,7 +287,6 @@
     <string name="social_contact_sets_no_friends_in_set">Keine Freunde in „%1$s“ entsprechen diesem Filter.</string>
     <string name="social_contact_sets_save">Speichern</string>
     <string name="social_contact_sets_title">Kontakt-Sets</string>
-    <string name="social_contacts_add_manual_section">Oder Bewohnerdetails eingeben</string>
     <string name="social_group_notice_meta_from">Von %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Von %2$s</string>
     <string name="social_group_tab_titles">Titel</string>

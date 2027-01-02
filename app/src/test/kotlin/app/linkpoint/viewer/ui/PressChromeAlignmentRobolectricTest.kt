@@ -1693,6 +1693,20 @@ class PressChromeAlignmentRobolectricTest {
                 isFriendsTwoPaneActive = true,
             ),
         )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_GESTURES,
+                activeSubView = "list",
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_GESTURES,
+                activeSubView = "editor",
+            ),
+        )
     }
 
     @Test

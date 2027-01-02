@@ -1068,6 +1068,15 @@
     <string name="core_notice_group_join_failed">No se pudo unir al grupo</string>
     <string name="core_notice_group_land_contribution_negative">La contribución de terreno no puede ser negativa.</string>
     <string name="core_notice_group_leave_failed">No se pudo salir del grupo</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">La edición de objetos y la construcción están bloqueadas mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">El chat de conferencia saliente está bloqueado mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">El chat de grupo saliente está bloqueado mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">Los mensajes instantáneos salientes están bloqueados mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">Los cambios en el inventario están bloqueados mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">El chat saliente está bloqueado mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">Los pagos en L$ están bloqueados mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">Los cambios sociales y de grupo están bloqueados mientras el modo de entrega a invitado está activo.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">Los teletransportes están bloqueados mientras el modo de entrega a invitado está activo.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="one">Saldo insuficiente: se requiere L$%1$d, disponibles L$%2$d.</item>
         <item quantity="many">Saldo insuficiente: se requieren L$%1$d, disponibles L$%2$d.</item>
@@ -2573,6 +2582,7 @@
     <string name="radar_always_render_toggle_enable">Renderizar siempre</string>
     <string name="radar_always_render_toggle_enable_cd">Renderizar siempre a %1$s con detalle completo</string>
     <string name="radar_always_render_toggle_restore_cd">Restaurar el renderizado automático de %1$s</string>
+    <string name="radar_clear_filters">Borrar filtros</string>
     <string name="radar_jellydoll_toggle_enable_cd">Simplificar a %1$s como JellyDoll</string>
     <string name="radar_jellydoll_toggle_restore">Restaurar</string>
     <string name="radar_jellydoll_toggle_restore_cd">Restaurar renderizado completo de %1$s</string>
@@ -2646,10 +2656,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA y MSAA 4x están desactivados en dispositivos limitados; Ninguno y FXAA siguen disponibles</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES admite FXAA y 4x MSAA (ES 2.0 admite 4x MSAA); TAA requiere Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA y MSAA en pausa mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_aa_summary_thermal">TAA y MSAA en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pausa mientras el ahorro de batería está activo para proteger la batería</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están bloqueados</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Desactivado — mantiene la exposición de la cámara fija al entorno actual</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapta suavemente la exposición de la cámara entre exteriores luminosos e interiores en sombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -2663,6 +2675,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controla los materiales glTF 2.0 PBR en adjuntos de avatar independientemente de prims y terreno del mundo. Color base omite los mapas normal, ORM y emisivo.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están desactivando actualmente los mapas PBR secundarios en avatares.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Desactivado en dispositivos con recursos limitados — los adjuntos del avatar usan materiales Blinn-Phong heredados.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La escala de resolución dinámica requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatares con esqueleto y Animesh se procesan en GPU mediante materiales básicos de Filament</string>
@@ -2686,6 +2699,7 @@
     <string name="settings_graphics_badge_governor_conserve">Regulador: Ahorro</string>
     <string name="settings_graphics_badge_hardware_limit">Límite de hardware</string>
     <string name="settings_graphics_badge_high_end_tier">Nivel de gama alta</string>
+    <string name="settings_graphics_badge_low_battery">Batería baja</string>
     <string name="settings_graphics_badge_thermal_limit">Límite térmico</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestionado por el modo de juego de Android (Batería)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestionado por el ahorro de energía del sistema</string>
@@ -2695,14 +2709,39 @@
     <string name="settings_graphics_dynamic_res_summary_off">Desactivado — siempre renderiza a la resolución nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajusta automáticamente la escala de renderizado de GPU en escenas pesadas para mantener FPS estables</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el ahorro de batería está activo. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) en dispositivos limitados. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES limita los efectos %1$s a %2$d luz local. Se conserva la preferencia guardada.</item>
+        <item quantity="many">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</item>
+        <item quantity="other">OpenGL ES limita los efectos %1$s a %2$d luces locales. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Equilibrado. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras el regulador de fotogramas está en modo Ahorro. Se conserva la preferencia guardada.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Limitado a %1$s (%2$d luz local) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+        <item quantity="many">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+        <item quantity="other">Limitado a %1$s (%2$d luces locales) mientras la protección térmica está activa. Se conserva la preferencia guardada.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">En pausa mientras el ahorro de batería está activo para cuidar la batería</string>
     <string name="settings_graphics_glow_summary_constrained">Desactivado en dispositivos limitados para mantener la carga de GPU dentro del presupuesto</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_glow_summary_off">Desactivado — omite el pase de posprocesado de bloom</string>
     <string name="settings_graphics_glow_summary_on">Las caras brillantes resplandecen — las emisiones intensas se suavizan en la escena</string>
     <string name="settings_graphics_glow_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
@@ -2737,6 +2776,7 @@
     <string name="settings_graphics_max_texture_res_summary">Limita el tamaño decodificado de texturas del mundo y avatares (ajustado a los límites de la GPU) para equilibrar nitidez y memoria</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Limitado a %1$dpx en dispositivos limitados para proteger la memoria de texturas. Se conserva la preferencia guardada.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Limitado a %1$dpx por límites de hardware de la GPU. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Desactivado en dispositivos con recursos limitados — usando materiales y terreno estándar sin PBR</string>
     <string name="settings_graphics_pbr_materials_summary_off">Desactivado — usa materiales difusos y terreno clásicos estándar</string>
     <string name="settings_graphics_pbr_materials_summary_on">Activo — renderiza materiales glTF 2.0 PBR y capas de terreno PBR</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Desactivado automáticamente en %1$s (requiere Vulkan 1.2+) — usando materiales y terreno estándar sin PBR</string>
@@ -2752,6 +2792,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Pausa mientras que el guardabosque de baterías está activo para proteger el pacto de marco</string>
     <string name="settings_graphics_ssao_summary_constrained">Desactivado en dispositivos limitados para mantener los tiempos de fotograma de GPU dentro del límite</string>
     <string name="settings_graphics_ssao_summary_gles">La oclusión ambiental en espacio de pantalla requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para proteger el ritmo de fotogramas</string>
     <string name="settings_graphics_ssao_summary_thermal">En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar la iluminación atmosférica / dinámica del cielo arriba para activar SSR</string>
     <string name="settings_graphics_ssr_summary_off">Desactivado — utiliza solo reflejos IBL del cielo (más rápido en GPU móviles)</string>

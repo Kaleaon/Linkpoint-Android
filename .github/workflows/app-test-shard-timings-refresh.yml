@@ -99,8 +99,9 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "App Unit Test Shard Timings Run (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
+            --results-dir app/build/test-results/testDebugJvmUnitTest \
             --step-outcome "${STEP_OUTCOME}"
-          if [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
+          if find app/build/test-results/testDebugUnitTest app/build/test-results/testDebugJvmUnitTest -type f -name '*.xml' -print -quit 2>/dev/null | grep -q .; then
             echo "has_junit_xml=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_junit_xml=false" >> "$GITHUB_OUTPUT"
@@ -113,6 +114,7 @@ jobs:
           name: app-test-shard-timings-xml-shard-${{ matrix.shard_index }}-${{ github.run_attempt }}
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/test-results/testDebugJvmUnitTest/**/*.xml
           if-no-files-found: ignore
 
   merge-shard-timings:
@@ -204,3 +206,4 @@ jobs:
           path: |
             build/reports/app_test_shard_timings.json
           if-no-files-found: error
+

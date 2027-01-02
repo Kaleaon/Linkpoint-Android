@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -150,8 +151,9 @@ fun FloorplanCanvas(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .edgeDragGestureExclusion()
                     .linkpointDpadCapture(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.cardShape,
                         onCaptureChanged = { isCanvasCaptured = it },
                         onCapturedKeyEvent = { event ->
                             when (classifyKeypadZoomKey(event.key, event.type)) {

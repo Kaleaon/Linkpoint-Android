@@ -114,6 +114,7 @@ import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import app.linkpoint.viewer.ui.resolveImComposeResidentShapeTokens
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
@@ -744,7 +745,6 @@ class LookTokenAndControlContractTest {
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.LCARS.key,
             LayoutPacks.METRO.key,
-            LayoutPacks.PIP_BOY.key,
         )
         val expectedBevelKeys = setOf(LayoutPacks.WIN95.key, LayoutPacks.WINAMP.key)
         val palette = Palettes.ALL.first()
@@ -804,6 +804,107 @@ class LookTokenAndControlContractTest {
         assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(LayoutPacks.FRUTIGER_AERO))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WIN95))
         assertEquals(SurfaceTreatment.BEVEL, LookResolver.surfaceTreatmentFor(LayoutPacks.WINAMP))
+    }
+
+    @Test
+    fun pipBoyLayoutResolvesElevatedShadowPolicyAndNonZeroFloaterElevation() {
+        assertEquals(
+            "CanonicalLayoutPacks.PIP_BOY must emit ShadowPolicy.ELEVATED",
+            ShadowPolicy.ELEVATED,
+            CanonicalLayoutPacks.PIP_BOY.shadowPolicy,
+        )
+        assertEquals(
+            "LayoutPacks.PIP_BOY must use ShadowPolicy.ELEVATED",
+            ShadowPolicy.ELEVATED,
+            LayoutPacks.PIP_BOY.shadowPolicy,
+        )
+
+        val palette = Palettes.requireByKey("pipboy_blue")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, scheme)
+        val resolvedLook = LookResolver.resolve(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            extra = extra,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+        )
+        assertEquals(ShadowPolicy.ELEVATED, resolvedLook.shadowPolicy)
+        assertTrue("PIP_BOY resolved look must enable elevatedChrome", resolvedLook.elevatedChrome)
+
+        val activeChrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = resolvedLook.desktopAdaptation,
+            isLight = palette.light,
+        )
+        assertTrue("Active PIP_BOY desktop floater must have shadow enabled", activeChrome.shadow.enabled)
+        assertNotEquals("Active PIP_BOY desktop floater shadow must not be NONE", DesktopShadowSpec.NONE, activeChrome.shadow)
+        assertTrue("Active PIP_BOY desktop floater must have non-zero elevation", activeChrome.elevation > 0.dp)
+
+        val inactiveChrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = scheme,
+            isActive = false,
+            isShaded = false,
+            desktopAdaptation = resolvedLook.desktopAdaptation,
+            isLight = palette.light,
+        )
+        assertTrue("Inactive PIP_BOY desktop floater must retain shadow enabled", inactiveChrome.shadow.enabled)
+        assertTrue("Inactive PIP_BOY desktop floater must have non-zero elevation", inactiveChrome.elevation > 0.dp)
+        assertTrue(
+            "Active PIP_BOY floater elevation must exceed inactive elevation",
+            activeChrome.elevation > inactiveChrome.elevation,
+        )
+    }
+
+    @Test
+    fun sevenSyncedPalettesMatchUpstreamDesktopChromeProfiles() {
+        data class ExpectedChrome(
+            val headerStyle: DesktopHeaderStyle,
+            val cornerStyle: DesktopCornerStyle,
+            val panelRadiusDp: Float,
+            val controlRadiusDp: Float,
+            val borderWidthDp: Float,
+        )
+
+        val expectedProfiles = mapOf(
+            "pipboy_blue" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "pipboy_white" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "pipboy_manual" to ExpectedChrome(DesktopHeaderStyle.TERMINAL_BAR, DesktopCornerStyle.SHARP, 2f, 2f, 2f),
+            "cyber_ice" to ExpectedChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.PILL, 20f, 14f, 1f),
+            "stargate_sg1" to ExpectedChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6f, 4f, 1f),
+            "stargate_destiny" to ExpectedChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6f, 4f, 1f),
+            "stargate_atlantis" to ExpectedChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.ROUNDED, 16f, 14f, 1f),
+        )
+
+        val defaultLayout = LayoutPacks.POLISHED.copy(desktopAdaptation = DesktopAdaptation.DEFAULT)
+        for ((key, expected) in expectedProfiles) {
+            val palette = Palettes.requireByKey(key)
+            val paletteWc = requireNotNull(palette.desktopAdaptation) {
+                "$key must declare palette desktopAdaptation"
+            }.windowChrome
+            assertEquals("$key palette headerStyle", expected.headerStyle, paletteWc.headerStyle)
+            assertEquals("$key palette cornerStyle", expected.cornerStyle, paletteWc.cornerStyle)
+            assertEquals("$key palette panelRadius", expected.panelRadiusDp.dp, paletteWc.panelRadius)
+            assertEquals("$key palette controlRadius", expected.controlRadiusDp.dp, paletteWc.controlRadius)
+            assertEquals("$key palette borderWidth", expected.borderWidthDp.dp, paletteWc.borderWidth)
+
+            val scheme = buildLinkpointColorScheme(palette, defaultLayout)
+            val extra = buildLinkpointExtraColors(palette, defaultLayout, scheme)
+            val resolvedWc = LookResolver.resolve(
+                layout = defaultLayout,
+                colorScheme = scheme,
+                extra = extra,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            ).desktopAdaptation.windowChrome
+            assertEquals("$key resolved headerStyle on default layout", expected.headerStyle, resolvedWc.headerStyle)
+            assertEquals("$key resolved cornerStyle on default layout", expected.cornerStyle, resolvedWc.cornerStyle)
+            assertEquals("$key resolved panelRadius on default layout", expected.panelRadiusDp.dp, resolvedWc.panelRadius)
+            assertEquals("$key resolved controlRadius on default layout", expected.controlRadiusDp.dp, resolvedWc.controlRadius)
+            assertEquals("$key resolved borderWidth on default layout", expected.borderWidthDp.dp, resolvedWc.borderWidth)
+        }
     }
 
     @Test
@@ -985,9 +1086,22 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag inputUnfocusedBorder vs inputContainer", resolved.inputUnfocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag controlBorder vs cardSurface", resolved.controlBorder, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
-                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, 9.0)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
+                if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                    val lcars = resolveLcarsChromeColors(scheme, highContrast = false)
+                    val lcarsRailSurfaces = listOf(
+                        "primary" to lcars.inactivePrimaryBlocks[0].background,
+                        "secondary" to lcars.inactivePrimaryBlocks[1].background,
+                        "tertiary" to lcars.inactivePrimaryBlocks[2].background,
+                        "activeSubViewBlock" to lcars.activeSubViewBlock.background,
+                        "lowerSpineBg" to lcars.lowerSpineBackground,
+                    )
+                    for ((role, bg) in lcarsRailSurfaces) {
+                        assertTwoColorFocusContrast("$tag focusRing pair vs LCARS $role", resolved.focusRingColor, resolved.focusRingHaloColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    }
+                }
                 val isRetroOsBevelTitlebar = layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR
                 assertEquals(
                     "$tag focusRingStyle must be DOTTED iff BEVEL + TITLEBAR",
@@ -1208,6 +1322,51 @@ class LookTokenAndControlContractTest {
             val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 4.dp else 0.dp
             assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
             assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
+        }
+    }
+
+    @Test
+    fun focusRingPairClearsLcarsRailBlocksInStandardAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsPack = LayoutPacks.LCARS
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "highContrast" else "standard"
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val lcarsSurfaceFloor = if (highContrast) 6.89 else chromeFloor
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} [$mode]"
+                val scheme = buildLinkpointColorScheme(palette, lcarsPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsPack, scheme, highContrast = highContrast)
+                val resolved = LookResolver.resolve(lcarsPack, scheme, extra, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(scheme, highContrast = highContrast)
+                val cardBgRef = if (resolved.cardSurface == Color.Transparent) scheme.surface else resolved.cardSurface
+
+                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, chromeFloor)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, 9.0)
+
+                val lcarsSurfaces = listOf(
+                    "scheme.primary" to scheme.primary.copy(alpha = 1f),
+                    "scheme.secondary" to scheme.secondary.copy(alpha = 1f),
+                    "scheme.tertiary" to scheme.tertiary.copy(alpha = 1f),
+                    "primary" to lcars.inactivePrimaryBlocks[0].background,
+                    "secondary" to lcars.inactivePrimaryBlocks[1].background,
+                    "tertiary" to lcars.inactivePrimaryBlocks[2].background,
+                    "primaryContainer" to lcars.inactivePrimaryBlocks[3].background,
+                    "activePrimaryBlock" to lcars.activePrimaryBlock.background,
+                    "activeSubViewBlock" to lcars.activeSubViewBlock.background,
+                    "inactiveSubViewBlock" to lcars.inactiveSubViewBlock.background,
+                    "lowerSpineBg" to lcars.lowerSpineBackground,
+                )
+                for ((role, bg) in lcarsSurfaces) {
+                    assertTwoColorFocusContrast(
+                        "$tag focusRing pair vs LCARS $role",
+                        resolved.focusRingColor,
+                        resolved.focusRingHaloColor,
+                        bg,
+                        lcarsSurfaceFloor,
+                    )
+                }
+            }
         }
     }
 
@@ -4391,7 +4550,7 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
-        assertEquals("Expected 15 ShadowPolicy.ELEVATED packs", 15, elevatedCount)
+        assertEquals("Expected 16 ShadowPolicy.ELEVATED packs", 16, elevatedCount)
     }
 
     @Test
@@ -4941,7 +5100,7 @@ class LookTokenAndControlContractTest {
     fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
         val pack = LayoutPacks.TERMINAL
         val canonical = CanonicalLayoutPacks.TERMINAL
-        assertEquals(canonical, pack.copy(desktopAdaptation = canonical.desktopAdaptation))
+        assertEquals(CanonicalLayoutPacks.TERMINAL, LayoutPacks.TERMINAL)
         assertEquals("terminal", pack.key)
         assertEquals(NavChrome.BOTTOM_TERMINAL, pack.navChrome)
         assertEquals(1.dp, pack.borderWidth)
@@ -4951,6 +5110,19 @@ class LookTokenAndControlContractTest {
         assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.displayFontFamily)
         assertEquals(PackFontRegistry.JETBRAINS_MONO, pack.bodyFontFamily)
 
+        val desktopAdaptation = pack.desktopAdaptation
+        assertEquals(DesktopCornerStyle.SHARP, desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(4.dp, desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(canonical.desktopAdaptation.windowChrome.shadow, desktopAdaptation.windowChrome.shadow)
+        assertTrue("TERMINAL windowChrome shadow must be enabled", desktopAdaptation.windowChrome.shadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, desktopAdaptation.menuBar.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", desktopAdaptation.menuBar.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, desktopAdaptation.cameraHud.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", desktopAdaptation.cameraHud.shadow.enabled)
+        assertEquals(Color(0x80000000), desktopAdaptation.cameraHud.shadow.color)
+
         val geometry = LpLayoutModel.geometryFor(pack.key)
         assertEquals(12, geometry.minMetadataDp)
 
@@ -4958,6 +5130,32 @@ class LookTokenAndControlContractTest {
         val scheme = buildLinkpointColorScheme(palette, pack)
         val extra = buildLinkpointExtraColors(palette, pack)
         val resolved = LookResolver.resolve(pack, scheme, extra)
+        assertEquals(canonical.desktopAdaptation, resolved.desktopAdaptation)
+        assertTrue("TERMINAL keeps flat wireframe overlay chrome contract", resolved.flatOverlayChrome)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val floaterChrome = resolved.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                val tag = "TERMINAL active=$isActive shaded=$isShaded"
+                assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, floaterChrome.cornerStyle)
+                assertEquals("$tag panelRadius must stay 4.dp", 4.dp, floaterChrome.panelRadius)
+                assertEquals("$tag bottomCornerRadius must stay 4.dp", 4.dp, floaterChrome.bottomCornerRadius)
+                assertEquals("$tag shape must preserve 4.dp corners", RoundedCornerShape(4.dp), floaterChrome.shape)
+                assertEquals("$tag borderWidth must stay 1.dp", 1.dp, floaterChrome.borderWidth)
+            }
+        }
+
+        val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, menuBarChrome.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", menuBarChrome.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), menuBarChrome.dropdownShadow.color)
+        assertTrue("TERMINAL menuBar dropdownShadowElevation must be > 0.dp", menuBarChrome.dropdownShadowElevation > 0.dp)
+
+        val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, cameraHudChrome.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", cameraHudChrome.shadow.enabled)
+        assertEquals(Color(0x80000000), cameraHudChrome.shadow.color)
+        assertTrue("TERMINAL cameraHud shadowElevation must be > 0.dp", cameraHudChrome.shadowElevation > 0.dp)
         assertEquals(PreviewCardChrome.SWISS_HAIRLINE, resolved.previewCardChrome)
         assertNotEquals(PreviewCardChrome.CRT_TERMINAL, resolved.previewCardChrome)
         assertEquals(1.dp, resolved.cardBorder?.width)
@@ -7525,8 +7723,24 @@ class LookTokenAndControlContractTest {
                 look.hudChipActiveBorderWidth,
                 LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
             )
-            if (pack == LayoutPacks.SWISS || pack == LayoutPacks.RULE_RAIL) {
+            if (pack == LayoutPacks.SWISS) {
                 assertEquals("${pack.key} active HUD chip border width must remain 2.dp", 2.dp, look.hudChipActiveBorderWidth)
+            }
+            if (pack == LayoutPacks.RULE_RAIL) {
+                assertEquals("${pack.key} active HUD chip border width must align to 1.dp hairline", 1.dp, look.hudChipActiveBorderWidth)
+                val highContrastLook = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "${pack.key} high-contrast active HUD chip border width must preserve 2.dp floor",
+                    2.dp,
+                    highContrastLook.hudChipActiveBorderWidth,
+                )
             }
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlatOverlay, look.flatOverlayChrome)
             val expectedOverlayShadowPolicy = if (expectedFlatOverlay) ShadowPolicy.NONE else pack.shadowPolicy
@@ -9758,6 +9972,17 @@ class LookTokenAndControlContractTest {
     fun metroCardStyleFlatResolvesBorderlessCardPolicyAndWorkflowCardStylesAcrossAll64Palettes() {
         val metroPack = LayoutPacks.METRO
         assertEquals("Expected 64 palettes in Palettes.ALL", 64, Palettes.ALL.size)
+        assertEquals(Color(0xFF000000), OledVoidTokens.BG)
+        assertTrue(
+            "OledVoidTokens.SURF_LOW must achieve >= 1.09:1 contrast against pure black",
+            ColorContrast.contrastRatio(OledVoidTokens.SURF_LOW, OledVoidTokens.BG) >= 1.09,
+        )
+        assertTrue(
+            "OledVoidTokens must preserve strict monotonic luminance ordering BG < SURF_LOW < SURF < SURF2",
+            ColorContrast.relativeLuminance(OledVoidTokens.BG) < ColorContrast.relativeLuminance(OledVoidTokens.SURF_LOW) &&
+                ColorContrast.relativeLuminance(OledVoidTokens.SURF_LOW) < ColorContrast.relativeLuminance(OledVoidTokens.SURF) &&
+                ColorContrast.relativeLuminance(OledVoidTokens.SURF) < ColorContrast.relativeLuminance(OledVoidTokens.SURF2),
+        )
 
         for (palette in Palettes.ALL) {
             val scheme = buildLinkpointColorScheme(palette, metroPack)
@@ -9771,16 +9996,61 @@ class LookTokenAndControlContractTest {
             )
             val tag = "${palette.key}/metro"
 
+            assertEquals("$tag void surfaceContainerLow", OledVoidTokens.SURF_LOW, scheme.surfaceContainerLow)
             assertEquals("$tag card style", CardStyle.FLAT, look.look.card)
             assertEquals("$tag cardShape", RectangleShape, look.cardShape)
             assertEquals("$tag tileShape", RectangleShape, look.tileShape)
-            assertNull("$tag cardBorder must be null for CardStyle.FLAT", look.cardBorder)
-            assertNull("$tag panelBorder must be null for CardStyle.FLAT", look.panelBorder)
+            assertNull("$tag cardBorder must be null for standard CardStyle.FLAT", look.cardBorder)
+            assertNull("$tag panelBorder must be null for standard CardStyle.FLAT", look.panelBorder)
             assertEquals("$tag cardShadowElevation", 0.dp, look.cardShadowElevation)
             assertEquals("$tag cardTonalElevation", 0.dp, look.cardTonalElevation)
             assertEquals("$tag cardAccentBarWidth", 4.dp, look.cardAccentBarWidth)
             assertEquals("$tag cardTopRuleWidth", 0.dp, look.cardTopRuleWidth)
             assertEquals("$tag cardBottomRuleWidth", 0.dp, look.cardBottomRuleWidth)
+
+            val hcScheme = buildLinkpointColorScheme(palette, metroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, metroPack, hcScheme, highContrast = true)
+            val hcLook = LookResolver.resolve(
+                layout = metroPack,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                highContrast = true,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+            val hcTag = "$tag/hc"
+            val hcCardBorder = requireNotNull(hcLook.cardBorder) {
+                "$hcTag cardBorder must be non-null for high-contrast CardStyle.FLAT"
+            }
+            assertEquals("$hcTag cardBorder width", 2.dp, hcCardBorder.width)
+            val hcCardBorderColor = requireNotNull((hcCardBorder.brush as? SolidColor)?.value) {
+                "$hcTag cardBorder brush must be SolidColor"
+            }
+            assertMinContrast(
+                "$hcTag cardBorder on cardSurface",
+                hcCardBorderColor,
+                hcLook.cardSurface,
+                hcLook.chromeFloor,
+            )
+            val hcPanelBorder = requireNotNull(hcLook.panelBorder) {
+                "$hcTag panelBorder must be non-null for high-contrast CardStyle.FLAT"
+            }
+            assertEquals("$hcTag panelBorder width", 2.dp, hcPanelBorder.width)
+            val hcPanelBorderColor = requireNotNull((hcPanelBorder.brush as? SolidColor)?.value) {
+                "$hcTag panelBorder brush must be SolidColor"
+            }
+            assertMinContrast(
+                "$hcTag panelBorder on panelSurface",
+                hcPanelBorderColor,
+                hcLook.panelSurface,
+                hcLook.chromeFloor,
+            )
+            assertMinContrast(
+                "$hcTag panelBorder on cardSurface",
+                hcPanelBorderColor,
+                hcLook.cardSurface,
+                hcLook.chromeFloor,
+            )
 
             for (glassEnabled in listOf(false, true)) {
                 val defaultPolicy = resolveThemedCardSurfacePolicy(
@@ -9792,6 +10062,17 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag glass=$glassEnabled surfaceColor", look.cardSurface, defaultPolicy.surfaceColor)
                 assertEquals("$tag glass=$glassEnabled tonalElevation", 0.dp, defaultPolicy.tonalElevation)
                 assertEquals("$tag glass=$glassEnabled shadowElevation", 0.dp, defaultPolicy.shadowElevation)
+
+                val hcDefaultPolicy = resolveThemedCardSurfacePolicy(
+                    look = hcLook,
+                    colorScheme = hcScheme,
+                    glassEnabled = glassEnabled,
+                )
+                assertEquals(
+                    "$hcTag glass=$glassEnabled default card policy must preserve 2.dp high-contrast border",
+                    hcCardBorder,
+                    hcDefaultPolicy.surfaceBorder,
+                )
 
                 val explicitBorder = BorderStroke(1.dp, scheme.primary)
                 val routedPolicy = resolveThemedCardSurfacePolicy(

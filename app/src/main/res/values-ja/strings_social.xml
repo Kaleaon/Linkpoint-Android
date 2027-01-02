@@ -192,7 +192,6 @@
     <string name="radar_band_far">範囲外</string>
     <string name="radar_band_shout">シャウト</string>
     <string name="radar_band_whisper">ささやき</string>
-    <string name="radar_clear_filters">フィルターをクリア</string>
     <string name="radar_estate_ban_confirm_message">%1$s をエステートの追放リストに追加し、エステート全体から退去させますか？</string>
     <string name="radar_estate_ban_confirm_title">住人をエステートから追放しますか？</string>
     <string name="radar_filter_all">すべて</string>
@@ -274,7 +273,6 @@
     <string name="social_contact_sets_no_friends_in_set">「%1$s」内でこのフィルターに一致するフレンドはいません。</string>
     <string name="social_contact_sets_save">保存</string>
     <string name="social_contact_sets_title">コンタクトセット</string>
-    <string name="social_contacts_add_manual_section">または住人情報を入力</string>
     <string name="social_group_notice_meta_from">送信者: %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 送信者: %2$s</string>
     <string name="social_group_tab_titles">肩書き</string>

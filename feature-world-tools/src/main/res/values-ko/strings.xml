@@ -807,6 +807,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">기존 라이브 프림의 제자리 업데이트에는 승인이 필요합니다. 편집을 열어 제자리 업데이트를 허용한 뒤 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
@@ -1407,11 +1408,13 @@
     <string name="settings_estate_unnamed">이름 없는 에스테이트</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_draw_distance_label">가시 거리</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_god_rays_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_max_local_lights_auto">자동</string>
     <string name="settings_graphics_max_local_lights_label">최대 로컬 조명</string>
@@ -1419,21 +1422,27 @@
     <string name="settings_graphics_max_local_lights_summary">주변 월드 조명을 제한합니다. 끄기 (0)로 설정하면 포토툴 스튜디오 조명은 유지하면서 월드 조명을 끕니다.</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">프레임 거버너 절약 모드 — 프레임 페이싱을 보호하기 위해 갓 레이, 하늘 오로라 및 블룸 컨트롤이 일시 중지되었습니다.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="other">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">프레임 거버너 절약 모드 — 프레임 페이싱을 보호하기 위해 강수, 바람, 번개 및 피난처 컨트롤이 일시 중지되었습니다.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_render_attached_lights_summary">페이스 라이트나 휴대용 램프 등 아바타에 착용된 조명을 렌더링합니다. HUD 조명은 항상 제외됩니다.</string>
     <string name="settings_graphics_render_attached_lights_title">부착 조명 (페이스 라이트)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_ssr_summary_battery_saver">배터리 절약 모드가 활성화되어 있는 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_ssr_summary_gles">화면 공간 반사는 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_ssr_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_land_experiences_add_button">익스피리언스 추가</string>
     <string name="settings_land_experiences_add_by_uuid">UUID로 추가</string>
@@ -3081,14 +3090,18 @@
     <string name="world_map_passport_button">여권</string>
     <string name="world_map_passport_continent_bellisseria">벨리세리아</string>
     <string name="world_map_passport_continent_mainland">메인랜드</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d 지역</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s: %2$d / %3$d 지역</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">대륙 진행률</string>
     <string name="world_map_passport_open_cd">탐험 여권 열기</string>
     <string name="world_map_passport_recent_trail_empty">아직 기록된 방문 지역이 없습니다. 여러 지역을 탐험해 여권을 채워 보세요.</string>
     <string name="world_map_passport_recent_trail_heading">최근 이동 기록</string>
     <string name="world_map_passport_title">탐험 여권</string>
     <string name="world_map_passport_total_visits_label">총 방문 횟수</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, 그리드 %2$d, %3$d, %4$d회 방문</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s, 그리드 %2$d, %3$d, %4$d회 방문</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">고유 방문 지역</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
@@ -3425,6 +3438,7 @@
     <string name="world_phototools_quality_battery_saver_note">배터리 절약 모드가 활성화되어 있는 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR 및 FXAA는 OpenGL ES 3.0+가 필요하며, OpenGL ES 2.0에서도 4x MSAA를 사용할 수 있습니다.</string>
     <string name="world_phototools_quality_gles_note">OpenGL ES 3.0에서 FXAA, 4x MSAA, SSAO 및 SSR이 활성화되며, TAA는 Filament PBR이 필요합니다.</string>
+    <string name="world_phototools_quality_governor_conserve_note">프레임 거버너가 절약 모드인 동안 SSAO, TAA 및 SSR이 일시 중지됩니다.</string>
     <string name="world_phototools_quality_overrides">Snapshot 품질 보증</string>
     <string name="world_phototools_quality_ssao_label">주변 불 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>

@@ -463,19 +463,17 @@ fun ParcelSharedMediaCard(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
+    ThemedAccordionBodyContainer(
         containerColor = look.cardSurface,
-        border = look.cardBorder,
+        shape = look.cardShape,
         modifier = modifier.fillMaxWidth(),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -576,20 +574,19 @@ fun ParcelAudioPrivacyCard(
     val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
     val voiceRestrictedToParcel =
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier
             .fillMaxWidth()
             .testTag("parcel_audio_privacy_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_audio_privacy_title))

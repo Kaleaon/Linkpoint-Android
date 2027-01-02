@@ -196,7 +196,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("radar_objects_clear_filters_button"),
                         ) {
-                            Text(stringResource(R.string.radar_clear_filters))
+                            Text(stringResource(UiComponentsR.string.radar_clear_filters))
                         }
                     }
                 } else {
@@ -268,7 +268,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("radar_objects_clear_filters_button"),
                                     ) {
-                                        Text(stringResource(R.string.radar_clear_filters))
+                                        Text(stringResource(UiComponentsR.string.radar_clear_filters))
                                     }
                                 }
                             } else {
@@ -590,12 +590,9 @@ internal fun ColumnScope.RadarObjectListSection(
                                                 ) {
                                                     RadarModerationBar(
                                                         headerText = stringResource(R.string.radar_moderation_object_header),
-                                                        permissionHint = if (!canModerateLand) {
-                                                            stringResource(R.string.radar_moderation_no_land_permission)
-                                                        } else {
-                                                            null
-                                                        },
+                                                        permissionHint = if (!canModerateLand) stringResource(R.string.radar_moderation_no_land_permission) else null,
                                                         modifier = Modifier.testTag("radar_object_moderation_bar_${obj.localId}"),
+                                                        embeddedInAccordion = true,
                                                     ) {
                                                         val returnLabel = stringResource(FeatureWorldToolsR.string.world_confirm_return_action)
                                                         ThemedChip(
@@ -762,7 +759,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("radar_avatars_clear_filters_button"),
                     ) {
-                        Text(stringResource(R.string.radar_clear_filters))
+                        Text(stringResource(UiComponentsR.string.radar_clear_filters))
                     }
                 }
             }
@@ -825,7 +822,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("radar_avatars_clear_filters_button"),
                                 ) {
-                                    Text(stringResource(R.string.radar_clear_filters))
+                                    Text(stringResource(UiComponentsR.string.radar_clear_filters))
                                 }
                             }
                         }

@@ -40,7 +40,6 @@ import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.MapTileLoader
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
@@ -560,7 +559,7 @@ fun TranscriptList(
                 isOutgoing = msg.outgoing,
                 isCommandPromptChrome = true,
                 highContrast = look.highContrast,
-                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                brutalist = look.usesWireframeChromePolicy,
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),

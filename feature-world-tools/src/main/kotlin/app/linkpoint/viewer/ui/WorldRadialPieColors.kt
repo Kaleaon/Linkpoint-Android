@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.NavChrome
@@ -252,8 +251,8 @@ fun resolveRadialPieSliceColors(
     } else {
         emptyList()
     }
-    val isBrutalist = look.navChrome == NavChrome.BRUTALIST || look.chromeProfile == ChromeProfile.BRUTALIST
-    val useOpaqueHudBorders = isBrutalist ||
+    val usesWireframeChrome = look.usesWireframeChromePolicy
+    val useOpaqueHudBorders = usesWireframeChrome ||
         effectiveHighContrast ||
         (isFrostedSurface && !glassEnabled) ||
         (!isFrostedSurface && look.hudOverlayBorderAlpha >= 1f)

@@ -1042,6 +1042,15 @@
     <string name="core_notice_group_join_failed">그룹에 가입할 수 없습니다</string>
     <string name="core_notice_group_land_contribution_negative">토지 기여도는 음수일 수 없습니다.</string>
     <string name="core_notice_group_leave_failed">그룹에서 나갈 수 없습니다</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">게스트 전달 모드가 활성화되어 있는 동안 오브젝트 편집 및 건축이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">게스트 전달 모드가 활성화되어 있는 동안 회의 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">게스트 전달 모드가 활성화되어 있는 동안 그룹 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">게스트 전달 모드가 활성화되어 있는 동안 인스턴트 메시지 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">게스트 전달 모드가 활성화되어 있는 동안 인벤토리 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">게스트 전달 모드가 활성화되어 있는 동안 채팅 전송이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">게스트 전달 모드가 활성화되어 있는 동안 L$ 결제가 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">게스트 전달 모드가 활성화되어 있는 동안 소셜 및 그룹 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">게스트 전달 모드가 활성화되어 있는 동안 텔레포트가 차단됩니다.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">잔액이 부족합니다: L$%1$d 필요, 현재 L$%2$d 보유.</item>
     </plurals>
@@ -2385,6 +2394,7 @@
     <string name="radar_always_render_toggle_enable">항상 렌더링</string>
     <string name="radar_always_render_toggle_enable_cd">%1$s을(를) 항상 전체 디테일로 렌더링</string>
     <string name="radar_always_render_toggle_restore_cd">%1$s의 자동 렌더링 복원</string>
+    <string name="radar_clear_filters">필터 초기화</string>
     <string name="radar_jellydoll_toggle_enable_cd">%1$s을(를) 젤리돌로 단순화</string>
     <string name="radar_jellydoll_toggle_restore">복원</string>
     <string name="radar_jellydoll_toggle_restore_cd">%1$s의 전체 렌더링 복원</string>
@@ -2454,10 +2464,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES는 FXAA 및 4x MSAA를 지원합니다(ES 2.0은 4x MSAA 지원). TAA는 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 TAA 및 MSAA가 일시 중지됨</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">선택적 후처리 효과가 제한되는 저사양 기기에서는 비활성화됩니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">OpenGL ES 3.0 이상이 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">꺼짐 — 카메라 노출을 현재 환경에 고정합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">밝은 야외와 그늘진 실내 사이에서 카메라 노출을 부드럽게 조절합니다</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다</string>
@@ -2471,6 +2483,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5배–4.0배</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">월드 프림 및 지형과 별개로 아바타 부착물의 glTF 2.0 PBR 머티리얼을 제어합니다. 기본 색상은 노멀, ORM, 발광 맵을 건너뜁니다.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">현재 기기 등급, 발열 보호 또는 배터리 절약 모드가 아바타의 보조 PBR 맵을 비활성화하고 있습니다.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">저사양 기기에서 비활성화됨 — 아바타 부착물은 기존 Blinn-Phong 재질을 사용합니다.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">리깅 아바타와 Animesh를 Filament 기본 머티리얼로 GPU 스키닝 처리</string>
@@ -2494,6 +2507,7 @@
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
     <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
+    <string name="settings_graphics_badge_low_battery">배터리 부족</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
@@ -2503,14 +2517,27 @@
     <string name="settings_graphics_dynamic_res_summary_off">꺼짐 — 항상 기본 뷰포트 해상도로 렌더링합니다</string>
     <string name="settings_graphics_dynamic_res_summary_on">무거운 장면에서 GPU 렌더 스케일을 자동 조절해 부드러운 FPS를 유지합니다</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">제약 기기에서는 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES에서는 %1$s 효과의 로컬 조명이 %2$d개로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">프레임 거버너가 균형 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">발열 보호가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">제약 기기에서는 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES에서는 %1$s 효과의 로컬 조명이 %2$d개로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">프레임 거버너가 균형 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">프레임 거버너가 절약 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">발열 보호가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_glow_summary_constrained">GPU 필레이트를 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_glow_summary_off">꺼짐 — 블룸 후처리 패스를 비활성화합니다</string>
     <string name="settings_graphics_glow_summary_on">발광 면에 블룸 효과가 적용되어 밝은 광원이 부드럽게 퍼집니다</string>
     <string name="settings_graphics_glow_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
@@ -2541,6 +2568,7 @@
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">제약 기기에서는 텍스처 메모리 보호를 위해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">GPU 하드웨어 제한으로 인해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">저사양 기기에서 비활성화됨 — 표준 비-PBR 재질 및 지형 사용 중</string>
     <string name="settings_graphics_pbr_materials_summary_off">꺼짐 — 표준 기존 디퓨즈 재질과 지형을 사용합니다</string>
     <string name="settings_graphics_pbr_materials_summary_on">활성 — glTF 2.0 PBR 재질과 PBR 지형 레이어를 렌더링합니다</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s에서 자동 비활성화됨(Vulkan 1.2 이상 필요) — 표준 비-PBR 재질 및 지형 사용 중</string>
@@ -2556,6 +2584,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">배터리 절약 모드가 활성화되어 있는 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다</string>
     <string name="settings_graphics_ssao_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_ssao_summary_gles">화면 공간 앰비언트 오클루전은 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">프레임 페이싱을 보호하기 위해 프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_ssao_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">SSR을 활성화하려면 대기 / 동적 하늘 조명을 켜세요</string>
     <string name="settings_graphics_ssr_summary_off">오프 - 스카이 IBL 반사 만 사용 (모바일 GPU에서 빠른)</string>

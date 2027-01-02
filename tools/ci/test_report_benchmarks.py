@@ -4822,16 +4822,14 @@ jobs:
                     gh_sum = fh.read()
                 return proc, gh_out, gh_sum
 
-        # 1. Schedule with missing config: succeeds cleanly with warning, ftl_configured=false,
-        #    and states that both APK build jobs and FTL dispatch jobs are skipped.
+        # 1. Schedule with missing config: fails fast with ::error:: and ftl_configured=false
+        #    so unconfigured scheduled runs do not pass silently green.
         proc, gh_out, gh_sum = _run_preflight("schedule", {})
-        self.assertEqual(proc.returncode, 0, msg=f"stderr={proc.stderr}")
+        self.assertEqual(proc.returncode, 1, msg=f"stderr={proc.stderr}")
         self.assertIn("ftl_configured=false", gh_out)
-        self.assertIn("::warning::", proc.stdout)
-        self.assertIn("Both APK build jobs", proc.stdout)
+        self.assertIn("::error::", proc.stdout)
         self.assertIn("tools/ci/provision_physical_device_lab.sh", proc.stdout)
         self.assertIn("docs/PHYSICAL-DEVICE-LAB.md", proc.stdout)
-        self.assertIn("both APK build jobs and Firebase Test Lab dispatch jobs will be skipped", gh_sum)
         self.assertIn("./tools/ci/provision_physical_device_lab.sh --project <GCP_PROJECT_ID>", gh_sum)
         self.assertIn("| `secrets.GCP_WORKLOAD_IDENTITY_PROVIDER` | MISSING |", gh_sum)
         self.assertIn("| `secrets.GCP_SERVICE_ACCOUNT` | MISSING |", gh_sum)
@@ -4903,7 +4901,10 @@ jobs:
             baseline_path = os.path.join(tmp, "baseline.json")
             with mock.patch.dict(
                 os.environ,
-                {"GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"},
+                {
+                    "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
+                    "GITHUB_REF_NAME": "main",
+                },
                 clear=False,
             ), mock.patch.object(sys, "stdout", io.StringIO()):
                 rc = report_benchmarks.main([
@@ -8636,6 +8637,94 @@ jobs:
                         "--max-pending-calibration-age-days", "14",
                     ])
                 self.assertEqual(rc_fresh, 0, stdout_fresh.getvalue())
+
+    def test_ci_compare_rejects_non_main_baseline_ref(self) -> None:
+        records = {
+            "SampleSuite::op": {
+                "key": "SampleSuite::op",
+                "suite": "SampleSuite",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 5.0,
+                "p95": 6.0,
+            }
+        }
+        base_benchmarks = {
+            "SampleSuite::op": {
+                "suite": "SampleSuite",
+                "metric": "op",
+                "unit": "ms",
+                "direction": "lower_is_better",
+                "sampleCount": 10,
+                "median": 5.0,
+                "p95": 6.0,
+            }
+        }
+
+        def _make_baseline(ref: str) -> dict:
+            return {
+                "schemaVersion": 1,
+                "defaults": {
+                    "softThresholdPct": 35.0,
+                    "hardThresholdPct": 50.0,
+                    "p95SoftThresholdPct": 40.0,
+                    "p95HardThresholdPct": 60.0,
+                    "minSamples": 10,
+                },
+                "commit": {
+                    "sha": "a" * 40,
+                    "ref": ref,
+                    "workflow": "Benchmark Baseline Refresh",
+                    "runId": "123456",
+                    "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(base_benchmarks),
+                },
+                "benchmarks": base_benchmarks,
+            }
+
+        # Feature-branch ref is rejected when in_ci=True and baseline claims CI run provenance.
+        comp_feature = report_benchmarks.compare_against_baseline(
+            records, _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks"), in_ci=True
+        )
+        self.assertIn("non_main_baseline_ref", [f["kind"] for f in comp_feature["failures"]])
+
+        # Legacy pre-calibration baseline (no workflow/runId) emits a warning rather than a hard failure.
+        legacy_feature = _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks")
+        legacy_feature["commit"].pop("workflow", None)
+        legacy_feature["commit"].pop("runId", None)
+        comp_legacy = report_benchmarks.compare_against_baseline(
+            records, legacy_feature, in_ci=True
+        )
+        self.assertEqual(comp_legacy["failures"], [])
+        self.assertIn("non_main_baseline_ref", [w["kind"] for w in comp_legacy["warnings"]])
+
+        # Feature-branch ref is allowed for local non-CI comparisons.
+        comp_local = report_benchmarks.compare_against_baseline(
+            records, _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks"), in_ci=False
+        )
+        self.assertEqual(comp_local["failures"], [])
+
+        # Canonical main refs pass in CI.
+        for valid_ref in ("main", "refs/heads/main"):
+            with self.subTest(ref=valid_ref):
+                comp_main = report_benchmarks.compare_against_baseline(
+                    records, _make_baseline(valid_ref), in_ci=True
+                )
+                self.assertEqual(comp_main["failures"], [])
+
+    def test_ci_workflows_enforce_strict_pending_calibration_with_fail_on_new(self) -> None:
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        for rel_path in (
+            ".github/workflows/reusable-opensim-live.yml",
+            ".github/workflows/reusable-verify.yml",
+            ".github/workflows/physical-device-lab.yml",
+        ):
+            with self.subTest(workflow=rel_path):
+                with open(os.path.join(repo_root, rel_path), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("--strict-pending-calibration", text)
+                self.assertIn("--max-pending-calibration-age-days", text)
 
 
 if __name__ == "__main__":

@@ -319,10 +319,6 @@
     <string name="hud_toolbar_button_style_label">Estilo do botão</string>
     <string name="hud_toolbar_style_icons_and_labels">Ícones e rótulos</string>
     <string name="hud_toolbar_style_icons_only">Somente ícones</string>
-    <string name="im_merchant_template_delete_cd">Excluir modelo %1$s</string>
-    <string name="im_merchant_template_edit_cd">Editar modelo %1$s</string>
-    <string name="im_merchant_template_move_down_cd">Mover modelo %1$s para baixo</string>
-    <string name="im_merchant_template_move_up_cd">Mover modelo %1$s para cima</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d imagem maior que %2$d MB foi ignorada.</item>
         <item quantity="many">%1$d imagens acima do limite de %2$d MB foram ignoradas.</item>
@@ -354,16 +350,6 @@
     <string name="inventory_bulk_permissions_asset_animations">Animações</string>
     <string name="inventory_bulk_permissions_asset_scripts">Scripts</string>
     <string name="inventory_bulk_permissions_asset_textures">Texturas</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">Artigo selecionado do %1$d</item>
-        <item quantity="many">%1$d itens selecionados</item>
-        <item quantity="other">%1$d itens selecionados</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Compartilhar item %1$d</item>
-        <item quantity="many">Compartilhar itens %1$d</item>
-        <item quantity="other">Compartilhar itens %1$d</item>
-    </plurals>
     <string name="inventory_clipboard_clear">Limpar</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiado — abra uma pasta e escolha Colar.</string>
     <string name="inventory_clipboard_copied_link_only">\"%1$s\" copiado — abra uma pasta e escolha Colar como link.</string>
@@ -741,7 +727,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">Parar captura</string>
     <string name="phototools_timelapse_dim_overlay_title">Gravando time-lapse</string>
     <string name="phototools_timelapse_dim_overlay_wake">Acordar tela</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d quadros · Clipe est. %3$s</string>
     <string name="phototools_turnaround_retake_done">Quadro %1$s atualizado.</string>
     <string name="phototools_turnaround_retake_failed">Não foi possível refazer o ângulo %1$s.</string>
     <string name="phototools_turnaround_retake_step">Refazendo %1$s…</string>
@@ -1295,13 +1280,25 @@
     <string name="world_poser_mode_fk">Modo FK</string>
     <string name="world_poser_mode_ik">Modo IK</string>
     <string name="world_poser_mode_section_title">Modo de controle e IK de membros</string>
-    <string name="world_poser_modified_badge_legend">%1$d modificadas</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modificada</item>
+        <item quantity="many">%1$d modificadas</item>
+        <item quantity="other">%1$d modificadas</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Altura da pelve</string>
     <string name="world_poser_silhouette_action_next_joint">Próxima articulação</string>
     <string name="world_poser_silhouette_action_prev_joint">Articulação anterior</string>
     <string name="world_poser_silhouette_back_to_body">Mapa corporal</string>
-    <string name="world_poser_silhouette_body_cd">Silhueta 2D interativa do corpo. Articulação selecionada: %1$s. %2$d modificadas.</string>
-    <string name="world_poser_silhouette_hand_cd">Diagrama 2D interativo da mão Bento %1$s. Articulação selecionada: %2$s. %3$d modificadas.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Silhueta 2D interativa do corpo. Articulação selecionada: %1$s. %2$d modificada.</item>
+        <item quantity="many">Silhueta 2D interativa do corpo. Articulação selecionada: %1$s. %2$d modificadas.</item>
+        <item quantity="other">Silhueta 2D interativa do corpo. Articulação selecionada: %1$s. %2$d modificadas.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Diagrama 2D interativo da mão Bento %1$s. Articulação selecionada: %2$s. %3$d modificada.</item>
+        <item quantity="many">Diagrama 2D interativo da mão Bento %1$s. Articulação selecionada: %2$s. %3$d modificadas.</item>
+        <item quantity="other">Diagrama 2D interativo da mão Bento %1$s. Articulação selecionada: %2$s. %3$d modificadas.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Seletor de corpo e mãos</string>
     <string name="world_poser_silhouette_zoom_left_hand">Mão esquerda</string>
     <string name="world_poser_silhouette_zoom_right_hand">Mão direita</string>

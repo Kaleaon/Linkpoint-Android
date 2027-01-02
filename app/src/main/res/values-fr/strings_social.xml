@@ -214,7 +214,6 @@
     <string name="radar_band_far">hors de portée</string>
     <string name="radar_band_shout">cri</string>
     <string name="radar_band_whisper">chuchotement</string>
-    <string name="radar_clear_filters">Effacer les filtres</string>
     <string name="radar_estate_ban_confirm_message">Ajouter %1$s à la liste des bannis du domaine et l\'expulser de l\'ensemble du domaine ?</string>
     <string name="radar_estate_ban_confirm_title">Bannir le résident du domaine ?</string>
     <string name="radar_filter_all">Tous</string>
@@ -302,7 +301,6 @@
     <string name="social_contact_sets_no_friends_in_set">Aucun ami dans « %1$s » ne correspond à ce filtre.</string>
     <string name="social_contact_sets_save">Enregistrer</string>
     <string name="social_contact_sets_title">Groupes de contacts</string>
-    <string name="social_contacts_add_manual_section">Ou saisir les détails du résident</string>
     <string name="social_group_notice_meta_from">De %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_titles">Titres</string>

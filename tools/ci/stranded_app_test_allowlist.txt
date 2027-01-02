@@ -82,7 +82,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/HingeSafeModalPaneTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudAndMinimapGestureExclusionRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudOverlayBoundsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ImComposeResidentPickerTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/ImMerchantContextAndTemplatesRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/InteractiveMapSearchTeleportTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/KeypadLinkMenuAndMapReticleComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/KeypadLongClickAccessibilityComposeRobolectricTest.kt

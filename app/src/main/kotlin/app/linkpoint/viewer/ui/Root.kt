@@ -78,11 +78,15 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocalNestedMovableFocusCoordinator
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.MovableFocusController
+import app.linkpoint.viewer.ui.components.NestedMovableFocusCoordinator
+import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.TelemetryPauseController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -91,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -544,6 +549,7 @@ internal fun Main(
     worldViewportOverride: (@Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
     onViewportFocusReturnNonceChanged: ((Int) -> Unit)? = null,
 ) {
+    LocalRecompositionObserver.current?.invoke("Main")
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowClass = currentLinkpointWindowClass()
@@ -623,7 +629,6 @@ internal fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
-    val agentPosition by session.agentPosition.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
@@ -755,11 +760,11 @@ internal fun Main(
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
     val parcelStatusSnapshot =
-        remember(region, parcel, agentPosition, hideLocation, state) {
+        remember(region, parcel, hideLocation, state) {
             ParcelStatusSnapshot.from(
                 region = region,
                 parcel = parcel,
-                agentPosition = agentPosition,
+                agentPosition = null,
                 hideLocation = hideLocation,
                 isConnected = state == ConnectionState.CONNECTED,
             )
@@ -824,78 +829,74 @@ internal fun Main(
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
     val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
     var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
+    val worldViewportFocusController = remember(host, worldViewportOverride) { MovableFocusController(initialKey = null) }
+    val worldViewportNestedFocusCoordinator = remember(host, worldViewportOverride) { NestedMovableFocusCoordinator() }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
-                if (worldViewportOverride != null) {
-                    worldViewportOverride(isWorldVisible, isZen, toggleZen, focusChat)
-                } else {
-                    val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
-                    val isDesktopFloatersActive = isWorldVisible && !isZen && desktopFloatersModeActive
-                    WorldScreen(
-                        host = host,
-                        isActive = isWorldVisible,
-                        zenMode = isZen,
-                        onToggleZen = toggleZen,
-                        onFocusChat = focusChat,
-                        onOpenGraphicsSettings = {
-                            openSettingsDestination(null, true)
-                        },
-                        onOpenHudLayoutSettings = {
-                            openSettingsDestination(SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY, true)
-                        },
-                        onOpenMoreDestination = { moreScreen ->
-                            if (currentDesktopFloatersMode) {
-                                val floaterId = resolveDesktopFloaterPanelIdForMoreScreen(moreScreen)
-                                if (floaterId != null) {
-                                    openDesktopFloater(floaterId)
+                WorldViewportFocusPreservingSlot(
+                    isWorldVisible = isWorldVisible,
+                    focusController = worldViewportFocusController,
+                    nestedFocusCoordinator = worldViewportNestedFocusCoordinator,
+                ) {
+                    if (worldViewportOverride != null) {
+                        worldViewportOverride(isWorldVisible, isZen, toggleZen, focusChat)
+                    } else {
+                        val isSplitCockpitDocked = isWorldVisible && !isZen && splitCockpitAvailable && splitCockpitEnabled
+                        val isDesktopFloatersActive = isWorldVisible && !isZen && desktopFloatersModeActive
+                        WorldScreen(
+                            host = host,
+                            isActive = isWorldVisible,
+                            zenMode = isZen,
+                            onToggleZen = toggleZen,
+                            onFocusChat = focusChat,
+                            onOpenGraphicsSettings = { openSettingsDestination(null, true) },
+                            onOpenHudLayoutSettings = { openSettingsDestination(SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY, true) },
+                            onOpenMoreDestination = { moreScreen ->
+                                if (currentDesktopFloatersMode) {
+                                    val floaterId = resolveDesktopFloaterPanelIdForMoreScreen(moreScreen)
+                                    if (floaterId != null) openDesktopFloater(floaterId) else openDesktopMoreModal(moreScreen)
                                 } else {
-                                    openDesktopMoreModal(moreScreen)
+                                    returnDestination = NavDestination.WORLD
+                                    host.requestAppNavigation(moreScreen = moreScreen)
+                                    destination = NavDestination.MORE
                                 }
-                            } else {
-                                returnDestination = NavDestination.WORLD
-                                host.requestAppNavigation(moreScreen = moreScreen)
-                                destination = NavDestination.MORE
-                            }
-                        },
-                        onOpenWorldMap = {
-                            if (currentDesktopFloatersMode) {
-                                openDesktopFloater("map")
-                            } else {
-                                returnDestination = NavDestination.WORLD
-                                destination = NavDestination.MAP
-                            }
-                        },
-                        isSplitCockpitDocked = isSplitCockpitDocked,
-                        isDesktopFloatersActive = isDesktopFloatersActive,
-                        desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
-                        desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
-                        onOpenDockedPane = openDockedPane,
-                        onOpenDesktopFloater = openDesktopFloater,
-                        onToggleDesktopFloater = { floaterId ->
-                            if (desktopMoreModalOpen) {
-                                dismissDesktopMoreModal()
-                            }
-                            toggleDesktopFloaterInWorkspace(
-                                floaterId = floaterId,
-                                host = host,
-                                isDesktopFloatersMode = currentDesktopFloatersMode,
-                                onPinWorldDestination = { destination = NavDestination.WORLD },
-                                onSelectDestination = { destination = it },
-                            )
-                        },
-                        viewportFocusReturnNonce = viewportFocusReturnNonce,
-                        onFirstViewportFrameReady = onFirstViewportFrameReady,
-                        desktopCameraHudVisible = desktopCameraHudVisible,
-                        hasDesktopTaskbar = !isZen && desktopTaskbarActive,
-                        onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
-                        onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
-                        desktopCameraHudOverlayBridge = camHudBridge,
-                        desktopDockedToolOverlayBridge = dockedToolBridge,
-                        onHud2dEditLayoutModeChanged = { active ->
-                            hud2dEditLayoutMode = active
-                        },
-                    )
+                            },
+                            onOpenWorldMap = {
+                                if (currentDesktopFloatersMode) {
+                                    openDesktopFloater("map")
+                                } else {
+                                    returnDestination = NavDestination.WORLD
+                                    destination = NavDestination.MAP
+                                }
+                            },
+                            isSplitCockpitDocked = isSplitCockpitDocked,
+                            isDesktopFloatersActive = isDesktopFloatersActive,
+                            desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
+                            desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
+                            onOpenDockedPane = openDockedPane,
+                            onOpenDesktopFloater = openDesktopFloater,
+                            onToggleDesktopFloater = { floaterId ->
+                                if (desktopMoreModalOpen) dismissDesktopMoreModal()
+                                toggleDesktopFloaterInWorkspace(
+                                    floaterId = floaterId,
+                                    host = host,
+                                    isDesktopFloatersMode = currentDesktopFloatersMode,
+                                    onPinWorldDestination = { destination = NavDestination.WORLD },
+                                    onSelectDestination = { destination = it },
+                                )
+                            },
+                            viewportFocusReturnNonce = viewportFocusReturnNonce,
+                            onFirstViewportFrameReady = onFirstViewportFrameReady,
+                            desktopCameraHudVisible = desktopCameraHudVisible,
+                            hasDesktopTaskbar = !isZen && desktopTaskbarActive,
+                            onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
+                            onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
+                            desktopCameraHudOverlayBridge = camHudBridge,
+                            desktopDockedToolOverlayBridge = dockedToolBridge,
+                            onHud2dEditLayoutModeChanged = { active -> hud2dEditLayoutMode = active },
+                        )
+                    }
                 }
             }
         }
@@ -1159,6 +1160,7 @@ internal fun Main(
                     currentDestinationBadgesState = currentDestinationBadgesState,
                     currentHandleSelectDestinationState = currentHandleSelectDestinationState,
                     worldViewport = worldViewport,
+                    worldViewportFocusController = worldViewportFocusController,
                     onUpdatePostRailSplitState = { activePostRailSplitState = it },
                     onUpdateSplitCockpitAvailable = { splitCockpitAvailable = it },
                     onUpdateDesktopFloatersModeActive = { desktopFloatersModeActive = it },
@@ -1193,28 +1195,27 @@ internal fun Main(
         }
     }
 
+    val isBookSplitCollapsed = resolveRootBookSplitCollapsed(
+        destination = destination,
+        splitCockpitEnabled = splitCockpitEnabled,
+        sidePaneVisible = sidePaneVisible,
+        pocketModeEnabled = pocketModeEnabled,
+        zenMode = zenMode,
+    )
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalBookSplitCollapsed provides isBookSplitCollapsed,
         app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
-        AudioPredictiveBackHandler(
+        RootZenPredictiveBackHandler(
             enabled = zenMode && destination == NavDestination.WORLD,
-            onProgress = { event ->
-                zenBackPreviewState.onEvent(
-                    event = event,
-                    reducedMotion = zenReducedMotion,
-                )
-            },
-            onCancel = {
-                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
-            },
-            onCommit = {
-                zenMode = false
-                zenBackPreviewState.onCompleted()
-            },
+            reducedMotion = zenReducedMotion,
+            zenBackPreviewState = zenBackPreviewState,
+            onExitZen = { zenMode = false },
         )
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
@@ -1231,6 +1232,7 @@ internal fun Main(
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
+                worldViewportFocusController.onTransitionKey(WorldViewportHostBranch.PIP)
                 worldViewport(true, true, { zenMode = false }) {
                     destination = resolveWorldViewportExitDestination(navLayout = navLayout)
                 }
@@ -1335,5 +1337,72 @@ internal fun Main(
             onSelectDestination = handleSelectDestination,
             onOpenSettingsDestination = openSettingsDestination,
         )
+    }
+}
+
+@Composable
+private fun RootZenPredictiveBackHandler(
+    enabled: Boolean,
+    reducedMotion: Boolean,
+    zenBackPreviewState: PredictiveBackPreviewState,
+    onExitZen: () -> Unit,
+) {
+    AudioPredictiveBackHandler(
+        enabled = enabled,
+        onProgress = { event ->
+            zenBackPreviewState.onEvent(
+                event = event,
+                reducedMotion = reducedMotion,
+            )
+        },
+        onCancel = {
+            zenBackPreviewState.onCancelled(reducedMotion = reducedMotion)
+        },
+        onCommit = {
+            onExitZen()
+            zenBackPreviewState.onCompleted()
+        },
+    )
+}
+
+/**
+ * Resolves whether the active root split host has collapsed its secondary pane, allowing outer
+ * `BOOK` shell chrome to unclamp to full width on non-occluding flexible foldables while staying
+ * bounded to the leading half-pane on occluding hinges.
+ */
+internal fun resolveRootBookSplitCollapsed(
+    destination: NavDestination,
+    splitCockpitEnabled: Boolean,
+    sidePaneVisible: Boolean,
+    pocketModeEnabled: Boolean,
+    zenMode: Boolean,
+): Boolean = if (destination == NavDestination.WORLD) {
+    pocketModeEnabled || zenMode || !splitCockpitEnabled
+} else {
+    !sidePaneVisible
+}
+
+@Composable
+private fun WorldViewportFocusPreservingSlot(
+    isWorldVisible: Boolean,
+    focusController: MovableFocusController,
+    nestedFocusCoordinator: NestedMovableFocusCoordinator,
+    content: @Composable () -> Unit,
+) {
+    val deferWorldFocusRestore = !isWorldVisible || nestedFocusCoordinator.activeInnerRestoreCount > 0
+    focusController.onDeferRestore(deferWorldFocusRestore)
+    CompositionLocalProvider(
+        LocalNestedMovableFocusCoordinator provides nestedFocusCoordinator,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .movableFocusPreserving(
+                    controller = focusController,
+                    deferRestore = deferWorldFocusRestore,
+                ),
+        ) {
+            content()
+        }
     }
 }

@@ -192,7 +192,6 @@
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>
     <string name="radar_band_whisper">耳语</string>
-    <string name="radar_clear_filters">清除筛选</string>
     <string name="radar_estate_ban_confirm_message">确定将 %1$s 添加到庄园封禁列表并将其驱逐出整个庄园吗？</string>
     <string name="radar_estate_ban_confirm_title">将居民从庄园封禁？</string>
     <string name="radar_filter_all">全部</string>
@@ -274,7 +273,6 @@
     <string name="social_contact_sets_no_friends_in_set">“%1$s”中没有符合此筛选条件的好友。</string>
     <string name="social_contact_sets_save">保存</string>
     <string name="social_contact_sets_title">联系人分组</string>
-    <string name="social_contacts_add_manual_section">或输入居民信息</string>
     <string name="social_group_notice_meta_from">来自 %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 来自 %2$s</string>
     <string name="social_group_tab_titles">头衔</string>

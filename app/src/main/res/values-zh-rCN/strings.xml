@@ -295,10 +295,6 @@
     <string name="hud_toolbar_button_style_label">按钮样式</string>
     <string name="hud_toolbar_style_icons_and_labels">图标和标签</string>
     <string name="hud_toolbar_style_icons_only">仅图标</string>
-    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
-    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
-    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
-    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">已跳过 %1$d 张超过 %2$d MB 的图片。</item>
     </plurals>
@@ -328,12 +324,6 @@
     <string name="inventory_bulk_permissions_asset_animations">动画</string>
     <string name="inventory_bulk_permissions_asset_scripts">脚本</string>
     <string name="inventory_bulk_permissions_asset_textures">贴图</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="other">%1$d 所选项目</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="other">共享 %1$d 项</item>
-    </plurals>
     <string name="inventory_clipboard_clear">清空</string>
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
     <string name="inventory_clipboard_copied_link_only">已复制“%1$s”——打开文件夹并选择粘贴为链接。</string>
@@ -687,7 +677,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">停止拍摄</string>
     <string name="phototools_timelapse_dim_overlay_title">正在录制延时摄影</string>
     <string name="phototools_timelapse_dim_overlay_wake">唤醒屏幕</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d 帧 · 预计 %3$s 片段</string>
     <string name="phototools_turnaround_retake_done">已更新 %1$s 格。</string>
     <string name="phototools_turnaround_retake_failed">无法重拍 %1$s 角度。</string>
     <string name="phototools_turnaround_retake_step">正在重拍 %1$s…</string>
@@ -1223,13 +1212,19 @@
     <string name="world_poser_mode_fk">FK 模式</string>
     <string name="world_poser_mode_ik">IK 模式</string>
     <string name="world_poser_mode_section_title">控制模式与肢体 IK</string>
-    <string name="world_poser_modified_badge_legend">已修改 %1$d 项</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="other">已修改 %1$d 项</item>
+    </plurals>
     <string name="world_poser_pelvis_height">骨盆高度</string>
     <string name="world_poser_silhouette_action_next_joint">下一个关节</string>
     <string name="world_poser_silhouette_action_prev_joint">上一个关节</string>
     <string name="world_poser_silhouette_back_to_body">身体图示</string>
-    <string name="world_poser_silhouette_body_cd">交互式 2D 化身身体轮廓。已选关节：%1$s。已修改 %2$d 项。</string>
-    <string name="world_poser_silhouette_hand_cd">交互式 2D %1$s Bento 手部图示。已选关节：%2$s。已修改 %3$d 项。</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="other">交互式 2D 化身身体轮廓。已选关节：%1$s。已修改 %2$d 项。</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="other">交互式 2D %1$s Bento 手部图示。已选关节：%2$s。已修改 %3$d 项。</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">身体与手部选择器</string>
     <string name="world_poser_silhouette_zoom_left_hand">左手</string>
     <string name="world_poser_silhouette_zoom_right_hand">右手</string>

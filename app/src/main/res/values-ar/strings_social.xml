@@ -247,7 +247,6 @@
     <string name="radar_band_far">خارج النطاق</string>
     <string name="radar_band_shout">صياح</string>
     <string name="radar_band_whisper">همس</string>
-    <string name="radar_clear_filters">مسح التصفية</string>
     <string name="radar_estate_ban_confirm_message">هل تريد إضافة %1$s إلى قائمة حظر العقار وإخراجه من العقار بالكامل؟</string>
     <string name="radar_estate_ban_confirm_title">حظر المقيم من العقار؟</string>
     <string name="radar_filter_all">الكل</string>
@@ -344,7 +343,6 @@
     <string name="social_contact_sets_no_friends_in_set">لا يوجد أصدقاء في «%1$s» يطابقون هذا المرشح.</string>
     <string name="social_contact_sets_save">حفظ</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
-    <string name="social_contacts_add_manual_section">أو أدخل تفاصيل المقيم</string>
     <string name="social_group_notice_meta_from">من %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · من %2$s</string>
     <string name="social_group_tab_titles">الألقاب</string>

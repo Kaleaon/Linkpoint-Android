@@ -48,7 +48,6 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -584,14 +583,9 @@ fun TeleportModalSheetContent(
                             val milestoneColors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
                                 reached = reached,
                                 isFailed = false,
-                                surface = contentCs.surface,
-                                surfaceVariant = contentCs.surfaceVariant,
-                                onSurface = contentCs.onSurface,
-                                onSurfaceVariant = contentCs.onSurfaceVariant,
-                                primary = contentCs.primary,
+                                colorScheme = contentCs,
+                                look = look,
                                 error = errColor,
-                                outlineVariant = contentCs.outlineVariant,
-                                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
                                 highContrast = LocalHighContrastEnabled.current || look.highContrast,
                                 backgroundEnvelope = LocalFrostedCompositeEnvelope.current,
                             )

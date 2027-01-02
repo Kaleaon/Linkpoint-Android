@@ -464,8 +464,7 @@ fun BuyLindenSheet(
                                 )
                             }
                             items(BuyLindenSheetLogic.SHORTFALL_ADD_PRESETS, key = { "add_$it" }) { delta ->
-                                ThemedChip(
-                                    selected = false,
+                                ThemedActionChip(
                                     enabled = !purchasing,
                                     onClick = {
                                         val base = parsedAmount ?: 0

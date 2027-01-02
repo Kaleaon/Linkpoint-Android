@@ -454,7 +454,10 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s entfernen</string>
     <string name="inventory_gift_bundle_result_cancelled">Versand abgebrochen. Der temporäre Ordner wurde behalten.</string>
     <string name="inventory_gift_bundle_result_failed">Versand des Geschenkpakets fehlgeschlagen. Kein temporärer Ordner wurde gelöscht.</string>
-    <string name="inventory_gift_bundle_result_partial">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">An %1$d von %2$d Empfänger gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+        <item quantity="other">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">Objekte &amp; Berechtigungen</string>
     <string name="inventory_gift_bundle_section_package">Geschenkpaket</string>
     <string name="inventory_gift_bundle_section_recipients">Empfänger (%1$d)</string>
@@ -531,7 +534,10 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Platziere einen einzelnen Bestandsordner ohne Unterordner direkt im Versionsordner.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ungültige Platzierung des Bestandsordners</string>
     <string name="inventory_marketplace_check_loading">Angebotsordner wird geprüft…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Prüfung nach %1$d Ordnerebene beendet; tief verschachtelte Ordner abflachen.</item>
+        <item quantity="other">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Maximale Ordnertiefe erreicht</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Nicht kopierbare Objekte außerhalb des Ordners Stock: %1$d (%2$s); für begrenzten Bestand in Stock legen.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">No-Copy-Bestandsprüfung</string>

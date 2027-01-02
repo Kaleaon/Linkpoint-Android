@@ -241,7 +241,7 @@ fun AreaSearchDialogsHost(
             title = stringResource(FeatureWorldToolsR.string.world_area_search_build_studio_title),
             onClose = { onEditStudioLocalIdsChange(null) },
             scrollableBody = false,
-            compactHeightScrollAdaptive = false,
+            compactHeightScrollAdaptive = true,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE,
         ) {

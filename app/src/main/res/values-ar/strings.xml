@@ -355,10 +355,6 @@
     <string name="hud_toolbar_button_style_label">نمط الأزرار</string>
     <string name="hud_toolbar_style_icons_and_labels">أيقونات وتسميات</string>
     <string name="hud_toolbar_style_icons_only">أيقونات فقط</string>
-    <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
-    <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
-    <string name="im_merchant_template_move_down_cd">نقل القالب %1$s لأسفل</string>
-    <string name="im_merchant_template_move_up_cd">نقل القالب %1$s لأعلى</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="zero">تم تخطي %1$d صورة أكبر من %2$d ميجابايت.</item>
         <item quantity="one">تم تخطي صورة واحدة (%1$d) أكبر من %2$d ميجابايت.</item>
@@ -393,22 +389,6 @@
     <string name="inventory_bulk_permissions_asset_animations">الحركات</string>
     <string name="inventory_bulk_permissions_asset_scripts">النصوص البرمجية</string>
     <string name="inventory_bulk_permissions_asset_textures">القوام</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="zero">%1$d عنصر محدد</item>
-        <item quantity="one">عنصر محدد واحد (%1$d)</item>
-        <item quantity="two">عنصران محددان (%1$d)</item>
-        <item quantity="few">%1$d عناصر محددة</item>
-        <item quantity="many">%1$d عنصرًا محددًا</item>
-        <item quantity="other">%1$d عنصر محدد</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="zero">مشاركة %1$d عنصر</item>
-        <item quantity="one">مشاركة عنصر واحد (%1$d)</item>
-        <item quantity="two">مشاركة عنصرين (%1$d)</item>
-        <item quantity="few">مشاركة %1$d عناصر</item>
-        <item quantity="many">مشاركة %1$d عنصرًا</item>
-        <item quantity="other">مشاركة %1$d عنصر</item>
-    </plurals>
     <string name="inventory_clipboard_clear">مسح</string>
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
     <string name="inventory_clipboard_copied_link_only">تم نسخ \"%1$s\" — افتح مجلداً واختر اللصق كرابط.</string>
@@ -822,7 +802,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">إيقاف الالتقاط</string>
     <string name="phototools_timelapse_dim_overlay_title">تسجيل تصوير متقطع</string>
     <string name="phototools_timelapse_dim_overlay_wake">إيقاظ الشاشة</string>
-    <string name="phototools_timelapse_progress_target_status">⁦%1$d / %2$d⁩ إطار · المدة المقدرة %3$s</string>
     <string name="phototools_turnaround_retake_done">تم تحديث إطار %1$s.</string>
     <string name="phototools_turnaround_retake_failed">تعذّرت إعادة التقاط زاوية %1$s.</string>
     <string name="phototools_turnaround_retake_step">جارٍ إعادة التقاط %1$s…</string>
@@ -1403,13 +1382,34 @@
     <string name="world_poser_mode_fk">وضع FK المباشر</string>
     <string name="world_poser_mode_ik">وضع IK العكسي</string>
     <string name="world_poser_mode_section_title">وضع التحكم وتحريك الأطراف العكسي</string>
-    <string name="world_poser_modified_badge_legend">%1$d معدل</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="zero">%1$d معدل</item>
+        <item quantity="one">عنصر واحد معدل (%1$d)</item>
+        <item quantity="two">عنصران معدلان (%1$d)</item>
+        <item quantity="few">%1$d عناصر معدلة</item>
+        <item quantity="many">%1$d عنصرًا معدلًا</item>
+        <item quantity="other">%1$d معدل</item>
+    </plurals>
     <string name="world_poser_pelvis_height">ارتفاع الحوض</string>
     <string name="world_poser_silhouette_action_next_joint">المفصل التالي</string>
     <string name="world_poser_silhouette_action_prev_joint">المفصل السابق</string>
     <string name="world_poser_silhouette_back_to_body">مخطط الجسم</string>
-    <string name="world_poser_silhouette_body_cd">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</string>
-    <string name="world_poser_silhouette_hand_cd">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="zero">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</item>
+        <item quantity="one">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. مفصل واحد معدل (%2$d).</item>
+        <item quantity="two">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. مفصلان معدلان (%2$d).</item>
+        <item quantity="few">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d مفاصل معدلة.</item>
+        <item quantity="many">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d مفصلًا معدلًا.</item>
+        <item quantity="other">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="zero">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</item>
+        <item quantity="one">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. مفصل واحد معدل (%3$d).</item>
+        <item quantity="two">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. مفصلان معدلان (%3$d).</item>
+        <item quantity="few">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d مفاصل معدلة.</item>
+        <item quantity="many">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d مفصلًا معدلًا.</item>
+        <item quantity="other">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">منتقي الجسم واليدين</string>
     <string name="world_poser_silhouette_zoom_left_hand">اليد اليسرى</string>
     <string name="world_poser_silhouette_zoom_right_hand">اليد اليمنى</string>

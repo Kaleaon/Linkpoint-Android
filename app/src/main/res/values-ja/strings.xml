@@ -295,10 +295,6 @@
     <string name="hud_toolbar_button_style_label">ボタンスタイル</string>
     <string name="hud_toolbar_style_icons_and_labels">アイコンとラベル</string>
     <string name="hud_toolbar_style_icons_only">アイコンのみ</string>
-    <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
-    <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
-    <string name="im_merchant_template_move_down_cd">テンプレート%1$sを下に移動</string>
-    <string name="im_merchant_template_move_up_cd">テンプレート%1$sを上に移動</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">%2$d MBを超える%1$d枚の画像をスキップしました。</item>
     </plurals>
@@ -328,12 +324,6 @@
     <string name="inventory_bulk_permissions_asset_animations">アニメーション</string>
     <string name="inventory_bulk_permissions_asset_scripts">スクリプト</string>
     <string name="inventory_bulk_permissions_asset_textures">テクスチャ</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="other">%1$d 選択した項目</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="other">%1$d アイテムをシェアする</item>
-    </plurals>
     <string name="inventory_clipboard_clear">消去</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
     <string name="inventory_clipboard_copied_link_only">「%1$s」をコピーしました。フォルダを開いてリンクとして貼り付けを選んでください。</string>
@@ -687,7 +677,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">撮影を停止</string>
     <string name="phototools_timelapse_dim_overlay_title">タイムラプス録画中</string>
     <string name="phototools_timelapse_dim_overlay_wake">画面を復帰</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$dフレーム · 推定 %3$s クリップ</string>
     <string name="phototools_turnaround_retake_done">%1$sタイルを更新しました。</string>
     <string name="phototools_turnaround_retake_failed">%1$sアングルの撮り直しに失敗しました。</string>
     <string name="phototools_turnaround_retake_step">%1$sを撮り直し中…</string>
@@ -1223,13 +1212,19 @@
     <string name="world_poser_mode_fk">FKモード</string>
     <string name="world_poser_mode_ik">IKモード</string>
     <string name="world_poser_mode_section_title">操作モードと四肢IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d個変更</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="other">%1$d個変更</item>
+    </plurals>
     <string name="world_poser_pelvis_height">骨盤の高さ</string>
     <string name="world_poser_silhouette_action_next_joint">次の関節</string>
     <string name="world_poser_silhouette_action_prev_joint">前の関節</string>
     <string name="world_poser_silhouette_back_to_body">全身マップ</string>
-    <string name="world_poser_silhouette_body_cd">2Dアバターシルエット。選択中の関節: %1$s。%2$d個変更済み。</string>
-    <string name="world_poser_silhouette_hand_cd">2D %1$s Bentoハンド図。選択中の関節: %2$s。%3$d個変更済み。</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="other">2Dアバターシルエット。選択中の関節: %1$s。%2$d個変更済み。</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="other">2D %1$s Bentoハンド図。選択中の関節: %2$s。%3$d個変更済み。</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">ボディ・ハンド選択</string>
     <string name="world_poser_silhouette_zoom_left_hand">左手</string>
     <string name="world_poser_silhouette_zoom_right_hand">右手</string>

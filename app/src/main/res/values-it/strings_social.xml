@@ -214,7 +214,6 @@
     <string name="radar_band_far">fuori portata</string>
     <string name="radar_band_shout">grido</string>
     <string name="radar_band_whisper">sussurro</string>
-    <string name="radar_clear_filters">Cancella filtri</string>
     <string name="radar_estate_ban_confirm_message">Aggiungere %1$s all\'elenco degli esclusi della tenuta ed espellerlo dall\'intera tenuta?</string>
     <string name="radar_estate_ban_confirm_title">Escludere il residente dalla tenuta?</string>
     <string name="radar_filter_all">Tutti</string>
@@ -302,7 +301,6 @@
     <string name="social_contact_sets_no_friends_in_set">Nessun amico in «%1$s» corrisponde a questo filtro.</string>
     <string name="social_contact_sets_save">Salva</string>
     <string name="social_contact_sets_title">Set di contatti</string>
-    <string name="social_contacts_add_manual_section">Oppure inserisci i dettagli del residente</string>
     <string name="social_group_notice_meta_from">Da %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_titles">Titoli</string>

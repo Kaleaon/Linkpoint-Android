@@ -308,10 +308,6 @@
     <string name="hud_toolbar_button_style_label">Button Style</string>
     <string name="hud_toolbar_style_icons_and_labels">Icons &amp; Labels</string>
     <string name="hud_toolbar_style_icons_only">Icons Only</string>
-    <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
-    <string name="im_merchant_template_edit_cd">Edit template %1$s</string>
-    <string name="im_merchant_template_move_down_cd">Move template %1$s down</string>
-    <string name="im_merchant_template_move_up_cd">Move template %1$s up</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Skipped %1$d image larger than %2$d MB.</item>
         <item quantity="other">Skipped %1$d images larger than %2$d MB.</item>
@@ -342,14 +338,6 @@
     <string name="inventory_bulk_permissions_asset_animations">Animations</string>
     <string name="inventory_bulk_permissions_asset_scripts">Scripts</string>
     <string name="inventory_bulk_permissions_asset_textures">Textures</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d selected item</item>
-        <item quantity="other">%1$d selected items</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Share %1$d item</item>
-        <item quantity="other">Share %1$d items</item>
-    </plurals>
     <string name="inventory_clipboard_clear">Clear</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
     <string name="inventory_clipboard_copied_link_only">Copied \"%1$s\" — open a folder and choose Paste as Link.</string>
@@ -715,7 +703,6 @@
     <string name="phototools_timelapse_dim_overlay_stop">Stop Capture</string>
     <string name="phototools_timelapse_dim_overlay_title">Time-lapse Recording</string>
     <string name="phototools_timelapse_dim_overlay_wake">Wake Screen</string>
-    <string name="phototools_timelapse_progress_target_status">Frames: %1$d / %2$d · Est. %3$s clip</string>
     <string name="phototools_turnaround_retake_done">Updated %1$s tile.</string>
     <string name="phototools_turnaround_retake_failed">Could not retake %1$s angle.</string>
     <string name="phototools_turnaround_retake_step">Retaking %1$s…</string>
@@ -1260,13 +1247,22 @@
     <string name="world_poser_mode_fk">FK Mode</string>
     <string name="world_poser_mode_ik">IK Mode</string>
     <string name="world_poser_mode_section_title">Control Mode &amp; Limb IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d modified</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modified</item>
+        <item quantity="other">%1$d modified</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Pelvis Height</string>
     <string name="world_poser_silhouette_action_next_joint">Next joint</string>
     <string name="world_poser_silhouette_action_prev_joint">Previous joint</string>
     <string name="world_poser_silhouette_back_to_body">Body Map</string>
-    <string name="world_poser_silhouette_body_cd">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</string>
-    <string name="world_poser_silhouette_hand_cd">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</item>
+        <item quantity="other">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</item>
+        <item quantity="other">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Body &amp; Hand Picker</string>
     <string name="world_poser_silhouette_zoom_left_hand">Left Hand</string>
     <string name="world_poser_silhouette_zoom_right_hand">Right Hand</string>

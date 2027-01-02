@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">أصوات الساعة مفعّلة</string>
     <string name="wear_audio_tap_to_mute">انقر لكتم الساعة</string>
     <string name="wear_audio_tap_to_unmute">انقر لإلغاء كتم الساعة</string>
+    <string name="wear_camera_active_preset">الوضع: %1$s</string>
     <string name="wear_camera_capturing">جارٍ الالتقاط…</string>
     <string name="wear_camera_countdown">الالتقاط خلال %1$d…</string>
+    <string name="wear_camera_cycle_preset">تبديل الوضع</string>
+    <string name="wear_camera_cycle_preset_with_value">تبديل الوضع · %1$s</string>
     <string name="wear_camera_error_viewport">افتح العرض ثلاثي الأبعاد على هاتفك أولاً</string>
+    <string name="wear_camera_preset_behind">خلف</string>
+    <string name="wear_camera_preset_front">أمام</string>
+    <string name="wear_camera_preset_left">يسار</string>
+    <string name="wear_camera_preset_overhead">من الأعلى</string>
+    <string name="wear_camera_preset_right">يمين</string>
+    <string name="wear_camera_preset_shoulder">فوق الكتف</string>
     <string name="wear_camera_ready_hint">يلتقط العرض ثلاثي الأبعاد النشط على هاتفك</string>
     <string name="wear_camera_saved">تم الحفظ: %1$s</string>
     <string name="wear_camera_take_snapshot">التقاط لقطة</string>
@@ -100,6 +109,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">الإدخال الصوتي غير متاح</string>
     <string name="wear_im_empty">لا توجد رسائل غير مقروءة</string>
+    <string name="wear_im_mark_read">تحديد كمقروء</string>
+    <string name="wear_im_no_unread_preview">لا توجد رسائل غير مقروءة</string>
     <string name="wear_im_quick_reply_brb">سأعود حالاً</string>
     <string name="wear_im_quick_reply_busy">لا يمكنني التحدث الآن</string>
     <string name="wear_im_quick_reply_omw">في طريقي</string>
@@ -187,6 +198,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">انقر للإيقاف</string>
     <string name="wear_off_wrist_away_tap_to_enable">غياب تلقائي عند خلع الساعة</string>
     <string name="wear_off_wrist_away_unavailable">الغياب التلقائي غير متاح</string>
+    <string name="wear_off_wrist_notification_action_stop">إيقاف</string>
+    <string name="wear_off_wrist_notification_channel_description">يبقي الغياب التلقائي عند خلع الساعة نشطًا أثناء الاتصال بهاتفك</string>
+    <string name="wear_off_wrist_notification_channel_name">الغياب التلقائي</string>
+    <string name="wear_off_wrist_notification_text">يضبط حالتك على غائب عند خلع الساعة</string>
+    <string name="wear_off_wrist_notification_title">الغياب التلقائي نشط</string>
     <string name="wear_offer_accept_cd">قبول %1$s من %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل ⁦L$%2$d⁩؟</string>
     <string name="wear_offer_confirm_group_fee_title">الانضمام إلى مجموعة مدفوعة؟</string>
@@ -214,6 +230,8 @@
     <string name="wear_presence_online">متصل</string>
     <string name="wear_radar_distance_m">%1$d م</string>
     <string name="wear_radar_empty">لا يوجد أفاتار بالقرب</string>
+    <string name="wear_radar_offer_teleport">عرض انتقال فوري</string>
+    <string name="wear_radar_send_im">إرسال رسالة</string>
     <string name="wear_radar_title">رادار القريبين</string>
     <string name="wear_routines_cancelled">تم الإلغاء</string>
     <string name="wear_routines_completed">اكتمل</string>

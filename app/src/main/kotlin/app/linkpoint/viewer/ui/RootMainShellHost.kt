@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -50,7 +51,11 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -66,6 +71,7 @@ internal fun RootMainZenShellHost(
     onExitZenMode: () -> Unit,
     activeContent: @Composable (NavDestination, Boolean, () -> Unit) -> Unit,
 ) {
+    LocalRecompositionObserver.current?.invoke("RootMainZenShellHost")
     val zenChromePreviewAlpha = PredictiveBackDefaults.computeZenChromePreviewAlpha(
         progress = zenBackPreviewState.progress,
         reducedMotion = zenReducedMotion,
@@ -174,6 +180,7 @@ internal fun RootMainChromeShellHost(
     onToggleZenMode: () -> Unit,
     activeContent: @Composable (NavDestination, Boolean, () -> Unit) -> Unit,
 ) {
+    LocalRecompositionObserver.current?.invoke("RootMainChromeShellHost")
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val rootContext = LocalContext.current
@@ -373,6 +380,7 @@ internal fun RootMainChromeShellHost(
             zenMode = zenMode,
             compactPolicy = compactPolicy,
         )
+        val headerActionController = rememberHeaderActionIconsController()
         val chromeState =
             ShellChromeState(
                 title = formattedTitle,
@@ -412,6 +420,8 @@ internal fun RootMainChromeShellHost(
                 renderedNavChromeMode = renderedNavChromeMode,
                 parcelStatus = parcelStatus,
                 onOpenParcelStatus = onOpenParcelStatusSheet,
+                onOpenSoundSheet = headerActionController::openSoundSheet,
+                onOpenAccountHub = headerActionController::openAccountHub,
             )
         val shellBody: @Composable () -> Unit = {
             ShellBodyWithOverlayInsets(
@@ -473,11 +483,18 @@ internal fun RootMainChromeShellHost(
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
             LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
+            LocalRootHeaderActionModalHostPresent provides true,
         ) {
             LinkpointNavChromeShell(
                 navChrome = layout.navChrome,
                 state = chromeState,
                 content = shellBody,
+            )
+            HeaderActionIcons(
+                state = chromeState,
+                slotVisibility = HeaderActionSlotVisibility.MODAL_HOST_ONLY,
+                controller = headerActionController,
+                isRootModalHost = true,
             )
         }
     }
@@ -530,6 +547,7 @@ internal fun RootMainTopOverlayHost(
     onOpenOptions: (() -> Unit)? = null,
     regionRestartStateOverride: app.linkpoint.core.model.RegionRestartState? = null,
 ) {
+    LocalRecompositionObserver.current?.invoke("RootMainTopOverlayHost")
     val collectedRegionRestartState by host.session.regionRestartState.collectAsStateWithLifecycle()
     val regionRestartState = regionRestartStateOverride ?: collectedRegionRestartState
     val activeAlertToasts by host.activeAlertToasts.collectAsStateWithLifecycle()
@@ -636,8 +654,9 @@ internal fun RootMainGlobalModalOverlays(
     val overlayContext = LocalContext.current
     val overlayScope = rememberCoroutineScope()
     if (!isInPictureInPictureMode && showParcelStatusSheet) {
-        ParcelStatusQuickSheet(
-            snapshot = parcelStatus,
+        ParcelStatusQuickSheetOverlay(
+            host = host,
+            parcelStatus = parcelStatus,
             onDismiss = onDismissParcelStatusSheet,
             onAboutLand = {
                 onDismissParcelStatusSheet()
@@ -698,4 +717,44 @@ internal fun RootMainGlobalModalOverlays(
     SimulatorAlertModalDialog(host)
     LoadUrlCautionModal(host)
     InboundShareDestinationSheet(host)
+}
+
+private fun Vec3.toRoundedCoordinates(): Triple<Int, Int, Int> = Triple(
+    x.roundToInt(),
+    y.roundToInt(),
+    z.roundToInt(),
+)
+
+@Composable
+private fun ParcelStatusQuickSheetOverlay(
+    host: ViewerHost,
+    parcelStatus: ParcelStatusSnapshot,
+    onDismiss: () -> Unit,
+    onAboutLand: () -> Unit,
+    onCopySlurl: (String) -> Unit,
+    onAddLandmark: () -> Unit,
+) {
+    val agentPosition = host.session.agentPosition
+    val hideLocation = parcelStatus.hideLocation
+    val initialCoords = remember(agentPosition, hideLocation) {
+        if (hideLocation) null else agentPosition.value?.toRoundedCoordinates()
+    }
+    val coordsFlow = remember(agentPosition, hideLocation) {
+        if (hideLocation) {
+            flowOf(null)
+        } else {
+            agentPosition.map { it?.toRoundedCoordinates() }.distinctUntilChanged()
+        }
+    }
+    val roundedCoords by coordsFlow.collectAsStateWithLifecycle(initialValue = initialCoords)
+    val sheetSnapshot = remember(parcelStatus, roundedCoords) {
+        parcelStatus.copy(coordinates = roundedCoords)
+    }
+    ParcelStatusQuickSheet(
+        snapshot = sheetSnapshot,
+        onDismiss = onDismiss,
+        onAboutLand = onAboutLand,
+        onCopySlurl = onCopySlurl,
+        onAddLandmark = onAddLandmark,
+    )
 }

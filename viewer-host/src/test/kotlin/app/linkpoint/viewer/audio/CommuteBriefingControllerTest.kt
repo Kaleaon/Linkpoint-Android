@@ -122,6 +122,8 @@ class CommuteBriefingControllerTest {
         digestStatesProvider: () -> Map<String, ChatDigestUiState> = { digests },
         privacyShieldActive: () -> Boolean = { false },
         hideLocationActive: () -> Boolean = { false },
+        hideNamesActive: () -> Boolean = { false },
+        stringsProvider: () -> CommuteBriefingStrings = { CommuteBriefingStrings() },
         masterMuted: () -> Boolean = { false },
         tts: FakeTtsEngine = FakeTtsEngine(),
         focusBridge: FakeFocusBridge = FakeFocusBridge(),
@@ -149,7 +151,9 @@ class CommuteBriefingControllerTest {
             spokenReadout = spokenReadout,
             isPrivacyShieldActive = privacyShieldActive,
             isHideLocationActive = hideLocationActive,
+            stringsProvider = stringsProvider,
             sessionEpochProvider = sessionEpochProvider,
+            isHideNamesActive = hideNamesActive,
         )
         return BriefingEnv(
             controller = controller,
@@ -164,12 +168,16 @@ class CommuteBriefingControllerTest {
         digests: Map<String, ChatDigestUiState>,
         privacyShieldActive: () -> Boolean = { false },
         hideLocationActive: () -> Boolean = { false },
+        hideNamesActive: () -> Boolean = { false },
+        stringsProvider: () -> CommuteBriefingStrings = { CommuteBriefingStrings() },
         masterMuted: () -> Boolean = { false },
     ): Triple<CommuteBriefingController, FakeTtsEngine, AppAudioFocusCoordinator> {
         val env = createFullEnvironment(
             digests = digests,
             privacyShieldActive = privacyShieldActive,
             hideLocationActive = hideLocationActive,
+            hideNamesActive = hideNamesActive,
+            stringsProvider = stringsProvider,
             masterMuted = masterMuted,
         )
         return Triple(env.controller, env.tts, env.focus)
@@ -583,5 +591,118 @@ class CommuteBriefingControllerTest {
         assertFalse(env.controller.state.value.isPaused)
         assertEquals(0, env.controller.state.value.totalItems)
         assertNull(env.controller.state.value.activeSubtitle)
+    }
+
+    @Test
+    fun hideNamesRedactsAllStructuredBulletSendersAndReplacesRawTextProse() {
+        val mentionKey = ChatIntelligenceController.groupThreadKey("aaaa0001-1111-1111-1111-111111111111")
+        val teleportRegionKey = ChatIntelligenceController.groupThreadKey("aaaa0002-1111-1111-1111-111111111111")
+        val teleportKey = ChatIntelligenceController.imThreadKey("aaaa0003-1111-1111-1111-111111111111")
+        val questionKey = ChatIntelligenceController.localThreadKey()
+        val rawKey = ChatIntelligenceController.groupThreadKey("aaaa0004-1111-1111-1111-111111111111")
+        val digests = linkedMapOf<String, ChatDigestUiState>(
+            mentionKey to digestState(
+                mentionKey,
+                ChatDigestBullet.Mention(senderName = "Nova", snippet = "Meet at the stage"),
+                ChatDigestBullet.SpeakerTurn(senderName = "Sam", snippet = "Starting now"),
+            ),
+            teleportRegionKey to digestState(
+                teleportRegionKey,
+                ChatDigestBullet.TeleportWithRegion(
+                    senderName = "Aria",
+                    regionHint = "Sandbox",
+                    snippet = "secondlife://Sandbox/128/128/24",
+                ),
+            ),
+            teleportKey to digestState(
+                teleportKey,
+                ChatDigestBullet.Teleport(senderName = "Lina", snippet = "Teleport link"),
+            ),
+            questionKey to digestState(
+                questionKey,
+                ChatDigestBullet.Question(senderName = "Kai", snippet = "Ready to roll?"),
+            ),
+            rawKey to digestState(
+                rawKey,
+                ChatDigestBullet.RawText("Alice and Bob discussed the secret party"),
+                ChatDigestBullet.RawText("Carol confirmed she is arriving"),
+            ),
+        )
+        val (controller, tts, _) = createEnvironment(
+            digests = digests,
+            hideNamesActive = { true },
+            stringsProvider = { CommuteBriefingStrings(redactedResidentName = "Resident") },
+        )
+
+        assertTrue(controller.startOrResume())
+        val spokenTexts = mutableListOf<String>()
+        while (controller.state.value.isActive) {
+            spokenTexts += tts.spoken.last().text
+            tts.completeLatest()
+        }
+
+        assertEquals(5, spokenTexts.size)
+        assertEquals("Resident mentioned you: Meet at the stage. Resident: Starting now", spokenTexts[0])
+        assertEquals("Resident shared a teleport to Sandbox", spokenTexts[1])
+        assertEquals("Resident shared a teleport link", spokenTexts[2])
+        assertEquals("Resident asked: Ready to roll?", spokenTexts[3])
+        assertEquals(CommuteBriefingStrings.DEFAULT_REDACTED_SUMMARY_NOTICE, spokenTexts[4])
+        for (name in listOf("Nova", "Sam", "Aria", "Lina", "Kai", "Alice", "Bob", "Carol")) {
+            assertFalse("Leaked $name in $spokenTexts", spokenTexts.any { it.contains(name) })
+        }
+    }
+
+    @Test
+    fun liftingHideNamesRestoresRealNamesWithoutMutatingCachedDigests() {
+        val localKey = ChatIntelligenceController.localThreadKey()
+        val digests = linkedMapOf<String, ChatDigestUiState>(
+            localKey to digestState(
+                localKey,
+                ChatDigestBullet.Mention(senderName = "Nova", snippet = "Check in"),
+                ChatDigestBullet.RawText("Nova and Kai are online"),
+            ),
+        )
+        var hideNames = true
+        val (controller, tts, _) = createEnvironment(
+            digests = digests,
+            hideNamesActive = { hideNames },
+        )
+
+        assertTrue(controller.startOrResume())
+        assertEquals(
+            "Resident mentioned you: Check in. ${CommuteBriefingStrings.DEFAULT_REDACTED_SUMMARY_NOTICE}",
+            tts.spoken.last().text,
+        )
+        tts.completeLatest()
+
+        hideNames = false
+        assertTrue(controller.startOrResume())
+        assertEquals("Nova mentioned you: Check in. Nova and Kai are online", tts.spoken.last().text)
+    }
+
+    @Test
+    fun privacyShieldTakesPrecedenceOverHideNames() {
+        val imKey = ChatIntelligenceController.imThreadKey("bbbb0001-1111-1111-1111-111111111111")
+        val groupKey = ChatIntelligenceController.groupThreadKey("bbbb0002-1111-1111-1111-111111111111")
+        val digests = linkedMapOf<String, ChatDigestUiState>(
+            imKey to digestState(
+                imKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "SecretFriend", snippet = "Private note"),
+            ),
+            groupKey to digestState(
+                groupKey,
+                ChatDigestBullet.Mention(senderName = "Alex", snippet = "Group ping"),
+            ),
+        )
+        val (controller, tts, _) = createEnvironment(
+            digests = digests,
+            privacyShieldActive = { true },
+            hideNamesActive = { true },
+        )
+
+        assertEquals(1, controller.availableDigestCount())
+        assertTrue(controller.startOrResume())
+        assertEquals(1, tts.spoken.size)
+        assertEquals("New group message", tts.spoken.single().text)
     }
 }

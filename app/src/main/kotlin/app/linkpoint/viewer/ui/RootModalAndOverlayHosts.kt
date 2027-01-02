@@ -37,7 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -273,12 +273,10 @@ internal fun RootZenExitChromePreview(
             .testTag("zen_exit_chrome_preview"),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+        ThemedViewportOverlay(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
-            useDefaultBorder = false,
-            allowBorderlessInBrutalist = false,
+            allowTacticalFrame = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -297,12 +295,10 @@ internal fun RootZenExitChromePreview(
                 )
             }
         }
-        ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+        ThemedViewportOverlay(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.hudOverlaySurface(look),
-            useDefaultBorder = false,
-            allowBorderlessInBrutalist = false,
+            allowTacticalFrame = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

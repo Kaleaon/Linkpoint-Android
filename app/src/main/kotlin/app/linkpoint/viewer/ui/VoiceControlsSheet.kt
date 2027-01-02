@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -65,10 +68,27 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+internal fun resolveVoicePttHoldButtonBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+    pttActive: Boolean,
+): BorderStroke? = if (
+    !pttActive ||
+    shouldSuppressTonalSurfaceBorder(look = look, useDefaultBorder = true, border = null)
+) {
+    null
+} else {
+    look.borderStroke(
+        color = borderColor,
+        width = look.emphasisBorderWidth(),
+    )
+}
 
 private const val VOICE_CONTROLS_ACTION_ACCEPT_INCOMING = "accept_incoming_call"
 private const val VOICE_CONTROLS_ACTION_SWITCH_SPATIAL = "switch_to_spatial"
@@ -285,7 +305,7 @@ fun VoiceControlsSheet(
         voice.participants.map { it.size }.distinctUntilChanged()
     }
     val participantCount by participantCountFlow.collectAsStateWithLifecycle(
-        initialValue = voice.participants.value.size,
+        initialValue = 0,
     )
     val isSpatialChannel by voice.isSpatialChannel.collectAsStateWithLifecycle()
     val processing by host.session.voiceProcessingSettings.collectAsStateWithLifecycle()
@@ -533,14 +553,11 @@ fun VoiceControlsSheet(
                     shape = look.chipShape,
                     containerColor = if (pttActive) cs.primary else cs.primaryContainer,
                     contentColor = if (pttActive) cs.onPrimary else cs.onPrimaryContainer,
-                    border = if (pttActive) {
-                        look.borderStroke(
-                            color = cs.themedBorderTint(cs.onPrimary, alpha = 0.35f),
-                            width = look.emphasisBorderWidth(),
-                        )
-                    } else {
-                        null
-                    },
+                    border = resolveVoicePttHoldButtonBorder(
+                        look = look,
+                        borderColor = cs.themedBorderTint(cs.onPrimary, alpha = 0.35f),
+                        pttActive = pttActive,
+                    ),
                     pointerInputKey = voice,
                     modifier = Modifier.fillMaxWidth().testTag("voice_ptt_hold_button"),
                 ) {

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -41,10 +45,14 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -59,6 +67,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
@@ -632,6 +642,148 @@ class SkinProgressStyleParityComposeRobolectricTest {
     }
 
     @Test
+    fun indeterminateProgressHelpersReturnStaticZeroWhenDecorativeMotionDisallowed() {
+        var disallowedPhase = -1f
+        var disallowedRotation = -1f
+        var allowedPhase = -1f
+        var allowedRotation = -1f
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    disallowedPhase = rememberIndeterminateProgressPhase(
+                        active = true,
+                        durationMillis = 1200,
+                        label = "test_phase_disallowed",
+                    )
+                    disallowedRotation = rememberIndeterminateRotationDegrees(
+                        active = true,
+                        durationMillis = 1100,
+                        label = "test_rotation_disallowed",
+                    )
+                }
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                    allowedPhase = rememberIndeterminateProgressPhase(
+                        active = true,
+                        durationMillis = 1200,
+                        label = "test_phase_allowed",
+                    )
+                    allowedRotation = rememberIndeterminateRotationDegrees(
+                        active = true,
+                        durationMillis = 1100,
+                        label = "test_rotation_allowed",
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(0f, disallowedPhase, 0.0001f)
+        assertEquals(0f, disallowedRotation, 0.0001f)
+
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("Phase must remain 0f when decorative motion is disallowed", 0f, disallowedPhase, 0.0001f)
+        assertEquals("Rotation must remain 0f when decorative motion is disallowed", 0f, disallowedRotation, 0.0001f)
+        assertTrue("Phase should advance when decorative motion is allowed (was $allowedPhase)", allowedPhase > 0f)
+        assertTrue("Rotation should advance when decorative motion is allowed (was $allowedRotation)", allowedRotation > 0f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun indeterminateSkinProgressIndicatorsStayStaticAndKeepSemanticsWhenDecorativeMotionDisallowed() {
+        val packsToVerify = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LCARS,
+        )
+        val palette = Palettes.ALL.first()
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            Column(modifier = Modifier.width(260.dp).padding(8.dp)) {
+                for (pack in packsToVerify) {
+                    LinkpointTheme(
+                        palette = palette,
+                        layout = pack,
+                    ) {
+                        CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                            ThemedLinearProgressIndicator(
+                                modifier = Modifier.testTag("indet_linear_${pack.key}"),
+                            )
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.testTag("indet_circular_${pack.key}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val rootView = requireNotNull(capturedView)
+        val tags = packsToVerify.flatMap { pack ->
+            listOf("indet_linear_${pack.key}", "indet_circular_${pack.key}")
+        }
+        val initialBitmaps = tags.associateWith { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(
+                "$tag must preserve ProgressBarRangeInfo.Indeterminate",
+                ProgressBarRangeInfo.Indeterminate,
+                node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            renderNodeBitmap(rootView, tag)
+        }
+        try {
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.mainClock.advanceTimeByFrame()
+            for ((tag, initialBitmap) in initialBitmaps) {
+                val laterBitmap = renderNodeBitmap(rootView, tag)
+                try {
+                    assertTrue(
+                        "$tag must remain static when LocalDecorativeMotionAllowed is false",
+                        initialBitmap.sameAs(laterBitmap),
+                    )
+                } finally {
+                    laterBitmap.recycle()
+                }
+            }
+        } finally {
+            initialBitmaps.values.forEach(Bitmap::recycle)
+        }
+    }
+
+    private fun renderNodeBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    @Test
     fun hairlineRuleProgressEnforces2dpHighContrastStrokeFloor() {
         assertEquals(1.dp, resolveHighContrastHairlineWidth(highContrast = false, baseWidth = 1.dp))
         assertEquals(2.dp, resolveHighContrastHairlineWidth(highContrast = true, baseWidth = 1.dp))
@@ -1016,6 +1168,256 @@ class SkinProgressStyleParityComposeRobolectricTest {
             )
             assertNotEquals(expectedCircular.activeFill, expectedCircular.trackBorder)
         }
+    }
+
+    @Test
+    fun collapsedLocalLinkpointMotionRendersStaticIndeterminateGeometryWithoutOsReducedMotion() {
+        var currentPack by mutableStateOf<LayoutPack>(LayoutPacks.M3_EXPRESSIVE)
+        var currentMotion by mutableStateOf(
+            MotionResolver.resolve(MotionProfile.STANDARD, powerOrThermalSuspended = true),
+        )
+        var capturedActiveFill by mutableStateOf<Color?>(null)
+        val palette = Palettes.ALL.first()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides false,
+                LocalDecorativeMotionAllowed provides true,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = currentPack,
+                    highContrastOverride = false,
+                ) {
+                    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+                    val lp = app.linkpoint.viewer.theme.LocalLinkpoint.current
+                    capturedActiveFill = resolveSkinProgressColors(
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        color = cs.primary,
+                        trackColor = lp.trackFill,
+                        borderColor = lp.trackOutline,
+                        highContrast = false,
+                        glassEnabled = false,
+                    ).activeFill
+                    CompositionLocalProvider(LocalLinkpointMotion provides currentMotion) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            ThemedLinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().testTag("collapsed_lin_indet"),
+                            )
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.size(40.dp).testTag("collapsed_circ_indet"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val collapsedMotions = listOf(
+            "powerOrThermalSuspended" to MotionResolver.resolve(
+                MotionProfile.STANDARD,
+                powerOrThermalSuspended = true,
+            ),
+            "MotionProfile.REDUCED" to MotionResolver.resolve(MotionProfile.REDUCED),
+        )
+
+        val continuousLinearPacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE to SOFT_ROUNDED_LINEAR_PROGRESS_TAG,
+            LayoutPacks.LIQUID_GLASS to GLASS_SPECULAR_LINEAR_PROGRESS_TAG,
+            LayoutPacks.SWISS to HAIRLINE_RULE_LINEAR_PROGRESS_TAG,
+            LayoutPacks.BRUTALIST to SHARP_BLOCK_LINEAR_PROGRESS_TAG,
+        )
+        val arcCircularPacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE to SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.SKEUOMORPH to SKEUOMORPH_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.LIQUID_GLASS to GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.SWISS to HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.BRUTALIST to SHARP_BLOCK_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.CYBERPUNK to CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.STARGATE to STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG,
+        )
+        val segmentedCircularPacks = listOf(
+            LayoutPacks.TERMINAL to SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG,
+            LayoutPacks.LCARS to SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG,
+        )
+
+        val linearWidthPx = 240f
+        val expectedStaticWidthPx = linearWidthPx * 0.34f
+        val expectedStaticLeftPx = (linearWidthPx - expectedStaticWidthPx) / 2f
+
+        for ((motionLabel, collapsedMotion) in collapsedMotions) {
+            for ((pack, linearTag) in continuousLinearPacks) {
+                composeRule.runOnUiThread {
+                    currentPack = pack
+                    currentMotion = collapsedMotion
+                }
+                composeRule.waitForIdle()
+
+                assertEquals(
+                    ProgressBarRangeInfo.Indeterminate,
+                    composeRule.onNodeWithTag("collapsed_lin_indet").fetchSemanticsNode()
+                        .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+                )
+                val geometry = recordProgressGeometry(
+                    tag = linearTag,
+                    size = Size(linearWidthPx, 10f),
+                )
+                val activeFillColor = requireNotNull(capturedActiveFill)
+                val activeFills = geometry.filledHorizontalSpans.filter { it.color == activeFillColor }
+                assertTrue(
+                    "${pack.key} ($motionLabel) must draw a visible centered 34% linear fill instead of 0px (spans=$activeFills)",
+                    activeFills.any { span ->
+                        kotlin.math.abs(span.widthPx - expectedStaticWidthPx) <= 1.5f &&
+                            kotlin.math.abs(span.leftPx - expectedStaticLeftPx) <= 1.5f
+                    },
+                )
+            }
+
+            for ((pack, circularTag) in arcCircularPacks) {
+                composeRule.runOnUiThread {
+                    currentPack = pack
+                    currentMotion = collapsedMotion
+                }
+                composeRule.waitForIdle()
+
+                assertEquals(
+                    ProgressBarRangeInfo.Indeterminate,
+                    composeRule.onNodeWithTag("collapsed_circ_indet").fetchSemanticsNode()
+                        .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+                )
+                val geometry = recordProgressGeometry(
+                    tag = circularTag,
+                    size = Size(40f, 40f),
+                )
+                assertTrue(
+                    "${pack.key} ($motionLabel) must draw static 240-degree arc (arcs=${geometry.arcs})",
+                    geometry.arcs.any { arc ->
+                        kotlin.math.abs(arc.startAngle - (-90f)) <= 0.5f &&
+                            kotlin.math.abs(arc.sweepAngle - 240f) <= 0.5f
+                    },
+                )
+                assertTrue(
+                    "${pack.key} ($motionLabel) must not freeze at the 110-degree animated arc (arcs=${geometry.arcs})",
+                    geometry.arcs.none { arc ->
+                        kotlin.math.abs(arc.sweepAngle - 110f) <= 0.5f
+                    },
+                )
+            }
+
+            for ((pack, circularTag) in segmentedCircularPacks) {
+                composeRule.runOnUiThread {
+                    currentPack = pack
+                    currentMotion = collapsedMotion
+                }
+                composeRule.waitForIdle()
+
+                val geometry = recordProgressGeometry(
+                    tag = circularTag,
+                    size = Size(40f, 40f),
+                )
+                val activeFillColor = requireNotNull(capturedActiveFill)
+                val activeArcCount = geometry.arcs.count { it.color == activeFillColor }
+                assertEquals(
+                    "${pack.key} ($motionLabel) segmented circular indicator must draw 4 static reduced-motion segments (not 3 animated segments)",
+                    4,
+                    activeArcCount,
+                )
+            }
+        }
+
+        // Verify dynamic recovery when LocalLinkpointMotion transitions from collapsed back to active
+        composeRule.runOnUiThread {
+            currentPack = LayoutPacks.M3_EXPRESSIVE
+            currentMotion = MotionResolver.resolve(MotionProfile.EXPRESSIVE)
+        }
+        composeRule.waitForIdle()
+        val resumedGeometry = recordProgressGeometry(
+            tag = SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG,
+            size = Size(40f, 40f),
+        )
+        assertTrue(
+            "M3_EXPRESSIVE circular indicator should resume animated 110-degree arc when motion recovers (arcs=${resumedGeometry.arcs})",
+            resumedGeometry.arcs.any { arc ->
+                kotlin.math.abs(arc.sweepAngle - 110f) <= 0.5f
+            },
+        )
+    }
+
+    private data class RecordedFillSpan(
+        val leftPx: Float,
+        val widthPx: Float,
+        val color: Color,
+    )
+
+    private data class RecordedArc(
+        val startAngle: Float,
+        val sweepAngle: Float,
+        val color: Color,
+    )
+
+    private data class RecordedProgressGeometry(
+        val filledHorizontalSpans: List<RecordedFillSpan>,
+        val arcs: List<RecordedArc>,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordProgressGeometry(
+        tag: String,
+        size: Size,
+    ): RecordedProgressGeometry {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        val spans = mutableListOf<RecordedFillSpan>()
+        val arcs = mutableListOf<RecordedArc>()
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
+                if (paint.style == PaintingStyle.Fill) {
+                    spans += RecordedFillSpan(leftPx = left, widthPx = right - left, color = paint.color)
+                }
+            }
+
+            override fun drawPath(path: androidx.compose.ui.graphics.Path, paint: Paint) {
+                if (paint.style == PaintingStyle.Fill) {
+                    val bounds = path.getBounds()
+                    spans += RecordedFillSpan(leftPx = bounds.left, widthPx = bounds.width, color = paint.color)
+                }
+            }
+
+            override fun drawArc(
+                left: Float,
+                top: Float,
+                right: Float,
+                bottom: Float,
+                startAngle: Float,
+                sweepAngle: Float,
+                useCenter: Boolean,
+                paint: Paint,
+            ) {
+                arcs += RecordedArc(startAngle = startAngle, sweepAngle = sweepAngle, color = paint.color)
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return RecordedProgressGeometry(
+            filledHorizontalSpans = spans,
+            arcs = arcs,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

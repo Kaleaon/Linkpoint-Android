@@ -24,9 +24,10 @@
 #   7. Validates .githooks/pre-commit, AGENTS.md, docs/AUTO-PUBLISH.md, and README.md
 #      parity against .github/actions/setup-android-sdk/action.yml (SDK package and
 #      cache key), .github/workflows/reusable-verify.yml (key Gradle tasks, GMD
-#      instrumentation command, unconditional tools/ci/check_repo_guardrails.sh execution
-#      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
-#      verification job, and both detect-changes + repo-guardrails in verify-gate),
+#      instrumentation command, consolidated tools/ci/check_repo_guardrails.sh execution
+#      inside detect-changes after closed-PR short-circuiting with no standalone
+#      repo-guardrails job, needs: [detect-changes] on every downstream verification
+#      job, and fail-closed detect-changes enforcement in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
 #      in local --write-verification-metadata commands), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
@@ -133,6 +134,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_composable_function_size.py"
+    "tools/ci/check_kotlin_function_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_named_viewer_resources.py"
@@ -143,6 +145,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_stranded_app_tests.py"
+    "tools/ci/check_test_determinism_guardrails.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
@@ -897,6 +900,7 @@ _HEAVY_SCANNER_PRIORITY = {
     "check_compose_stability_conf.py": 6,
     "check_kotlin_file_size.py": 7,
     "check_composable_function_size.py": 8,
+    "check_kotlin_function_size.py": 9,
 }
 
 
@@ -950,6 +954,7 @@ run_scanners_parallel(
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_composable_function_size.py", ["--repo-root", repo_root_str]),
+        ("check_kotlin_function_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_named_viewer_resources.py", ["--repo-root", repo_root_str]),
@@ -958,6 +963,7 @@ run_scanners_parallel(
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_determinism_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
@@ -980,6 +986,13 @@ if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_meta
     "tools/ci/benchmark_baseline.json", "jvm"
 ):
     jvm_args.append("--require-run-provenance")
+else:
+    print(
+        "::warning title=benchmark_baseline.json%3A%3Aprovenance::"
+        "Baseline file 'tools/ci/benchmark_baseline.json' lacks main-branch CI run provenance "
+        "(workflow/runId); run .github/workflows/benchmark-baseline-refresh.yml on main and "
+        "promote scope 'jvm' via .github/workflows/promote-device-baselines.yml."
+    )
 run_tool("report_benchmarks.py", jvm_args)
 
 benchmark_record_path = Path(".github/workflows/benchmark-record.yml")
@@ -1948,7 +1961,10 @@ compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
     end
 
     visiting[job_id] = true
+    job_if = job["if"].to_s.strip
     own_timeout = if job["uses"].is_a?(String)
+                    0
+                  elsif !job_if.include?("||") && job_if.match?(/\A(?:\$\{\{\s*)?github\.event_name\s*==\s*'(?:schedule|push)'(?:\s|\z)/)
                     0
                   else
                     resolve_merge_group_timeout_minutes.call(job["timeout-minutes"], "#{wf_label}:#{job_id}")
@@ -2493,39 +2509,33 @@ else
       errors << "reusable-verify.yml (job detect-changes): must not set a job-level \"if\" condition (got #{detect_changes_job["if"].inspect})"
     end
     detect_steps = detect_changes_job["steps"].is_a?(Array) ? detect_changes_job["steps"] : []
-    detect_guardrail_steps = detect_steps.select do |step|
+    changes_step_idx = detect_steps.index { |step| step.is_a?(Hash) && step["id"].to_s == "changes" }
+    detect_guardrail_steps = detect_steps.each_with_index.select do |step, _idx|
       step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
     end
-    unless detect_guardrail_steps.empty?
-      errors << "reusable-verify.yml (job detect-changes): must not inline tools/ci/check_repo_guardrails.sh (keep repo-guardrails separate so guardrail failures do not block downstream test jobs)"
-    end
-  end
-
-  repo_guardrails_job = reusable_jobs["repo-guardrails"]
-  if !repo_guardrails_job.is_a?(Hash)
-    errors << "reusable-verify.yml: must define a repo-guardrails job"
-  else
-    if repo_guardrails_job.key?("if")
-      errors << "reusable-verify.yml (job repo-guardrails): must not set a job-level \"if\" condition (got #{repo_guardrails_job["if"].inspect})"
-    end
-    guardrails_steps = repo_guardrails_job["steps"].is_a?(Array) ? repo_guardrails_job["steps"] : []
-    guardrail_steps = guardrails_steps.each_with_index.select do |step, _idx|
-      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
-    end
-    if guardrail_steps.empty?
-      errors << "reusable-verify.yml (job repo-guardrails): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+    if detect_guardrail_steps.empty?
+      errors << "reusable-verify.yml (job detect-changes): must include a step running tools/ci/check_repo_guardrails.sh after closed-PR short-circuiting"
     else
-      guardrail_steps.each do |step, idx|
-        if step.key?("if")
-          step_label = step["name"] || "step ##{idx + 1}"
-          errors << "reusable-verify.yml (job repo-guardrails, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+      expected_guardrail_if = "steps.changes.outputs.pr_closed != 'true'"
+      detect_guardrail_steps.each do |step, idx|
+        step_label = step["name"] || "step ##{idx + 1}"
+        if changes_step_idx.nil? || idx <= changes_step_idx
+          errors << "reusable-verify.yml (job detect-changes, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must run after the id: changes step"
+        end
+        guardrail_step_if = step["if"].to_s.strip
+        if guardrail_step_if != expected_guardrail_if
+          errors << "reusable-verify.yml (job detect-changes, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must guard only closed/merged PRs with if: #{expected_guardrail_if} (got #{step["if"].inspect})"
         end
       end
     end
   end
 
+  if reusable_jobs.key?("repo-guardrails")
+    errors << "reusable-verify.yml: must not define a separate repo-guardrails job (consolidate tools/ci/check_repo_guardrails.sh into detect-changes)"
+  end
+
   reusable_jobs.each do |job_id, job|
-    next if job_id == "detect-changes" || job_id == "repo-guardrails"
+    next if job_id == "detect-changes"
     next unless job.is_a?(Hash)
 
     raw_needs = job["needs"]
@@ -2537,11 +2547,11 @@ else
     unless needs_list.include?("detect-changes")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
     end
-    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so downstream verification jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    if needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on removed repo-guardrails job (got #{raw_needs.inspect})"
     end
-    if job_id != "verify-gate" && job["if"].to_s.include?("needs.repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" so downstream verification jobs still report feedback on guardrail failures (got #{job["if"].inspect})"
+    if job["if"].to_s.include?("needs.repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" (got #{job["if"].inspect})"
     end
   end
 
@@ -2549,10 +2559,6 @@ else
   if !verify_gate_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define a verify-gate job"
   else
-    verify_gate_needs = Array(verify_gate_job["needs"]).map(&:to_s)
-    unless verify_gate_needs.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job verify-gate): must include repo-guardrails in needs (got #{verify_gate_job["needs"].inspect})"
-    end
     verify_gate_if = verify_gate_job["if"]
     if !verify_gate_job.key?("if") || !verify_gate_if.is_a?(String) || verify_gate_if.strip.empty?
       errors << "reusable-verify.yml (job verify-gate): must declare a job-level \"if\" condition using !cancelled() (got #{verify_gate_if.inspect})"
@@ -2561,50 +2567,87 @@ else
     end
   end
 
+  strip_gradle_comments = lambda do |source|
+    source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
+      match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
+    end
+  end
+  android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+  discovered_android_library_modules = []
+  settings_path = File.join(repo_root, "settings.gradle.kts")
+  if File.file?(settings_path)
+    settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
+    settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
+      args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
+        mod = mod_match[0]
+        next if discovered_android_library_modules.include?(mod)
+
+        mod_dir = mod.delete_prefix(":")
+        next if mod_dir == "build-logic"
+
+        build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
+        next unless File.file?(build_file)
+
+        build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
+        if build_text.match?(android_library_plugin_re)
+          discovered_android_library_modules << mod
+        end
+      end
+    end
+  end
+  required_lib_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] }
+  required_app_compile_tasks = %w[
+    :app:compileDebugKotlin
+    :app:compileDebugUnitTestKotlin
+  ]
+
+  lib_compile_debug_job = reusable_jobs["lib-compile-debug"]
+  if !lib_compile_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a lib-compile-debug warm-up job"
+  else
+    lib_compile_needs = Array(lib_compile_debug_job["needs"])
+    if lib_compile_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job lib-compile-debug): needs must be [\"detect-changes\"] (got #{lib_compile_needs.inspect})"
+    end
+    lib_compile_if = lib_compile_debug_job["if"].to_s
+    unless lib_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_compile_if.inspect})"
+    end
+    lib_compile_steps = lib_compile_debug_job["steps"].is_a?(Array) ? lib_compile_debug_job["steps"] : []
+    lib_compile_step = lib_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "lib-compile-debug" }
+    if lib_compile_step.nil?
+      errors << "reusable-verify.yml (job lib-compile-debug): must define a lib-compile-debug step"
+    else
+      lib_compile_run = lib_compile_step["run"].to_s
+      required_lib_compile_tasks.each do |task|
+        unless lib_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-compile-debug): must run #{task}"
+        end
+      end
+    end
+    lib_compile_config_step = lib_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if lib_compile_config_step.is_a?(Hash) && lib_compile_config_step["with"].is_a?(Hash)
+      lib_compile_task_sig = lib_compile_config_step["with"]["task-signature"].to_s
+      required_lib_compile_tasks.each do |task|
+        unless lib_compile_task_sig.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-compile-debug, step restore-config-cache): task-signature must include #{task}"
+        end
+      end
+    end
+  end
+
   app_compile_debug_job = reusable_jobs["app-compile-debug"]
   if !app_compile_debug_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-compile-debug warm-up job"
   else
     app_compile_needs = Array(app_compile_debug_job["needs"])
-    if app_compile_needs != ["detect-changes"]
-      errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\"] (got #{app_compile_needs.inspect})"
+    if app_compile_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\", \"lib-compile-debug\"] (got #{app_compile_needs.inspect})"
     end
     app_compile_if = app_compile_debug_job["if"].to_s
     unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
       errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
     end
-    strip_gradle_comments = lambda do |source|
-      source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
-        match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
-      end
-    end
-    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
-    discovered_android_library_modules = []
-    settings_path = File.join(repo_root, "settings.gradle.kts")
-    if File.file?(settings_path)
-      settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
-      settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
-        args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
-          mod = mod_match[0]
-          next if discovered_android_library_modules.include?(mod)
-
-          mod_dir = mod.delete_prefix(":")
-          next if mod_dir == "build-logic"
-
-          build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
-          next unless File.file?(build_file)
-
-          build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
-          if build_text.match?(android_library_plugin_re)
-            discovered_android_library_modules << mod
-          end
-        end
-      end
-    end
-    required_app_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] } + %w[
-      :app:compileDebugKotlin
-      :app:compileDebugUnitTestKotlin
-    ]
     app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
     app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
     if app_compile_step.nil?
@@ -2633,8 +2676,8 @@ else
     errors << "reusable-verify.yml: must define an app-checks job"
   else
     app_checks_needs = Array(app_checks_job["needs"])
-    if app_checks_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{app_checks_needs.inspect})"
+    if app_checks_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{app_checks_needs.inspect})"
     end
     app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
     app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
@@ -2680,8 +2723,8 @@ else
     errors << "reusable-verify.yml: must define a lib-unit-tests job"
   else
     lib_unit_needs = Array(lib_unit_tests_job["needs"])
-    if lib_unit_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{lib_unit_needs.inspect})"
+    if lib_unit_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"lib-compile-debug\"] (got #{lib_unit_needs.inspect})"
     end
     lib_unit_if = lib_unit_tests_job["if"].to_s
     unless lib_unit_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2732,8 +2775,8 @@ else
     errors << "reusable-verify.yml: must define an app-benchmark-dex-check job"
   else
     dex_needs = Array(app_benchmark_dex_job["needs"])
-    if dex_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
+    if dex_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
     end
     dex_if = app_benchmark_dex_job["if"].to_s
     unless dex_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2754,13 +2797,38 @@ else
     end
   end
 
+  check_unit_test_timeout_parity = lambda do |job_name, step_name, job_cfg, steps, run_script|
+    job_timeout = job_cfg["timeout-minutes"]
+    timeout_match = run_script.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
+    if timeout_match.nil?
+      errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
+    else
+      unit_timeout_minutes = timeout_match[1].to_i
+      if unit_timeout_minutes <= 0
+        errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
+      elsif !job_timeout.is_a?(Integer) || job_timeout <= 0
+        errors << "reusable-verify.yml (job #{job_name}): timeout-minutes must be a positive integer (got #{job_timeout.inspect})"
+      elsif unit_timeout_minutes >= job_timeout
+        errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{job_timeout})"
+      end
+    end
+    restore_config_step = steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if restore_config_step.is_a?(Hash) && timeout_match
+      restore_task_signature = (restore_config_step["with"].is_a?(Hash) ? restore_config_step["with"]["task-signature"] : nil).to_s
+      expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
+      unless restore_task_signature.include?(expected_timeout_flag)
+        errors << "reusable-verify.yml (job #{job_name}, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step #{step_name}"
+      end
+    end
+  end
+
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
   if !app_unit_tests_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-unit-tests job"
   else
     app_unit_needs = Array(app_unit_tests_job["needs"])
-    if app_unit_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
+    if app_unit_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
     end
     app_unit_strategy = app_unit_tests_job["strategy"]
     app_unit_matrix = app_unit_strategy.is_a?(Hash) ? app_unit_strategy["matrix"] : nil
@@ -2792,28 +2860,7 @@ else
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
-      app_unit_job_timeout = app_unit_tests_job["timeout-minutes"]
-      timeout_match = app_unit_run.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
-      if timeout_match.nil?
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
-      else
-        unit_timeout_minutes = timeout_match[1].to_i
-        if unit_timeout_minutes <= 0
-          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
-        elsif !app_unit_job_timeout.is_a?(Integer) || app_unit_job_timeout <= 0
-          errors << "reusable-verify.yml (job app-unit-tests): timeout-minutes must be a positive integer (got #{app_unit_job_timeout.inspect})"
-        elsif unit_timeout_minutes >= app_unit_job_timeout
-          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{app_unit_job_timeout})"
-        end
-      end
-      app_unit_restore_config_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
-      if app_unit_restore_config_step.is_a?(Hash) && timeout_match
-        restore_task_signature = (app_unit_restore_config_step["with"].is_a?(Hash) ? app_unit_restore_config_step["with"]["task-signature"] : nil).to_s
-        expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
-        unless restore_task_signature.include?(expected_timeout_flag)
-          errors << "reusable-verify.yml (job app-unit-tests, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step app-unit-tests"
-        end
-      end
+      check_unit_test_timeout_parity.call("app-unit-tests", "app-unit-tests", app_unit_tests_job, app_unit_steps, app_unit_run)
     end
   end
 
@@ -2822,8 +2869,8 @@ else
     errors << "reusable-verify.yml: must define a dedicated parallel app-roborazzi job"
   else
     roborazzi_needs = Array(app_roborazzi_job["needs"])
-    if roborazzi_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
+    if roborazzi_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
     end
     roborazzi_if = app_roborazzi_job["if"].to_s
     unless roborazzi_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2844,6 +2891,7 @@ else
       unless roborazzi_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-roborazzi, step app-roborazzi): must pass --continue"
       end
+      check_unit_test_timeout_parity.call("app-roborazzi", "app-roborazzi", app_roborazzi_job, roborazzi_steps, roborazzi_run)
     end
     roborazzi_upload_steps = roborazzi_steps.select do |s|
       s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
@@ -2866,8 +2914,8 @@ else
     errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
-    if lint_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
+    if lint_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
     unless lint_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2910,8 +2958,8 @@ else
     errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
   else
     lib_lint_needs = Array(lib_lint_debug_job["needs"])
-    if lib_lint_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\", \"app-compile-debug\"] so library debug lint runs in parallel with app-lint-debug after debug compile warm-up passes (got #{lib_lint_needs.inspect})"
+    if lib_lint_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\", \"lib-compile-debug\"] so library debug lint runs in parallel as soon as library debug compile warm-up passes (got #{lib_lint_needs.inspect})"
     end
     lib_lint_if = lib_lint_debug_job["if"].to_s
     unless lib_lint_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2969,6 +3017,7 @@ else
     ci-helper-tests
     core-and-mockgrid
     android-spotless
+    lib-compile-debug
     app-compile-debug
     app-checks
     lib-unit-tests
@@ -3016,13 +3065,12 @@ else
     end
     rel_needs = Array(rel_job["needs"]).map(&:to_s)
     rel_if = rel_job["if"].to_s
-    expected_needs = %w[detect-changes app-compile-debug]
+    expected_needs = %w[detect-changes]
     if rel_needs != expected_needs
-      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel after Stage 1 (got #{rel_needs.inspect})"
+      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel with debug warm-up (got #{rel_needs.inspect})"
     end
-    expected_compile_gate = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
-    unless rel_if.include?("needs.detect-changes.result == 'success'") && rel_if.include?(expected_compile_gate)
-      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success and #{expected_compile_gate} (got #{rel_if.inspect})"
+    unless rel_if.include?("needs.detect-changes.result == 'success'")
+      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success (got #{rel_if.inspect})"
     end
   end
 end
@@ -3205,20 +3253,24 @@ required_local_checks = [
   end
 end
 
-app_compile_debug_job = reusable_jobs["app-compile-debug"]
-if app_compile_debug_job.is_a?(Hash) && app_compile_debug_job["steps"].is_a?(Array)
-  compiled_debug_modules = app_compile_debug_job["steps"].flat_map do |step|
+compiled_debug_modules = %w[lib-compile-debug app-compile-debug].flat_map do |job_id|
+  compile_job = reusable_jobs[job_id]
+  next [] unless compile_job.is_a?(Hash) && compile_job["steps"].is_a?(Array)
+
+  compile_job["steps"].flat_map do |step|
     next [] unless step.is_a?(Hash)
 
     run_script = step["run"].to_s
     next [] if run_script.empty? || run_script.include?("--dry-run")
 
     run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+):compileDebugKotlin\b/).flatten
-  end.uniq
+  end
+end.uniq
+unless compiled_debug_modules.empty?
   auto_publish_compile_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
   compiled_debug_modules.each do |mod|
     unless auto_publish_compile_text.include?("`#{mod}`")
-      errors << "docs/AUTO-PUBLISH.md: missing active app-compile-debug module #{mod.inspect}"
+      errors << "docs/AUTO-PUBLISH.md: missing active debug compile warm-up module #{mod.inspect}"
     end
   end
 end
@@ -3859,9 +3911,10 @@ end
 
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
+  "gradle-memory-budget.yml" => ["verify-memory-budget"],
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
-  "warm-lint-caches.yml" => ["warm-app-lint-debug", "warm-lib-lint-debug"],
+  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "warm-lint-caches.yml" => ["warm-app-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -5613,8 +5666,13 @@ end
 ci_jobs.each do |job_id, job|
   next unless job.is_a?(Hash)
   job_perms = job["permissions"]
-  if job_perms.is_a?(Hash) && job_perms.key?("actions")
+  next unless job_perms.is_a?(Hash)
+  if job_perms["actions"].to_s == "write" || job_perms.values.any? { |v| v.to_s == "write" }
+    errors << "ci.yml (job #{job_id}): must not request write permissions (got #{job_perms.inspect})"
+  elsif job_perms.key?("actions") && job_id != "scheduled-main-check"
     errors << "ci.yml (job #{job_id}): must not request actions permission (got #{job_perms.inspect})"
+  elsif job_id == "scheduled-main-check" && job_perms != { "contents" => "read", "actions" => "read" }
+    errors << "ci.yml (job scheduled-main-check): permissions must be strictly { \"contents\" => \"read\", \"actions\" => \"read\" } (got #{job_perms.inspect})"
   end
 end
 ci_on = ci_wf.is_a?(Hash) ? (ci_wf["on"] || ci_wf[true]) : nil
@@ -5622,21 +5680,61 @@ ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pu
 unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
   errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
 end
+ci_schedule = ci_on.is_a?(Hash) ? ci_on["schedule"] : nil
+unless ci_schedule.is_a?(Array) && ci_schedule.any? { |entry| entry.is_a?(Hash) && !entry["cron"].to_s.strip.empty? }
+  errors << "ci.yml: must declare a schedule trigger with a non-empty cron expression for coalesced main verification (got #{ci_schedule.inspect})"
+end
+ci_sched_check_job = ci_jobs["scheduled-main-check"]
+if !ci_sched_check_job.is_a?(Hash)
+  errors << "ci.yml: must define job scheduled-main-check to skip redundant scheduled main verify runs"
+else
+  sched_check_if = ci_sched_check_job["if"].to_s.strip
+  unless sched_check_if == "github.event_name == 'schedule' && github.ref == 'refs/heads/main'"
+    errors << "ci.yml (job scheduled-main-check): must run only on scheduled main runs (got #{sched_check_if.inspect})"
+  end
+  sched_check_outputs = ci_sched_check_job["outputs"]
+  unless sched_check_outputs.is_a?(Hash) && !sched_check_outputs["should_verify"].to_s.strip.empty?
+    errors << "ci.yml (job scheduled-main-check): outputs must export should_verify"
+  end
+  sched_check_steps = ci_sched_check_job["steps"].is_a?(Array) ? ci_sched_check_job["steps"] : []
+  sched_check_runs = sched_check_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless sched_check_runs.include?("actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100") &&
+         sched_check_runs.include?("verify / Verify Gate")
+    errors << "ci.yml (job scheduled-main-check): must check completed green ci.yml runs for HEAD_SHA with verify / Verify Gate"
+  end
+end
 ci_verify_job = ci_jobs["verify"].is_a?(Hash) ? ci_jobs["verify"] : {}
+raw_ci_verify_needs = ci_verify_job["needs"]
+ci_verify_needs = case raw_ci_verify_needs
+                  when Array then raw_ci_verify_needs.map(&:to_s)
+                  when String then [raw_ci_verify_needs]
+                  else []
+                  end
+unless ci_verify_needs.include?("scheduled-main-check")
+  errors << "ci.yml (job verify): must declare needs including scheduled-main-check (got #{raw_ci_verify_needs.inspect})"
+end
 ci_conc = ci_verify_job["concurrency"]
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
 expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while scheduled main and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
 end
 expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}"
 unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
   errors << "ci.yml: concurrency.group must use the stable workflow/event/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
-ci_verify_if = ci_verify_job["if"].to_s
-unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
-  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
+ci_verify_if = ci_verify_job["if"].to_s.gsub(/\s+/, " ").strip
+unless ci_verify_if.include?("!cancelled()") &&
+       ci_verify_if.include?("github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged") &&
+       ci_verify_if.include?("github.event_name == 'merge_group'") &&
+       ci_verify_if.include?("github.event_name == 'workflow_dispatch'") &&
+       ci_verify_if.include?("github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.scheduled-main-check.result == 'success' && needs.scheduled-main-check.outputs.should_verify == 'true'") &&
+       !ci_verify_if.include?("github.event_name != 'pull_request'") &&
+       !ci_verify_if.include?("github.event_name == 'push'") &&
+       !ci_verify_if.include?("labels") &&
+       !ci_verify_if.include?("duplicate-pr")
+  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels, and main verification must run via scheduled-main-check or workflow_dispatch rather than per-push (got #{ci_verify_if.inspect})"
 end
 ci_guardrails_job = ci_jobs["main-static-guardrails"]
 if !ci_guardrails_job.is_a?(Hash)
@@ -5777,6 +5875,12 @@ else
   end
   if check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}") || check_runs.include?("SELECTED_SHA")
     errors << "publish.yml (job check-changes): must not promote earlier ancestor commits; scheduled runs must target HEAD_SHA for SLSA OIDC parity"
+  end
+  unless check_runs.include?("verify / Verify Gate")
+    errors << "publish.yml (job check-changes): must verify that promoted ci.yml runs completed verify / Verify Gate"
+  end
+  unless check_runs.include?('"queued"') && check_runs.include?('"in_progress"') && check_runs.include?("Deferred (ci.yml active)")
+    errors << "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress instead of launching duplicate verify-full"
   end
 end
 
@@ -5929,11 +6033,74 @@ if release_job.is_a?(Hash)
   end
 end
 
+warm_wf_path = File.join(repo_root, ".github", "workflows", "warm-lint-caches.yml")
+if !File.exist?(warm_wf_path)
+  errors << "warm-lint-caches.yml: canonical cache warming workflow not found"
+else
+  warm_wf = YAML.safe_load(File.read(warm_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !warm_wf.is_a?(Hash)
+    errors << "warm-lint-caches.yml: workflow YAML must parse to a mapping"
+  else
+    warm_on = warm_wf["on"] || warm_wf[true]
+    warm_sched = warm_on.is_a?(Hash) ? warm_on["schedule"] : nil
+    warm_crons = warm_sched.is_a?(Array) ? warm_sched.map { |e| e.is_a?(Hash) ? e["cron"].to_s.strip : "" } : []
+    unless warm_on.is_a?(Hash) && warm_on.key?("workflow_dispatch") && warm_crons.any? { |c| c.match?(%r{\A\d+\s+(?:\*|\d+-\d+)/4\s+\*\s+\*\s+\*\z}) }
+      errors << "warm-lint-caches.yml: must declare a 4-hour schedule cron and workflow_dispatch (got schedule=#{warm_crons.inspect})"
+    end
+    warm_perms = warm_wf["permissions"]
+    unless warm_perms == { "contents" => "read" }
+      errors << "warm-lint-caches.yml: top-level permissions must be { \"contents\" => \"read\" } (got #{warm_perms.inspect})"
+    end
+    warm_conc = warm_wf["concurrency"]
+    unless warm_conc.is_a?(Hash) && !warm_conc["group"].to_s.strip.empty? && warm_conc["cancel-in-progress"] == false
+      errors << "warm-lint-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false (got #{warm_conc.inspect})"
+    end
+    warm_jobs = warm_wf["jobs"].is_a?(Hash) ? warm_wf["jobs"] : {}
+    warm_app_debug = warm_jobs["warm-app-debug"]
+    if !warm_app_debug.is_a?(Hash)
+      errors << "warm-lint-caches.yml: must define job warm-app-debug to warm canonical gradle-home-v2 and app-debug caches on main"
+    else
+      unless warm_app_debug["if"].to_s.strip == "github.ref == 'refs/heads/main'"
+        errors << "warm-lint-caches.yml (job warm-app-debug): must guard with if: github.ref == 'refs/heads/main' (got #{warm_app_debug["if"].inspect})"
+      end
+      warm_app_steps = warm_app_debug["steps"].is_a?(Array) ? warm_app_debug["steps"] : []
+      setup_gradle_step = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("gradle/actions/setup-gradle@") }
+      if !setup_gradle_step.is_a?(Hash)
+        errors << "warm-lint-caches.yml (job warm-app-debug): must invoke gradle/actions/setup-gradle to warm canonical gradle-home-v2"
+      else
+        sg_with = setup_gradle_step["with"].is_a?(Hash) ? setup_gradle_step["with"] : {}
+        unless sg_with["cache-read-only"].to_s.strip == "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" &&
+               sg_with["cache-cleanup"].to_s.strip == "never" &&
+               sg_with["gradle-home-cache-excludes"].to_s.strip == "caches/build-cache-1"
+          errors << "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs with cache-cleanup: never and gradle-home-cache-excludes: caches/build-cache-1 (got #{sg_with.inspect})"
+        end
+      end
+      app_debug_save = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache/save@") }
+      if !app_debug_save.is_a?(Hash)
+        errors << "warm-lint-caches.yml (job warm-app-debug): must save canonical app-debug Gradle build cache"
+      else
+        save_key = app_debug_save["with"].is_a?(Hash) ? app_debug_save["with"]["key"].to_s.strip : ""
+        unless save_key == "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}"
+          errors << "warm-lint-caches.yml (job warm-app-debug): build cache save key must target app-debug for HEAD_SHA (got #{save_key.inspect})"
+        end
+      end
+    end
+    %w[warm-app-lint-debug warm-lib-lint-debug].each do |lint_job_id|
+      lint_job = warm_jobs[lint_job_id]
+      if !lint_job.is_a?(Hash)
+        errors << "warm-lint-caches.yml: missing #{lint_job_id} job"
+      elsif !lint_job["if"].to_s.include?("github.ref == 'refs/heads/main'")
+        errors << "warm-lint-caches.yml (job #{lint_job_id}): must guard execution on refs/heads/main (got #{lint_job["if"].inspect})"
+      end
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
-puts "[check_repo_guardrails] OK: ci.yml main-push concurrency and publish.yml verified-commit promotion contract verified."
+puts "[check_repo_guardrails] OK: ci.yml scheduled main verification, warm-lint-caches.yml canonical cache warming, and publish.yml verified-commit promotion contract verified."
 RUBY
 
 if [ "$DOCS_ONLY" = true ]; then
