@@ -1049,6 +1049,8 @@ data class ShellChromeState(
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
     fun isWideDestinationActive(destination: NavDestination): Boolean = navLayout.wideSelectionFor(selectedDestination) == destination ||
         dockedDestination?.let(navLayout::wideSelectionFor) == destination
+    fun isPivotDestinationActive(destination: NavDestination): Boolean = navLayout.pivotSelectionFor(selectedDestination) == destination ||
+        dockedDestination?.let(navLayout::pivotSelectionFor) == destination
 }
 
 /**

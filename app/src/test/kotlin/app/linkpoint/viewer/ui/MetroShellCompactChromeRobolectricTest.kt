@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -1771,5 +1772,76 @@ class MetroShellCompactChromeRobolectricTest {
         val _ = composeRule.onNodeWithTag("top_bar_location_cluster").performClick()
         composeRule.waitForIdle()
         assertEquals(2, openClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dp_radarProjectsToFriendsInPivotStripAndClearsOverflowStateDescription() {
+        val pivotWithFriends = NavigationLayoutProjection(
+            pivotItems = NavDestination.COMPACT_PIVOT_ITEMS,
+        )
+        val pivotWithoutFriends = NavigationLayoutProjection(
+            pivotItems = listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.MAP),
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var navLayout by mutableStateOf(pivotWithFriends)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("metro")) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.TOP_PIVOT,
+                        state = makeState(
+                            isWide = false,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            navLayout = navLayout,
+                        ),
+                    ) {
+                        Text("Metro 360dp radar pivot projection content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Selecting RADAR when FRIENDS is visible highlights FRIENDS, clears overflow stateDescription,
+        // and keeps RADAR in the compact app bar status text.
+        composeRule.runOnUiThread { selected = NavDestination.RADAR }
+        composeRule.waitForIdle()
+        assertEquals("radar", metroAppBarStatusText())
+        assertEquals(
+            true,
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+        assertEquals(
+            false,
+            composeRule.onNodeWithTag("nav_tab_${NavDestination.WORLD.testTagKey}")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+        )
+        val radarProjectedOverflowDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+        assertNull(radarProjectedOverflowDesc)
+
+        // When FRIENDS is hidden from pivotItems, RADAR falls back to overflow announcement
+        // and leaves all pivot tabs unselected.
+        composeRule.runOnUiThread { navLayout = pivotWithoutFriends }
+        composeRule.waitForIdle()
+        assertEquals("radar", metroAppBarStatusText())
+        for (dest in pivotWithoutFriends.pivotItems) {
+            assertEquals(
+                false,
+                composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                    .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
+            )
+        }
+        val radarHiddenFriendsOverflowDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("Radar", radarHiddenFriendsOverflowDesc)
     }
 }

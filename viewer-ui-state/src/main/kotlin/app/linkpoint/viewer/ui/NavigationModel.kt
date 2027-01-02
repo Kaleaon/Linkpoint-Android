@@ -179,6 +179,22 @@ enum class NavDestination(
         else -> MORE
     }
 
+    /**
+     * Projects this destination onto the active [visiblePivotItems] rendered in a pivot strip.
+     *
+     * - Returns `this` when present in [visiblePivotItems].
+     * - Projects [RADAR] to [FRIENDS] when [RADAR] is hidden and [FRIENDS] is visible.
+     * - Returns `null` otherwise (e.g. overflow destinations or when [FRIENDS] is hidden)
+     *   so pivot strips do not falsely highlight an unrelated tab.
+     */
+    fun pivotSelection(
+        visiblePivotItems: List<NavDestination>,
+    ): NavDestination? = when {
+        this in visiblePivotItems -> this
+        this == RADAR && FRIENDS in visiblePivotItems -> FRIENDS
+        else -> null
+    }
+
     companion object {
         /** Canonical primary destinations for wide rails, LCARS spines, and pivots (Radar lives under People Nearby). */
         val ALL_ITEMS: List<NavDestination> = entries.filterNot { it == RADAR }
@@ -501,6 +517,14 @@ data class NavigationLayoutProjection(
      * selection is never lost.
      */
     fun wideSelectionFor(destination: NavDestination): NavDestination = destination.compactSelection(wideItems)
+
+    /**
+     * Resolves which destination should be highlighted in pivot strips for [destination]:
+     * prefers [destination] directly when visible in [pivotItems], projects
+     * [NavDestination.RADAR] to [NavDestination.FRIENDS] when visible, and returns `null`
+     * otherwise so overflow destinations remain unselected on the pivot strip.
+     */
+    fun pivotSelectionFor(destination: NavDestination): NavDestination? = destination.pivotSelection(pivotItems)
 
     companion object {
         val DEFAULT: NavigationLayoutProjection = NavigationLayoutSettings.DEFAULT.toProjection()

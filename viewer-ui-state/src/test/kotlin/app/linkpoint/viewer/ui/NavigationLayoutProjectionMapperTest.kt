@@ -5,6 +5,7 @@ import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.NavChrome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -607,6 +608,43 @@ class NavigationLayoutProjectionMapperTest {
         assertEquals(NavDestination.CHAT, withoutMore.wideSelectionFor(NavDestination.CHAT))
         assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.GROUPS))
         assertEquals(NavDestination.WORLD, withoutMore.wideSelectionFor(NavDestination.OUTFITS))
+    }
+
+    @Test
+    fun pivotSelectionForProjectsDirectItemsHiddenRadarCustomRadarHiddenFriendsAndOverflow() {
+        val defaultProjection = NavigationLayoutSettings.DEFAULT.toProjection()
+        // Direct pivot items resolve to themselves.
+        for (dest in defaultProjection.pivotItems) {
+            assertEquals(dest, defaultProjection.pivotSelectionFor(dest))
+        }
+        // RADAR is excluded from default pivotItems and projects onto visible FRIENDS.
+        assertFalse(NavDestination.RADAR in defaultProjection.pivotItems)
+        assertTrue(NavDestination.FRIENDS in defaultProjection.pivotItems)
+        assertEquals(NavDestination.FRIENDS, defaultProjection.pivotSelectionFor(NavDestination.RADAR))
+        // Overflow destinations return null rather than falling back to pivotItems.first().
+        for (overflowDest in defaultProjection.overflowItems) {
+            assertNull(defaultProjection.pivotSelectionFor(overflowDest))
+        }
+
+        // Custom pivotItems explicitly containing RADAR select RADAR directly instead of FRIENDS.
+        val customWithRadar = NavigationLayoutProjection(
+            pivotItems = listOf(NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.WORLD),
+        )
+        assertEquals(NavDestination.RADAR, customWithRadar.pivotSelectionFor(NavDestination.RADAR))
+        assertEquals(NavDestination.FRIENDS, customWithRadar.pivotSelectionFor(NavDestination.FRIENDS))
+
+        // When FRIENDS is hidden from pivotItems, RADAR returns null rather than falling back.
+        val hiddenFriends = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_FRIENDS, true)
+            .toProjection()
+        assertFalse(NavDestination.FRIENDS in hiddenFriends.pivotItems)
+        assertNull(hiddenFriends.pivotSelectionFor(NavDestination.RADAR))
+        assertNull(hiddenFriends.pivotSelectionFor(NavDestination.FRIENDS))
+
+        // Empty pivotItems returns null for all destinations.
+        val emptyPivot = NavigationLayoutProjection(pivotItems = emptyList())
+        assertNull(emptyPivot.pivotSelectionFor(NavDestination.RADAR))
+        assertNull(emptyPivot.pivotSelectionFor(NavDestination.WORLD))
     }
 
     @Test

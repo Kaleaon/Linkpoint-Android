@@ -261,7 +261,7 @@ internal fun PspXmbShell(
                                             }
                                             AdaptiveCompactNavBar(
                                                 items = state.navLayout.pivotItems,
-                                                selectedItem = state.selectedDestination.takeIf { it in state.navLayout.pivotItems },
+                                                selectedItem = state.navLayout.pivotSelectionFor(state.selectedDestination),
                                                 availableWidthDp = xmbPivotAvailableWidthDp,
                                                 overflowFadeColor = cs.surfaceContainerLow,
                                                 contentPadding = PaddingValues(
@@ -278,7 +278,7 @@ internal fun PspXmbShell(
                                                 overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
                                                 overflowPerTabInlineReservedWidthDp = { dest -> xmbPerTabBadgeWidthDp[dest] ?: 0.dp },
                                             ) { dest, itemModifier, isScrollable ->
-                                                val active = state.isDestinationActive(dest)
+                                                val active = state.isPivotDestinationActive(dest)
                                                 val badgeCount = state.badgeCount(dest)
                                                 Column(
                                                     modifier = itemModifier
@@ -339,7 +339,7 @@ internal fun PspXmbShell(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 state.navLayout.pivotItems.forEach { dest ->
-                                                    val active = state.isDestinationActive(dest)
+                                                    val active = state.isPivotDestinationActive(dest)
                                                     Box(
                                                         modifier = Modifier
                                                             .size(if (active) 7.dp else 5.dp)

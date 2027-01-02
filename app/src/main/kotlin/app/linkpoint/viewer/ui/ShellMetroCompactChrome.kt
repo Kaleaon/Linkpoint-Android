@@ -661,7 +661,7 @@ fun MetroCompactAppBarRow(
             0
         }
         val moreBadgeCount = state.badgeCount(NavDestination.MORE) + foldedUnreadNotifications
-        val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
+        val activeOverflowLabel = if (state.selectedDestination.pivotSelection(pivotItems) == null) {
             localizedTabLabel(
                 state.selectedDestination,
                 allowCompactShortLabel = false,
