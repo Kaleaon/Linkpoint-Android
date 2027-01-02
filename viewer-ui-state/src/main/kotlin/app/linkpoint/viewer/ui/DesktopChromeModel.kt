@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -1211,25 +1212,83 @@ fun dispatchRootBubbleKeyEvent(
     isDesktopModeEnabled: Boolean,
     performUiAudio: (UiInteractionSound) -> Unit,
     onActivateMenuBar: () -> Unit,
+    hasActiveTopOverlay: Boolean = false,
+    onDismissTopOverlay: () -> Boolean = { false },
+): Boolean = dispatchRootBubbleKeyEvent(
+    key = keyEvent.key,
+    type = keyEvent.type,
+    isCtrlPressed = keyEvent.isCtrlPressed,
+    isShiftPressed = keyEvent.isShiftPressed,
+    isAltPressed = keyEvent.isAltPressed,
+    textInputFocused = textInputFocused,
+    hasOpenShellModal = hasOpenShellModal,
+    hasOpenWorldOverlay = hasOpenWorldOverlay,
+    isDesktopModeEnabled = isDesktopModeEnabled,
+    performUiAudio = performUiAudio,
+    onActivateMenuBar = onActivateMenuBar,
+    isMetaPressed = keyEvent.isMetaPressed,
+    repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+    hasActiveTopOverlay = hasActiveTopOverlay,
+    onDismissTopOverlay = onDismissTopOverlay,
+)
+
+/**
+ * Pure dispatcher for [Root]'s bubble-up `onKeyEvent` handler covering unhandled `Key.Escape`
+ * top-overlay dismissal and hardware `Key.Menu` activation so focused descendants handle `Escape`
+ * and context menus first.
+ */
+fun dispatchRootBubbleKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    isCtrlPressed: Boolean,
+    isShiftPressed: Boolean,
+    isAltPressed: Boolean,
+    textInputFocused: Boolean,
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+    isDesktopModeEnabled: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onActivateMenuBar: () -> Unit,
+    isMetaPressed: Boolean = false,
+    repeatCount: Int = 0,
+    hasActiveTopOverlay: Boolean = false,
+    onDismissTopOverlay: () -> Boolean = { false },
 ): Boolean {
     val gating = DesktopShortcutGatingState(
         textInputFocused = textInputFocused,
         hasOpenShellModal = hasOpenShellModal,
         hasOpenWorldOverlay = hasOpenWorldOverlay,
     )
+    if (
+        key == Key.Escape &&
+        type == KeyEventType.KeyDown &&
+        !isCtrlPressed &&
+        !isShiftPressed &&
+        !isAltPressed &&
+        !isMetaPressed &&
+        !gating.hasBlockingOverlay &&
+        hasActiveTopOverlay
+    ) {
+        if (repeatCount > 0) return true
+        val dismissed = onDismissTopOverlay()
+        if (dismissed) {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        return dismissed
+    }
     if (!shouldActivateDesktopMenuBarOnBubbleKeyEvent(
-            key = keyEvent.key,
-            type = keyEvent.type,
-            isCtrlPressed = keyEvent.isCtrlPressed,
-            isShiftPressed = keyEvent.isShiftPressed,
-            isAltPressed = keyEvent.isAltPressed,
+            key = key,
+            type = type,
+            isCtrlPressed = isCtrlPressed,
+            isShiftPressed = isShiftPressed,
+            isAltPressed = isAltPressed,
             gating = gating,
             isDesktopModeEnabled = isDesktopModeEnabled,
         )
     ) {
         return false
     }
-    if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+    if (repeatCount == 0) {
         performUiAudio(UiInteractionSound.SELECTION_TICK)
         onActivateMenuBar()
     }

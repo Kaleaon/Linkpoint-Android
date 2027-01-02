@@ -10,9 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -624,7 +626,7 @@ class TabletAdaptiveSizingRobolectricTest {
         assertMarketplaceInGridModeRespectsReadingMeasure("w1280dp-h800dp-land")
     }
 
-    private fun assertAreaSearchWorkspaceHostRespectsReadingMeasure(qualifiers: String) {
+    private fun assertAreaSearchWorkspaceHostUsesWideGrid(qualifiers: String) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         RuntimeEnvironment.setQualifiers(qualifiers)
@@ -639,7 +641,7 @@ class TabletAdaptiveSizingRobolectricTest {
             }
         }
 
-        for ((pack, maxCapDp) in listOf(LayoutPacks.DEFAULT to 760.dp, LayoutPacks.PRESS to 520.dp)) {
+        for (pack in listOf(LayoutPacks.DEFAULT, LayoutPacks.PRESS)) {
             composeRule.runOnIdle { activePack = pack }
             composeRule.waitForIdle()
 
@@ -649,19 +651,175 @@ class TabletAdaptiveSizingRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected AreaSearchWorkspaceHost panel ($panelWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
-                panelWidth > 0.dp && panelWidth <= maxCapDp + 1.5.dp,
+                "Expected AreaSearchWorkspaceHost panel ($panelWidth) > 520.dp and >= 600.dp for ${pack.key} at $qualifiers",
+                panelWidth > 520.dp && panelWidth >= 600.dp,
             )
         }
     }
 
     @Test
-    fun areaSearchWorkspaceHostRespectsReadingMeasureOn1024dpTablet() {
-        assertAreaSearchWorkspaceHostRespectsReadingMeasure("w1024dp-h768dp-land")
+    fun areaSearchWorkspaceHostUsesWideGridOn1024dpTablet() {
+        assertAreaSearchWorkspaceHostUsesWideGrid("w1024dp-h768dp-land")
     }
 
     @Test
-    fun areaSearchWorkspaceHostRespectsReadingMeasureOn1280dpTablet() {
-        assertAreaSearchWorkspaceHostRespectsReadingMeasure("w1280dp-h800dp-land")
+    fun areaSearchWorkspaceHostUsesWideGridOn1280dpTablet() {
+        assertAreaSearchWorkspaceHostUsesWideGrid("w1280dp-h800dp-land")
+    }
+
+    private fun assertDiagnosticsHostUsesTwoColumnBreakdownOnTablet(
+        qualifiers: String,
+        widthDp: Float,
+        heightDp: Float,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp, heightDp, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    DiagnosticsAndBugReportsContent(host = host)
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.DEFAULT, LayoutPacks.PRESS)) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("diagnostics_bug_list", useUnmergedTree = true)
+                .performScrollToKey("diagnostics_subsystem_breakdown")
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNodeWithTag("diagnostics_breakdown_two_column", useUnmergedTree = true)
+                .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun diagnosticsHostRendersTwoColumnBreakdownOn1024dpTablet() {
+        assertDiagnosticsHostUsesTwoColumnBreakdownOnTablet(
+            qualifiers = "w1024dp-h768dp-land",
+            widthDp = 1024f,
+            heightDp = 768f,
+        )
+    }
+
+    @Test
+    fun diagnosticsHostRendersTwoColumnBreakdownOn1280dpTablet() {
+        assertDiagnosticsHostUsesTwoColumnBreakdownOnTablet(
+            qualifiers = "w1280dp-h800dp-land",
+            widthDp = 1280f,
+            heightDp = 800f,
+        )
+    }
+
+    @Test
+    fun diagnosticsHostStacksSingleColumnOnCompactPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(360f, 800f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    DiagnosticsAndBugReportsContent(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("diagnostics_bug_list", useUnmergedTree = true)
+            .performScrollToKey("diagnostics_subsystem_breakdown")
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("diagnostics_breakdown_single_column", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("diagnostics_breakdown_two_column", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    private fun assertControlsSettingsScreenGivesControllerDiagramWideWidthOnTablet(
+        qualifiers: String,
+        widthDp: Float,
+        heightDp: Float,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp, heightDp, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    ControlsSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNodeWithTag("controls_tab_controller", useUnmergedTree = true)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule
+            .onNode(hasScrollToKeyAction(), useUnmergedTree = true)
+            .performScrollToKey("controls_visual_gamepad")
+        composeRule.waitForIdle()
+
+        val pressDiagramWidth = composeRule
+            .onNodeWithTag("visual_controller_diagram", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected visual_controller_diagram width ($pressDiagramWidth) >= 520.dp under Press at $qualifiers",
+            pressDiagramWidth >= 520.dp,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultDiagramWidth = composeRule
+            .onNodeWithTag("visual_controller_diagram", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected visual_controller_diagram width ($defaultDiagramWidth) > 760.dp under Default at $qualifiers",
+            defaultDiagramWidth > 760.dp,
+        )
+    }
+
+    @Test
+    fun controlsSettingsScreenGivesControllerDiagramWideWidthOn1024dpTablet() {
+        assertControlsSettingsScreenGivesControllerDiagramWideWidthOnTablet(
+            qualifiers = "w1024dp-h768dp-land",
+            widthDp = 1024f,
+            heightDp = 768f,
+        )
+    }
+
+    @Test
+    fun controlsSettingsScreenGivesControllerDiagramWideWidthOn1280dpTablet() {
+        assertControlsSettingsScreenGivesControllerDiagramWideWidthOnTablet(
+            qualifiers = "w1280dp-h800dp-land",
+            widthDp = 1280f,
+            heightDp = 800f,
+        )
     }
 }
