@@ -7,6 +7,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
+import app.linkpoint.core.env.RegionWaterMeshConfig
 import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherFrame
@@ -704,6 +705,19 @@ class GlesEnvironmentPasses(
         val ripples: GlesWaterRippleField? = waterRippleField
         ripples?.destroy()
     }
+
+    /**
+     * Applies the per-frame resolved [RegionWaterMeshConfig] to the OpenGL ES region water mesh
+     * controller, downgrading immediately to the flat quad under constrained runtime conditions
+     * and debouncing recovery back to the 8-ring LOD grid.
+     */
+    fun updateWaterMeshPolicy(
+        config: RegionWaterMeshConfig,
+        hasCurrentGlContext: Boolean = true,
+    ): Boolean = waterMeshController.updatePolicy(
+        config = config,
+        hasCurrentGlContext = hasCurrentGlContext,
+    )
 
     fun updateEnvironment(
         sample: EnvSample,
