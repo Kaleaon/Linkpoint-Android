@@ -2262,6 +2262,34 @@ class Hud2dLayoutEditorComposeRobolectricTest {
     }
 
     @Test
+    fun editBannerAlphaRemainsOpaqueInWireframeChromeAndDimsInStandardChrome() {
+        assertEquals(
+            "Wireframe chrome must keep edit banner opaque during drag overlap",
+            1f,
+            resolveHud2dEditBannerAlpha(dimmedForDragOverlap = true, usesWireframeChrome = true),
+            0f,
+        )
+        assertEquals(
+            "Standard chrome must dim edit banner during drag overlap",
+            HUD_2D_EDIT_BANNER_DRAG_OVERLAP_ALPHA,
+            resolveHud2dEditBannerAlpha(dimmedForDragOverlap = true, usesWireframeChrome = false),
+            0f,
+        )
+        assertEquals(
+            "Non-overlapping drag must keep edit banner opaque in standard chrome",
+            1f,
+            resolveHud2dEditBannerAlpha(dimmedForDragOverlap = false, usesWireframeChrome = false),
+            0f,
+        )
+        assertEquals(
+            "Non-overlapping drag must keep edit banner opaque in wireframe chrome",
+            1f,
+            resolveHud2dEditBannerAlpha(dimmedForDragOverlap = false, usesWireframeChrome = true),
+            0f,
+        )
+    }
+
+    @Test
     fun suspendedCustomPositionsKeepsDefaultAlignmentWithoutDragHandlesInEditMode() {
         val narrowPaneWidthDp = 360.dp
         val narrowPaneHeightDp = 768.dp

@@ -5652,6 +5652,75 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
+    def test_unguarded_brutalist_ui_wash_flags_graphics_layer_alpha_and_allows_exemptions(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "const val BANNER_DIM_ALPHA: Float = 0.4f\n"
+            "fun UncheckedGraphicsLayerAlpha(dimmed: Boolean) {\n"
+            "    ThemedHudSurface(\n"
+            "        modifier = Modifier.graphicsLayer {\n"
+            "            alpha = 0.4f\n"
+            "        }\n"
+            "    ) {}\n"
+            "    ThemedHudSurface(\n"
+            "        modifier = Modifier.graphicsLayer {\n"
+            "            this.alpha = if (dimmed) BANNER_DIM_ALPHA else 1f\n"
+            "        }\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsLayerWash.kt"
+        )
+        self.assertEqual(len(violations), 2, msg=f"Expected 2 violations, got: {violations}")
+        self.assertIn("GraphicsLayerWash.kt:6:", violations[0])
+        self.assertIn("0.4f", violations[0])
+        self.assertIn("GraphicsLayerWash.kt:11:", violations[1])
+        self.assertIn("BANNER_DIM_ALPHA", violations[1])
+
+        exempt = (
+            "package app.linkpoint.viewer.ui\n"
+            "const val BANNER_DIM_ALPHA: Float = 0.4f\n"
+            "fun ExemptGraphicsLayerAlpha(\n"
+            "    look: ResolvedLook,\n"
+            "    visible: Boolean,\n"
+            "    dimmed: Boolean,\n"
+            "    progress: Float,\n"
+            "    motion: DialogOverlayEntryMotion,\n"
+            "    stateTokens: ThemedControlStateTokens,\n"
+            ") {\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = 0f })\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = 1f })\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = if (visible) 1f else 0f })\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = stateTokens.disabledAlpha })\n"
+            "    val fadeAlpha by animateFloatAsState(targetValue = if (visible) 1f else 0f)\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = fadeAlpha })\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = 1f - progress })\n"
+            "    Box(modifier = Modifier.graphicsLayer {\n"
+            "        alpha = motion.alpha\n"
+            "        transformOrigin = TransformOrigin(0.5f, 1f)\n"
+            "    })\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = if (progress > 0.5f) 1f else 0f })\n"
+            "    Box(modifier = Modifier.graphicsLayer {\n"
+            "        alpha = if (dimmed && !look.usesWireframeChromePolicy) BANNER_DIM_ALPHA else 1f\n"
+            "    })\n"
+            "    if (look.chromeProfile != ChromeProfile.BRUTALIST) {\n"
+            "        Box(modifier = Modifier.graphicsLayer { alpha = 0.4f })\n"
+            "    }\n"
+            "}\n"
+            "fun FrutigerAeroCard() {\n"
+            "    Box(modifier = Modifier.graphicsLayer { alpha = 0.4f })\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                exempt, "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsLayerSafe.kt"
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_checks_extracted_non_app_ui_roots(self) -> None:
         from ui_semantic_token_invariants import (
             check_ui_semantic_token_invariants,
