@@ -37,10 +37,10 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -173,12 +173,12 @@ fun RadarPresenceAlertsBottomSheet(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = contentCs.onSurfaceVariant,
                                 )
-                                ThemedFlowActionRow(
+                                ThemedRadioChipGroup(
                                     horizontalSpacing = 6.dp,
                                     verticalSpacing = 6.dp,
                                 ) {
                                     for (presetDays in listOf(1, 7, 14, 30)) {
-                                        ThemedChip(
+                                        RadioChip(
                                             selected = youngAvatarMaxDays == presetDays,
                                             onClick = { onYoungAvatarMaxDaysChange(presetDays) },
                                             label = {
