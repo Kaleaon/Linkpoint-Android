@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SitTargetGhostPreview
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
@@ -200,6 +201,9 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     @Volatile
     override var arrayGhostPreview: ProceduralArrayGhostPreview? = null
+
+    @Volatile
+    override var sitTargetGhostPreview: SitTargetGhostPreview? = null
 
     @Volatile
     override var particlePreviewOverride: ParticlePreviewOverride? = null
