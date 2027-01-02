@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
@@ -107,12 +108,18 @@ internal fun WorldScreenState.WorldDockedToolContent(
                 )
                 animated
             }
-            val effectiveDockMaxHeight = when {
-                dockedTrailingDrawerActive -> dockedHostLayout.maxHeightDp
-                activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded -> dockedHostLayout.maxHeightDp
-                isDockedDragging -> liveHeightDp
-                else -> animatedDockMaxHeight
-            }
+            val effectiveDockMaxHeight = resolveEffectiveDockMaxHeight(
+                activeTool = activeTool,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                placesDestinationsExpanded = placesDestinationsExpanded,
+                isDockedDragging = isDockedDragging,
+                dockedDetent = dockedDetent,
+                dockedHostMaxHeightDp = dockedHostLayout.maxHeightDp,
+                viewportMaxHeight = viewportMaxHeight,
+                expandedHeightDp = expandedHeightDp,
+                liveHeightDp = liveHeightDp,
+                animatedDockMaxHeight = animatedDockMaxHeight,
+            )
             val dockedPeekCollapsed = if (!dockedTrailingDrawerActive && isDockedDragging) {
                 liveHeightDp <= peekHeightDp + 16.dp
             } else {
@@ -541,30 +548,14 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 )
                             }
 
-                            activeTool == ActiveWorldTool.TERRAIN_SCULPT -> {
-                                WorldTerrainSculptDockedPanelHost(modifier = Modifier.fillMaxWidth())
-                            }
+                            activeTool == ActiveWorldTool.ATTACHMENT_FITTER -> WorldDockedAttachmentFitterContent()
 
-                            activeTool == ActiveWorldTool.SCRIPT_DEBUG -> {
-                                WorldScriptDebugSheetHost(
-                                    host = host,
-                                    selectedObjectId = selectedScriptDebugObjectId,
-                                    onSelectObjectTab = { nextId ->
-                                        selectedScriptDebugObjectId = nextId
-                                        host.session.markScriptDebugRead(nextId)
-                                    },
-                                    onInspectSceneObject = { obj ->
-                                        selectBuildStudioObject(obj, tab = BuildStudioTab.CONTENTS)
-                                        openTool(ActiveWorldTool.BUILD_STUDIO)
-                                    },
-                                    onClose = {
-                                        activeTool = ActiveWorldTool.NONE
-                                    },
-                                    collapsedOverride = dockedPeekCollapsed,
-                                    onToggleCollapsedOverride = ::toggleDockedPeek,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
+                            activeTool == ActiveWorldTool.TERRAIN_SCULPT -> WorldTerrainSculptDockedPanelHost(modifier = Modifier.fillMaxWidth())
+
+                            activeTool == ActiveWorldTool.SCRIPT_DEBUG -> WorldDockedScriptDebugContent(
+                                dockedPeekCollapsed = dockedPeekCollapsed,
+                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                            )
 
                             else -> Unit
                         }
@@ -786,5 +777,116 @@ internal fun WorldDockedViewportHostFrame(
             }
         },
         content = { CompactDockedScrollableBody(scrollable = scrollableBody, content = content) },
+    )
+}
+
+private fun resolveEffectiveDockMaxHeight(
+    activeTool: ActiveWorldTool,
+    dockedTrailingDrawerActive: Boolean,
+    placesDestinationsExpanded: Boolean,
+    isDockedDragging: Boolean,
+    dockedDetent: DockedViewportDetent,
+    dockedHostMaxHeightDp: Dp,
+    viewportMaxHeight: Dp,
+    expandedHeightDp: Dp,
+    liveHeightDp: Dp,
+    animatedDockMaxHeight: Dp,
+): Dp = when {
+    dockedTrailingDrawerActive -> dockedHostMaxHeightDp
+
+    activeTool == ActiveWorldTool.PLACES && placesDestinationsExpanded -> dockedHostMaxHeightDp
+
+    activeTool == ActiveWorldTool.ATTACHMENT_FITTER && !isDockedDragging && dockedDetent == DockedViewportDetent.COMPACT ->
+        (viewportMaxHeight * 0.40f).coerceIn(DockedViewportDetentMath.MIN_COMPACT_HEIGHT_DP.dp, expandedHeightDp)
+
+    isDockedDragging -> liveHeightDp
+
+    else -> animatedDockMaxHeight
+}
+
+@Composable
+private fun WorldScreenState.WorldDockedScriptDebugContent(
+    dockedPeekCollapsed: Boolean,
+    onToggleCollapsedOverride: () -> Unit,
+) {
+    WorldScriptDebugSheetHost(
+        host = host,
+        selectedObjectId = selectedScriptDebugObjectId,
+        onSelectObjectTab = { nextId ->
+            selectedScriptDebugObjectId = nextId
+            host.session.markScriptDebugRead(nextId)
+        },
+        onInspectSceneObject = { obj ->
+            selectBuildStudioObject(obj, tab = BuildStudioTab.CONTENTS)
+            openTool(ActiveWorldTool.BUILD_STUDIO)
+        },
+        onClose = { activeTool = ActiveWorldTool.NONE },
+        collapsedOverride = dockedPeekCollapsed,
+        onToggleCollapsedOverride = onToggleCollapsedOverride,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun WorldScreenState.WorldDockedAttachmentFitterContent() {
+    val onClose = {
+        activeTool = ActiveWorldTool.NONE
+        attachmentFitterLocalId = null
+    }
+    val onOpenBuildStudio: (Long) -> Unit = { id ->
+        activeTool = ActiveWorldTool.NONE
+        attachmentFitterLocalId = null
+        host.requestBuildStudioEdit(id, BuildStudioTab.OBJECT)
+    }
+    val liveAttachment = attachmentFitterLocalId?.let { host.session.scene.get(it) }
+    if (liveAttachment == null) {
+        onClose()
+        return
+    }
+    val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
+    val poseStandState by host.poseStandState.collectAsStateWithLifecycle()
+    val selfObj = host.session.selfId?.let { host.session.scene.findByFullId(it) }
+    val pairedPointId = app.linkpoint.core.scene.AttachmentSymmetry.pairedPointOf(liveAttachment.attachmentPoint)
+    val pairedAttachment = if (pairedPointId != null && selfObj != null) {
+        host.session.scene.snapshot().firstOrNull { obj ->
+            obj.parentId == selfObj.localId && obj.attachmentPoint == pairedPointId
+        }
+    } else {
+        null
+    }
+    val inspectInfo = liveAttachment.fullId?.let { propsMap[it] }
+    val pairedInspectInfo = pairedAttachment?.fullId?.let { propsMap[it] }
+    val attachmentName = inspectInfo?.name?.takeIf { it.isNotBlank() }
+        ?: app.linkpoint.core.model.AttachmentPoints.nameOf(liveAttachment.attachmentPoint)
+    val liveBackend = remember(host.session) {
+        LiveSessionBuildBackend(
+            session = host.session,
+            disconnectedMessage = "Connect to a region to adjust attachments.",
+        )
+    }
+    AttachmentFitterStudioSheet(
+        backend = liveBackend,
+        attachment = liveAttachment,
+        attachmentName = attachmentName,
+        inspectInfo = inspectInfo,
+        pairedAttachment = pairedAttachment,
+        pairedInspectInfo = pairedInspectInfo,
+        rlvaEngine = host.session.rlva,
+        presetStore = host.attachmentFitPresetStore,
+        avatarPosition = selfObj?.position ?: app.linkpoint.core.scene.Vec3.ZERO,
+        avatarYawRadians = host.session.bodyYawRadians,
+        poseFrozen = poseStandState.active,
+        onTogglePoseFrozen = { enabled -> host.setPoseStandEnabled(enabled) },
+        onApplyCameraFraming = { framing ->
+            renderer.cameraRig.focusOn(framing.focusTarget, focusDistance = framing.focusDistance)
+            renderer.cameraRig.yaw = framing.yawRadians
+            renderer.cameraRig.pitch = framing.pitchRadians
+        },
+        onCopyMirroredTransform = { copied ->
+            host.buildTransformClipboard.value = copied
+        },
+        onOpenBuildStudio = onOpenBuildStudio,
+        onClose = onClose,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
