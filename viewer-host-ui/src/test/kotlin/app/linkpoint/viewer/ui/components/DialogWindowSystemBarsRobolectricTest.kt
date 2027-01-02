@@ -434,7 +434,7 @@ class DialogWindowSystemBarsRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    @Config(qualifiers = "+w900dp-h700dp")
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun themedBottomSheetAdaptiveDialogHostDecouplesBlurBackdropFromNativeDimming() {
         var archetype by mutableStateOf(AdaptiveSheetArchetype.CONTENT_READER)
         var showSheet by mutableStateOf(true)
