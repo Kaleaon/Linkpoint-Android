@@ -997,7 +997,12 @@ class ThermalStabilityInstrumentationTest {
                                 frameDiagnostics = ::frameDiagnosticsSummary,
                                 baseDeviceTier = execConfig.deviceTier,
                             )
-                            if (!useGles && departedRegionIndex != targetIndex) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                ) &&
+                                departedRegionIndex != targetIndex
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament after settling in the target region so SwiftShader never
                                 // retains two regions' worth of native allocations simultaneously.
