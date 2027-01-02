@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Texture
@@ -377,5 +378,58 @@ class OfflineStudioScaffoldingTest {
         assertEquals(FilamentQualityLevel.LOW, throttledBase.ssaoQuality)
         assertFalse(throttledBase.screenSpaceRefractionEnabled)
         assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, throttledBase.anisotropyLevel, 0.001f)
+    }
+
+    @Test
+    fun resolveStudioBaseRenderProfileSuppressesFxaaAndTemporalDitheringDuringSpatialUpscaling() {
+        val dynOff = resolveStudioBaseRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            dynamicResolutionEnabled = false,
+        )
+        assertFalse(dynOff.resolutionProfile.spatialUpscalingActive)
+        assertTrue(dynOff.antiAliasingEnabled)
+        assertEquals(FilamentDithering.TEMPORAL, dynOff.dithering)
+
+        val dynOn = resolveStudioBaseRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            dynamicResolutionEnabled = true,
+        )
+        assertTrue(dynOn.resolutionProfile.spatialUpscalingActive)
+        assertEquals(FilamentQualityLevel.MEDIUM, dynOn.resolutionProfile.upscalingQuality)
+        assertFalse("Studio base profile must suppress FXAA during spatial upscaling", dynOn.antiAliasingEnabled)
+        assertEquals(
+            "Studio base profile must suppress TEMPORAL dithering during spatial upscaling",
+            FilamentDithering.NONE,
+            dynOn.dithering,
+        )
+
+        val buildStudioPreThrottle = resolveBuildStudioRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(buildStudioPreThrottle.resolutionProfile.spatialUpscalingActive)
+        assertFalse(buildStudioPreThrottle.antiAliasingEnabled)
+        assertEquals(FilamentDithering.NONE, buildStudioPreThrottle.dithering)
+
+        val dressingRoomPreThrottle = resolveDressingRoomRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(dressingRoomPreThrottle.resolutionProfile.spatialUpscalingActive)
+        assertFalse(dressingRoomPreThrottle.antiAliasingEnabled)
+        assertEquals(FilamentDithering.NONE, dressingRoomPreThrottle.dithering)
+
+        val arPreThrottle = resolveArSpatialInspectorRenderProfile(
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(arPreThrottle.resolutionProfile.spatialUpscalingActive)
+        assertFalse(arPreThrottle.antiAliasingEnabled)
+        assertEquals(FilamentDithering.NONE, arPreThrottle.dithering)
     }
 }

@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Activo — precarga mipmaps de baja resolución (32–128px) en el frustum ampliado antes de que los objetos entren en vista%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Desactivado en dispositivos con recursos limitados para mantener las cargas de texturas dentro del presupuesto</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desactivado — las texturas solo se cargan después de que los objetos entran en la vista activa</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pausa mientras la protección térmica está activa para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_preserve_avatar_summary_off">El control deslizante y los chips de preajuste aplican juntos todos los ajustes del mundo y de avatar.</string>
@@ -919,6 +920,13 @@
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low_mid">Bajo-Medio</string>
     <string name="settings_graphics_preset_mid_high">Medio-Alto</string>
+    <string name="settings_graphics_preset_scope_all">Todo</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">El control deslizante y los chips de perfil aplican juntos todos los ajustes de mundo, prioridad de carga y avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">El control deslizante y los chips de perfil actualizan solo los ajustes de avatar, sin cambiar la calidad del mundo ni la prioridad de carga.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">El control deslizante y los chips de perfil actualizan solo la calidad del mundo y la prioridad de carga, manteniendo tus ajustes personalizados de avatar.</string>
+    <string name="settings_graphics_preset_scope_title">Alcance del perfil</string>
+    <string name="settings_graphics_preset_scope_world_only">Solo mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Las texturas permanecen limitadas a %1$dpx en este dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carga tu avatar, residentes cercanos y adjuntos antes que el escenario</string>
@@ -951,6 +959,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sol / Luna + proyectores</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Las sombras de proyectores focales están en pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Las sombras de proyectores se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Las sombras de proyectores focales están en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Límite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
@@ -964,6 +973,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna se pausan mientras el Ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Las sombras de Sol/Luna se limitan a 1 cascada en dispositivos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Las sombras de Sol/Luna se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Las sombras de Sol/Luna se pausan mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadows_title">Sombras</string>
     <string name="settings_graphics_sky_aurora">Aurora nocturna y crepuscular</string>
@@ -985,6 +995,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Detalle de telemetría</string>
     <string name="settings_graphics_vram_budget_label">Memoria de texturas GPU (Presupuesto VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Limita la memoria de texturas GPU decodificadas con expulsión LRU para un rendimiento móvil fluido</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Los ajustes del mundo difieren del perfil %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Los ajustes del mundo difieren del nivel %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Mantiene Linkpoint en Modo invitado sin activar la fijación de pantalla de Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Inicia la fijación de pantalla de Android al activar el Modo invitado y la libera tras desbloquear.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Fijar aplicación en pantalla en Modo invitado</string>
@@ -1241,7 +1253,6 @@
     <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
     <string name="settings_search_keywords_display_accessibility">pantalla accesibilidad densidad compacto texto grande ventanas flotantes escritorio reducir movimiento tamaño fuente</string>
     <string name="settings_search_keywords_display_name">nombre visible nombre de usuario heredado avatar formato</string>
-    <string name="settings_search_keywords_firebase_account">firebase cuenta correo google iniciar sesion nube perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos calidad fotogramas distancia dibujado sombras detalle ahorro batería memoria avatar complejidad impostor preajuste térmico complexity preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interfaz superposición diseño escala relleno área segura margen</string>
     <string name="settings_search_keywords_keyword_alerts">palabras clave alertas chat resaltar mención tono aviso</string>

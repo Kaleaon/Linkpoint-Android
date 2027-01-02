@@ -36,13 +36,6 @@ object FilamentRenderPolicy {
     /** Minimum aperture or shutter speed delta before re-issuing `Camera.setExposure`. */
     const val CAMERA_EXPOSURE_APERTURE_EPSILON: Float = 0.001f
 
-    /**
-     * Filament 1.81 uses a reversed-Z depth buffer (`1.0` = near plane, `0.0` = far plane).
-     * Sky-dome, cloud, star, and aurora shaders must pin clip-space Z to `0.0` (far plane),
-     * NEVER `clip.w` (`z/w = 1.0`, near plane).
-     */
-    const val REVERSED_Z_FAR_PLANE_NDC: Float = 0.0f
-
     /** Maximum highlight radiance fed into Filament's bloom mip chain to prevent white-oval blowouts. */
     const val MAX_BLOOM_HIGHLIGHT_CLAMP: Float = 4.0f
 
@@ -287,6 +280,29 @@ object FilamentRenderPolicy {
         adaptiveExposureEv = adaptiveExposureEv,
     )
 
+    /** Maximum Filament `View.BloomOptions.resolution` cap when viewport is large or unspecified. */
+    const val MAX_FILAMENT_BLOOM_RESOLUTION: Int = 384
+
+    /**
+     * Clamp Filament `View.BloomOptions.resolution` to at most [MAX_FILAMENT_BLOOM_RESOLUTION]
+     * (`384`) and strictly below `floor(min(viewportWidth, viewportHeight) * effectiveMinScale)`
+     * whenever viewport dimensions are known so bloom never exceeds the post-dynamic-resolution
+     * minor viewport axis.
+     */
+    fun resolveBloomResolution(
+        baseResolution: Int,
+        viewportWidth: Int = 0,
+        viewportHeight: Int = 0,
+        dynamicResolutionActive: Boolean = false,
+        dynamicResolutionMinScale: Float = 1.0f,
+    ): Int = resolveBloomResolutionImpl(
+        baseResolution = baseResolution,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        dynamicResolutionActive = dynamicResolutionActive,
+        dynamicResolutionMinScale = dynamicResolutionMinScale,
+    )
+
     /**
      * Resolve safe Filament post-processing and bloom options from viewer glow settings,
      * Aurora frame parameters, live 3D diagnostic overrides, the shared power-and-load policy,
@@ -302,6 +318,10 @@ object FilamentRenderPolicy {
         bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
         bloomLensFlare: Boolean = false,
         visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+        viewportWidth: Int = 0,
+        viewportHeight: Int = 0,
+        dynamicResolutionActive: Boolean = false,
+        dynamicResolutionMinScale: Float = 1.0f,
     ): FilamentPostProcessPlan = resolvePostProcessImpl(
         glowOn = glowOn,
         auroraSettings = auroraSettings,
@@ -312,6 +332,10 @@ object FilamentRenderPolicy {
         bloomAnamorphism = bloomAnamorphism,
         bloomLensFlare = bloomLensFlare,
         visualComfort = visualComfort,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        dynamicResolutionActive = dynamicResolutionActive,
+        dynamicResolutionMinScale = dynamicResolutionMinScale,
     )
 
     /**
@@ -412,20 +436,6 @@ object FilamentRenderPolicy {
     const val DEFAULT_SSR_BIAS: Float = 0.01f
     const val DEFAULT_SSR_MAX_DISTANCE: Float = 3.0f
     const val DEFAULT_SSR_STRIDE: Float = 2.0f
-
-    /** Active SSR ray parameters for `HIGH` (and custom presets `<= 4` when SSR is toggled on). */
-    const val HIGH_SSR_THICKNESS: Float = 0.15f
-    const val HIGH_SSR_BIAS: Float = 0.01f
-    const val HIGH_SSR_MAX_DISTANCE: Float = 12.0f
-    const val HIGH_SSR_STRIDE: Float = 2.0f
-
-    /** Active SSR ray parameters for `HIGH_ULTRA` (tier `5`). */
-    const val HIGH_ULTRA_SSR_THICKNESS: Float = 0.20f
-    const val HIGH_ULTRA_SSR_BIAS: Float = 0.015f
-    const val HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE: Float = 16.0f
-    const val HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE: Float = 24.0f
-    const val HIGH_ULTRA_STANDARD_SSR_STRIDE: Float = 2.0f
-    const val HIGH_ULTRA_HIGH_END_SSR_STRIDE: Float = 1.5f
 
     /** Active SSR ray parameters for `ULTRA` (tier `6`). */
     const val ULTRA_SSR_THICKNESS: Float = 0.25f

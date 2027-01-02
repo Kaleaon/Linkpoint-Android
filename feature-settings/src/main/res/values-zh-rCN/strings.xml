@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">已开启 — 在物体进入视野前于扩展视锥中预加载低分辨率 Mipmap (32–128px)%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">省电模式开启时已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
@@ -919,6 +920,13 @@
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low_mid">中低</string>
     <string name="settings_graphics_preset_mid_high">中高</string>
+    <string name="settings_graphics_preset_scope_all">全部</string>
+    <string name="settings_graphics_preset_scope_avatar_only">仅虚拟形象</string>
+    <string name="settings_graphics_preset_scope_summary_all">预设滑块和选项将同时应用所有世界、负载优先级与虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">预设滑块和选项仅更新虚拟形象设置，保持世界画质和负载优先级不变。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">预设滑块和选项仅更新世界画质和负载优先级，保留自定义虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_title">预设应用范围</string>
+    <string name="settings_graphics_preset_scope_world_only">仅世界</string>
     <string name="settings_graphics_preset_texture_cap_notice">在此设备上，纹理仍会限制在 %1$dpx。</string>
     <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
@@ -951,6 +959,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太阳 / 月亮 + 投影</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">省电模式开启时已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">帧率调控器处于节能模式时将暂停聚光灯投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 上限</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
@@ -964,6 +973,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">帧率调控器处于节能模式时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效时将暂停日月阴影</string>
     <string name="settings_graphics_shadows_title">阴影</string>
     <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>
@@ -985,6 +995,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">遥测显示详略</string>
     <string name="settings_graphics_vram_budget_label">GPU 纹理显存（VRAM 预算）</string>
     <string name="settings_graphics_vram_budget_summary">使用 LRU 淘汰策略控制已解码的 GPU 纹理内存，保持移动端流畅运行</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">世界设置与 %1$s 预设不同。</string>
+    <string name="settings_graphics_world_differs_from_tier">世界设置与 %1$s 档位不同。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">仅将 Linkpoint 锁定在访客模式，不启用 Android 屏幕固定。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">进入访客模式时启动 Android 屏幕固定，并在验证解锁后解除。</string>
     <string name="settings_guest_handoff_screen_pinning_title">访客模式下固定应用屏幕</string>
@@ -1241,7 +1253,6 @@
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_accessibility">显示 无障碍 密度 紧凑 大字体 浮动窗口 桌面 减少动态效果 字体大小</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 账号 邮箱 登录</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿 化身 复杂度 替身 预设 温控 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">叠加层 布局 缩放 边距 安全区域</string>
     <string name="settings_search_keywords_keyword_alerts">关键词 提醒 聊天 高亮 提及 提示音 监控</string>

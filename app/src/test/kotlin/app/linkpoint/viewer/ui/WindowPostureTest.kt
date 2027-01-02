@@ -2083,7 +2083,8 @@ class WindowPostureTest {
         )
 
         // Pre-IME with 92dp floating dock: live height is still 800dp, hinge stays at 390..410,
-        // usable trailing space above dock is 298dp, and trailing bar remains visible.
+        // physical trailing space below hinge is 390dp (decoupled from floating dock height),
+        // and trailing bar remains visible.
         val floatingPreIme = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2098,11 +2099,13 @@ class WindowPostureTest {
         val preImeGeometry = requireNotNull(floatingPreIme.structuralGeometry)
         assertEquals(390f, preImeGeometry.leadingSizePx, 0.01f)
         assertEquals(20f, preImeGeometry.hingeGapPx, 0.01f)
-        assertEquals(298f, preImeGeometry.trailingSizePx, 0.01f)
+        assertEquals(390f, preImeGeometry.trailingSizePx, 0.01f)
         assertTrue(floatingPreIme.showTrailingTabletopBar)
+        assertFalse(floatingPreIme.relocateFocusedPaneAboveHinge)
 
         // IME shrinks container from 800 -> 630 (220dp below hinge). Without bottom overlay,
-        // 220dp >= 169dp would keep the bar; with 92dp bottom overlay, 220dp < 261dp suppresses it.
+        // 220dp >= 169dp would keep the bar and 220dp >= 200dp would avoid relocation; with 92dp
+        // bottom overlay, 220dp < 261dp suppresses the bar and 220dp < 292dp relocates above hinge.
         val floatingImeShrunk = resolveTabletopSplitLayout(
             posture = centeredHinge,
             density = 1f,
@@ -2116,6 +2119,8 @@ class WindowPostureTest {
         )
         assertEquals(preImeGeometry, floatingImeShrunk.structuralGeometry)
         assertFalse(floatingImeShrunk.showTrailingTabletopBar)
+        assertTrue(floatingImeShrunk.relocateFocusedPaneAboveHinge)
+        assertEquals(390f, requireNotNull(floatingImeShrunk.relocatedUpperPaneHeightPx), 0.01f)
 
         // Floating overlay and keyboard clipping must compose without moving the physical fold.
         for ((liveHeight, expectedLeading, expectedGap) in listOf(
@@ -2137,10 +2142,12 @@ class WindowPostureTest {
             assertEquals(expectedLeading, requireNotNull(clipped.effectiveLeadingSizePx), 0.01f)
             assertEquals(expectedGap, clipped.effectiveHingeGapPx, 0.01f)
             assertFalse(clipped.showTrailingTabletopBar)
+            assertTrue(clipped.relocateFocusedPaneAboveHinge)
         }
 
-        // Low hinge where raw space below hinge is 180dp (>= 120dp) but subtracting 92dp overlay
-        // leaves 88dp (< 120dp) rejects structural hinge geometry.
+        // Compact tabletop / low hinge where raw physical space below hinge is 180dp (>= 120dp)
+        // keeps physical hinge geometry active even when a 92dp floating dock overlays the bottom,
+        // and enables IME relocation when the keyboard shrinks the container.
         val lowHinge = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
             hingeBoundsPx = HingeBoundsPx(left = 0, top = 600, right = 600, bottom = 620),
@@ -2157,7 +2164,46 @@ class WindowPostureTest {
             showSecondary = true,
             hasTrailingTabletopBar = true,
         )
-        assertNull(lowHingeWithDock.structuralGeometry)
+        val lowHingeGeometry = requireNotNull(lowHingeWithDock.structuralGeometry)
+        assertEquals(600f, lowHingeGeometry.leadingSizePx, 0.01f)
+        assertEquals(20f, lowHingeGeometry.hingeGapPx, 0.01f)
+        assertEquals(180f, lowHingeGeometry.trailingSizePx, 0.01f)
+        assertFalse(lowHingeWithDock.relocateFocusedPaneAboveHinge)
+
+        val lowHingeWithDockIme = resolveTabletopSplitLayout(
+            posture = lowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 700f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertEquals(lowHingeGeometry, lowHingeWithDockIme.structuralGeometry)
+        assertTrue(lowHingeWithDockIme.relocateFocusedPaneAboveHinge)
+        assertEquals(600f, requireNotNull(lowHingeWithDockIme.relocatedUpperPaneHeightPx), 0.01f)
+        assertFalse(lowHingeWithDockIme.showTrailingTabletopBar)
+
+        // Truly invalid physical hinge (< 120dp raw space below hinge) still returns null geometry.
+        val tooLowHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 690, right = 600, bottom = 710),
+            isSeparating = true,
+        )
+        val tooLowHingeWithDock = resolveTabletopSplitLayout(
+            posture = tooLowHinge,
+            density = 1f,
+            containerOriginInWindowYPx = 0f,
+            liveContainerHeightPx = 800f,
+            structuralWindowHeightDp = 800f,
+            useWindowLayoutHeight = true,
+            bottomOverlayHeightDp = 92f,
+            showSecondary = true,
+            hasTrailingTabletopBar = true,
+        )
+        assertNull(tooLowHingeWithDock.structuralGeometry)
     }
 
     @Test

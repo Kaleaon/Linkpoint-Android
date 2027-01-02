@@ -2380,6 +2380,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
     <string name="world_phototools_quality_es2_note">SSAO, SSR et FXAA nécessitent OpenGL ES 3.0+ ; 4x MSAA reste disponible sur OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO et SSR sont actifs sur OpenGL ES 3.0 ; TAA nécessite Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA et SSR sont en pause lorsque le régulateur d\'images est en mode Économie.</string>
     <string name="world_phototools_quality_overrides">Snapshot Qualité Overrides</string>
     <string name="world_phototools_quality_ssao_label">Occlusion ambiante (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Améliore les réflexions pour les instantanés (exige Dynamic Sky IBL)</string>
