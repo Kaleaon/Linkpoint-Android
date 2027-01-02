@@ -959,13 +959,3 @@ fun LandWatchdogTopBanner(
         onDismiss = host.landWatchdog::dismissActiveQuotaAlert,
     )
 }
-
-enum class GroupDetailTab {
-    OVERVIEW,
-    NOTICES,
-    MEMBERS,
-    ROLES,
-    BANS,
-    LAND_AND_MONEY,
-    EXPERIENCES,
-}

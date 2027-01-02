@@ -589,23 +589,7 @@ internal fun rememberBuildStudioSheetState(
         hasObjectCostCap = hasObjectCostCap,
     )
 
-    val availableTabs =
-        if (selectedObject == null) {
-            listOf(BuildStudioTab.CREATE, BuildStudioTab.ARRAY)
-        } else {
-            listOf(
-                BuildStudioTab.CREATE,
-                BuildStudioTab.OBJECT,
-                BuildStudioTab.PERMISSIONS,
-                BuildStudioTab.SHAPE,
-                BuildStudioTab.TEXTURE,
-                BuildStudioTab.CONTENTS,
-                BuildStudioTab.FEATURES,
-                BuildStudioTab.PARTICLES,
-                BuildStudioTab.ALIGN,
-                BuildStudioTab.ARRAY,
-            )
-        }
+    val availableTabs = buildStudioAvailableTabs(selectedObject != null)
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val hasSelectedObject = selectedObject != null
     var lastAppliedInitialTab by remember { mutableStateOf<BuildStudioTab?>(null) }
@@ -1125,4 +1109,22 @@ private fun RegisterBuildStudioDesktopUndoRedoEffect(
             else -> Unit
         }
     }
+}
+
+private fun buildStudioAvailableTabs(hasSelectedObject: Boolean): List<BuildStudioTab> = if (!hasSelectedObject) {
+    listOf(BuildStudioTab.CREATE, BuildStudioTab.ARRAY)
+} else {
+    listOf(
+        BuildStudioTab.CREATE,
+        BuildStudioTab.OBJECT,
+        BuildStudioTab.PERMISSIONS,
+        BuildStudioTab.SHAPE,
+        BuildStudioTab.TEXTURE,
+        BuildStudioTab.CONTENTS,
+        BuildStudioTab.FEATURES,
+        BuildStudioTab.PARTICLES,
+        BuildStudioTab.ALIGN,
+        BuildStudioTab.ARRAY,
+        BuildStudioTab.SIT_TARGET,
+    )
 }

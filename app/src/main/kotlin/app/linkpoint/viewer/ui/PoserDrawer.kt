@@ -101,6 +101,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal const val POSER_SECTION_QUICK_PRESETS = "quick_presets"
 internal const val POSER_SECTION_BODY_GROUP_JOINT = "body_group_joint"
@@ -532,7 +534,7 @@ fun PoserDrawer(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_poser_confirm_delete_preset_title),
             message = stringResource(R.string.world_poser_confirm_delete_preset_message, preset.name),
-            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeletePreset = null
                 host.avatarPoser.deleteCustomPosePreset(preset.id)
@@ -546,7 +548,7 @@ fun PoserDrawer(
         ConfirmDestructiveDialog(
             title = stringResource(R.string.world_poser_confirm_delete_group_preset_title),
             message = stringResource(R.string.world_poser_confirm_delete_group_preset_message, preset.name),
-            confirmLabel = stringResource(R.string.world_confirm_delete_action),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.world_confirm_delete_action),
             onConfirm = {
                 pendingDeleteGroupPreset = null
                 host.avatarPoser.deleteCustomGroupPosePreset(preset.id)
@@ -835,7 +837,7 @@ private fun PoserJointControlsSection(
                         host.avatarPoseTimelineState.value != previousTimeline
                 if (snack != null && changed) {
                     val msg = ctx.getString(R.string.world_poser_reset_joint_undo, activeJointLabel)
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                     scope.launch {
                         showUndoSnackbar(snack, msg, undoLabel) {
                             host.avatarPoser.restoreMultiAvatarPoseState(
@@ -858,7 +860,7 @@ private fun PoserJointControlsSection(
                 host.avatarPoser.resetAvatarPose()
                 if (snack != null && (previousPose.activeBoneCount > 0 || previousTimeline.keyframes.isNotEmpty())) {
                     val msg = ctx.getString(R.string.world_poser_reset_all_undo)
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                     scope.launch {
                         showUndoSnackbar(snack, msg, undoLabel) {
                             host.avatarPoser.restoreAvatarPose(previousPose, previousTimeline)
@@ -962,7 +964,7 @@ private fun PoserAdvancedAccordionsSection(
                 host.avatarPoser.deleteTimelineKeyframe(keyframeId)
                 if (snack != null && previousTimeline.keyframes.any { it.id == keyframeId }) {
                     val msg = ctx.getString(R.string.world_poser_timeline_delete_keyframe_undo)
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                     scope.launch {
                         showUndoSnackbar(snack, msg, undoLabel) {
                             host.avatarPoser.restoreAvatarPose(
@@ -1032,7 +1034,7 @@ private fun PoserAdvancedAccordionsSection(
                 host.avatarPoser.resetTargetAvatar()
                 if (snack != null && hasTargetChanges) {
                     val msg = ctx.getString(R.string.world_poser_reset_target_undo)
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                     scope.launch {
                         showUndoSnackbar(snack, msg, undoLabel) {
                             host.avatarPoser.restoreMultiAvatarPoseState(
@@ -1058,7 +1060,7 @@ private fun PoserAdvancedAccordionsSection(
                         )
                 ) {
                     val msg = ctx.getString(R.string.world_poser_reset_all_avatars_undo)
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                     scope.launch {
                         showUndoSnackbar(snack, msg, undoLabel) {
                             host.avatarPoser.restoreMultiAvatarPoseState(
@@ -1470,7 +1472,7 @@ private fun PoserPublishAndCaptureSection(
                     onUnavailable = {
                         if (snack != null) {
                             val _ = scope.launch {
-                                val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                                val _ = snack.showSnackbar(ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable))
                             }
                         }
                     },
@@ -1493,7 +1495,7 @@ private fun PoserPublishAndCaptureSection(
                 ) {
                     if (snack != null) {
                         scope.launch {
-                            val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                            val _ = snack.showSnackbar(ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable))
                         }
                     }
                 }
@@ -1542,7 +1544,7 @@ private fun PoserPublishAndCaptureSection(
         val onPosePickerUnavailable: () -> Unit = {
             if (snack != null) {
                 val _ = scope.launch {
-                    val _ = snack.showSnackbar(ctx.getString(R.string.picker_file_unavailable))
+                    val _ = snack.showSnackbar(ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable))
                 }
             }
         }

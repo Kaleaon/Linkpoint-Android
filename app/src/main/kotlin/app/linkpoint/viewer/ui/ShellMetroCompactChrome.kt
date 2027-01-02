@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 val METRO_COMPACT_HEADER_MIN_HEIGHT: Dp = 48.dp
 val METRO_COMPACT_APPBAR_MIN_HEIGHT: Dp = 48.dp
@@ -419,7 +420,7 @@ internal fun metroFoldedHeaderOverflowActions(
     val soundLabel = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound"))
     val notificationsLabel = stringResource(ViewerResourceBridge.stringResByName("shell_notification_center_notifications"))
     val accountMenuLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_account_menu"), presenceStatusLabel)
-    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
     val parcelStatus = state.parcelStatus
     val onOpenParcelStatus = state.onOpenParcelStatus
 

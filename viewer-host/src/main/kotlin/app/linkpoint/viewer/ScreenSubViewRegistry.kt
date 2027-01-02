@@ -784,6 +784,12 @@ class ScreenSubViewRegistry(
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT),
                     code = "10",
                 ),
+                SubViewEntry(
+                    id = "sit_target",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SIT_TARGET),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SIT_TARGET_SHORT),
+                    code = "11",
+                ),
             ),
             SCREEN_CALENDAR to listOf(
                 SubViewEntry(
