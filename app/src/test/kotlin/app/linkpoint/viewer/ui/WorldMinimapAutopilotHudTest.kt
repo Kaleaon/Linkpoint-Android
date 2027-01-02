@@ -95,6 +95,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -206,7 +207,7 @@ class WorldMinimapAutopilotHudTest {
     @Test
     fun worldAutopilotTopBannerHidesRawCoordinatesWhenLocalDisplayPrivacyHidesLocation() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val hiddenLocationLabel = app.getString(R.string.shell_root_location_hidden)
+        val hiddenLocationLabel = app.getString(UiComponentsR.string.shell_root_location_hidden)
         val waypoint = WaypointTarget(x = 150f, y = 160f, z = 25f, label = null)
 
         composeRule.setContent {
@@ -252,7 +253,7 @@ class WorldMinimapAutopilotHudTest {
     @Test
     fun waypointAutopilotStripHidesRawCoordinatesWhenRlvaCanShowLocationIsFalseAndOnToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val hiddenLocationLabel = app.getString(R.string.shell_root_location_hidden)
+        val hiddenLocationLabel = app.getString(UiComponentsR.string.shell_root_location_hidden)
         var waypoint by mutableStateOf(WaypointTarget(x = 188f, y = 212f, z = 25f, label = null))
         var canShowLocation by mutableStateOf(true)
 

@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 /**
@@ -971,7 +972,7 @@ class MainActivity :
                 is FlickrOAuthColdStartResult.Failed -> {
                     val reason = result.error.toUserFacingError(
                         context = this@MainActivity,
-                        fallbackResId = R.string.phototools_error_unknown,
+                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                         logTag = "MainActivityFlickrOAuth",
                     )
                     getString(R.string.snapshot_preview_flickr_auth_failed, reason)

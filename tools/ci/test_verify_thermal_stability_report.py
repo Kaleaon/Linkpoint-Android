@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -3662,6 +3663,140 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(rc_blocked, 1)
             self.assertFalse(blocked_candidate.exists())
             self.assertIn("::error::", blocked_err.getvalue())
+
+    def test_fail_on_new_honors_bounded_pending_calibration_for_region_crossing(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        committed_baseline = verifier.load_baseline(baseline_path)
+        assert committed_baseline is not None
+
+        def _make_thermal_dir(root: Path, *, include_extra_backend: bool = False) -> None:
+            for backend in ("filament", "gles"):
+                std_rep = _valid_report(backend)
+                (root / f"thermal-stability-report-{backend}.json").write_text(
+                    json.dumps(std_rep), encoding="utf-8"
+                )
+                (root / f"thermal-stability-diagnostics-{backend}-nominal.json").write_text(
+                    json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+                )
+                rc_rep = _valid_report(backend)
+                rc_rep["suiteName"] = "ThermalStabilityRegionCrossingInstrumentationTest"
+                rc_rep["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+                (root / f"thermal-stability-region-crossing-report-{backend}.json").write_text(
+                    json.dumps(rc_rep), encoding="utf-8"
+                )
+                (root / f"thermal-stability-region-crossing-diagnostics-{backend}-nominal.json").write_text(
+                    json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+                )
+            if include_extra_backend:
+                extra_rep = _valid_report("vulkan")
+                (root / "thermal-stability-report-vulkan.json").write_text(
+                    json.dumps(extra_rep), encoding="utf-8"
+                )
+
+        # 1. Valid synthetic filament + gles standard + region-crossing reports exit 0 with ::warning annotations.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_thermal_dir(root)
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc, 0, stdout_buf.getvalue() + stderr_buf.getvalue())
+            self.assertIn("::warning::Unbaselined thermal stability metric filament::region-crossing", stderr_buf.getvalue())
+            self.assertIn("::warning::Unbaselined thermal stability metric gles::region-crossing", stderr_buf.getvalue())
+            self.assertNotIn("::error::", stderr_buf.getvalue())
+
+            # 2. Expired expiresAtUtc fails closed with exit status 1.
+            expired_doc = json.loads(json.dumps(committed_baseline))
+            expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2026-12-25T00:00:00Z"
+            expired_path = root / "expired_baseline.json"
+            expired_path.write_text(json.dumps(expired_doc), encoding="utf-8")
+            exp_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(exp_stderr):
+                rc_exp = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", str(expired_path),
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_exp, 1)
+            self.assertIn("expired", exp_stderr.getvalue())
+
+            # 3. Exceeding max-pending-calibration-age-days fails closed.
+            _, _, stale_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 2, 1, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertTrue(
+                any("strict pendingCalibration enforcement" in e for e in stale_errors),
+                stale_errors,
+            )
+
+            # 4. Removing pendingCalibration causes unbaselined region-crossing metrics to fail closed.
+            canonical_doc = json.loads(json.dumps(committed_baseline))
+            canonical_doc["workloadContract"] = baseline_common.build_baseline_workload_contract(
+                verifier.REQUIRED_BASELINE_WORKLOAD_TIERS
+            )
+            no_pending_path = root / "no_pending_baseline.json"
+            no_pending_path.write_text(json.dumps(canonical_doc), encoding="utf-8")
+            no_pend_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(no_pend_stderr):
+                rc_no_pend = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", str(no_pending_path),
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_no_pend, 1)
+            self.assertIn("::error::Unbaselined thermal stability metric filament::region-crossing", no_pend_stderr.getvalue())
+
+            # 5. Unbaselined metric for a calibrated tier (teleport-churn) fails closed.
+            _make_thermal_dir(root, include_extra_backend=True)
+            extra_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(extra_stderr):
+                rc_extra = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_extra, 1)
+            self.assertIn("::error::Unbaselined thermal stability metric vulkan::nominal::finalEmaFrameTimeMs", extra_stderr.getvalue())
+
+            # 6. Hard regressions and missing baseline metrics are never downgraded while pendingCalibration is active.
+            summaries, _, _, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=None,
+            )
+            summaries = [s for s in summaries if s["backend"] in ("filament", "gles")]
+            for s in summaries:
+                if s["backend"] == "filament" and s["workloadTierId"] == "teleport-churn":
+                    s["phases"]["nominal"]["finalEmaFrameTimeMs"] = 999.0
+                if s["backend"] == "gles" and s["workloadTierId"] == "teleport-churn":
+                    s["phases"]["nominal"].pop("p95Ms", None)
+            comp_reg = verifier.compare_against_baseline(
+                summaries,
+                committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertTrue(comp_reg["regressionFailures"], comp_reg)
+            self.assertTrue(comp_reg["missingFailures"], comp_reg)
 
 if __name__ == "__main__":
     unittest.main()
