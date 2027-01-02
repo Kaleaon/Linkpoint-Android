@@ -889,6 +889,7 @@ private fun NotecardEditorMetadataPane(
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
                             ) {
+                                val cardCs = MaterialTheme.colorScheme
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -897,7 +898,7 @@ private fun NotecardEditorMetadataPane(
                                     Icon(
                                         imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
                                         contentDescription = null,
-                                        tint = contentCs.onSurfaceVariant,
+                                        tint = cardCs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(
@@ -907,14 +908,14 @@ private fun NotecardEditorMetadataPane(
                                         Text(
                                             text = embedded.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = contentCs.onSurface,
+                                            color = cardCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurfaceVariant,
+                                            color = cardCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

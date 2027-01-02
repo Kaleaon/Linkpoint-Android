@@ -557,14 +557,17 @@ private fun FloaterWindowSurface(
                 )
             }
             if (!shaded) {
+                val surfaceCs = MaterialTheme.colorScheme
+                val surfaceArtDecoAccentColor = (chrome.border?.brush as? SolidColor)?.value
+                    ?: if (isFocused) surfaceCs.primary else surfaceCs.outlineVariant
                 FloaterExpandedBodySection(
                     panelId = panelId,
                     chrome = chrome,
                     look = look,
-                    cs = cs,
+                    cs = surfaceCs,
                     isFocused = isFocused,
                     isGeometricSteppedChrome = snapshot.isGeometricSteppedChrome,
-                    artDecoAccentColor = artDecoAccentColor,
+                    artDecoAccentColor = surfaceArtDecoAccentColor,
                     elbowBadgeHorizontalPadding = snapshot.elbowBadgeHorizontalPadding,
                     clampedRectWidthDp = snapshot.clampedRect.widthDp,
                     sharpBevelFrameInset = snapshot.sharpBevelFrameInset,
