@@ -941,7 +941,7 @@ class GlesTextureCompressionTest {
             )
         }
 
-        // ES 3.0 terrain PBR texture arrays must remain on ASTC 4x4.
+        // ES 3.0 terrain PBR texture arrays use ASTC 4x4 for color/MR and EAC_RG11 for normals.
         val es3Profile = GlesTextureCompressionPolicy.selectCompressionProfile(
             glMajorVersion = 3,
             extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
@@ -954,8 +954,16 @@ class GlesTextureCompressionTest {
             compressorAvailable = true,
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.srgbFormat)
-        assertEquals(TexturePixelFormat.RGBA8, terrainProfile.normalFormat)
+        assertEquals(TexturePixelFormat.EAC_RG11, terrainProfile.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, terrainProfile.mrFormat)
+
+        val fallbackProfile = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = es3Profile,
+            compressorAvailable = false,
+        )
+        assertEquals(TexturePixelFormat.RGBA8, fallbackProfile.normalFormat)
     }
 
     @Test
