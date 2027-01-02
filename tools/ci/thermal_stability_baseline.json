@@ -15,6 +15,8 @@
       "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f"
     },
     "pendingCalibration": {
+      "createdAtUtc": "2027-01-02T00:00:00Z",
+      "expiresAtUtc": "2027-01-16T00:00:00Z",
       "targetManifestSha256": "9623c5c0da042f7a704f2adad4dc590f49dd1085857fc68623f38cda6d047307",
       "targetTierFingerprints": {
         "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",

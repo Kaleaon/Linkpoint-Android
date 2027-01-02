@@ -66,6 +66,7 @@ class GpuMemoryBreakdown {
             godRaysTargetBytes: Long = 0L,
             pboStagingBytes: Long = 0L,
             arrayGhostOverlayGeometryBytes: Long = 0L,
+            sitTargetGhostOverlayGeometryBytes: Long = 0L,
             debugMarkerGeometryBytes: Long = 0L,
             uniformBufferBytes: Long = 0L,
         ): GpuMemoryBreakdown = out.update(
@@ -90,6 +91,7 @@ class GpuMemoryBreakdown {
                 physicsOverlayGeometryBytes.coerceAtLeast(0L) +
                 renderMetadataOverlayGeometryBytes.coerceAtLeast(0L) +
                 arrayGhostOverlayGeometryBytes.coerceAtLeast(0L) +
+                sitTargetGhostOverlayGeometryBytes.coerceAtLeast(0L) +
                 debugMarkerGeometryBytes.coerceAtLeast(0L) +
                 hudGeometryBytes.coerceAtLeast(0L) +
                 postPassGeometryBytes.coerceAtLeast(0L) +

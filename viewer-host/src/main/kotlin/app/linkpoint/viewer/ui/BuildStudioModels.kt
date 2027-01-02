@@ -45,6 +45,7 @@ enum class BuildStudioTab(
     PARTICLES("Particles", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES)),
     ALIGN("Align", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN)),
     ARRAY("Array", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY)),
+    SIT_TARGET("Sit Target", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SIT_TARGET)),
 }
 
 enum class BuildEditKind {
