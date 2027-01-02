@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -107,12 +110,36 @@ enum class EntityActionButtonStyle {
 }
 
 /**
+ * Returns the font-scale-aware label line limit (`2` at or above [largeFontScaleThreshold], `1`
+ * below) by reading [currentEffectiveFontScale].
+ */
+@Composable
+@ReadOnlyComposable
+fun currentScaledControlLabelMaxLines(
+    largeFontScaleThreshold: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
+): Int = AccessibleControlsDefaults.scaledControlLabelMaxLines(
+    effectiveFontScale = currentEffectiveFontScale(),
+    largeFontScaleThreshold = largeFontScaleThreshold,
+)
+
+/**
  * Pure, JVM-testable formatting, semantics, live-region coalescing, and contrast helpers for
  * Linkpoint's accessible form controls and dynamic status surfaces.
  */
 object AccessibleControlsDefaults {
     val MIN_CONTROL_ROW_HEIGHT: Dp = 48.dp
     const val CHAT_ANNOUNCE_THROTTLE_MS: Long = 1_500L
+
+    /**
+     * Returns the font-scale-aware line limit for chip, tab, and compact action button labels:
+     * `2` at or above [largeFontScaleThreshold] (default `1.3f`, matching
+     * [AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD]) so labels wrap cleanly without
+     * ellipsis clipping up to 200% font scale (WCAG 2.2 SC 1.4.4), and `1` below that threshold.
+     */
+    fun scaledControlLabelMaxLines(
+        effectiveFontScale: Float,
+        largeFontScaleThreshold: Float = AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD,
+    ): Int = if (effectiveFontScale >= largeFontScaleThreshold) 2 else 1
 
     /**
      * Optional compact 4.dp rounded focus ring shape for callers of

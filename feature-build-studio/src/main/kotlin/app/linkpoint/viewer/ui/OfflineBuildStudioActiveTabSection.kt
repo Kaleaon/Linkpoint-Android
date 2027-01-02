@@ -59,6 +59,7 @@ internal fun OfflineBuildStudioActiveTabSection(
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
     onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit,
+    onUpdateSoundRadiusPreview: (app.linkpoint.core.scene.SoundRadiusPreviewOverride?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit,
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit,
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean>,
@@ -333,6 +334,17 @@ internal fun OfflineBuildStudioActiveTabSection(
                     )
                 },
                 onUpdateParticlePreview = onUpdateParticlePreview,
+                onStatus = setStatus,
+            )
+        }
+
+        BuildStudioTab.SOUND -> if (selectedPrim != null) {
+            BuildStudioSoundTab(
+                backend = backend,
+                selectedObject = selectedPrim,
+                inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                assetDisplayNames = assetDisplayNames,
+                onUpdateSoundRadiusPreview = onUpdateSoundRadiusPreview,
                 onStatus = setStatus,
             )
         }

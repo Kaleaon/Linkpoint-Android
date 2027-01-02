@@ -200,7 +200,7 @@ internal fun WearLocalChatScreen(
             } else {
                 R.drawable.ic_wear_volume_on
             }
-            WearPrimaryCompactChip(
+            WearPrimaryActionChip(
                 onClick = {
                     chatType = if (chatType == WearLocalChatType.SAY) {
                         WearLocalChatType.WHISPER
@@ -216,7 +216,7 @@ internal fun WearLocalChatScreen(
                 label = {
                     Text(
                         text = modeLabel,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },

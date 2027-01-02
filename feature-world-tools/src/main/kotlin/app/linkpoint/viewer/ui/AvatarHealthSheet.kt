@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -1085,6 +1086,7 @@ fun AvatarHealthCrowdDietCard(
                 color = cs.onSurfaceVariant,
             )
 
+            val labelMaxLines = currentScaledControlLabelMaxLines()
             AdaptiveActionButtonGroup(
                 modifier = Modifier
                     .selectableGroup()
@@ -1099,7 +1101,8 @@ fun AvatarHealthCrowdDietCard(
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_arc),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -1115,7 +1118,8 @@ fun AvatarHealthCrowdDietCard(
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_scripts),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
