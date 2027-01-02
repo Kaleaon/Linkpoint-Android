@@ -1273,6 +1273,7 @@
     <string name="shell_root_grid_host">网格主机: %1$s</string>
     <string name="shell_root_teleport_to_slurl">传送到SLurl?</string>
     <string name="shell_script_debug_clipboard_label">脚本调试</string>
+    <string name="social_conference_plan_meetup">计划聚会</string>
     <string name="social_conference_selected_hint">选择 2 位或更多居民</string>
     <string name="social_conference_start">开始会议</string>
     <string name="social_conference_start_count">开始会议 (%1$d)</string>

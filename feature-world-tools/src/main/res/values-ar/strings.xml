@@ -1393,6 +1393,7 @@
     <string name="shell_root_grid_host">مضيف جريد: %1$s</string>
     <string name="shell_root_teleport_to_slurl">تليفون إلى سلورل؟</string>
     <string name="shell_script_debug_clipboard_label">تصحيح السكربت</string>
+    <string name="social_conference_plan_meetup">تخطيط لقاء</string>
     <string name="social_conference_selected_hint">اختر مقيمين اثنين أو أكثر</string>
     <string name="social_conference_start">بدء المؤتمر</string>
     <string name="social_conference_start_count">بدء المؤتمر (%1$d)</string>

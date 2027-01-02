@@ -364,6 +364,13 @@
     <string name="inventory_settings_use_shared">공유 환경 사용</string>
     <string name="inventory_settings_use_shared_desc">로컬 재정의를 지우고 지역/구획 조명을 복원합니다</string>
     <string name="inventory_sheet_edit_material">머티리얼 편집</string>
+    <string name="inventory_sheet_quick_actions_cd">빠른 작업</string>
+    <string name="inventory_sheet_quick_move">이동</string>
+    <string name="inventory_sheet_quick_share">공유</string>
+    <string name="inventory_sheet_section_create">만들기</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">그리드 및 듀얼 창</string>
+    <string name="inventory_sheet_section_organize">정리</string>
+    <string name="inventory_sheet_section_share_and_links">공유 및 링크</string>
     <string name="inventory_sheet_view_material">머티리얼 보기</string>
     <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="link_manager_affected_folders">영향을 받는 의상 및 폴더 (%1$d)</string>

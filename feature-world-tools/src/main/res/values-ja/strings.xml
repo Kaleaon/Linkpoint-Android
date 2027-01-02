@@ -1273,6 +1273,7 @@
     <string name="shell_root_grid_host">グリッドホスト: %1$s</string>
     <string name="shell_root_teleport_to_slurl">SLurlへの通信?</string>
     <string name="shell_script_debug_clipboard_label">スクリプトデバッグ</string>
+    <string name="social_conference_plan_meetup">ミートアップを計画</string>
     <string name="social_conference_selected_hint">2人以上の住人を選択してください</string>
     <string name="social_conference_start">カンファレンスを開始</string>
     <string name="social_conference_start_count">カンファレンスを開始 (%1$d)</string>

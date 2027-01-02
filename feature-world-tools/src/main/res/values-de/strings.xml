@@ -1297,6 +1297,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Netzhost: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Teleportieren nach SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Skript-Debug</string>
+    <string name="social_conference_plan_meetup">Treffen planen</string>
     <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
     <string name="social_conference_start">Konferenz starten</string>
     <string name="social_conference_start_count">Konferenz starten (%1$d)</string>

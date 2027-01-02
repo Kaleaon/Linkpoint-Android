@@ -384,6 +384,13 @@
     <string name="inventory_settings_use_shared">Usa ambiente condiviso</string>
     <string name="inventory_settings_use_shared_desc">Cancella la sovrascrittura locale e ripristina l\'illuminazione di regione/lotto</string>
     <string name="inventory_sheet_edit_material">Modifica materiale</string>
+    <string name="inventory_sheet_quick_actions_cd">Azioni rapide</string>
+    <string name="inventory_sheet_quick_move">Sposta</string>
+    <string name="inventory_sheet_quick_share">Condividi</string>
+    <string name="inventory_sheet_section_create">Crea</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid e doppio pannello</string>
+    <string name="inventory_sheet_section_organize">Organizza</string>
+    <string name="inventory_sheet_section_share_and_links">Condivisione e collegamenti</string>
     <string name="inventory_sheet_view_material">Visualizza materiale</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="link_manager_affected_folders">Outfit e cartelle interessati (%1$d)</string>

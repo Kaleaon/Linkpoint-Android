@@ -1273,6 +1273,7 @@
     <string name="shell_root_grid_host">격자 주인: %1$s</string>
     <string name="shell_root_teleport_to_slurl">SLurl에 텔레포트?</string>
     <string name="shell_script_debug_clipboard_label">스크립트 디버그</string>
+    <string name="social_conference_plan_meetup">모임 계획</string>
     <string name="social_conference_selected_hint">2명 이상의 주민을 선택하세요</string>
     <string name="social_conference_start">회의 시작</string>
     <string name="social_conference_start_count">회의 시작 (%1$d)</string>

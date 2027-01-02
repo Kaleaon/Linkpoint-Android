@@ -1304,6 +1304,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_grid_host">Grid host: %1$s</string>
     <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
+    <string name="social_conference_plan_meetup">Plan meetup</string>
     <string name="social_conference_selected_hint">Select 2 or more residents</string>
     <string name="social_conference_start">Start Conference</string>
     <string name="social_conference_start_count">Start Conference (%1$d)</string>

@@ -330,6 +330,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                         isolatedLocalId = isolatedLocalId,
                         selfLocalId = ownLocalId,
                         ownAvatarId = session.selfId,
+                        avatarOverrides = avatarRenderer.avatarOverrides,
                     ),
                     worldDrawDistanceMeters = worldDrawDist,
                 )
