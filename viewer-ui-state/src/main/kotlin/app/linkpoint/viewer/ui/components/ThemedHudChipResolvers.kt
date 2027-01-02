@@ -225,8 +225,8 @@ fun hudChipActiveBorderColor(
 /**
  * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]
  * from [LookResolver.hudChipChromeFor]: `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp`
- * wireframe border for [NavChrome.BRUTALIST] and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active
- * border for all other framed packs.
+ * hairline/wireframe border for [NavChrome.BRUTALIST], [NavChrome.BOTTOM_TERMINAL], and
+ * [NavChrome.LEFT_RAIL], and `2.dp` active border for all other framed packs.
  */
 fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipChromeFor(navChrome).activeCueThickness
 

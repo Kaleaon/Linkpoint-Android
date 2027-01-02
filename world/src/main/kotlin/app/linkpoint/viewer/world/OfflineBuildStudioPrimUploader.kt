@@ -949,6 +949,7 @@ internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRe
             splitSheenGpuCache.getOrUpload(key, packed) != null
         },
         onUploadedAny = {
+            reclaimUnusedRetiredMaterials()
             sceneGeometryDirty = true
             framePacer.markDirty(started = started, destroyed = destroyed)
         },
