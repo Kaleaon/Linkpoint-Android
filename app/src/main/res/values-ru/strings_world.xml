@@ -1283,6 +1283,7 @@
     <string name="world_grief_guard_action_turn_off">Выключить</string>
     <string name="world_grief_guard_action_unblock_all">Разблокировать все</string>
     <string name="world_grief_guard_action_undo">Отменить</string>
+    <string name="world_grief_guard_action_watchlist">Сохранить в наблюдение</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s вложение</item>
         <item quantity="few">%1$s вложения</item>
@@ -1384,6 +1385,7 @@
     <string name="world_grief_guard_status_permanent">В постоянном черном списке</string>
     <string name="world_grief_guard_status_restored">Восстановлено (исключение сессии)</string>
     <string name="world_grief_guard_status_temporary">Во временном карантине</string>
+    <string name="world_grief_guard_status_watchlisted">В списке наблюдения</string>
     <string name="world_grief_guard_tray_title">GriefGuard и карантин</string>
     <string name="world_highlight_transparent_summary">Окрашивает невидимые и полупрозрачные грани примов и мешей в полупрозрачный красный</string>
     <string name="world_highlight_transparent_title">Подсветка прозрачного</string>
