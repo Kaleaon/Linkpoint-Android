@@ -314,6 +314,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            real_dispatcher_baseline_path = root / "tools/ci/real_dispatcher_test_baseline.txt"
+            real_dispatcher_baseline_path.write_text(
+                "# Stub real dispatcher test baseline for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             compose_stability_dir = root / "config/compose-stability"
             compose_stability_dir.mkdir(parents=True, exist_ok=True)
             for conf_name in (
@@ -3415,6 +3421,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         payload["classCount"] = len(timings)
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+        stranded_allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        existing_lines = stranded_allowlist_path.read_text(encoding="utf-8").splitlines()
+        comments = [line for line in existing_lines if not line.strip() or line.lstrip().startswith("#")]
+        entries = sorted(
+            {
+                *(line.strip() for line in existing_lines if line.strip() and not line.lstrip().startswith("#")),
+                f"app/src/test/kotlin/{class_rel_path}.kt",
+            }
+        )
+        stranded_allowlist_path.write_text(
+            "\n".join([*comments, *entries]) + "\n",
+            encoding="utf-8",
+        )
 
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
@@ -8223,7 +8243,11 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
-            target = "        run: |\n          set -euo pipefail\n"
+            target = (
+                "        run: |\n"
+                "          set -euo pipefail\n"
+                '          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"\n'
+            )
             self.assertIn(target, content)
             workflow.write_text(
                 content.replace(

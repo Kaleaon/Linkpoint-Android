@@ -339,7 +339,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 58)
+        self.assertEqual(manifest["import_build_file_count"], 57)
         self.assertEqual(manifest["tests_only_file_count"], 34)
         self.assertEqual(manifest["tests_only_total_files"], 35)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
@@ -383,7 +383,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 58)
+        self.assertEqual(len(remote_import_files), 57)
         self.assertIn("config/compose-stability/core.conf", remote_import_files)
         self.assertIn("config/compose-stability/world.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
@@ -2249,7 +2249,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 58)
+        self.assertEqual(result.import_build_count, 57)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
