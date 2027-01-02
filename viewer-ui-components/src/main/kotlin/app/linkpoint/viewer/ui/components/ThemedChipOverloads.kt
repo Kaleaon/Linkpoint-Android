@@ -433,7 +433,7 @@ internal fun ThemedCombinedClickableChip(
     border: BorderStroke?,
     minHeight: Dp,
     resolvedShape: Shape,
-    chipMergeModifier: Modifier,
+    modifier: Modifier,
     baseChromeModifier: Modifier,
     drawInteractiveBorder: Boolean,
     chipSemanticsModifier: Modifier,
@@ -468,7 +468,7 @@ internal fun ThemedCombinedClickableChip(
         useNestedFrostedInset = useNestedFrostedInset,
     )
     val densityTokens = look.densityTokens
-    val combinedModifier = chipMergeModifier
+    val combinedModifier = modifier
         .then(baseChromeModifier)
         .themedInteractiveState(
             interactionSource = interactionSource,

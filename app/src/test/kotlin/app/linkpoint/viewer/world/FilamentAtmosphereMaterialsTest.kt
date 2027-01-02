@@ -400,7 +400,8 @@ class FilamentAtmosphereMaterialsTest {
             "Without aerial fog density the above-water reflection must reduce to exposed postAdd with zero alpha",
             "float fogFactor = 0.0;" in aerialFog &&
                 "if (aerialDensity > 1e-5)" in aerialFog &&
-                "fogFactor = clamp(1.0 - exp(-aerialEffDist * aerialDensity * aerialHeightAtten), 0.0, aerialMaxOpacity);" in aerialFog,
+                "highp float aerialOpticalDepth = (aerialHeightAtten > 1e-6 && aerialEffDist > 0.0)" in aerialFog &&
+                "fogFactor = clamp(1.0 - exp(-aerialOpticalDepth), 0.0, aerialMaxOpacity);" in aerialFog,
         )
 
         val flatFragment = MatFileParser.parse(readCanonicalMat("flat.mat")).fragmentCode

@@ -2971,12 +2971,54 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="zero">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوء محلي. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">يحد OpenGL ES تأثيرات %1$s إلى ضوء محلي واحد (%2$d). يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">يحد OpenGL ES تأثيرات %1$s إلى ضوءين محليين (%2$d). يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوءًا محليًا. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">يحد OpenGL ES تأثيرات %1$s إلى %2$d ضوء محلي. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="zero">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="one">محدود عند %1$s (ضوء محلي واحد %2$d) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="two">محدود عند %1$s (%2$d ضوءان محليان) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="few">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="many">محدود عند %1$s (%2$d ضوءًا محليًا) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+        <item quantity="other">محدود عند %1$s (%2$d ضوء محلي) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_glow_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>

@@ -56,7 +56,7 @@
         // so the full post-lighting output (including material.transmission and
         // Fresnel reflections from material.ior) is attenuated uniformly before
         // adding fog in-scatter, without touching material.reflectance.
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         float exposure = getExposure();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl
