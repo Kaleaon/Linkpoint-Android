@@ -2630,10 +2630,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA et MSAA se sont arrêtés pendant que Battery Saver est actif</string>
     <string name="settings_graphics_aa_summary_constrained">TAA et MSAA 4x sont désactivés sur les appareils limités ; Aucun et FXAA restent disponibles</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES prend en charge FXAA et 4x MSAA (ES 2.0 prend en charge 4x MSAA) ; TAA nécessite Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA et MSAA en pause lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_aa_summary_thermal">TAA et MSAA en pause lorsque la protection thermique est active</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver l\'autonomie</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Désactivé sur les appareils limités lorsque les effets post-traitement optionnels sont bloqués</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Nécessite OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour protéger la fluidité</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Désactivé — maintient l\'exposition de la caméra fixe à l\'environnement actuel</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adapte en douceur l\'exposition de la caméra entre extérieurs lumineux et intérieurs ombragés</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
@@ -2681,14 +2683,39 @@
     <string name="settings_graphics_dynamic_res_summary_off">Désactivé — rendu permanent à la résolution native</string>
     <string name="settings_graphics_dynamic_res_summary_on">Ajuste automatiquement l’échelle de rendu GPU dans les scènes chargées pour garder un bon rythme d’images</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l\'appareil</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Plafonné à %1$s (%2$d lumières locales) sur les appareils limités. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limite les effets %1$s à %2$d lumières locales. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Plafonné à %1$s (%2$d lumières locales) lorsque la protection thermique est active. La préférence enregistrée est conservée.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Plafonné à %1$s (%2$d lumière locale) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</item>
+        <item quantity="many">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</item>
+        <item quantity="other">Plafonné à %1$s (%2$d lumières locales) lorsque l’économiseur de batterie est actif. La préférence enregistrée est conservée.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Plafonné à %1$s (%2$d lumière locale) sur les appareils limités. La préférence enregistrée est conservée.</item>
+        <item quantity="many">Plafonné à %1$s (%2$d lumières locales) sur les appareils limités. La préférence enregistrée est conservée.</item>
+        <item quantity="other">Plafonné à %1$s (%2$d lumières locales) sur les appareils limités. La préférence enregistrée est conservée.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES limite les effets %1$s à %2$d lumière locale. La préférence enregistrée est conservée.</item>
+        <item quantity="many">OpenGL ES limite les effets %1$s à %2$d lumières locales. La préférence enregistrée est conservée.</item>
+        <item quantity="other">OpenGL ES limite les effets %1$s à %2$d lumières locales. La préférence enregistrée est conservée.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Plafonné à %1$s (%2$d lumière locale) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</item>
+        <item quantity="many">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</item>
+        <item quantity="other">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Équilibré. La préférence enregistrée est conservée.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Plafonné à %1$s (%2$d lumière locale) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</item>
+        <item quantity="many">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</item>
+        <item quantity="other">Plafonné à %1$s (%2$d lumières locales) lorsque le régulateur d’images est en mode Économie. La préférence enregistrée est conservée.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Plafonné à %1$s (%2$d lumière locale) lorsque la protection thermique est active. La préférence enregistrée est conservée.</item>
+        <item quantity="many">Plafonné à %1$s (%2$d lumières locales) lorsque la protection thermique est active. La préférence enregistrée est conservée.</item>
+        <item quantity="other">Plafonné à %1$s (%2$d lumières locales) lorsque la protection thermique est active. La préférence enregistrée est conservée.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">En pause pendant l’économie d’énergie pour préserver l’autonomie</string>
     <string name="settings_graphics_glow_summary_constrained">Désactivé sur les appareils limités pour garder le taux de remplissage GPU dans le budget</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour protéger la fluidité</string>
     <string name="settings_graphics_glow_summary_off">Désactivé — désactive la passe de post-traitement bloom</string>
     <string name="settings_graphics_glow_summary_on">Les surfaces lumineuses rayonnent — les émissifs vifs s’adoucissent dans la scène</string>
     <string name="settings_graphics_glow_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
@@ -2739,6 +2766,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">En pause lorsque l\'économiseur de batterie est actif pour préserver la fluidité</string>
     <string name="settings_graphics_ssao_summary_constrained">Désactivé sur les appareils limités pour maintenir les temps d’image GPU dans le budget</string>
     <string name="settings_graphics_ssao_summary_gles">L\'occlusion ambiante en espace écran nécessite OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour protéger la fluidité</string>
     <string name="settings_graphics_ssao_summary_thermal">En pause lorsque la protection thermique est active pour maintenir une température sûre de l\'appareil</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Activer l\'éclairage atmosphérique / dynamique du ciel ci-dessus pour activer SSR</string>
     <string name="settings_graphics_ssr_summary_off">Désactivé — utilise uniquement les reflets IBL du ciel (plus rapide sur les GPU mobiles)</string>

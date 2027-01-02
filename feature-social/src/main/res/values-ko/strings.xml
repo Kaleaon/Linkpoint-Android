@@ -869,13 +869,17 @@
     <string name="uri_group_inspector_title">그룹 정보</string>
     <string name="venue_profile_auto_revert_summary">나갈 때 이전 설정으로 복원합니다</string>
     <string name="venue_profile_auto_revert_title">구획을 떠날 때 자동 복원</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">부착물 %1$d</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="other">부착물 %1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">부착물 무제한</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">CPU 스킨</string>
     <string name="venue_profile_avatar_budgets_default">자동 · 월드와 동일</string>
     <string name="venue_profile_avatar_budgets_draw">거리 %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">세부도 %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">최대 %1$d명</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="other">최대 %1$d명</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">아바타 무제한</string>
     <string name="venue_profile_avatar_budgets_pbr">재질 PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">물리 %1$d%%</string>

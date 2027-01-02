@@ -405,7 +405,7 @@ class HudRenderer(
                         val mi = rm.getMaterialInstanceAt(inst, faceSlot)
                         runCatching {
                             mi.setParameter("uUvXform", repeatU, repeatV, offsetU, offsetV)
-                            mi.setParameter("uRotation", rotation)
+                            mi.setUvRotationParameter("uRotation", rotation)
                         }.isSuccess
                     }
                 },

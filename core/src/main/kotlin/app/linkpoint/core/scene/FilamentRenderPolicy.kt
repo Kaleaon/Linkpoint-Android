@@ -280,6 +280,29 @@ object FilamentRenderPolicy {
         adaptiveExposureEv = adaptiveExposureEv,
     )
 
+    /** Maximum Filament `View.BloomOptions.resolution` cap when viewport is large or unspecified. */
+    const val MAX_FILAMENT_BLOOM_RESOLUTION: Int = 384
+
+    /**
+     * Clamp Filament `View.BloomOptions.resolution` to at most [MAX_FILAMENT_BLOOM_RESOLUTION]
+     * (`384`) and strictly below `floor(min(viewportWidth, viewportHeight) * effectiveMinScale)`
+     * whenever viewport dimensions are known so bloom never exceeds the post-dynamic-resolution
+     * minor viewport axis.
+     */
+    fun resolveBloomResolution(
+        baseResolution: Int,
+        viewportWidth: Int = 0,
+        viewportHeight: Int = 0,
+        dynamicResolutionActive: Boolean = false,
+        dynamicResolutionMinScale: Float = 1.0f,
+    ): Int = resolveBloomResolutionImpl(
+        baseResolution = baseResolution,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        dynamicResolutionActive = dynamicResolutionActive,
+        dynamicResolutionMinScale = dynamicResolutionMinScale,
+    )
+
     /**
      * Resolve safe Filament post-processing and bloom options from viewer glow settings,
      * Aurora frame parameters, live 3D diagnostic overrides, the shared power-and-load policy,
@@ -295,6 +318,10 @@ object FilamentRenderPolicy {
         bloomAnamorphism: Float = DEFAULT_BLOOM_ANAMORPHISM,
         bloomLensFlare: Boolean = false,
         visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+        viewportWidth: Int = 0,
+        viewportHeight: Int = 0,
+        dynamicResolutionActive: Boolean = false,
+        dynamicResolutionMinScale: Float = 1.0f,
     ): FilamentPostProcessPlan = resolvePostProcessImpl(
         glowOn = glowOn,
         auroraSettings = auroraSettings,
@@ -305,6 +332,10 @@ object FilamentRenderPolicy {
         bloomAnamorphism = bloomAnamorphism,
         bloomLensFlare = bloomLensFlare,
         visualComfort = visualComfort,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        dynamicResolutionActive = dynamicResolutionActive,
+        dynamicResolutionMinScale = dynamicResolutionMinScale,
     )
 
     /**

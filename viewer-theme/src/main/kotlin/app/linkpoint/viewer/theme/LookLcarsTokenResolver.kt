@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.round
 
 internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {
     val density = LookResolver.densityTokensFor(layout)
@@ -58,6 +59,7 @@ internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {
         pillInputEndClearance = (16.dp * scale).coerceAtLeast(12.dp),
         sweepDeskBottomCornerDelta = 8.dp * scale,
         floaterElbowBadgeMaxCapRadius = 24.dp * scale,
+        floaterElbowSeparatorWidth = (2.dp * scale).coerceAtLeast(1.dp),
         toolHeaderHorizontalPadding = 12.dp * scale,
         toolHeaderVerticalPadding = 6.dp * scale,
         hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
@@ -69,7 +71,14 @@ internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {
         desktopTaskbarPillCapHeight = 24.dp * scale,
         railMergedBadgeHeight = 20.dp * scale,
         railMergedBadgeVerticalPadding = 2.dp * scale,
+        worldTopBarVerticalPadding = 16.dp * scale,
         worldBottomBarVerticalPadding = 2.dp * scale,
+        codeBadgeDefaultVerticalPadding = 2.dp * scale,
+        worldBadgeBaseTextWidth = 60.dp * scale,
+        elbowLabelHorizontalPadding = round(6f * scale).dp,
+        elbowLabelMeasurementBuffer = (2.dp * scale).coerceAtLeast(1.dp),
+        railTwoRowMinHeight = 44.dp * scale,
+        railTwoRowMinVerticalPadding = 4.dp * scale,
         terminatorMaxHeight = 48.dp * scale,
         terminatorVerticalPadding = 3.dp * scale,
         slimRailMaxWidth = (88.dp * scale).coerceAtLeast(88.dp),
@@ -140,6 +149,12 @@ internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {
             bottomStart = 6.dp * scale,
             topEnd = 999.dp,
             bottomEnd = 999.dp,
+        ),
+        multilineInputShape = RoundedCornerShape(
+            topStart = 6.dp * scale,
+            bottomStart = 6.dp * scale,
+            topEnd = 12.dp * scale,
+            bottomEnd = 12.dp * scale,
         ),
     )
 }

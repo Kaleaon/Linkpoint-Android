@@ -31,8 +31,8 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 fun ManualUuidDisclosure(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    hasError: Boolean = false,
     modifier: Modifier = Modifier,
+    hasError: Boolean = false,
     toggleTestTag: String? = null,
     showLabel: String = stringResource(UiComponentsR.string.manual_uuid_disclosure_show),
     hideLabel: String = stringResource(UiComponentsR.string.manual_uuid_disclosure_hide),

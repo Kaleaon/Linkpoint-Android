@@ -97,6 +97,7 @@ class ExhaustiveNavChromeTokensTest {
             NavChrome.CYBERPUNK to RadialHudPerimeterStyle.CYBERPUNK_OCTAGON,
             NavChrome.PIP_BOY to RadialHudPerimeterStyle.PIP_BOY_SCOPE,
             NavChrome.STARGATE_COMMAND to RadialHudPerimeterStyle.STARGATE_CHEVRONS,
+            NavChrome.LEFT_RAIL to RadialHudPerimeterStyle.ART_DECO_STEPPED,
             NavChrome.FRUTIGER_AERO to RadialHudPerimeterStyle.FRUTIGER_AERO_RIM,
             NavChrome.MAC_AQUA to RadialHudPerimeterStyle.MAC_AQUA_PORCELAIN,
         )
@@ -160,6 +161,8 @@ class ExhaustiveNavChromeTokensTest {
                 NavChrome.PIP_BOY -> RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR
 
                 NavChrome.STARGATE_COMMAND -> RadialHudCenterReticleStyle.STARGATE_TACTICAL
+
+                NavChrome.LEFT_RAIL -> RadialHudCenterReticleStyle.ART_DECO_DIAMOND
 
                 NavChrome.BOTTOM_TERMINAL -> RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR
 

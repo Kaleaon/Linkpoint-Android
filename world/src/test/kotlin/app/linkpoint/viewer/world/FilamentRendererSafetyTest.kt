@@ -1496,4 +1496,128 @@ class FilamentRendererSafetyTest {
             )
         }
     }
+
+    @Test
+    fun `OfflineBuildStudioRenderer defers split PBR texture disposal and reclaims retired materials`() {
+        val rendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer")
+        val uploaderSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer.launchNextTextureLoadBatch")
+
+        // 1. textureDestroyer field wired into both split PBR GPU caches.
+        assertTrue(
+            "OfflineBuildStudioRenderer must own a FilamentTextureDestroyer(engine)",
+            rendererSrc.contains("internal val textureDestroyer = FilamentTextureDestroyer(engine)"),
+        )
+        val clearcoatStart = rendererSrc.indexOf("internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache")
+        val sheenStart = rendererSrc.indexOf("internal val splitSheenGpuCache: FilamentSplitSheenCache")
+        val attemptedStart = rendererSrc.indexOf("internal val attemptedSplitClearcoatKeys")
+        assertTrue(
+            "splitClearcoatGpuCache and splitSheenGpuCache declarations located",
+            clearcoatStart in 0 until sheenStart && sheenStart < attemptedStart,
+        )
+        assertTrue(
+            "splitClearcoatGpuCache must receive textureDestroyer",
+            rendererSrc.substring(clearcoatStart, sheenStart).contains("textureDestroyer = textureDestroyer"),
+        )
+        assertTrue(
+            "splitSheenGpuCache must receive textureDestroyer",
+            rendererSrc.substring(sheenStart, attemptedStart).contains("textureDestroyer = textureDestroyer"),
+        )
+
+        // 2. Active frame loop advances deferred texture disposal after endFrame().
+        val endFrameIdx = rendererSrc.indexOf("activeRenderer.endFrame()")
+        val onFrameCompletedIdx = rendererSrc.indexOf("textureDestroyer.onFrameCompleted()", startIndex = endFrameIdx)
+        assertTrue(
+            "textureDestroyer.onFrameCompleted() must run after activeRenderer.endFrame()",
+            endFrameIdx >= 0 && onFrameCompletedIdx in (endFrameIdx + 1)..(endFrameIdx + 120),
+        )
+
+        // 3. Bounded teardown flushes textureDestroyer; stalled-backend abandonment clears CPU-only without flushAll().
+        val teardownStart = rendererSrc.indexOf("destroySceneResources = {")
+        val abandonFnStart = rendererSrc.indexOf("private fun abandonBuildStudioResourcesCpuOnly()")
+        val companionStart = rendererSrc.indexOf("companion object {", startIndex = abandonFnStart)
+        assertTrue(
+            "destroySceneResources and abandonBuildStudioResourcesCpuOnly located",
+            teardownStart in 0 until abandonFnStart && abandonFnStart in 0 until companionStart,
+        )
+        val teardownBody = rendererSrc.substring(teardownStart, abandonFnStart)
+        assertTrue(
+            "bounded teardown must wire flushAllTextures = { textureDestroyer.flushAll() }",
+            teardownBody.contains("flushAllTextures = { textureDestroyer.flushAll() }"),
+        )
+        val abandonBody = rendererSrc.substring(abandonFnStart, companionStart)
+        assertFalse(
+            "abandonBuildStudioResourcesCpuOnly must not call textureDestroyer.flushAll()",
+            abandonBody.contains("textureDestroyer.flushAll()"),
+        )
+        assertTrue(
+            "abandonBuildStudioResourcesCpuOnly must call textureDestroyer.clearCpuOnly()",
+            abandonBody.contains("textureDestroyer.clearCpuOnly()"),
+        )
+
+        // 4. Trim host moves split GPU cache clears and textureDestroyer.flushAll() into onEvictAuxiliaryGpuTextures.
+        val trimHostStart = rendererSrc.indexOf("private val trimHost: FilamentBuildStudioTrimHost<Texture>")
+        val auxEvictStart = rendererSrc.indexOf("onEvictAuxiliaryGpuTextures = {", startIndex = trimHostStart)
+        val reclaimHookStart = rendererSrc.indexOf("onReclaimRetiredMaterials =", startIndex = auxEvictStart)
+        val sessionCachesStart = rendererSrc.indexOf("onClearSessionCaches = {", startIndex = reclaimHookStart)
+        val markDirtyStart = rendererSrc.indexOf("onMarkSceneGeometryDirty =", startIndex = sessionCachesStart)
+        assertTrue(
+            "trimHost auxiliary eviction and session cache hooks located",
+            trimHostStart in 0 until auxEvictStart &&
+                auxEvictStart < reclaimHookStart &&
+                reclaimHookStart < sessionCachesStart &&
+                sessionCachesStart < markDirtyStart,
+        )
+        val auxEvictBody = rendererSrc.substring(auxEvictStart, reclaimHookStart)
+        for (snippet in listOf(
+            "splitClearcoatGpuCache.clear()",
+            "splitSheenGpuCache.clear()",
+            "attemptedSplitClearcoatKeys.clear()",
+            "attemptedSplitSheenKeys.clear()",
+            "textureDestroyer.flushAll()",
+        )) {
+            assertTrue(
+                "onEvictAuxiliaryGpuTextures must contain `$snippet`",
+                auxEvictBody.contains(snippet),
+            )
+        }
+        val sessionCachesBody = rendererSrc.substring(sessionCachesStart, markDirtyStart)
+        assertFalse(
+            "onClearSessionCaches must not clear splitClearcoatGpuCache",
+            sessionCachesBody.contains("splitClearcoatGpuCache.clear()"),
+        )
+        assertFalse(
+            "onClearSessionCaches must not clear splitSheenGpuCache",
+            sessionCachesBody.contains("splitSheenGpuCache.clear()"),
+        )
+        assertFalse(
+            "onClearSessionCaches must not flush textureDestroyer",
+            sessionCachesBody.contains("textureDestroyer.flushAll()"),
+        )
+
+        // 5. Tier downgrade reclaims retired materials after clearing split caches via applyBuildStudioTierTransitionCleanup.
+        val tierCleanupStart = rendererSrc.indexOf("applyBuildStudioTierTransitionCleanup(")
+        val upgradedStart = rendererSrc.indexOf("val upgraded =", startIndex = tierCleanupStart)
+        assertTrue("drainPendingDeviceTier applyBuildStudioTierTransitionCleanup located", tierCleanupStart in 0 until upgradedStart)
+        val tierCleanupBody = rendererSrc.substring(tierCleanupStart, upgradedStart)
+        assertTrue(
+            "drainPendingDeviceTier must pass reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials",
+            tierCleanupBody.contains("reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials"),
+        )
+        assertTrue(
+            "drainPendingDeviceTier must clear splitClearcoatGpuCache and splitSheenGpuCache",
+            tierCleanupBody.contains("splitClearcoatGpuCache.clear()") && tierCleanupBody.contains("splitSheenGpuCache.clear()"),
+        )
+
+        // 6. Split PBR upload path reclaims retired materials in onUploadedAny after split getOrUpload.
+        val splitScheduleStart = uploaderSrc.indexOf("splitExtendedPackScheduler.schedule(")
+        val launchNextBatchStart = uploaderSrc.indexOf("internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch()", startIndex = splitScheduleStart)
+        assertTrue("split PBR upload scheduler block located", splitScheduleStart in 0 until launchNextBatchStart)
+        val splitScheduleBody = uploaderSrc.substring(splitScheduleStart, launchNextBatchStart)
+        val uploadedAnyIdx = splitScheduleBody.indexOf("onUploadedAny = {")
+        val uploadReclaimIdx = splitScheduleBody.indexOf("reclaimUnusedRetiredMaterials()", startIndex = uploadedAnyIdx)
+        assertTrue(
+            "OfflineBuildStudioPrimUploader must call reclaimUnusedRetiredMaterials() in onUploadedAny after split getOrUpload",
+            uploadedAnyIdx >= 0 && uploadReclaimIdx > uploadedAnyIdx,
+        )
+    }
 }

@@ -409,6 +409,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_governor_conserve" -> R.string.settings_graphics_bloom_strength_summary_governor_conserve
     "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
     "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal
     "settings_graphics_bounce_light_off" -> R.string.settings_graphics_bounce_light_off
@@ -430,6 +431,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_glow_bloom" -> R.string.settings_graphics_glow_bloom
     "settings_graphics_god_rays_summary_battery_saver" -> R.string.settings_graphics_god_rays_summary_battery_saver
     "settings_graphics_god_rays_summary_constrained" -> R.string.settings_graphics_god_rays_summary_constrained
+    "settings_graphics_god_rays_summary_governor_conserve" -> R.string.settings_graphics_god_rays_summary_governor_conserve
     "settings_graphics_god_rays_summary_thermal" -> R.string.settings_graphics_god_rays_summary_thermal
     "settings_graphics_governor_priority_title" -> R.string.settings_graphics_governor_priority_title
     "settings_graphics_max_attachments_per_avatar_label" -> R.string.settings_graphics_max_attachments_per_avatar_label

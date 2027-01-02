@@ -618,7 +618,6 @@
     <string name="social_contacts_add_dialog_title">Add Contact</string>
     <string name="social_contacts_add_error_empty_name">Enter a resident name.</string>
     <string name="social_contacts_add_error_invalid_uuid">Enter a valid resident UUID.</string>
-    <string name="social_contacts_add_manual_section">Or enter resident details</string>
     <string name="social_contacts_add_name_label">Resident name</string>
     <string name="social_contacts_add_note_label">Note (optional)</string>
     <string name="social_contacts_add_pick_section">Friends &amp; recent residents</string>

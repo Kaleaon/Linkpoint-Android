@@ -57,6 +57,12 @@ class RadialHudChromeProfileTest {
                 assertFalse(profile.tightSliceLabelTracking)
             }
 
+            if (pack.navChrome == NavChrome.LEFT_RAIL) {
+                assertEquals(RadialHudPerimeterStyle.ART_DECO_STEPPED, profile.perimeterStyle)
+                assertEquals(RadialHudSliceFocusRingPolicy.BUTTON_SHAPE, profile.sliceFocusRingPolicy)
+                assertEquals(RadialHudCenterReticleStyle.ART_DECO_DIAMOND, profile.centerReticleStyle)
+            }
+
             val expectedPolicy = if (pack.navChrome in sharpFocusRingPacks) {
                 RadialHudSliceFocusRingPolicy.BUTTON_SHAPE
             } else {
@@ -70,6 +76,8 @@ class RadialHudChromeProfileTest {
                 NavChrome.PIP_BOY -> RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR
 
                 NavChrome.STARGATE_COMMAND -> RadialHudCenterReticleStyle.STARGATE_TACTICAL
+
+                NavChrome.LEFT_RAIL -> RadialHudCenterReticleStyle.ART_DECO_DIAMOND
 
                 NavChrome.BOTTOM_TERMINAL -> RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR
 
