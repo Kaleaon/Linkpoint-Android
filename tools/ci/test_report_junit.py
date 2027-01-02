@@ -4124,6 +4124,206 @@ class SharedReportJunitTest(unittest.TestCase):
             "NEW",
         )
 
+    def test_fail_on_new_calibration_aware_gating(self):
+        """--fail-on-new downgrades NEW metrics to warning annotations and exits 0 only when pendingCalibration is valid, non-expired, and matches the current instrumentation digest."""
+        from datetime import timedelta
+
+        now_utc = report_junit.datetime.now(report_junit.timezone.utc)
+        created_utc = (now_utc - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expires_utc = (now_utc + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expired_created_utc = (now_utc - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expired_at_utc = (now_utc - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Build a minimal instrumentation tree so compute_live_instrumentation_digest() is deterministic.
+            inst_root = os.path.join(tmp, "repo")
+            live_dir = os.path.join(inst_root, "core", "src", "liveTest", "kotlin", "app", "linkpoint", "core")
+            fixtures_dir = os.path.join(inst_root, "core", "src", "testFixtures", "kotlin", "app", "linkpoint", "core")
+            os.makedirs(live_dir, exist_ok=True)
+            os.makedirs(fixtures_dir, exist_ok=True)
+            with open(os.path.join(live_dir, "SampleLiveTest.kt"), "w", encoding="utf-8") as fh:
+                fh.write("// sample live test\n")
+            with open(os.path.join(fixtures_dir, "LiveLatencyMetrics.kt"), "w", encoding="utf-8") as fh:
+                fh.write("// sample metrics\n")
+            current_digest = report_junit.compute_live_instrumentation_digest(inst_root)
+            mismatched_digest = ("0" if current_digest[0] != "0" else "1") + current_digest[1:]
+
+            xml_dir = os.path.join(tmp, "xml")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(xml_dir, exist_ok=True)
+            os.makedirs(latency_dir, exist_ok=True)
+            with open(os.path.join(xml_dir, "TEST-OpenSimLiveSessionTest.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveSessionTest" tests="1" failures="0" errors="0" skipped="0" time="1.0">'
+                    '<testcase classname="app.linkpoint.core.OpenSimLiveSessionTest" name="sampleTest" time="1.0"/>'
+                    "</testsuite>"
+                )
+
+            def write_latency(operations):
+                with open(os.path.join(latency_dir, "sample.json"), "w", encoding="utf-8") as fh:
+                    json.dump(
+                        {
+                            "suite": "OpenSimLiveSessionTest",
+                            "testName": "sampleTest",
+                            "operations": operations,
+                        },
+                        fh,
+                    )
+
+            def make_baseline(pending_calibration=None):
+                doc = {
+                    "schemaVersion": 1,
+                    "generatedAtUtc": created_utc,
+                    "commit": {
+                        "sha": "b" * 40,
+                        "branch": "main",
+                        "workflow": "OpenSim Live Latency Baseline Refresh",
+                        "runId": "52238761901",
+                        "instrumentationSha256": (
+                            mismatched_digest if pending_calibration is not None else current_digest
+                        ),
+                    },
+                    "defaults": {
+                        "softThresholdPct": 50.0,
+                        "hardThresholdPct": 150.0,
+                        "minDeltaMs": 250.0,
+                        "minDeltaRelCap": 0.15,
+                        "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+                    },
+                    "metrics": {
+                        "OpenSimLiveSessionTest.sampleTest::login": {"elapsedMs": 100.0},
+                    },
+                }
+                if pending_calibration is not None:
+                    doc["pendingCalibration"] = pending_calibration
+                return doc
+
+            def run_main(baseline_doc, *, extra_args=()):
+                baseline_path = os.path.join(tmp, "baseline.json")
+                summary_path = os.path.join(tmp, "summary.md")
+                with open(baseline_path, "w", encoding="utf-8") as fh:
+                    json.dump(baseline_doc, fh)
+                stdout_buf = io.StringIO()
+                stderr_buf = io.StringIO()
+                with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                    rc = report_junit.main(
+                        [
+                            "--results-dir",
+                            xml_dir,
+                            "--latency-dir",
+                            latency_dir,
+                            "--latency-baseline",
+                            baseline_path,
+                            "--check-instrumentation-root",
+                            inst_root,
+                            "--fail-on-new",
+                            "--summary-file",
+                            summary_path,
+                            *extra_args,
+                        ]
+                    )
+                return rc, stdout_buf.getvalue(), stderr_buf.getvalue()
+
+            # 1. Valid, non-expired pendingCalibration matching current digest + NEW metric -> ::warning and exit 0.
+            write_latency(
+                [
+                    {"name": "login", "elapsedMs": 100.0},
+                    {"name": "brand_new_metric", "elapsedMs": 42.0},
+                ]
+            )
+            matching_pending = {
+                "targetInstrumentationSha256": current_digest,
+                "createdAtUtc": created_utc,
+                "expiresAtUtc": expires_utc,
+                "reason": "Awaiting post-merge baseline refresh.",
+            }
+            matching_doc = make_baseline(pending_calibration=matching_pending)
+            self.assertTrue(
+                report_junit.is_pending_calibration_active_for_digest(
+                    matching_doc, current_digest
+                )
+            )
+            self.assertFalse(
+                report_junit.is_pending_calibration_active_for_digest(
+                    matching_doc, mismatched_digest
+                )
+            )
+            self.assertFalse(
+                report_junit.is_pending_calibration_active_for_digest(matching_doc, None)
+            )
+            rc, out, err = run_main(matching_doc)
+            self.assertEqual(rc, 0, msg=f"stdout={out!r} stderr={err!r}")
+            self.assertIn(
+                "::warning title=Unbaselined Live Latency Metric%3A OpenSimLiveSessionTest.sampleTest%3A%3Abrand_new_metric::",
+                out,
+            )
+            self.assertNotIn("::error ", out)
+
+            # 2. Mismatched targetInstrumentationSha256 + NEW metric -> fails closed at baseline validation with exit 1.
+            mismatched_doc = make_baseline(
+                pending_calibration={
+                    **matching_pending,
+                    "targetInstrumentationSha256": mismatched_digest,
+                }
+            )
+            rc, out, err = run_main(mismatched_doc)
+            self.assertEqual(rc, 1, msg=f"stdout={out!r} stderr={err!r}")
+            self.assertIn("does not match current instrumentation digest", err)
+
+            # 3. Absent pendingCalibration + NEW metric -> ::error and exit 1.
+            absent_doc = make_baseline(pending_calibration=None)
+            self.assertFalse(
+                report_junit.is_pending_calibration_active_for_digest(
+                    absent_doc, current_digest
+                )
+            )
+            rc, out, err = run_main(absent_doc)
+            self.assertEqual(rc, 1, msg=f"stdout={out!r} stderr={err!r}")
+            self.assertIn(
+                "::error title=Unbaselined Live Latency Metric%3A OpenSimLiveSessionTest.sampleTest%3A%3Abrand_new_metric::",
+                out,
+            )
+
+            # 4. Valid matching pendingCalibration + NEW metric + FAIL regression -> advisory ::warning for both and exit 0.
+            write_latency(
+                [
+                    {"name": "login", "elapsedMs": 1000.0},
+                    {"name": "brand_new_metric", "elapsedMs": 42.0},
+                ]
+            )
+            rc, out, err = run_main(
+                matching_doc, extra_args=("--fail-on-latency-regression",)
+            )
+            self.assertEqual(rc, 0, msg=f"stdout={out!r} stderr={err!r}")
+            self.assertNotIn("::error", out)
+            self.assertIn(
+                "::warning title=Unbaselined Live Latency Metric%3A OpenSimLiveSessionTest.sampleTest%3A%3Abrand_new_metric::",
+                out,
+            )
+            self.assertIn(
+                "::warning title=Live Latency Regression%3A OpenSimLiveSessionTest.sampleTest%3A%3Alogin::",
+                out,
+            )
+
+            # 5. Expired pendingCalibration -> fails closed with exit 1.
+            write_latency(
+                [
+                    {"name": "login", "elapsedMs": 100.0},
+                    {"name": "brand_new_metric", "elapsedMs": 42.0},
+                ]
+            )
+            expired_doc = make_baseline(
+                pending_calibration={
+                    "targetInstrumentationSha256": current_digest,
+                    "createdAtUtc": expired_created_utc,
+                    "expiresAtUtc": expired_at_utc,
+                    "reason": "Expired calibration window.",
+                }
+            )
+            rc, out, err = run_main(expired_doc)
+            self.assertEqual(rc, 1, msg=f"stdout={out!r} stderr={err!r}")
+            self.assertIn("expired", err.lower())
+
     def test_aggregate_latency_reports_computes_medians_and_preserves_missing_telemetry(self):
         samples = []
         for idx, (login_ms, tex_ms, p50_ms, p95_ms, rtt_ms, loss, comp) in enumerate(

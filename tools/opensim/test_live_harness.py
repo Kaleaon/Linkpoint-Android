@@ -1746,6 +1746,7 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                 ])
             self.assertEqual(rc_fail, 1)
             self.assertIn("Insufficient Live Latency Samples", fail_out.getvalue())
+            self.assertIn("below required minimum of 3", fail_err.getvalue())
 
 
 if __name__ == "__main__":

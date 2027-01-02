@@ -34,12 +34,16 @@ internal fun ViewerSession.clearCircuitAndTelemetryIfCurrent(expected: Circuit) 
 }
 
 /** Only SimStats needs this fence; all other packets retain their existing dispatch behavior. */
-internal fun ViewerSession.dispatchRootCircuitMessage(source: Circuit, rx: Received) {
+internal fun ViewerSession.dispatchRootCircuitMessage(
+    source: Circuit,
+    rx: Received,
+    allowMovementRetry: Boolean = true,
+) {
     if (rx.id == Msg.SimStats) {
         synchronized(simTelemetryLock) {
-            if (circuit === source) onMessage(rx, sourceCircuit = source)
+            if (circuit === source) onMessage(rx, allowMovementRetry = allowMovementRetry, sourceCircuit = source)
         }
     } else {
-        onMessage(rx, sourceCircuit = source)
+        onMessage(rx, allowMovementRetry = allowMovementRetry, sourceCircuit = source)
     }
 }

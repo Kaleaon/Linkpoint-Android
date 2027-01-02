@@ -138,6 +138,13 @@ class FakeSim(
     /** When true, the first thing a viewer sends us (UseCircuitCode) is answered with a chat line, like a real neighbour that accepted the child agent. */
     @Volatile var greetsOnUseCircuitCode = false
 
+    /**
+     * When true, CompleteAgentMovement triggers RegionHandshake first and defers AgentMovementComplete
+     * until RegionHandshakeReply arrives (matching OpenSim's packet order on promoted child circuits).
+     */
+    @Volatile var sendRegionHandshakeBeforeMovementComplete = false
+    private val pendingMovementCompleteAfterHandshake = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** When true, LogoutRequest is not answered with LogoutReply, simulating a slow/unresponsive simulator during logout. */
     @Volatile var suppressLogoutReply = false
 
@@ -283,10 +290,7 @@ class FakeSim(
                 Msg.CompleteAgentMovement -> {
                     val _ = _circuitEvents.tryEmit(FakeSimCircuitEvent.CompleteAgentMovement)
                     if (welcomedClients.add(from to p.sequence)) {
-                        send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
-                        // A real simulator starts streaming objects the moment it accepts the circuit.
-                        send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))
-                        send(
+                        val regionHandshake =
                             Outgoing(
                                 Msg.RegionHandshake,
                                 WireWriter().u32(0).u8(13).str1(regionName).uuid(UUID.randomUUID()).bool(false).f32(20f).f32(1f).uuid(UUID.randomUUID()).also { w ->
@@ -296,9 +300,25 @@ class FakeSim(
                                     repeat(4) { w.f32(40f) }
                                 }.toByteArray(),
                                 true,
-                            ),
-                            zero = true,
-                        )
+                            )
+                        if (sendRegionHandshakeBeforeMovementComplete) {
+                            pendingMovementCompleteAfterHandshake.set(true)
+                            send(regionHandshake, zero = true)
+                        } else {
+                            send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
+                            // A real simulator starts streaming objects the moment it accepts the circuit.
+                            send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))
+                            send(regionHandshake, zero = true)
+                            send(Outgoing(Msg.OnlineNotification, WireWriter().u8(1).uuid(friend).toByteArray(), true))
+                            send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("welcome").toByteArray(), true))
+                        }
+                    }
+                }
+
+                Msg.RegionHandshakeReply -> {
+                    if (pendingMovementCompleteAfterHandshake.compareAndSet(true, false)) {
+                        send(Outgoing(Msg.AgentMovementComplete, WireWriter().uuid(agent).uuid(UUID.randomUUID()).vec3(10f, 20f, 30f).vec3(1f, 0f, 0f).u64((gridX * 256L shl 32) or (gridY * 256L)).u32(0).u16(0).toByteArray(), true), zero = true)
+                        send(Outgoing(Msg.ObjectUpdate, app.linkpoint.core.mock.ObjectPackets.full(app.linkpoint.core.mock.ObjectSpec(5, position = app.linkpoint.core.scene.Vec3(1f, 2f, 3f))), false))
                         send(Outgoing(Msg.OnlineNotification, WireWriter().u8(1).uuid(friend).toByteArray(), true))
                         send(Outgoing(Msg.ChatFromSimulator, WireWriter().str1("Someone").uuid(UUID.randomUUID()).uuid(UUID.randomUUID()).u8(1).u8(1).u8(1).vec3(0f, 0f, 0f).str2("welcome").toByteArray(), true))
                     }

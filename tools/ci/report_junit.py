@@ -2792,6 +2792,32 @@ def compare_latency_against_baseline(latency_reports, baseline_doc, *, test_name
     return rows
 
 
+def is_pending_calibration_active_for_digest(
+    latency_baseline,
+    expected_instrumentation_sha256,
+    *,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
+):
+    """Return True iff latency_baseline has a valid, non-expired pendingCalibration matching expected_instrumentation_sha256."""
+    if not isinstance(latency_baseline, dict) or "pendingCalibration" not in latency_baseline:
+        return False
+    if not is_valid_sha256_hex(expected_instrumentation_sha256):
+        return False
+    try:
+        validate_latency_baseline_document(
+            latency_baseline,
+            expected_instrumentation_sha256=expected_instrumentation_sha256,
+            allow_pending_calibration=True,
+            enforce_outlier_guards=True,
+            max_pending_calibration_age_days=max_pending_calibration_age_days,
+            now_utc=now_utc,
+        )
+    except ValueError:
+        return False
+    return True
+
+
 def get_active_pending_calibration(
     baseline_doc,
     *,
