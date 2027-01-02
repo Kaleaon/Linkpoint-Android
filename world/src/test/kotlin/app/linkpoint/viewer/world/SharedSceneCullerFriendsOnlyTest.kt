@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -399,5 +400,123 @@ class SharedSceneCullerFriendsOnlyTest {
         } finally {
             worker.shutdown()
         }
+    }
+
+    @Test
+    fun bothCullerOverloadsKeepAlwaysRenderNonFriendsVisibleUnderFriendsOnlyAndAvatarDrawDistanceWithinWorldCap() {
+        val selfId = UUID.randomUUID()
+        val pinnedNearId = UUID.randomUUID()
+        val pinnedFarWorldId = UUID.randomUUID()
+        val jellyStrangerId = UUID.randomUUID()
+        val autoStrangerId = UUID.randomUUID()
+
+        // Camera at x=100, drawDistanceMeters=64m, maxAvatarDistanceMeters=20m.
+        val selfAv = avatar(localId = 1L, fullId = selfId, pos = Vec3(102f, 128f, 25f))
+        // ALWAYS_RENDER non-friend at 35m (beyond 20m avatar cap, within 64m world cap).
+        val pinnedAv = avatar(localId = 2L, fullId = pinnedNearId, pos = Vec3(135f, 128f, 25f))
+        val pinnedAtt = prim(localId = 3L, parentId = pinnedAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+        // ALWAYS_RENDER non-friend at 80m (beyond 64m outer world draw distance -> must still cull).
+        val pinnedBeyondWorldAv = avatar(localId = 4L, fullId = pinnedFarWorldId, pos = Vec3(180f, 128f, 25f))
+        val pinnedBeyondWorldAtt = prim(localId = 5L, parentId = pinnedBeyondWorldAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+        // ALWAYS_JELLYDOLL and AUTO non-friends within 10m -> must stay hidden under renderFriendsOnly.
+        val jellyAv = avatar(localId = 6L, fullId = jellyStrangerId, pos = Vec3(108f, 128f, 25f))
+        val autoAv = avatar(localId = 7L, fullId = autoStrangerId, pos = Vec3(110f, 128f, 25f))
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(pinnedAv)
+            putForTest(pinnedAtt)
+            putForTest(pinnedBeyondWorldAv)
+            putForTest(pinnedBeyondWorldAtt)
+            putForTest(jellyAv)
+            putForTest(autoAv)
+        }
+        val overrides = mapOf(
+            pinnedNearId to AvatarRenderOverride.ALWAYS_RENDER,
+            pinnedFarWorldId to AvatarRenderOverride.ALWAYS_RENDER,
+            jellyStrangerId to AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            autoStrangerId to AvatarRenderOverride.AUTO,
+        )
+        val friendsOnlyFilter = RenderDebugFilter(renderFriendsOnly = true)
+
+        fun assertAlwaysRenderCulling(result: SceneCullingResult) {
+            val drawnIds = result.candidates.map { it.obj.localId }.toSet()
+            assertTrue("ALWAYS_RENDER non-friend within world cap must stay visible", pinnedAv.localId in drawnIds)
+            assertTrue("ALWAYS_RENDER non-friend attachment within world cap must stay visible", pinnedAtt.localId in drawnIds)
+            assertFalse("ALWAYS_RENDER non-friend beyond world drawDistanceMeters must still cull", pinnedBeyondWorldAv.localId in drawnIds)
+            assertFalse("ALWAYS_RENDER attachment beyond world drawDistanceMeters must still cull", pinnedBeyondWorldAtt.localId in drawnIds)
+            assertFalse("ALWAYS_JELLYDOLL non-friend must remain hidden under renderFriendsOnly", jellyAv.localId in drawnIds)
+            assertFalse("AUTO non-friend must remain hidden under renderFriendsOnly", autoAv.localId in drawnIds)
+        }
+
+        // Indexed overload
+        assertAlwaysRenderCulling(
+            SharedSceneCuller.collectCandidates(
+                scene = scene,
+                camX = 100f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 64f,
+                culler = null,
+                filter = friendsOnlyFilter,
+                selfLocalId = selfAv.localId,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                selfAvatarId = selfId,
+                friendAvatarIds = emptySet(),
+                maxAvatarDistanceMeters = 20f,
+                avatarOverrides = overrides,
+            ),
+        )
+
+        // List-scan overload
+        assertAlwaysRenderCulling(
+            SharedSceneCuller.collectCandidates(
+                all = scene.snapshot(),
+                scene = scene,
+                camX = 100f,
+                camY = 128f,
+                camZ = 26f,
+                drawDistanceMeters = 64f,
+                culler = null,
+                filter = friendsOnlyFilter,
+                selfLocalId = selfAv.localId,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolled = { false },
+                selfAvatarId = selfId,
+                friendAvatarIds = emptySet(),
+                maxAvatarDistanceMeters = 20f,
+                avatarOverrides = overrides,
+            ),
+        )
+
+        // Explicit showOtherAvatars=false / showOtherAttachments=false debug toggles still hide ALWAYS_RENDER
+        val hideOthersFilter = RenderDebugFilter(
+            renderFriendsOnly = true,
+            showOtherAvatars = false,
+            showOtherAttachments = false,
+        )
+        val hiddenResult = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 100f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 64f,
+            culler = null,
+            filter = hideOthersFilter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = emptySet(),
+            maxAvatarDistanceMeters = 20f,
+            avatarOverrides = overrides,
+        )
+        val hiddenDrawnIds = hiddenResult.candidates.map { it.obj.localId }.toSet()
+        assertFalse("Explicit showOtherAvatars=false must still hide ALWAYS_RENDER avatar", pinnedAv.localId in hiddenDrawnIds)
+        assertFalse("Explicit showOtherAttachments=false must still hide ALWAYS_RENDER attachment", pinnedAtt.localId in hiddenDrawnIds)
     }
 }
