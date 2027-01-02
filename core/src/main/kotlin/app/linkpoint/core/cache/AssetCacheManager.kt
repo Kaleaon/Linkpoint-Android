@@ -978,6 +978,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"
         const val CONTRIBUTOR_INBOUND_SHARES: String = "inbound_shares"
         const val CONTRIBUTOR_BULK_UPLOAD_SPOOL: String = "bulk_upload_spool"
+        const val CONTRIBUTOR_SOUND_STUDIO_CHUNKS: String = "sound_studio_chunks"
         const val CONTRIBUTOR_VIDEO_CLIP_TEMP: String = "video_clip_temp"
         const val CONTRIBUTOR_COLLADA_EXPORT_STAGE: String = "collada_export_stage"
         const val CONTRIBUTOR_SPATIAL_PINS: String = "spatial_pins"

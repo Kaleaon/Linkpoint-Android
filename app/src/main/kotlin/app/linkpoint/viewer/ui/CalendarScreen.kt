@@ -221,7 +221,6 @@ internal fun CalendarScreen(
             gridScope = activeGridScope,
         )
     }
-
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
@@ -290,6 +289,7 @@ internal fun CalendarScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("calendar_new_event_button"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Add,
