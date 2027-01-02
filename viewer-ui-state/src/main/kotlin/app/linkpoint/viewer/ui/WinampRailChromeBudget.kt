@@ -26,6 +26,8 @@ fun resolveWinampRailChromeBudget(
     dividerThickness: Dp,
     fontScale: Float = 1f,
     labelLineHeight: Dp = WINAMP_RAIL_PLAYLIST_HEADER_TEXT_HEIGHT,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): WinampRailChromeBudget {
     val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
         .let { if (it > 0.dp) it else WINAMP_RAIL_PLAYLIST_HEADER_TEXT_HEIGHT }
@@ -36,6 +38,8 @@ fun resolveWinampRailChromeBudget(
         customMinHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_VERTICAL_PADDING,
         customMinHeaderFontScaledHeight = safeLabelLineHeight,
         fontScale = fontScale,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
     return WinampRailChromeBudget(
         baseHeaderHeight = shared.baseHeaderHeight,

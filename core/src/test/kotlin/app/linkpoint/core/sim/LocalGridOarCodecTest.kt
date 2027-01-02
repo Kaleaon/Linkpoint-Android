@@ -1294,6 +1294,95 @@ class LocalGridOarCodecTest {
     }
 
     @Test
+    fun exportAndImportOarRebindsTaskInventoryParentIdsForRemappedSyntheticPrimUuids() {
+        val rootScriptId = UUID.fromString("11111111-1111-1111-1111-111111111101")
+        val rootNotecardId = UUID.fromString("11111111-1111-1111-1111-111111111102")
+        val childScriptId = UUID.fromString("11111111-1111-1111-1111-111111111103")
+        val scriptAssetId = UUID.fromString("22222222-2222-2222-2222-222222222201")
+        val notecardAssetId = UUID.fromString("22222222-2222-2222-2222-222222222202")
+        val originalRootFullId = UUID(0x1234, 10L)
+        val originalChildFullId = UUID(0x1234, 11L)
+
+        val rootPrim = LocalScenePrim(
+            localId = 10L, name = "Synthetic Root", x = 128f, y = 128f, z = 25f, sx = 2f, sy = 2f, sz = 2f,
+            taskInventory = listOf(
+                TaskInventoryItem(rootScriptId, originalRootFullId, scriptAssetId, "RootScript.lsl", "Root script", LocalGridOarCodec.ASSET_TYPE_LSL, 10),
+                TaskInventoryItem(rootNotecardId, originalRootFullId, notecardAssetId, "RootNote", "Root notecard", LocalGridOarCodec.ASSET_TYPE_NOTECARD, 7),
+            ),
+        )
+        val childPrim = LocalScenePrim(
+            localId = 11L, name = "Synthetic Child", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f, parentId = 10L, linkOrder = 2,
+            taskInventory = listOf(
+                TaskInventoryItem(childScriptId, originalChildFullId, scriptAssetId, "ChildScript.lsl", "Child script", LocalGridOarCodec.ASSET_TYPE_LSL, 10),
+            ),
+        )
+
+        val out = ByteArrayOutputStream()
+        LocalGridOarCodec.exportOar("Synthetic Region", listOf(rootPrim, childPrim), out)
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(2, imported.prims.size)
+
+        val importedRoot = imported.prims.single { it.name == "Synthetic Root" }
+        val importedChild = imported.prims.single { it.name == "Synthetic Child" }
+
+        assertEquals(UUID(0x1234, importedRoot.localId), importedRoot.fullId)
+        assertEquals(UUID(0x1234, importedChild.localId), importedChild.fullId)
+        assertTrue(importedRoot.fullId != originalRootFullId)
+        assertTrue(importedChild.fullId != originalChildFullId)
+        assertTrue(importedRoot.fullId != importedChild.fullId)
+
+        assertEquals(2, importedRoot.taskInventory.size)
+        for (item in importedRoot.taskInventory) {
+            assertEquals(importedRoot.fullId, item.parentId)
+        }
+        val importedChildItem = importedChild.taskInventory.single()
+        assertEquals(childScriptId, importedChildItem.itemId)
+        assertEquals(importedChild.fullId, importedChildItem.parentId)
+        assertTrue(importedChildItem.parentId != importedRoot.fullId)
+    }
+
+    @Test
+    fun importOarBindsTaskInventoryParentIdToOwningPrimForNonSyntheticZeroOrMissingParentTags() {
+        val nonSyntheticPrimId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val staleParentId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <SceneObjectGroup><RootPart><SceneObjectPart>
+              <UUID><Guid>$nonSyntheticPrimId</Guid></UUID>
+              <Name>NonSynthetic Prim</Name>
+              <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+              <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
+              <TaskInventory>
+                <TaskInventoryItem>
+                  <ItemID><Guid>10000000-0000-0000-0000-000000000001</Guid></ItemID>
+                  <ParentID><Guid>$staleParentId</Guid></ParentID>
+                  <ParentPartID><Guid>$staleParentId</Guid></ParentPartID>
+                  <Name>StaleParentItem</Name>
+                </TaskInventoryItem>
+                <TaskInventoryItem>
+                  <ItemID><Guid>10000000-0000-0000-0000-000000000002</Guid></ItemID>
+                  <ParentID><Guid>00000000-0000-0000-0000-000000000000</Guid></ParentID>
+                  <ParentPartID><Guid>00000000-0000-0000-0000-000000000000</Guid></ParentPartID>
+                  <Name>ZeroParentItem</Name>
+                </TaskInventoryItem>
+                <TaskInventoryItem>
+                  <ItemID><Guid>10000000-0000-0000-0000-000000000003</Guid></ItemID>
+                  <Name>MissingParentItem</Name>
+                </TaskInventoryItem>
+              </TaskInventory>
+            </SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val oar = buildGzipTar { tar -> writeTarEntry(tar, "objects/non-synthetic-parent-binding.xml", xml) }
+        val prim = LocalGridOarCodec.importOar(ByteArrayInputStream(oar)).prims.single()
+        assertEquals(nonSyntheticPrimId, prim.fullId)
+        assertEquals(3, prim.taskInventory.size)
+        for (item in prim.taskInventory) {
+            assertEquals(nonSyntheticPrimId, item.parentId)
+        }
+    }
+
+    @Test
     fun exportOarFlattensThreeLevelHierarchyWithComposedTransformAndReportsNormalization() {
         val rotZ90 = Quat(0f, 0f, sin((PI / 4.0).toFloat()), cos((PI / 4.0).toFloat())).normalized()
         val rotX45 = Quat(sin((PI / 8.0).toFloat()), 0f, 0f, cos((PI / 8.0).toFloat())).normalized()

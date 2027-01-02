@@ -369,6 +369,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">购物心愿单</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行日志索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">声音工作室暂存区</string>
     <string name="settings_cache_shared_spatial_pins_label">空间标记</string>
     <string name="settings_cache_shared_studio_build_sync_label">构建工作室同步清单</string>
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>

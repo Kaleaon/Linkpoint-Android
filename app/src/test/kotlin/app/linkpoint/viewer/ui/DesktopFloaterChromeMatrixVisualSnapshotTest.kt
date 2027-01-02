@@ -17,11 +17,16 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -95,6 +100,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val VARIANT_RTL = "rtl"
     const val VARIANT_FONT_SCALE_150 = "font_scale_150"
     const val VARIANT_FONT_SCALE_200 = "font_scale_200"
+    const val VARIANT_HIGH_CONTRAST = "high_contrast"
 
     val ACCESSIBILITY_VARIANT_PACK_KEYS: List<String> = listOf(
         "polished",
@@ -106,6 +112,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         VARIANT_RTL,
         VARIANT_FONT_SCALE_150,
         VARIANT_FONT_SCALE_200,
+        VARIANT_HIGH_CONTRAST,
     )
 
     val ACCESSIBILITY_VARIANT_SNAPSHOT_FILES: List<String> = ACCESSIBILITY_VARIANT_PACK_KEYS.flatMap { packKey ->
@@ -114,8 +121,24 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         }
     }
 
+    const val SNAPSHOT_AVATAR_MENU_DROPDOWN = "desktop_floater_chrome_1440dp_avatar_menu_dropdown.png"
+    const val SNAPSHOT_AVATAR_MENU_DROPDOWN_HIGH_CONTRAST =
+        "desktop_floater_chrome_1440dp_avatar_menu_dropdown_high_contrast.png"
+    const val SNAPSHOT_GEOMETRY_POPOVER_CHAT = "desktop_floater_chrome_1440dp_geometry_popover_chat.png"
+    const val SNAPSHOT_GEOMETRY_POPOVER_CHAT_HIGH_CONTRAST =
+        "desktop_floater_chrome_1440dp_geometry_popover_chat_high_contrast.png"
+
+    val INTERACTIVE_OVERLAY_SNAPSHOT_FILES: List<String> = listOf(
+        SNAPSHOT_AVATAR_MENU_DROPDOWN,
+        SNAPSHOT_AVATAR_MENU_DROPDOWN_HIGH_CONTRAST,
+        SNAPSHOT_GEOMETRY_POPOVER_CHAT,
+        SNAPSHOT_GEOMETRY_POPOVER_CHAT_HIGH_CONTRAST,
+    )
+
     override val expectedSnapshotFileNames: List<String> =
-        REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName) + ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
+        REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName) +
+            ACCESSIBILITY_VARIANT_SNAPSHOT_FILES +
+            INTERACTIVE_OVERLAY_SNAPSHOT_FILES
 
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("desktop_floater_chrome_1440dp_")
 
@@ -174,7 +197,13 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
         TimeZone.setDefault(previousTimeZone)
     }
 
-    private fun advanceDeterministicFrames(frameCount: Int = 4) {
+    private fun advanceDeterministicFrames(
+        frameCount: Int = 4,
+        settleTimeMs: Long = 0L,
+    ) {
+        if (settleTimeMs > 0L) {
+            composeRule.mainClock.advanceTimeBy(settleTimeMs)
+        }
         repeat(frameCount) {
             ShadowLooper.idleMainLooper()
             Snapshot.sendApplyNotifications()
@@ -347,6 +376,7 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
         val key: String,
         val fontScale: Float,
         val layoutDirection: LayoutDirection,
+        val highContrastOverride: Boolean? = null,
     )
 
     @Test
@@ -371,13 +401,19 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
                 fontScale = 2.0f,
                 layoutDirection = LayoutDirection.Ltr,
             ),
+            DesktopAccessibilityVariant(
+                key = DesktopFloaterChromeMatrixVisualSnapshotSpec.VARIANT_HIGH_CONTRAST,
+                fontScale = 1.0f,
+                layoutDirection = LayoutDirection.Ltr,
+                highContrastOverride = true,
+            ),
         )
         val cases: List<Pair<LayoutPack, DesktopAccessibilityVariant>> = packs.flatMap { pack ->
             variants.map { variant -> pack to variant }
         }
         assertEquals(
-            "Expected 9 accessibility variant cases (3 representative packs x 3 variants)",
-            9,
+            "Expected 12 accessibility variant cases (3 representative packs x 4 variants)",
+            12,
             cases.size,
         )
 
@@ -407,6 +443,7 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
                         LinkpointTheme(
                             palette = palette,
                             layout = pack,
+                            highContrastOverride = variant.highContrastOverride,
                         ) {
                             val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
                             val floaters = remember(layoutState) {
@@ -505,6 +542,294 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             }
             assertEquals(
                 "Desktop 1440dp accessibility variant failures (${failureReports.size} case(s)):\n" +
+                    failureReports.joinToString("\n"),
+                0,
+                failureReports.size,
+            )
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpAvatarMenuDropdownSnapshotsAndInvariants() {
+        val cases: List<Pair<Boolean?, String>> = listOf(
+            null to DesktopFloaterChromeMatrixVisualSnapshotSpec.SNAPSHOT_AVATAR_MENU_DROPDOWN,
+            true to DesktopFloaterChromeMatrixVisualSnapshotSpec.SNAPSHOT_AVATAR_MENU_DROPDOWN_HIGH_CONTRAST,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            configureDeterministicMultiFloaterWorkspace(desktopHost)
+            composeRule.mainClock.autoAdvance = false
+
+            var activeHighContrast: Boolean? by mutableStateOf(cases.first().first)
+            val palette = Palettes.ALL.first()
+            val baselineEntries = LayoutInvariantBaseline.loadEntries()
+
+            composeRule.setContent {
+                key("avatar_menu:$activeHighContrast") {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        LinkpointTheme(
+                            palette = palette,
+                            layout = LayoutPacks.POLISHED,
+                            highContrastOverride = activeHighContrast,
+                        ) {
+                            val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+                            val floaters = remember(layoutState) {
+                                buildDesktopFloatersFromLayout(layoutState = layoutState)
+                            }
+                            val chromeState = ShellChromeState(
+                                title = "Ahern",
+                                subtitle = "Resident",
+                                balance = "L$ 2,500",
+                                isWide = true,
+                                isCompactHeight = false,
+                                snack = remember { SnackbarHostState() },
+                                host = desktopHost,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                telemetry = ShellTelemetrySummary(
+                                    fps = 60,
+                                    simStatus = "SIM OK",
+                                    regionName = "Ahern",
+                                    regionMaturity = "G",
+                                    connectionState = ConnectionState.CONNECTED,
+                                ),
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    isConnected = true,
+                                    floaters = floaters,
+                                    clockText = "14:25",
+                                ),
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                            )
+                            DesktopWorkspaceShell(state = chromeState) {
+                                DesktopFloatersHost(
+                                    host = desktopHost,
+                                    mountWorldViewport = true,
+                                    toggleZen = {},
+                                    worldViewport = { _, _, _, _ ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.background),
+                                        )
+                                    },
+                                    showMinimisedTray = false,
+                                    panelContentOverride = { panelId ->
+                                        Text(
+                                            text = "Desktop Floater: $panelId",
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val failureReports = mutableListOf<String>()
+            for ((index, testCase) in cases.withIndex()) {
+                val (highContrastOverride, fileName) = testCase
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        activeHighContrast = highContrastOverride
+                    }
+                }
+                advanceDeterministicFrames(frameCount = 4)
+                val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar")
+                        .assertIsDisplayed()
+                        .performClick()
+                    advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
+                    val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_avatar").assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake")
+                        .assertIsDisplayed()
+                        .assertTextContains("Ctrl+Alt+R")
+                    val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").assertIsDisplayed()
+                    VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                        composeRule = composeRule,
+                        surfaceId = configName,
+                        configName = configName,
+                        viewportWidthDp = 1440f,
+                        viewportHeightDp = 900f,
+                        filePath = snapshotOutputPathForFile(fileName),
+                        targetNode = composeRule.onNode(isPopup()),
+                        invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+                        interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+                        roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+                        baselineEntries = baselineEntries,
+                    )
+                }.onFailure { error ->
+                    failureReports += "[file=$fileName highContrast=$highContrastOverride] ${error.message ?: error}"
+                }
+            }
+            assertEquals(
+                "Desktop 1440dp Avatar menu dropdown failures (${failureReports.size} case(s)):\n" +
+                    failureReports.joinToString("\n"),
+                0,
+                failureReports.size,
+            )
+        } finally {
+            desktopHost.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpGeometryPopoverChatSnapshotsAndInvariants() {
+        val cases: List<Pair<Boolean?, String>> = listOf(
+            null to DesktopFloaterChromeMatrixVisualSnapshotSpec.SNAPSHOT_GEOMETRY_POPOVER_CHAT,
+            true to DesktopFloaterChromeMatrixVisualSnapshotSpec.SNAPSHOT_GEOMETRY_POPOVER_CHAT_HIGH_CONTRAST,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            configureDeterministicMultiFloaterWorkspace(desktopHost)
+            // Position Chat near the top-center so the opened geometry popover (both 3x3 directional
+            // pads plus Reset/Done actions) fits cleanly inside the 1440x900 viewport without clipping.
+            desktopHost.floatLayoutPanel("chat", LpRect(xDp = 460, yDp = 96, widthDp = 460, heightDp = 320))
+            desktopHost.focusLayoutPanel("chat")
+            composeRule.mainClock.autoAdvance = false
+
+            var activeHighContrast: Boolean? by mutableStateOf(cases.first().first)
+            val palette = Palettes.ALL.first()
+            val baselineEntries = LayoutInvariantBaseline.loadEntries()
+
+            composeRule.setContent {
+                key("geometry_popover:$activeHighContrast") {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        LinkpointTheme(
+                            palette = palette,
+                            layout = LayoutPacks.POLISHED,
+                            highContrastOverride = activeHighContrast,
+                        ) {
+                            val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+                            val floaters = remember(layoutState) {
+                                buildDesktopFloatersFromLayout(layoutState = layoutState)
+                            }
+                            val chromeState = ShellChromeState(
+                                title = "Ahern",
+                                subtitle = "Resident",
+                                balance = "L$ 2,500",
+                                isWide = true,
+                                isCompactHeight = false,
+                                snack = remember { SnackbarHostState() },
+                                host = desktopHost,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                telemetry = ShellTelemetrySummary(
+                                    fps = 60,
+                                    simStatus = "SIM OK",
+                                    regionName = "Ahern",
+                                    regionMaturity = "G",
+                                    connectionState = ConnectionState.CONNECTED,
+                                ),
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    isConnected = true,
+                                    floaters = floaters,
+                                    clockText = "14:25",
+                                ),
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                            )
+                            DesktopWorkspaceShell(state = chromeState) {
+                                DesktopFloatersHost(
+                                    host = desktopHost,
+                                    mountWorldViewport = true,
+                                    toggleZen = {},
+                                    worldViewport = { _, _, _, _ ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.background),
+                                        )
+                                    },
+                                    showMinimisedTray = false,
+                                    panelContentOverride = { panelId ->
+                                        Text(
+                                            text = "Desktop Floater: $panelId",
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val directionalPadTargetTags = listOf(
+                "floater_move_up_chat",
+                "floater_move_down_chat",
+                "floater_move_left_chat",
+                "floater_move_right_chat",
+                "floater_resize_shorter_chat",
+                "floater_resize_taller_chat",
+                "floater_resize_narrower_chat",
+                "floater_resize_wider_chat",
+            )
+
+            val failureReports = mutableListOf<String>()
+            for ((index, testCase) in cases.withIndex()) {
+                val (highContrastOverride, fileName) = testCase
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        activeHighContrast = highContrastOverride
+                    }
+                }
+                advanceDeterministicFrames(frameCount = 4)
+                val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("floater_geometry_chat")
+                        .assertIsDisplayed()
+                        .performClick()
+                    advanceDeterministicFrames(frameCount = 6, settleTimeMs = 300L)
+                    val _ = composeRule.onNodeWithTag("floater_geometry_popover_chat").assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("floater_move_pad_chat").assertIsDisplayed()
+                    val _ = composeRule.onNodeWithTag("floater_resize_pad_chat").assertIsDisplayed()
+                    for (tag in directionalPadTargetTags) {
+                        val _ = composeRule.onNodeWithTag(tag)
+                            .assertIsDisplayed()
+                            .assertWidthIsAtLeast(48.dp)
+                            .assertHeightIsAtLeast(48.dp)
+                    }
+                    VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                        composeRule = composeRule,
+                        surfaceId = configName,
+                        configName = configName,
+                        viewportWidthDp = 1440f,
+                        viewportHeightDp = 900f,
+                        filePath = snapshotOutputPathForFile(fileName),
+                        targetNode = composeRule.onNode(isPopup()),
+                        invariantRootNode = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode(),
+                        roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+                        baselineEntries = baselineEntries,
+                    )
+                }.onFailure { error ->
+                    failureReports += "[file=$fileName highContrast=$highContrastOverride] ${error.message ?: error}"
+                }
+            }
+            assertEquals(
+                "Desktop 1440dp chat geometry popover failures (${failureReports.size} case(s)):\n" +
                     failureReports.joinToString("\n"),
                 0,
                 failureReports.size,

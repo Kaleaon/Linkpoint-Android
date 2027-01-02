@@ -9,7 +9,9 @@ import java.io.File
 import java.nio.file.Files
 
 class SkinContractsV2VerifierTest {
+    private val liveV1File = File("../app/src/main/design-tokens/skin-contracts.v1.json")
     private val liveV2File = File("../app/src/main/design-tokens/skin-contracts.v2.json")
+    private val liveCanonicalTokensFile = File("../app/src/main/design-tokens/canonical-tokens.json")
 
     @Suppress("UNCHECKED_CAST")
     private fun cloneLive(): MutableMap<String, Any?> {
@@ -184,6 +186,87 @@ class SkinContractsV2VerifierTest {
                 SkinContractsV2Verifier.verify(
                     skinContractsV2File = driftedFile,
                     upstreamDesignRepoDir = mockRepo,
+                )
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun liveContractsPassCrossContractSliderTrackStyleVerification() {
+        assertTrue(
+            "ORBITAL_HUD must not be in legacyV1V2SliderTrackStyleExceptions",
+            "ORBITAL_HUD" !in SkinContractsVerifier.legacyV1V2SliderTrackStyleExceptions,
+        )
+        SkinContractsVerifier.verify(
+            skinContractsFile = liveV1File,
+            canonicalTokensFile = liveCanonicalTokensFile,
+            skinContractsV2File = liveV2File,
+        )
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun driftingOrbitalHudSliderTrackStyleInV2FailsCrossContractVerification() {
+        val tempDir = Files.createTempDirectory("skin-v2-orbital-drift-").toFile()
+        try {
+            val driftedV2 = cloneLive()
+            val navChrome =
+                (driftedV2["navChrome"] as List<Map<String, Any?>>).map { entry ->
+                    if (entry["name"] == "ORBITAL_HUD") {
+                        val copy = entry.toMutableMap()
+                        val profile = (entry["controlProfile"] as Map<String, Any?>).toMutableMap()
+                        profile["sliderTrackStyle"] = "ROUNDED"
+                        copy["controlProfile"] = profile
+                        copy
+                    } else {
+                        entry
+                    }
+                }
+            driftedV2["navChrome"] = navChrome
+            val hash = SkinContractsVerifier.computeContentHash(driftedV2)
+            driftedV2["contentHash"] = hash
+            driftedV2["sourceContentHash"] = hash
+            val v2File = File(tempDir, "skin-contracts.v2.json")
+            writeJson(v2File, driftedV2)
+            expectFailure("navChrome 'ORBITAL_HUD' sliderTrackStyle mismatch") {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = liveV1File,
+                    canonicalTokensFile = liveCanonicalTokensFile,
+                    skinContractsV2File = v2File,
+                )
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun driftingOrbitalHudSliderTrackStyleInV1FailsCrossContractVerification() {
+        val tempDir = Files.createTempDirectory("skin-v1-orbital-drift-").toFile()
+        try {
+            val driftedV1 = JsonSlurper().parseText(liveV1File.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+            val navChrome =
+                (driftedV1["navChrome"] as List<Map<String, Any?>>).map { entry ->
+                    if (entry["name"] == "ORBITAL_HUD") {
+                        entry.toMutableMap().apply { put("sliderTrackStyle", "ROUNDED") }
+                    } else {
+                        entry
+                    }
+                }
+            driftedV1["navChrome"] = navChrome
+            val hash = SkinContractsVerifier.computeContentHash(driftedV1)
+            driftedV1["contentHash"] = hash
+            driftedV1["sourceContentHash"] = hash
+            val v1File = File(tempDir, "skin-contracts.v1.json")
+            writeJson(v1File, driftedV1)
+            expectFailure("navChrome 'ORBITAL_HUD' sliderTrackStyle mismatch") {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = v1File,
+                    canonicalTokensFile = liveCanonicalTokensFile,
+                    skinContractsV2File = liveV2File,
                 )
             }
         } finally {
