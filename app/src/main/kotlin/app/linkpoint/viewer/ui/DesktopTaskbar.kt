@@ -120,6 +120,7 @@ internal fun DesktopTaskbar(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val compactGap = (density.listSpacing / 2).coerceAtLeast(2.dp)
+    val dockButtonGap = (density.microSpacing / 2).coerceAtLeast(2.dp)
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
     val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
@@ -135,9 +136,9 @@ internal fun DesktopTaskbar(
         DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(compactGap, Alignment.End)
     }
     val dockButtonsHorizontalArrangement = when (taskbarChrome.dockAlignment) {
-        DesktopDockAlignment.LEFT -> Arrangement.spacedBy(2.dp, Alignment.Start)
-        DesktopDockAlignment.CENTER -> Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
-        DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(2.dp, Alignment.End)
+        DesktopDockAlignment.LEFT -> Arrangement.spacedBy(dockButtonGap, Alignment.Start)
+        DesktopDockAlignment.CENTER -> Arrangement.spacedBy(dockButtonGap, Alignment.CenterHorizontally)
+        DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(dockButtonGap, Alignment.End)
     }
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -698,7 +699,10 @@ private fun DesktopTaskbarDockButtonsStrip(
                 enabled = btn.enabled,
                 onClick = { onDockButtonClick(btn.id) },
                 shape = controlShape,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(
+                    horizontal = (LocalLinkpointDensity.current.microSpacing * 0.75f).coerceAtLeast(2.dp),
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 contentSpacing = 6.dp,
                 activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
                 sound = dockSound,
