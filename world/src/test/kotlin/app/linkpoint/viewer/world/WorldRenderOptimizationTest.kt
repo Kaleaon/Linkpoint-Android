@@ -2398,12 +2398,13 @@ class WorldRenderOptimizationTest {
         assertEquals(0.5f, half[0], 1e-5f)
 
         val pool = NativeBufferPool()
-        val firstSlab = pool.acquire(face.vertexCount * 32)
+        val staticStride = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.STATIC_STRIDE
+        val firstSlab = pool.acquire(face.vertexCount * staticStride)
         app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packStaticVerticesInto(face, firstSlab)
-        assertEquals(face.vertexCount * 32, firstSlab.remaining())
+        assertEquals(face.vertexCount * staticStride, firstSlab.remaining())
         pool.release(firstSlab)
 
-        val secondSlab = pool.acquire(face.vertexCount * 32)
+        val secondSlab = pool.acquire(face.vertexCount * staticStride)
         assertTrue("NativeBufferPool must reuse released direct staging slab", firstSlab === secondSlab)
         pool.release(secondSlab)
     }
@@ -2437,13 +2438,14 @@ class WorldRenderOptimizationTest {
                 4, 5, 6, -1,
             ),
             skinWeights = floatArrayOf(
-                -0.5f, 1.5f, 0.5f, 0f, // negative clamped to 0, remaining (1.5, 0.5) normalized to (0.75, 0.25)
-                0f, 0f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
-                1e-6f, -2f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
+                -0.5f, 1.5f, 0.5f, 0f, // negative clamped to 0, remaining (1.5, 0.5) normalized to (0.75, 0.25) -> (191, 64)
+                0f, 0f, 0f, 0f, // sum <= 1e-5f falls back to (255, 0, 0, 0)
+                1e-6f, -2f, 0f, 0f, // sum <= 1e-5f falls back to (255, 0, 0, 0)
             ),
         )
         val maxBoneIndex = 5
-        val expectedBytes = face.vertexCount * app.linkpoint.viewer.world.gles.GlesGeometryBuilder.RIGGED_STRIDE
+        val stride = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.RIGGED_STRIDE
+        val expectedBytes = face.vertexCount * stride
 
         val packed = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packRigged(face, maxBoneIndex)
         assertTrue("packRigged should pack valid rigged face", packed != null)
@@ -2473,33 +2475,34 @@ class WorldRenderOptimizationTest {
         slab.duplicate().get(slabBytes)
         assertTrue("packRigged and fillRiggedVertices must emit identical bytes", packedBytes.contentEquals(slabBytes))
 
-        // Verify joint clamping and weight normalization/fallback in packed floats.
-        val floats = slab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
-        // Vertex 0: joints at floats [8..11], weights at floats [12..15]
-        assertEquals(0f, floats.get(8), 1e-6f)
-        assertEquals(2f, floats.get(9), 1e-6f)
-        assertEquals(5f, floats.get(10), 1e-6f)
-        assertEquals(5f, floats.get(11), 1e-6f)
-        assertEquals(0f, floats.get(12), 1e-6f)
-        assertEquals(0.75f, floats.get(13), 1e-6f)
-        assertEquals(0.25f, floats.get(14), 1e-6f)
-        assertEquals(0f, floats.get(15), 1e-6f)
+        // Verify joint clamping and weight normalization/fallback in packed unsigned bytes (joints @ +48, weights @ +52).
+        fun ubyte(vert: Int, offset: Int): Int = slab.get(vert * stride + offset).toInt() and 0xFF
+        // Vertex 0: joints = (0, 2, 5, 5), weights = (0, 191, 64, 0) summing to 255
+        assertEquals(0, ubyte(0, 48))
+        assertEquals(2, ubyte(0, 49))
+        assertEquals(5, ubyte(0, 50))
+        assertEquals(5, ubyte(0, 51))
+        assertEquals(0, ubyte(0, 52))
+        assertEquals(191, ubyte(0, 53))
+        assertEquals(64, ubyte(0, 54))
+        assertEquals(0, ubyte(0, 55))
+        assertEquals(255, ubyte(0, 52) + ubyte(0, 53) + ubyte(0, 54) + ubyte(0, 55))
 
-        // Vertex 1 (offset 16 floats): zero weights fall back to (1, 0, 0, 0)
-        assertEquals(1f, floats.get(16 + 12), 1e-6f)
-        assertEquals(0f, floats.get(16 + 13), 1e-6f)
-        assertEquals(0f, floats.get(16 + 14), 1e-6f)
-        assertEquals(0f, floats.get(16 + 15), 1e-6f)
+        // Vertex 1: zero weights fall back to (255, 0, 0, 0)
+        assertEquals(255, ubyte(1, 52))
+        assertEquals(0, ubyte(1, 53))
+        assertEquals(0, ubyte(1, 54))
+        assertEquals(0, ubyte(1, 55))
 
-        // Vertex 2 (offset 32 floats): sub-threshold weights fall back to (1, 0, 0, 0) and joints clamped
-        assertEquals(4f, floats.get(32 + 8), 1e-6f)
-        assertEquals(5f, floats.get(32 + 9), 1e-6f)
-        assertEquals(5f, floats.get(32 + 10), 1e-6f)
-        assertEquals(0f, floats.get(32 + 11), 1e-6f)
-        assertEquals(1f, floats.get(32 + 12), 1e-6f)
-        assertEquals(0f, floats.get(32 + 13), 1e-6f)
-        assertEquals(0f, floats.get(32 + 14), 1e-6f)
-        assertEquals(0f, floats.get(32 + 15), 1e-6f)
+        // Vertex 2: sub-threshold weights fall back to (255, 0, 0, 0) and joints clamped
+        assertEquals(4, ubyte(2, 48))
+        assertEquals(5, ubyte(2, 49))
+        assertEquals(5, ubyte(2, 50))
+        assertEquals(0, ubyte(2, 51))
+        assertEquals(255, ubyte(2, 52))
+        assertEquals(0, ubyte(2, 53))
+        assertEquals(0, ubyte(2, 54))
+        assertEquals(0, ubyte(2, 55))
 
         // Verify negative maxBoneIndex clamps all joints to 0 and slab reuse works cleanly.
         pool.release(slab)
@@ -2507,10 +2510,9 @@ class WorldRenderOptimizationTest {
         assertTrue("NativeBufferPool must reuse released rigged staging slab", slab === reusedSlab)
         app.linkpoint.viewer.world.gles.GlesGeometryBuilder.fillRiggedVertices(face, maxBoneIndex = -3, data = reusedSlab)
         assertEquals(expectedBytes, reusedSlab.remaining())
-        val negMaxFloats = reusedSlab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
         for (v in 0 until face.vertexCount) {
             for (j in 0 until 4) {
-                assertEquals(0f, negMaxFloats.get(v * 16 + 8 + j), 1e-6f)
+                assertEquals(0, reusedSlab.get(v * stride + 48 + j).toInt() and 0xFF)
             }
         }
         pool.release(reusedSlab)
