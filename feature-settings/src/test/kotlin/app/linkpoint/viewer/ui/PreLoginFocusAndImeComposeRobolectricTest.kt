@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -26,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.LocalGridStatus
@@ -33,6 +35,7 @@ import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
@@ -525,5 +528,71 @@ class PreLoginFocusAndImeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("grid_splash_web_dialog_overlay").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_splash_web_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun startLocationDropdownSectionHeadersRespectLayoutUppercaseHeaders() {
+        val host = createHost("pre_login_start_dropdown_headers_test")
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        val favoriteOption = LoginStartOption(
+            title = "Ahern Plaza",
+            subtitle = "Ahern (128, 128, 24)",
+            startUri = "uri:Ahern&128&128&24",
+            destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 24),
+        )
+        val recentOption = LoginStartOption(
+            title = "Morris Beach",
+            subtitle = "Morris (64, 64, 22)",
+            startUri = "uri:Morris&64&64&22",
+            destination = SlurlDestination(region = "Morris", x = 64, y = 64, z = 22),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(""),
+                layout = activeLayout,
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    LoginStartLocationSection(
+                        host = host,
+                        start = "last",
+                        customStartMode = false,
+                        customStartInput = "",
+                        selectedDest = null,
+                        selectedFavoriteName = null,
+                        favoriteOptions = listOf(favoriteOption),
+                        recentOptions = listOf(recentOption),
+                        startMenu = true,
+                        working = false,
+                        onStartMenuChange = {},
+                        onSelectPresetStart = {},
+                        onSelectFavorite = {},
+                        onSelectRecent = {},
+                        onSelectCustomMode = {},
+                        onCustomStartInputChange = {},
+                        onApplyScannedSlurl = { _, _ -> },
+                        onConfirmScannedLocalRegion = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_start_section_favorites")
+            .assertIsDisplayed()
+            .assertTextEquals("Favorites")
+        val _ = composeRule.onNodeWithTag("login_start_section_recent")
+            .assertIsDisplayed()
+            .assertTextEquals("Recent locations")
+
+        activeLayout = LayoutPacks.TERMINAL
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_start_section_favorites")
+            .assertIsDisplayed()
+            .assertTextEquals("FAVORITES")
+        val _ = composeRule.onNodeWithTag("login_start_section_recent")
+            .assertIsDisplayed()
+            .assertTextEquals("RECENT LOCATIONS")
     }
 }

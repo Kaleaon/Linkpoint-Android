@@ -59,6 +59,7 @@ import app.linkpoint.viewer.data.computeImSnoozeUntilMs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
 import app.linkpoint.viewer.ui.components.matchesImInboxQuery
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
 
 private data class SnoozePickerTarget(
@@ -629,6 +631,7 @@ private fun InboxGroupHeader(
     testTag: String,
 ) {
     val density = LocalLinkpointDensity.current
+    val layout = LocalLinkpointLayout.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -647,7 +650,7 @@ private fun InboxGroupHeader(
             )
         }
         Text(
-            text = title.uppercase(),
+            text = if (layout.uppercaseHeaders) title.uppercase(Locale.getDefault()) else title,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

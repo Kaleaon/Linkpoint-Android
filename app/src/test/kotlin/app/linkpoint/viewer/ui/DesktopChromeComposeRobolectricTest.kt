@@ -4929,7 +4929,7 @@ class DesktopChromeComposeRobolectricTest {
                 composeRule.mainClock.advanceTimeBy(16L)
                 org.robolectric.shadows.ShadowLooper.idleMainLooper()
             }
-            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = headerTitle.assertTextEquals("Radar · Map")
             val _ = bothChip.assertTextEquals("Radar · Map")
             val _ = bothChip.assertIsSelected()
             val _ = radarChip.assertIsNotSelected()
@@ -4943,7 +4943,7 @@ class DesktopChromeComposeRobolectricTest {
                 withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = headerTitle.assertTextEquals("Radar")
             val _ = radarChip.assertIsSelected()
             val _ = bothChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
@@ -4956,7 +4956,7 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = headerTitle.assertTextEquals("RADAR · MAP")
+            val _ = headerTitle.assertTextEquals("Radar · Map")
             val _ = bothChip.assertIsSelected()
             val _ = radarChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
@@ -4968,7 +4968,7 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = headerTitle.assertTextEquals("Radar")
             val _ = radarChip.assertIsSelected()
             val _ = bothChip.assertIsNotSelected()
             val _ = mapChip.assertIsNotSelected()
@@ -4981,7 +4981,7 @@ class DesktopChromeComposeRobolectricTest {
                 }
             }
             composeRule.mainClock.advanceTimeBy(50L)
-            val _ = headerTitle.assertTextEquals("RADAR")
+            val _ = headerTitle.assertTextEquals("Radar")
             val _ = radarChip.assertIsSelected()
             assertNull(host.pendingWorldToolNavigation.value)
 

@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +30,9 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.ImMessageBookmark
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -252,5 +260,120 @@ class ChatImInboxTriageComposeRobolectricTest {
             canShowName = { false },
         )
         assertEquals(1, bodyMatch.size)
+    }
+
+    @Test
+    fun inboxGroupHeadersRespectLayoutUppercaseHeaders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.randomUUID()
+        val peerPinned = UUID.randomUUID()
+        val peerRecent = UUID.randomUUID()
+        val peerSnoozed = UUID.randomUUID()
+        val nowMs = System.currentTimeMillis()
+
+        host.imInboxTriage.bindAccount("agni_header_casing_${UUID.randomUUID()}")
+        host.chatNavigationState.setImInboxFilter(ImInboxFilter.ALL)
+        host.chatNavigationState.setImInboxSearchQuery("")
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 101L,
+                    fromName = "Alice Pinned",
+                    fromId = peerPinned,
+                    text = "Pinned message",
+                    kind = ChatKind.IM,
+                    sessionId = Messages.imSessionId(selfId, peerPinned),
+                    timestampMs = nowMs - 15_000L,
+                ),
+                ChatEntry(
+                    id = 102L,
+                    fromName = "Bob Recent",
+                    fromId = peerRecent,
+                    text = "Recent message",
+                    kind = ChatKind.IM,
+                    sessionId = Messages.imSessionId(selfId, peerRecent),
+                    timestampMs = nowMs - 10_000L,
+                ),
+                ChatEntry(
+                    id = 103L,
+                    fromName = "Carol Snoozed",
+                    fromId = peerSnoozed,
+                    text = "Snoozed message",
+                    kind = ChatKind.IM,
+                    sessionId = Messages.imSessionId(selfId, peerSnoozed),
+                    timestampMs = nowMs - 5_000L,
+                ),
+            ),
+        )
+        val _ = host.imInboxTriage.togglePin(peerPinned)
+        val _ = host.imInboxTriage.snoozeThread(
+            peerId = peerSnoozed,
+            peerName = "Carol Snoozed",
+            preview = "Snoozed message",
+            snoozeUntilMs = nowMs + 3_600_000L,
+        )
+        val _ = host.imInboxTriage.toggleBookmark(
+            ImMessageBookmark(
+                id = "bm_header_casing",
+                peerId = peerPinned,
+                peerName = "Alice Pinned",
+                senderId = peerPinned,
+                senderName = "Alice Pinned",
+                bodyText = "Saved message",
+                timestampMs = nowMs - 15_000L,
+                savedAtMs = nowMs,
+            ),
+        )
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.chatTabTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(""),
+                layout = activeLayout,
+            ) {
+                ChatScreen(host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertGroupHeaderText(tag: String, expected: String) {
+            val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag(tag).onChild().assertTextEquals(expected)
+        }
+
+        // Under LayoutPacks.PRESS (uppercaseHeaders = false), all four inbox group headers stay in natural case.
+        assertGroupHeaderText("im_inbox_section_pinned", "Pinned")
+        assertGroupHeaderText("im_inbox_section_recent", "Recent")
+
+        host.chatNavigationState.setImInboxFilter(ImInboxFilter.SNOOZED)
+        composeRule.waitForIdle()
+        assertGroupHeaderText("im_inbox_section_snoozed", "Snoozed")
+
+        host.chatNavigationState.setImInboxFilter(ImInboxFilter.SAVED)
+        composeRule.waitForIdle()
+        assertGroupHeaderText("im_inbox_section_saved", "Saved messages")
+
+        // Under LayoutPacks.TERMINAL (uppercaseHeaders = true), all four inbox group headers render uppercase.
+        activeLayout = LayoutPacks.TERMINAL
+        composeRule.waitForIdle()
+        assertGroupHeaderText("im_inbox_section_saved", "SAVED MESSAGES")
+
+        host.chatNavigationState.setImInboxFilter(ImInboxFilter.SNOOZED)
+        composeRule.waitForIdle()
+        assertGroupHeaderText("im_inbox_section_snoozed", "SNOOZED")
+
+        host.chatNavigationState.setImInboxFilter(ImInboxFilter.ALL)
+        composeRule.waitForIdle()
+        assertGroupHeaderText("im_inbox_section_pinned", "PINNED")
+        assertGroupHeaderText("im_inbox_section_recent", "RECENT")
     }
 }

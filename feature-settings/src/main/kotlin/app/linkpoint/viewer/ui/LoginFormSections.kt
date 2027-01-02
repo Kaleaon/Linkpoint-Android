@@ -75,6 +75,7 @@ import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
@@ -546,6 +547,7 @@ fun ColumnScope.LoginStartLocationSection(
     onCustomStartFocusChanged: (Boolean) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
     val startLabel = LoginStartSelectorLogic.resolveStartLabel(
         start = start,
         customStartMode = customStartMode,
@@ -663,8 +665,9 @@ fun ColumnScope.LoginStartLocationSection(
             )
             if (favoriteOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
+                val favoritesHeader = stringResource(FeatureSettingsR.string.shell_login_start_favorites)
                 Text(
-                    text = stringResource(FeatureSettingsR.string.shell_login_start_favorites).uppercase(),
+                    text = if (layout.uppercaseHeaders) favoritesHeader.uppercase(Locale.getDefault()) else favoritesHeader,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
@@ -725,8 +728,9 @@ fun ColumnScope.LoginStartLocationSection(
             }
             if (recentOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
+                val recentHeader = stringResource(FeatureSettingsR.string.shell_login_start_recent_locations)
                 Text(
-                    text = stringResource(FeatureSettingsR.string.shell_login_start_recent_locations).uppercase(),
+                    text = if (layout.uppercaseHeaders) recentHeader.uppercase(Locale.getDefault()) else recentHeader,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
