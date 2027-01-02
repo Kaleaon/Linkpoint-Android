@@ -761,6 +761,7 @@ object LookResolver {
         paletteDesktopAdaptation: DesktopAdaptation? = null,
         compactDensityEnabled: Boolean = false,
         highContrast: Boolean = false,
+        glassEnabled: Boolean = true,
     ): ResolvedLook {
         val textFloor = ColorContrast.textFloor(highContrast)
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1100,6 +1101,7 @@ object LookResolver {
             panelSurface = panelSurface,
             highContrast = highContrast,
             chromeFloor = chromeFloor,
+            glassEnabled = glassEnabled,
         )
         val controlBorderWidth = hudOverlayTokens.controlBorderWidth
         val hudChipActiveBorderWidth = hudOverlayTokens.hudChipActiveBorderWidth
@@ -1107,11 +1109,6 @@ object LookResolver {
         val hudChipLabelFontFamily = hudOverlayTokens.hudChipLabelFontFamily
         val hudChipLabelLetterSpacing = hudOverlayTokens.hudChipLabelLetterSpacing
         val hudOverlayBorderWidth = hudOverlayTokens.hudOverlayBorderWidth
-        val hudOverlaySurfaceAlpha = hudOverlayTokens.hudOverlaySurfaceAlpha
-        val hudBannerSurfaceAlpha = hudOverlayTokens.hudBannerSurfaceAlpha
-        val hudMacroStripSurfaceAlpha = hudOverlayTokens.hudMacroStripSurfaceAlpha
-        val hudBannerBorderAlpha = hudOverlayTokens.hudBannerBorderAlpha
-        val hudOverlayBorderAlpha = hudOverlayTokens.hudOverlayBorderAlpha
         val statusDotShape = hudOverlayTokens.statusDotShape
         val hudStatusIndicatorShape = hudOverlayTokens.hudStatusIndicatorShape
         val swatchShape = hudOverlayTokens.swatchShape
@@ -1235,11 +1232,11 @@ object LookResolver {
             hudChipLabelFontFamily = hudChipLabelFontFamily,
             hudChipLabelLetterSpacing = hudChipLabelLetterSpacing,
             hudOverlayBorderWidth = hudOverlayBorderWidth,
-            hudOverlaySurfaceAlpha = hudOverlaySurfaceAlpha,
-            hudBannerSurfaceAlpha = hudBannerSurfaceAlpha,
-            hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
-            hudBannerBorderAlpha = hudBannerBorderAlpha,
-            hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            hudOverlaySurfaceAlpha = hudOverlayTokens.hudOverlaySurfaceAlpha,
+            hudBannerSurfaceAlpha = hudOverlayTokens.hudBannerSurfaceAlpha,
+            hudMacroStripSurfaceAlpha = hudOverlayTokens.hudMacroStripSurfaceAlpha,
+            hudBannerBorderAlpha = hudOverlayTokens.hudBannerBorderAlpha,
+            hudOverlayBorderAlpha = hudOverlayTokens.hudOverlayBorderAlpha,
             statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
             swatchShape = swatchShape,

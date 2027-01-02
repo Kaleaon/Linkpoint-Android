@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -172,21 +173,36 @@ fun LoginCardShell(
         }
 
         CardStyle.FROSTED, CardStyle.SOFT -> {
+            val effectiveGlassEnabled = glassEnabled && !look.highContrast
+            val lp = LocalLinkpoint.current
+            val effectiveLook = remember(layout, cs, lp, look, effectiveGlassEnabled) {
+                if (effectiveGlassEnabled || look.hudOverlaySurfaceAlpha >= 1f) {
+                    look
+                } else {
+                    LookResolver.resolve(
+                        layout = layout,
+                        colorScheme = cs,
+                        extra = lp,
+                        highContrast = look.highContrast,
+                        glassEnabled = false,
+                    )
+                }
+            }
             CompositionLocalProvider(
                 LocalLinkpointLayout provides layout,
-                LocalLinkpointLook provides look,
-                LocalGlassEffectsEnabled provides (glassEnabled && !look.highContrast),
+                LocalLinkpointLook provides effectiveLook,
+                LocalGlassEffectsEnabled provides effectiveGlassEnabled,
                 LocalHighContrastEnabled provides (LocalHighContrastEnabled.current || look.highContrast),
             ) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     modifier = modifier,
-                    shape = look.cardShape,
-                    containerColor = look.cardSurface,
-                    contentColor = look.cardContentColor,
+                    shape = effectiveLook.cardShape,
+                    containerColor = effectiveLook.cardSurface,
+                    contentColor = effectiveLook.cardContentColor,
                     border = null,
                     useDefaultBorder = true,
-                    shadowElevation = look.cardElevation,
+                    shadowElevation = effectiveLook.cardElevation,
                     applySurfaceTreatment = true,
                 ) {
                     Column(
