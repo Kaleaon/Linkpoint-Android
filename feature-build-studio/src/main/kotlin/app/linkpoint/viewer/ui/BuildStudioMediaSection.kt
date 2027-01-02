@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -508,7 +510,7 @@ private fun BuildStudioMediaSummaryCard(
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
-    ThemedSurface(
+    ThemedCard(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
@@ -517,8 +519,7 @@ private fun BuildStudioMediaSummaryCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             Row(
@@ -670,7 +671,13 @@ private fun BuildStudioMediaGeneralControls(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -752,7 +759,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoPlayChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_play"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -763,7 +775,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoLoopChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_loop"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -774,7 +791,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoScaleChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_scale"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -785,7 +807,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoZoomChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_zoom"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -796,7 +823,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onFirstClickInteractChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_first_click_interact"),
             )
         }

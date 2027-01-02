@@ -3,10 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,6 +21,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,15 +31,19 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.RegionBorderRiskLevel
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HUD_CHIP_ICON_TEST_TAG
+import app.linkpoint.viewer.ui.components.HUD_CHIP_VISUAL_SURFACE_TEST_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -473,6 +482,221 @@ class VehicleCockpitOverlayComposeRobolectricTest {
                 bounds.right <= compactBounds.right + 1.dp,
             )
         }
+    }
+
+    @Test
+    fun vehicleCockpitAndBorderBannerChipsScaleAcrossRangePreservingTouchTargetFloor() {
+        var chipScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+        var throttleMode by mutableStateOf(VehicleThrottleMode.CONTINUOUS_LATCH)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.size(width = 480.dp, height = 960.dp)) {
+                    RegionBorderGuardBanner(
+                        borderGuard = RegionBorderGuardState(
+                            riskLevel = RegionBorderRiskLevel.WARNING,
+                            nearestEdgeDistanceMeters = 12.0f,
+                            horizontalSpeedMps = 14.0f,
+                            approachingDirection = RegionBorderDirection.NORTH,
+                        ),
+                        autoSlowEnabled = true,
+                        autoSlowTriggered = false,
+                        onToggleAutoSlow = {},
+                        scale = chipScale,
+                    )
+                    VehicleCockpitOverlay(
+                        controlState = VehicleCockpitControlState(throttleMode = throttleMode),
+                        telemetry = VehicleTelemetrySnapshot(),
+                        borderGuard = RegionBorderGuardState.SAFE,
+                        inputEnabled = true,
+                        recessed = false,
+                        onToggleThrottleLatch = {},
+                        onPulseGearStep = {},
+                        onStopThrottle = {},
+                        onToggleThrottleMode = {},
+                        onNudgeSteeringTrim = {},
+                        onCenterSteeringTrim = {},
+                        onToggleAutoSlow = {},
+                        onSwitchToStandardPad = {},
+                        onReleaseScriptControls = {},
+                        scale = chipScale,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        data class ChipMetrics(
+            val touchHeight: Dp,
+            val visualPillHeight: Dp,
+            val iconHeight: Dp?,
+        )
+
+        fun measureChip(tag: String, hasIcon: Boolean): ChipMetrics {
+            val touchBounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val pillBounds = composeRule.onNode(
+                hasTestTag(HUD_CHIP_VISUAL_SURFACE_TEST_TAG) and hasAnyAncestor(hasTestTag(tag)),
+                useUnmergedTree = true,
+            ).getUnclippedBoundsInRoot()
+            val iconHeight = if (hasIcon) {
+                composeRule.onNode(
+                    hasTestTag(HUD_CHIP_ICON_TEST_TAG) and hasAnyAncestor(hasTestTag(tag)),
+                    useUnmergedTree = true,
+                ).getUnclippedBoundsInRoot().height
+            } else {
+                null
+            }
+            return ChipMetrics(
+                touchHeight = touchBounds.height,
+                visualPillHeight = pillBounds.height,
+                iconHeight = iconHeight,
+            )
+        }
+
+        val latchChips = listOf(
+            "vehicle_cockpit_throttle_forward" to true,
+            "vehicle_cockpit_throttle_stop" to false,
+            "vehicle_cockpit_throttle_reverse" to true,
+            "vehicle_cockpit_steer_left" to true,
+            "vehicle_cockpit_steer_right" to true,
+            "vehicle_cockpit_trim_left" to true,
+            "vehicle_cockpit_trim_center" to false,
+            "vehicle_cockpit_trim_right" to true,
+            "vehicle_cockpit_throttle_mode_toggle" to false,
+            "vehicle_cockpit_auto_slow_toggle" to false,
+            "vehicle_cockpit_standard_pad_toggle" to true,
+            "vehicle_cockpit_release_keys_button" to true,
+            "world_region_border_guard_auto_slow_toggle" to false,
+        )
+        val gearChips = listOf(
+            "vehicle_cockpit_gear_up" to true,
+            "vehicle_cockpit_throttle_stop" to false,
+            "vehicle_cockpit_gear_down" to true,
+        )
+
+        fun assertGroupScales(
+            mode: VehicleThrottleMode,
+            chips: List<Pair<String, Boolean>>,
+        ) {
+            val byScale = mutableMapOf<Float, Map<String, ChipMetrics>>()
+            for (scale in listOf(
+                HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+                HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+                HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            )) {
+                composeRule.runOnIdle {
+                    throttleMode = mode
+                    chipScale = scale
+                }
+                composeRule.waitForIdle()
+                byScale[scale] = chips.associate { (tag, hasIcon) ->
+                    tag to measureChip(tag, hasIcon)
+                }
+            }
+            val minMap = byScale.getValue(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+            val defMap = byScale.getValue(HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE)
+            val maxMap = byScale.getValue(HudOverlayLayoutSettings.MAX_CLUSTER_SCALE)
+            for ((tag, hasIcon) in chips) {
+                val m075 = minMap.getValue(tag)
+                val m100 = defMap.getValue(tag)
+                val m140 = maxMap.getValue(tag)
+                assertTrue(
+                    "$tag ($mode) touch height at 0.75x (${m075.touchHeight}) must be >= 48.dp",
+                    m075.touchHeight >= HUD_MIN_TOUCH_TARGET - 0.5.dp,
+                )
+                assertTrue(
+                    "$tag ($mode) touch height at 1.0x (${m100.touchHeight}) must be >= 48.dp",
+                    m100.touchHeight >= HUD_MIN_TOUCH_TARGET - 0.5.dp,
+                )
+                assertTrue(
+                    "$tag ($mode) touch height must grow at 1.40x (${m140.touchHeight} > ${m100.touchHeight})",
+                    m140.touchHeight > m100.touchHeight + 4.dp,
+                )
+                assertTrue(
+                    "$tag ($mode) visual pill height must grow from 0.75x to 1.0x (${m100.visualPillHeight} > ${m075.visualPillHeight})",
+                    m100.visualPillHeight > m075.visualPillHeight + 4.dp,
+                )
+                assertTrue(
+                    "$tag ($mode) visual pill height must grow from 1.0x to 1.40x (${m140.visualPillHeight} > ${m100.visualPillHeight})",
+                    m140.visualPillHeight > m100.visualPillHeight + 4.dp,
+                )
+                if (hasIcon) {
+                    val i075 = requireNotNull(m075.iconHeight)
+                    val i100 = requireNotNull(m100.iconHeight)
+                    val i140 = requireNotNull(m140.iconHeight)
+                    assertTrue(
+                        "$tag ($mode) icon height must grow from 0.75x to 1.0x ($i100 > $i075)",
+                        i100 > i075 + 2.dp,
+                    )
+                    assertTrue(
+                        "$tag ($mode) icon height must grow from 1.0x to 1.40x ($i140 > $i100)",
+                        i140 > i100 + 2.dp,
+                    )
+                }
+            }
+        }
+
+        assertGroupScales(VehicleThrottleMode.CONTINUOUS_LATCH, latchChips)
+        assertGroupScales(VehicleThrottleMode.GEAR_STEP, gearChips)
+    }
+
+    @Test
+    fun vehicleCockpitOverlayClampsWidthAndHeightToBudget() {
+        var activeBudget by mutableStateOf(
+            computeVehicleCockpitBudget(
+                viewportWidthDp = 360.dp,
+                viewportHeightDp = 800.dp,
+                actionClusterWidthDp = 156.dp,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.size(width = 844.dp, height = 844.dp)) {
+                    VehicleCockpitOverlay(
+                        controlState = VehicleCockpitControlState(),
+                        telemetry = VehicleTelemetrySnapshot(),
+                        borderGuard = RegionBorderGuardState.SAFE,
+                        inputEnabled = true,
+                        recessed = false,
+                        onToggleThrottleLatch = {},
+                        onPulseGearStep = {},
+                        onStopThrottle = {},
+                        onToggleThrottleMode = {},
+                        onNudgeSteeringTrim = {},
+                        onCenterSteeringTrim = {},
+                        onToggleAutoSlow = {},
+                        onSwitchToStandardPad = {},
+                        onReleaseScriptControls = {},
+                        sizeBudget = activeBudget,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val portraitBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "360x800 portrait width (${portraitBounds.right - portraitBounds.left}) must be <= ${activeBudget.maxWidthDp}",
+            (portraitBounds.right - portraitBounds.left) <= activeBudget.maxWidthDp + 1.dp,
+        )
+
+        composeRule.runOnIdle {
+            activeBudget = computeVehicleCockpitBudget(
+                viewportWidthDp = 640.dp,
+                viewportHeightDp = 360.dp,
+                activeTopBanner = true,
+                activeTopBannerHeightDp = 48.dp,
+                actionClusterWidthDp = 160.dp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val landscapeBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        assertTrue(
+            "640x360 landscape with banner height (${landscapeBounds.bottom - landscapeBounds.top}) must be <= ${activeBudget.maxHeightDp}",
+            (landscapeBounds.bottom - landscapeBounds.top) <= activeBudget.maxHeightDp + 1.dp,
+        )
     }
 
     @Test

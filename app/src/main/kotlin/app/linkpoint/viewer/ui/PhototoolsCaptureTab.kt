@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -990,8 +991,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
     val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
     var rebakeSent by remember { mutableStateOf(false) }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("phototools_avatar_controls_card"),
@@ -999,8 +999,7 @@ internal fun PhototoolsAvatarQuickPrepCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             ThemedSectionTitle(

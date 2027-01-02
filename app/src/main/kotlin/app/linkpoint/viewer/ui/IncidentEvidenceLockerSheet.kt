@@ -67,6 +67,7 @@ import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -85,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -888,7 +890,10 @@ private fun IncidentEvidenceFrozenSceneCard(
                             ),
                         )
                         .padding(
-                            horizontal = density.cardPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
                             vertical = density.compactSpacing,
                         ),
                 ) {
@@ -928,7 +933,10 @@ private fun IncidentEvidenceFrozenSceneCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = density.screenPadding,
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.screenPadding,
+                        ),
                         vertical = density.listSpacing,
                     ),
             )
@@ -1036,7 +1044,13 @@ private fun IncidentEvidenceChatClipsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.cardPadding,
+                        ),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
@@ -1107,7 +1121,13 @@ private fun IncidentEvidenceGriefGuardSection(
                     text = IncidentEvidenceFormatting.formatGriefGuardLine(guard),
                     style = MaterialTheme.typography.bodySmall,
                     color = surfaceCs.onSurface,
-                    modifier = Modifier.padding(density.cardPadding),
+                    modifier = Modifier.padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
                 )
             }
         }
