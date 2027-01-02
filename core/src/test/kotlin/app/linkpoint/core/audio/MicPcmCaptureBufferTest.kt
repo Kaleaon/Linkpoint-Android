@@ -1,9 +1,11 @@
 package app.linkpoint.core.audio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -113,5 +115,26 @@ class MicPcmCaptureBufferTest {
         // Reusable after trim
         assertEquals(44_100, buffer.append(chunk))
         assertEquals(44_100, buffer.sampleCount)
+    }
+
+    @Test
+    fun `writePcm16MonoToWav streams byte-for-byte identical WAV accepted by WavPcmParser`() {
+        val pcm = sineChunk(44_100 * 2 + 321) // spans multiple 8192-sample streaming chunks
+        val expected = MicPcmCaptureBuffer.encodePcm16MonoToWav(pcm, 44_100)
+        val out = ByteArrayOutputStream()
+        MicPcmCaptureBuffer.writePcm16MonoToWav(pcm, out, 44_100)
+        val streamed = out.toByteArray()
+
+        assertArrayEquals(expected, streamed)
+        val parsed = WavPcmParser.parseAndNormalizeForSecondLife(streamed)
+        val parsedExpected = WavPcmParser.parseAndNormalizeForSecondLife(expected)
+        assertEquals(pcm.size, parsed.pcm16Mono44100.size)
+        assertArrayEquals(parsedExpected.pcm16Mono44100, parsed.pcm16Mono44100)
+
+        // Slice overload matches copyOfRange encoding
+        val sliceOut = ByteArrayOutputStream()
+        MicPcmCaptureBuffer.writePcm16MonoToWav(pcm, sliceOut, 44_100, startIndex = 1000, endIndex = 20_000)
+        val expectedSlice = MicPcmCaptureBuffer.encodePcm16MonoToWav(pcm.copyOfRange(1000, 20_000), 44_100)
+        assertArrayEquals(expectedSlice, sliceOut.toByteArray())
     }
 }

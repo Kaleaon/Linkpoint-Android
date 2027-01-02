@@ -666,6 +666,13 @@
     <string name="settings_chat_translation_title">Перевод чата на устройстве</string>
     <string name="settings_chat_translation_wifi_only_summary">Спрашивать перед загрузкой офлайн-моделей перевода (~30 МБ) через мобильную или лимитную сеть</string>
     <string name="settings_chat_translation_wifi_only_title">Загрузка языковых пакетов только по Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Настроить</string>
+    <string name="settings_chat_typing_sound_preview">Прослушать</string>
+    <string name="settings_chat_typing_sound_status_custom">Звук набора: свой звук</string>
+    <string name="settings_chat_typing_sound_status_default">Звук набора: стандартный сигнал</string>
+    <string name="settings_chat_typing_sound_summary_off">Выкл. — без звука, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_summary_on">Вкл. — воспроизводить мягкий сигнал, когда жители рядом начинают печатать в локальном чате</string>
+    <string name="settings_chat_typing_sound_title">Звук набора в локальном чате</string>
     <string name="settings_clear_history_cancel">Отмена</string>
     <string name="settings_clear_history_cat_chat_logs">Журналы чата и ЛС</string>
     <string name="settings_clear_history_cat_linden_tx">История транзакций Linden</string>
@@ -720,6 +727,13 @@
     <string name="settings_connection_open_cache_manager">Открыть расширенный менеджер кэша</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
+    <string name="settings_connection_web_browser_in_app_all">В приложении (все ссылки)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">В приложении (ссылки SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Открывает веб-ссылки во встроенной вкладке, чтобы 3D-просмотр оставался активным.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Открывает ссылки Second Life и грида во встроенной вкладке; остальные ссылки открываются во внешнем браузере.</string>
+    <string name="settings_connection_web_browser_summary_system">Открывает все веб-ссылки во внешнем браузере по умолчанию.</string>
+    <string name="settings_connection_web_browser_system">Внешний браузер</string>
+    <string name="settings_connection_web_browser_title">Веб-браузер</string>
     <string name="settings_controller_action_short_crouch_fly_down">Присесть / Вниз</string>
     <string name="settings_controller_action_short_focus_chat">Локальный чат</string>
     <string name="settings_controller_action_short_interact_reticle">Взаимодействие</string>
@@ -1043,6 +1057,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">розыгрыш, лотерея, подпишись</string>
     <string name="settings_keyword_alerts_preview_body">Привет, Kalea! Живая музыка и событие на площади начнутся через пять минут!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Очистить списки ключевых слов и восстановить стандартные настройки оповещений для %1$s в %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Сбросить оповещения по ключевым словам?</string>
     <string name="settings_keyword_alerts_subtitle">Подсветка упоминаний и обход отключённых каналов</string>
     <string name="settings_keyword_alerts_title">Уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_watch_channels_label">Отслеживаемые каналы</string>
@@ -1247,6 +1263,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Разрешает @команды RLVa от ваших объектов и от доверенных резидентов из списка ниже.</string>
     <string name="settings_rlva_owner_verification_title">Проверка владельца команд</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Удалить доверенного владельца %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Сбросить правила RLVa, политики доверия и список доверенных владельцев по умолчанию для %1$s в %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Сбросить настройки RLVa?</string>
     <string name="settings_rlva_trusted_owner_empty">Доверенные владельцы ещё не добавлены. Найдите резидента или вставьте UUID аватара выше, чтобы разрешить их объекты.</string>
     <string name="settings_rlva_trusted_owner_invalid">Выберите резидента из списка или введите корректный ненулевой UUID.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s удалён из доверенных владельцев RLVa</string>
@@ -1267,7 +1285,7 @@
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
     <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc цвета цвета текста время антиспам colors text colors</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
-    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms браузер веб ссылки внешний</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
@@ -1393,6 +1411,9 @@
     <string name="shell_bug_report_crash_announcement">Обнаружен сбой из предыдущего сеанса: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Обнаружен сбой — отправить отчёт</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Пользовательские шейдеры .mat компилируются на устройстве в мобильные бинарники OpenGL ES .filamat и сохраняются в кэше.</string>
+    <string name="shell_bug_report_delete_confirm_action">Удалить</string>
+    <string name="shell_bug_report_delete_confirm_message">Удалить «%1$s» с этого устройства безвозвратно? Это действие нельзя отменить.</string>
+    <string name="shell_bug_report_delete_confirm_title">Удалить сохранённый отчёт об ошибке?</string>
     <string name="shell_bug_report_delete_report_cd">Удалить отчёт</string>
     <string name="shell_bug_report_detail_3d_scene_report">Отчёт о 3D-сцене</string>
     <string name="shell_bug_report_detail_stack_trace">Трассировка стека</string>
@@ -1553,6 +1574,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">Закрепить %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Закреплено</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Удалить %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">%1$s удалён из паспорта Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">Сбросить паспорт</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Сбросить</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Удалить все сохранённые штампы паспорта Hypergrid для этой учётной записи?</string>
@@ -1629,6 +1651,7 @@
     <string name="shell_login_handoff_banner_local">Передача готова — при входе другое устройство в этой сети Wi-Fi сначала получит запрос на корректный выход.</string>
     <string name="shell_login_handoff_banner_region">Продолжение передачи в %1$s (вкладка %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Продолжение передачи (вкладка %1$s).</string>
+    <string name="shell_login_hide_options">Скрыть параметры входа</string>
     <string name="shell_login_hide_password_cd">Скрыть пароль</string>
     <string name="shell_login_idle_status_last_session">Последний вход: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Введите корректный URI входа http:// или https://</string>
@@ -1648,6 +1671,7 @@
     <string name="shell_login_mfa_required_label">Код аутентификатора (обязательно)</string>
     <string name="shell_login_mfa_wait_next_code">Дождитесь следующего 6-значного кода в приложении-аутентификаторе и попробуйте снова.</string>
     <string name="shell_login_mode_grid">Вход в грид</string>
+    <string name="shell_login_more_options">Дополнительные параметры входа</string>
     <string name="shell_login_need_help_logging_in">Нужна помощь со входом?</string>
     <string name="shell_login_offline_build_studio">Офлайн-студия строительства</string>
     <string name="shell_login_password_not_saved_disclosure">Пароли отправляются только в службу входа грида и не сохраняются на этом устройстве.</string>

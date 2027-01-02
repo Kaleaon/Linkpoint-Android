@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -354,6 +355,60 @@ class WinampClassicShellRobolectricTest {
             48.dp * NavDestination.ALL_ITEMS.size + 68.dp + 2.dp * NavDestination.ALL_ITEMS.size + 9.5.dp,
             compactLandscapeMetrics.totalHeight,
         )
+    }
+
+    @Test
+    fun resolveWinampRailChromeBudget_scalesWithLargeTypeLineHeightAndSanitizesInvalidInputs() {
+        for ((scale, expectedUnmergedHeader) in listOf(
+            1.0f to 26.dp,
+            1.5f to 37.dp,
+            2.0f to 48.dp,
+        )) {
+            val unmerged = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = scale,
+                labelLineHeight = 22.dp,
+            )
+            assertEquals(expectedUnmergedHeader, unmerged.baseHeaderHeight)
+            assertEquals(expectedUnmergedHeader, unmerged.minHeaderHeight)
+            assertEquals(0.dp, unmerged.extraFixedHeight)
+
+            val merged = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.5.dp,
+                fontScale = scale,
+                labelLineHeight = 22.dp,
+            )
+            val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedHeader
+            assertEquals(expectedMergedHeader, merged.baseHeaderHeight)
+            assertEquals(expectedMergedHeader, merged.minHeaderHeight)
+            assertEquals(9.5.dp, merged.extraFixedHeight)
+        }
+
+        for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+            val unmergedFallback = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+                labelLineHeight = invalidLineHeight,
+            )
+            assertEquals(28.dp, unmergedFallback.baseHeaderHeight)
+            assertEquals(28.dp, unmergedFallback.minHeaderHeight)
+
+            val mergedFallback = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+                labelLineHeight = invalidLineHeight,
+            )
+            assertEquals(76.dp, mergedFallback.baseHeaderHeight)
+            assertEquals(76.dp, mergedFallback.minHeaderHeight)
+        }
     }
 
     @Test

@@ -45,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Contract tests for [ThemedAccordionSection] verifying [ResolvedLook.rawBorderColor],
@@ -53,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
  * error borders across canonical layout packs.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedAccordionSectionContractTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
