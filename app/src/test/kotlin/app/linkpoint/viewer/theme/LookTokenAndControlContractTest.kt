@@ -7664,8 +7664,24 @@ class LookTokenAndControlContractTest {
                 look.hudChipActiveBorderWidth,
                 LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
             )
-            if (pack == LayoutPacks.SWISS || pack == LayoutPacks.RULE_RAIL) {
+            if (pack == LayoutPacks.SWISS) {
                 assertEquals("${pack.key} active HUD chip border width must remain 2.dp", 2.dp, look.hudChipActiveBorderWidth)
+            }
+            if (pack == LayoutPacks.RULE_RAIL) {
+                assertEquals("${pack.key} active HUD chip border width must align to 1.dp hairline", 1.dp, look.hudChipActiveBorderWidth)
+                val highContrastLook = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "${pack.key} high-contrast active HUD chip border width must preserve 2.dp floor",
+                    2.dp,
+                    highContrastLook.hudChipActiveBorderWidth,
+                )
             }
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlatOverlay, look.flatOverlayChrome)
             val expectedOverlayShadowPolicy = if (expectedFlatOverlay) ShadowPolicy.NONE else pack.shadowPolicy
