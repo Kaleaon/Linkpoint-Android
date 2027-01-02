@@ -444,12 +444,12 @@ fun BuildStudioPbrSection(
                                 Modifier
                                     .size(6.dp)
                                     .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                    .background(if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant),
+                                    .background(if (isActiveBadge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
                             )
                             Text(
                                 text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant,
+                                color = if (isActiveBadge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

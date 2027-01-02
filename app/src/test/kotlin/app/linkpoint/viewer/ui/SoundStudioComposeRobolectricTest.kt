@@ -161,11 +161,11 @@ class SoundStudioComposeRobolectricTest {
 
         composeRule.onNodeWithTag("mic_record_use_btn").performClick()
 
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
-        while (!exportLatch.await(25, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             shadowOf(Looper.getMainLooper()).idle()
-            composeRule.waitForIdle()
+            exportLatch.count == 0L
         }
+        composeRule.waitForIdle()
 
         val exported = exportRef.get()
         assertNotNull("Expected multi-chunk export for 75s clip", exported)
@@ -216,11 +216,11 @@ class SoundStudioComposeRobolectricTest {
         composeRule.onNodeWithTag("mic_studio_lsl_toggle").performClick()
         composeRule.onNodeWithTag("mic_record_use_btn").performClick()
 
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
-        while (!exportLatch.await(25, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             shadowOf(Looper.getMainLooper()).idle()
-            composeRule.waitForIdle()
+            exportLatch.count == 0L
         }
+        composeRule.waitForIdle()
 
         val exported = requireNotNull(exportRef.get())
         assertEquals(3, exported.chunks.size)

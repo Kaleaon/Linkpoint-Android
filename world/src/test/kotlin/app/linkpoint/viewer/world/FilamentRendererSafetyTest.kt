@@ -1464,7 +1464,7 @@ class FilamentRendererSafetyTest {
     }
 
     @Test
-    fun `WorldRendererLifecycle evicts all four split PBR GPU and CPU caches on null-replacement source eviction`() {
+    fun `WorldRendererLifecycle and DiagnosticsDelegate delegate derived PBR eviction to shared Filament helpers`() {
         val lifecycleSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer.initializeWorldRenderer")
         val callbackStart = lifecycleSrc.indexOf("gpuTextures.onBeforeDestroyTexture = {")
         val nullReplacementStart = lifecycleSrc.indexOf("if (replacement == null) {", startIndex = callbackStart)
@@ -1475,26 +1475,46 @@ class FilamentRendererSafetyTest {
         )
         val evictionBlock = lifecycleSrc.substring(nullReplacementStart, pooledListenerStart)
 
-        val expectedSnippets = listOf(
-            "if (splitSpecularGpuCacheLazy.isInitialized())",
-            "splitSpecularGpuCache.evictBySourceTextureId(textureId)",
-            "splitSpecularPackCache.evictBySourceTextureId(textureId)",
-            "if (splitTransmissionThicknessGpuCacheLazy.isInitialized())",
-            "splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)",
-            "splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)",
-            "if (splitClearcoatGpuCacheLazy.isInitialized())",
-            "splitClearcoatGpuCache.evictBySourceTextureId(textureId)",
-            "splitClearcoatPackCache.evictBySourceTextureId(textureId)",
-            "if (splitSheenGpuCacheLazy.isInitialized())",
-            "splitSheenGpuCache.evictBySourceTextureId(textureId)",
-            "splitSheenPackCache.evictBySourceTextureId(textureId)",
+        val expectedLifecycleSnippets = listOf(
+            "evictFilamentDerivedPbrCachesOnTextureDestroy(",
+            "ormRepackGpuCacheLazy = ormRepackGpuCacheLazy",
+            "ormRepackPackCache = ormRepackPackCache",
+            "clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy",
+            "clearcoatIridescencePackCache = clearcoatIridescencePackCache",
+            "diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy",
+            "diffuseTransmissionPackCache = diffuseTransmissionPackCache",
+            "splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy",
+            "splitSpecularPackCache = splitSpecularPackCache",
+            "splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy",
+            "splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache",
+            "splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy",
+            "splitClearcoatPackCache = splitClearcoatPackCache",
+            "splitSheenGpuCacheLazy = splitSheenGpuCacheLazy",
+            "splitSheenPackCache = splitSheenPackCache",
         )
-        for (snippet in expectedSnippets) {
+        for (snippet in expectedLifecycleSnippets) {
             assertTrue(
                 "WorldRendererLifecycle null-replacement eviction block must contain `$snippet`",
                 evictionBlock.contains(snippet),
             )
         }
+
+        val diagnosticsSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate")
+        val drainStart = diagnosticsSrc.indexOf("fun drainPendingGpuCacheFlush()")
+        val meshFlushStart = diagnosticsSrc.indexOf("val evictAllLocalMeshes =", startIndex = drainStart)
+        assertTrue(
+            "drainPendingGpuCacheFlush texture eviction block located",
+            drainStart in 0 until meshFlushStart,
+        )
+        val flushBlock = diagnosticsSrc.substring(drainStart, meshFlushStart)
+        assertTrue(
+            "drainPendingGpuCacheFlush must directly evict local Filament derived PBR textures",
+            flushBlock.contains("evictFilamentDerivedPbrLocalTextures("),
+        )
+        assertTrue(
+            "drainPendingGpuCacheFlush must directly evict targeted Filament derived PBR textures",
+            flushBlock.contains("evictFilamentDerivedPbrCachesBySourceTextureId("),
+        )
     }
 
     @Test

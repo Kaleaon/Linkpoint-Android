@@ -2309,6 +2309,62 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    fun desktopCameraHudEmitsSwissGridHairlineDividerInStandardAndHighContrast() {
+        var currentPack by mutableStateOf(LayoutPacks.SWISS)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = currentPack,
+                highContrastOverride = highContrast,
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdDividerBounds = composeRule.onNodeWithTag("desktop_camera_hud_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Standard Swiss Grid Camera HUD divider must render at 1.dp",
+            1f,
+            stdDividerBounds.height.value,
+            0.25f,
+        )
+        composeRule.onNodeWithTag("desktop_camera_hud_header_divider").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_camera_hud_stargate_divider").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_camera_hud_art_deco_divider").assertDoesNotExist()
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcDividerBounds = composeRule.onNodeWithTag("desktop_camera_hud_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "High Contrast Swiss Grid Camera HUD divider must render at 2.dp",
+            2f,
+            hcDividerBounds.height.value,
+            0.25f,
+        )
+
+        for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.MAC_AQUA, LayoutPacks.STARGATE, LayoutPacks.RULE_RAIL)) {
+            composeRule.runOnIdle {
+                currentPack = pack
+                highContrast = false
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_camera_hud_swiss_divider").assertDoesNotExist()
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudRenders3x3SpatialCrossAboveFullWidthUnclippedModeToggle() {
