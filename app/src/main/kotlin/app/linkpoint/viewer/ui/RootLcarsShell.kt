@@ -143,6 +143,8 @@ internal fun resolveLcarsRailBaseHeaderHeight(
     badgeVerticalPadding: Dp = LookResolver.standardLcarsTokens().railMergedBadgeVerticalPadding,
     maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
     minBadgeHeight: Dp = LookResolver.standardLcarsTokens().railMergedBadgeHeight,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Dp {
     if (!mergeHeaderIntoRail) return 0.dp
     val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
@@ -158,7 +160,12 @@ internal fun resolveLcarsRailBaseHeaderHeight(
         minBadgeHeight,
         ceil(safeLabelLineHeight * cappedScale).dp + (safeBadgeVerticalPadding * 2),
     )
-    return scaledBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+    val safePillSpacing = sanitizeShellRailBudgetDp(safetyPillSpacing)
+    val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+        activeSafetyPillCount = activeSafetyPillCount,
+        pillSpacing = safePillSpacing,
+    )
+    return scaledBadgeHeight + safePillSpacing + compactHeaderHeight
 }
 
 /**

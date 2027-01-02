@@ -1353,6 +1353,156 @@ class BenchmarkWorkloadServerTest {
     }
 
     @Test
+    fun sceneRezMetricStrictServerFailsWithoutServerConvergenceEvenWhenClientSlicesExist() {
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_120_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_200_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_300_000_000L, 40_000_000L),
+        )
+        val partialSnapshot = RegionRezConvergenceSnapshot(
+            regionIndex = 0,
+            expectedTotalAssets = 20,
+            fetchedUniqueTextures = 10,
+            expectedTextures = 10,
+            fetchedUniqueMeshes = 7,
+            expectedMeshes = 8,
+            fetchedUniquePbrMaterials = 1,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 1,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_000_000_000L,
+            rez90TimestampNanos = 1_250_000_000L,
+            rez100TimestampNanos = null,
+        )
+        val failure = runCatching {
+            SceneRezMetric.computeRezResult(
+                pkg = "app.linkpoint",
+                slices = slices,
+                traceStartTs = 1_000_000_000L,
+                convergenceSnapshot = partialSnapshot,
+                convergenceMode = SceneRezMetric.ConvergenceMode.STRICT_SERVER,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected IllegalStateException in STRICT_SERVER mode when 100% server convergence is missing even if client slices exist, got $failure",
+            failure is IllegalStateException,
+        )
+    }
+
+    @Test
+    fun sceneRezMetricStrictServerMergesClientDecodeSlicesAndFallsBackCleanlyWhenAbsent() {
+        val convergedSnapshot = RegionRezConvergenceSnapshot(
+            regionIndex = 0,
+            expectedTotalAssets = 10,
+            fetchedUniqueTextures = 5,
+            expectedTextures = 5,
+            fetchedUniqueMeshes = 3,
+            expectedMeshes = 3,
+            fetchedUniquePbrMaterials = 1,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 1,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_000_000_000L,
+            rez90TimestampNanos = 1_400_000_000L,
+            rez100TimestampNanos = 1_500_000_000L,
+        )
+
+        // Case 1: Client decode/upload slices extend past server 100% convergence (+500ms).
+        // Pre-start slice ending at 950ms must be ignored.
+        // 10 post-start client slices finish at +420ms, +440ms, ..., +600ms -> 90% = +580ms, 100% = +600ms.
+        val slicesSlowerClient = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 900_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_100_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 1_500_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_590_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_410_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.MeshDecode", 1_430_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.AssetDecode.Material", 1_450_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_470_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_490_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.MeshDecode", 1_510_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.AssetDecode.Sculpt map", 1_530_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_550_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_570_000_000L, 10_000_000L),
+        )
+        val mergedSlowerClient = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slicesSlowerClient,
+            traceStartTs = 900_000_000L,
+            convergenceSnapshot = convergedSnapshot,
+            convergenceMode = SceneRezMetric.ConvergenceMode.STRICT_SERVER,
+        )
+        assertEquals(100.0, mergedSlowerClient.timeToFirst3DFrameMs, 0.01)
+        assertEquals(580.0, mergedSlowerClient.sceneRez90Ms, 0.01)
+        assertEquals(600.0, mergedSlowerClient.sceneRez100Ms, 0.01)
+        assertTrue(mergedSlowerClient.usedFirst3DFrameSlice)
+        assertTrue(mergedSlowerClient.usedPerfettoConvergedSlice)
+        assertTrue(mergedSlowerClient.usedClientAssetSlices)
+
+        // Case 2: Client decode/upload slices finish earlier than server convergence (+350ms < +500ms).
+        // maxOf preserves server timestamps while still flagging usedClientAssetSlices = true.
+        val slicesFasterClient = listOf(
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_100_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_200_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_300_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 1_500_000_000L, 0L),
+        )
+        val mergedFasterClient = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slicesFasterClient,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = convergedSnapshot,
+            convergenceMode = SceneRezMetric.ConvergenceMode.STRICT_SERVER,
+        )
+        assertEquals(100.0, mergedFasterClient.timeToFirst3DFrameMs, 0.01)
+        assertEquals(400.0, mergedFasterClient.sceneRez90Ms, 0.01)
+        assertEquals(500.0, mergedFasterClient.sceneRez100Ms, 0.01)
+        assertTrue(mergedFasterClient.usedPerfettoConvergedSlice)
+        assertTrue(mergedFasterClient.usedClientAssetSlices)
+
+        // Case 3: No post-start client slices (only a pre-start decode slice exists).
+        // Falls back cleanly to server timestamps with usedClientAssetSlices = false.
+        val slicesNoPostStartClient = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 900_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_100_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezConverged", 1_500_000_000L, 0L),
+        )
+        val serverFallback = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slicesNoPostStartClient,
+            traceStartTs = 900_000_000L,
+            convergenceSnapshot = convergedSnapshot,
+            convergenceMode = SceneRezMetric.ConvergenceMode.STRICT_SERVER,
+        )
+        assertEquals(100.0, serverFallback.timeToFirst3DFrameMs, 0.01)
+        assertEquals(400.0, serverFallback.sceneRez90Ms, 0.01)
+        assertEquals(500.0, serverFallback.sceneRez100Ms, 0.01)
+        assertTrue(serverFallback.usedPerfettoConvergedSlice)
+        assertFalse(serverFallback.usedClientAssetSlices)
+    }
+
+    @Test
+    fun baselineProfileGeneratorCoversAllCanonicalWorkloadTiers() {
+        val canonicalIds = CanonicalWorkloads.manifest.tiers.map { it.id }.toSet()
+        val profiledIds = BaselineProfileGenerator.LOOPBACK_WORKLOADS.map { it.argValue }.toSet()
+        assertEquals(
+            "Expected BaselineProfileGenerator.LOOPBACK_WORKLOADS to cover all canonical workload tiers",
+            canonicalIds,
+            profiledIds,
+        )
+        assertTrue(BenchmarkWorkload.HEAVY_COMBINED in BaselineProfileGenerator.LOOPBACK_WORKLOADS)
+        assertTrue(BenchmarkWorkload.REGION_CROSSING in BaselineProfileGenerator.LOOPBACK_WORKLOADS)
+        assertTrue(
+            "Expected bounded positive cold rez decode settle window",
+            SceneRezBenchmark.COLD_REZ_DECODE_SETTLE_MS in 500L..5_000L,
+        )
+    }
+
+    @Test
     fun sceneRezBenchmarkWarmRepeatFetchCeilingBoundsCacheMisses() {
         assertEquals(0, SceneRezBenchmark.maxWarmRepeatFetchCeiling(0))
         assertEquals(0, SceneRezBenchmark.maxWarmRepeatFetchCeiling(1))

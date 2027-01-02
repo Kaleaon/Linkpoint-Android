@@ -64,8 +64,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import app.linkpoint.viewer.theme.LocalAeroGlossHost
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -378,6 +376,51 @@ private fun rememberAnimatedSheetScrimColor(
     return if (motion.isMotionCollapsed) targetColor else animatedColor
 }
 
+@Composable
+private fun ThemedBottomSheetUntitledFooter(
+    resolvedLook: app.linkpoint.viewer.theme.ResolvedLook,
+    accentColor: Color,
+    opaqueSurfaceRef: Color,
+    maxMeasure: Dp?,
+    onMeasuredHeightChanged: (Int) -> Unit,
+    footerContent: @Composable ColumnScope.() -> Unit,
+) {
+    val densityTokens = resolvedLook.densityTokens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { onMeasuredHeightChanged(it.height) },
+    ) {
+        UntitledBottomSheetFooterDivider(
+            dividerKind = resolvedLook.dialogFooterChrome.dividerKind,
+            chromeProfile = resolvedLook.chromeProfile,
+            navChrome = LocalLinkpointLayout.current.navChrome,
+            accentColor = accentColor,
+            opaqueSurfaceRef = opaqueSurfaceRef,
+            highContrast = resolvedLook.highContrast,
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = densityTokens.screenPadding,
+                        vertical = densityTokens.itemSpacing,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                    footerContent()
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemedBottomSheetImpl(
@@ -474,6 +517,7 @@ private fun ThemedBottomSheetImpl(
 
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
     val sheetCloseSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
+    val modalSnackbarHostState = rememberModalSnackbarHostState()
 
     val currentHandleDismissRequest by rememberUpdatedState(handleDismissRequest)
     val currentHandleClose by rememberUpdatedState(handleClose)
@@ -572,242 +616,216 @@ private fun ThemedBottomSheetImpl(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 app.linkpoint.viewer.ui.LocalHostImeVisible provides currentHostImeVisible,
                 LocalInsideModalWindow provides true,
+                LocalSnackbarHostState provides modalSnackbarHostState,
                 LocalEmbeddedInFloater provides false,
                 LocalEmbeddedInPanelSpine provides false,
                 LocalPanelSpineHeaderHeightReporter provides null,
                 LocalTonalContainerTier provides modalSheetTonalTier,
-                LocalFrostedBackdropHost provides false,
-                LocalAeroGlossHost provides false,
             ) {
-                var panelHasFocus by remember { mutableStateOf(false) }
-                NonModalPanelFocusEffect(
-                    panelFocusRequester = currentHeaderFocusRequester,
-                    restoreFocusRequester = currentRestoreFocusRequester,
-                    focusKey = currentFocusKey,
-                    panelHasFocus = { panelHasFocus },
-                    restoreInputModeManager = currentHostInputModeManager,
-                )
-                val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
-                val sheetView = LocalView.current
-                val imeVisible = rememberEffectiveImeVisible()
-                ThemedDockedSheetSurface(
-                    modifier = focusModifier
-                        .then(params.surfaceModifier)
-                        .applyBottomSheetMotion(
-                            rememberBottomSheetMotionState(currentAdaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET),
-                        )
-                        .onFocusChanged { panelHasFocus = it.hasFocus }
-                        // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
-                        .onPreviewKeyEvent { keyEvent ->
-                            dispatchModalPreviewKeyEvent(
-                                keyEvent = keyEvent,
-                                softKeyRegistry = currentSoftKeyRegistry,
-                                focusedView = sheetView,
-                                isImeVisible = imeVisible,
-                                dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                backDispatcher = sheetBackDispatcher,
-                                canDismissOnBack = currentCanDismiss || currentOnDismissBlocked != null,
-                                shouldDismissOnEscape = { key, type ->
-                                    shouldDismissOverlayOnKeyEvent(
-                                        key,
-                                        type,
-                                        currentCanDismiss || currentOnDismissBlocked != null,
-                                    )
-                                },
-                                onDismiss = currentHandleDismissRequest,
+                ProvideStandaloneModalSurfaceScope {
+                    var panelHasFocus by remember { mutableStateOf(false) }
+                    NonModalPanelFocusEffect(
+                        panelFocusRequester = currentHeaderFocusRequester,
+                        restoreFocusRequester = currentRestoreFocusRequester,
+                        focusKey = currentFocusKey,
+                        panelHasFocus = { panelHasFocus },
+                        restoreInputModeManager = currentHostInputModeManager,
+                    )
+                    val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
+                    val sheetView = LocalView.current
+                    val imeVisible = rememberEffectiveImeVisible()
+                    ThemedDockedSheetSurface(
+                        modifier = focusModifier
+                            .then(params.surfaceModifier)
+                            .applyBottomSheetMotion(
+                                rememberBottomSheetMotionState(currentAdaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET),
                             )
-                        },
-                    contentModifier = if (currentTitle == null && !currentDelegateHeaderFocus) {
-                        Modifier
-                            .focusRequester(currentHeaderFocusRequester)
-                            .linkpointFocusable()
-                    } else {
-                        Modifier
-                    },
-                    accentColor = currentAccentColor,
-                    paneTitleText = if (params.applyPaneTitle) currentPaneTitleText else null,
-                    showDragHandle = params.displayDragHandle,
-                    applyNavigationBarsPadding = true,
-                    applyImePadding = params.applySurfaceImePadding,
-                    shape = currentAdaptiveSheetShape,
-                    insetsModifier = params.surfaceInsetsModifier,
-                ) {
-                    ProvideModalTransitionAudioScope(currentTransitionAudio) {
-                        val bodyFocusModifier = Modifier.movableFocusPreserving(currentBodyFocusController, currentHostTransitionInFlight)
-                        val applyReadingMeasure = currentAdaptiveSpec.applyReadingMeasure
-                        val activeTitle = currentTitle
-                        if (activeTitle != null) {
-                            ThemedToolPanel(
-                                title = activeTitle,
-                                titleTestTag = currentTitleTestTag,
-                                subtitle = currentSubtitle,
-                                subtitleTestTag = currentSubtitleTestTag,
-                                accentColor = currentAccentColor,
-                                onClose = currentHandleClose,
-                                closeEnabled = currentCanDismiss || currentOnDismissBlocked != null,
-                                playCloseSound = currentPlayHeaderCloseSound,
-                                closeTestTag = currentCloseTestTag,
-                                closeContentDescription = currentCloseContentDescription,
-                                leadingHeaderContent = currentLeadingHeaderContent,
-                                headerActions = currentHeaderActions,
-                                enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
-                                headerFocusRequester = currentHeaderFocusRequester,
-                                scrollableBody = currentScrollableBody,
-                                compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
-                                compactMinBodyHeight = currentCompactMinBodyHeight,
-                                compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
-                                embeddedInSheet = true,
-                                bodyFocusModifier = bodyFocusModifier,
-                                applyReadingMeasure = applyReadingMeasure,
-                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                                footer = currentFooter,
-                                content = currentContent,
-                            )
+                            .onFocusChanged { panelHasFocus = it.hasFocus }
+                            // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
+                            .onPreviewKeyEvent { keyEvent ->
+                                dispatchModalPreviewKeyEvent(
+                                    keyEvent = keyEvent,
+                                    softKeyRegistry = currentSoftKeyRegistry,
+                                    focusedView = sheetView,
+                                    isImeVisible = imeVisible,
+                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                    backDispatcher = sheetBackDispatcher,
+                                    canDismissOnBack = currentCanDismiss || currentOnDismissBlocked != null,
+                                    shouldDismissOnEscape = { key, type ->
+                                        shouldDismissOverlayOnKeyEvent(
+                                            key,
+                                            type,
+                                            currentCanDismiss || currentOnDismissBlocked != null,
+                                        )
+                                    },
+                                    onDismiss = currentHandleDismissRequest,
+                                )
+                            },
+                        contentModifier = if (currentTitle == null && !currentDelegateHeaderFocus) {
+                            Modifier
+                                .focusRequester(currentHeaderFocusRequester)
+                                .linkpointFocusable()
                         } else {
-                            val panelStyle = panelChromeStyle(
-                                pack = LocalLinkpointLayout.current,
-                                accentColor = currentAccentColor,
-                                colorScheme = MaterialTheme.colorScheme,
-                                typography = MaterialTheme.typography,
-                                extra = LocalLinkpoint.current,
-                                resolvedLook = currentResolvedLook,
-                                glassEnabled = LocalGlassEffectsEnabled.current,
-                            )
-                            PanelSpineContainer(
-                                spine = panelStyle.spine,
-                                accentColor = currentAccentColor,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false),
-                            ) { spineContentModifier ->
-                                CompositionLocalProvider(LocalPanelHeaderFocusRequester provides currentHeaderFocusRequester) {
-                                    val maxMeasure = if (applyReadingMeasure) {
-                                        currentResolvedLook.measure
-                                    } else {
-                                        null
-                                    }
-                                    val bodyScrollState = rememberScrollState()
-                                    val activeFooter = currentFooter
-                                    var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
-                                    val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
-                                        {
-                                            val densityTokens = currentResolvedLook.densityTokens
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .onSizeChanged { measuredFooterHeightPx = it.height },
+                            Modifier
+                        },
+                        accentColor = currentAccentColor,
+                        paneTitleText = if (params.applyPaneTitle) currentPaneTitleText else null,
+                        showDragHandle = params.displayDragHandle,
+                        applyNavigationBarsPadding = true,
+                        applyImePadding = params.applySurfaceImePadding,
+                        shape = currentAdaptiveSheetShape,
+                        insetsModifier = params.surfaceInsetsModifier,
+                    ) {
+                        ModalSnackbarContainer(
+                            hostState = modalSnackbarHostState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                        ) {
+                            ProvideModalTransitionAudioScope(currentTransitionAudio) {
+                                val bodyFocusModifier = Modifier.movableFocusPreserving(currentBodyFocusController, currentHostTransitionInFlight)
+                                val applyReadingMeasure = currentAdaptiveSpec.applyReadingMeasure
+                                val activeTitle = currentTitle
+                                if (activeTitle != null) {
+                                    ThemedToolPanel(
+                                        title = activeTitle,
+                                        titleTestTag = currentTitleTestTag,
+                                        subtitle = currentSubtitle,
+                                        subtitleTestTag = currentSubtitleTestTag,
+                                        accentColor = currentAccentColor,
+                                        onClose = currentHandleClose,
+                                        closeEnabled = currentCanDismiss || currentOnDismissBlocked != null,
+                                        playCloseSound = currentPlayHeaderCloseSound,
+                                        closeTestTag = currentCloseTestTag,
+                                        closeContentDescription = currentCloseContentDescription,
+                                        leadingHeaderContent = currentLeadingHeaderContent,
+                                        headerActions = currentHeaderActions,
+                                        enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
+                                        headerFocusRequester = currentHeaderFocusRequester,
+                                        scrollableBody = currentScrollableBody,
+                                        compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
+                                        compactMinBodyHeight = currentCompactMinBodyHeight,
+                                        compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                        embeddedInSheet = true,
+                                        bodyFocusModifier = bodyFocusModifier,
+                                        applyReadingMeasure = applyReadingMeasure,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        footer = currentFooter,
+                                        content = currentContent,
+                                    )
+                                } else {
+                                    val panelStyle = panelChromeStyle(
+                                        pack = LocalLinkpointLayout.current,
+                                        accentColor = currentAccentColor,
+                                        colorScheme = MaterialTheme.colorScheme,
+                                        typography = MaterialTheme.typography,
+                                        extra = LocalLinkpoint.current,
+                                        resolvedLook = currentResolvedLook,
+                                        glassEnabled = LocalGlassEffectsEnabled.current,
+                                    )
+                                    PanelSpineContainer(
+                                        spine = panelStyle.spine,
+                                        accentColor = currentAccentColor,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { spineContentModifier ->
+                                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides currentHeaderFocusRequester) {
+                                            val maxMeasure = if (applyReadingMeasure) {
+                                                currentResolvedLook.measure
+                                            } else {
+                                                null
+                                            }
+                                            val bodyScrollState = rememberScrollState()
+                                            val activeFooter = currentFooter
+                                            var measuredFooterHeightPx by remember { mutableIntStateOf(0) }
+                                            val footerChrome: (@Composable () -> Unit)? = activeFooter?.let { footerContent ->
+                                                {
+                                                    ThemedBottomSheetUntitledFooter(
+                                                        resolvedLook = currentResolvedLook,
+                                                        accentColor = currentAccentColor,
+                                                        opaqueSurfaceRef = currentTokens.opaqueSurfaceRef,
+                                                        maxMeasure = maxMeasure,
+                                                        onMeasuredHeightChanged = { measuredFooterHeightPx = it },
+                                                        footerContent = footerContent,
+                                                    )
+                                                }
+                                            }
+                                            BoxWithConstraints(
+                                                modifier = spineContentModifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.TopCenter,
                                             ) {
-                                                UntitledBottomSheetFooterDivider(
-                                                    dividerKind = currentResolvedLook.dialogFooterChrome.dividerKind,
-                                                    chromeProfile = currentResolvedLook.chromeProfile,
-                                                    navChrome = LocalLinkpointLayout.current.navChrome,
-                                                    accentColor = currentAccentColor,
-                                                    opaqueSurfaceRef = currentTokens.opaqueSurfaceRef,
-                                                    highContrast = currentResolvedLook.highContrast,
+                                                val hasBoundedHeight = constraints.hasBoundedHeight
+                                                val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                                    compactMinBodyHeight = currentCompactMinBodyHeight,
+                                                    compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
+                                                    fontScale = currentEffectiveFontScale(),
                                                 )
-                                                Box(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    contentAlignment = Alignment.TopCenter,
+                                                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+                                                val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
+                                                val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
+                                                    hasBoundedHeight &&
+                                                    (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
+                                                val useCompactUnifiedScroll = rememberLatchedCompactScroll(
+                                                    rawEnabled = rawUseCompactUnifiedScroll,
+                                                    canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
+                                                )
+                                                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                                CompositionLocalProvider(
+                                                    LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
                                                 ) {
                                                     Column(
                                                         modifier = Modifier
+                                                            .fillMaxWidth()
                                                             .then(
-                                                                if (maxMeasure != null) {
-                                                                    Modifier.widthIn(max = maxMeasure)
+                                                                // verticalScroll crashes under infinite max height
+                                                                // (unbounded dialog/bottom-sheet hosts in compact
+                                                                // landscape, tabletop and flip configs); only
+                                                                // scroll when the host bounds our height.
+                                                                if (hasBoundedHeight && useCompactUnifiedScroll) {
+                                                                    Modifier.verticalScroll(bodyScrollState)
                                                                 } else {
                                                                     Modifier
                                                                 },
-                                                            )
-                                                            .fillMaxWidth()
-                                                            .padding(
-                                                                horizontal = densityTokens.screenPadding,
-                                                                vertical = densityTokens.itemSpacing,
                                                             ),
-                                                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
                                                     ) {
-                                                        CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
-                                                            footerContent()
-                                                        }
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .then(
+                                                                    if (maxMeasure != null) {
+                                                                        Modifier.widthIn(max = maxMeasure)
+                                                                    } else {
+                                                                        Modifier
+                                                                    },
+                                                                )
+                                                                .fillMaxWidth()
+                                                                .then(
+                                                                    if (!useCompactUnifiedScroll && footerChrome != null) {
+                                                                        Modifier.weight(1f, fill = false)
+                                                                    } else {
+                                                                        Modifier
+                                                                    },
+                                                                )
+                                                                .then(
+                                                                    if (hasBoundedHeight && !useCompactUnifiedScroll && currentScrollableBody) {
+                                                                        Modifier.verticalScroll(bodyScrollState)
+                                                                    } else {
+                                                                        Modifier
+                                                                    },
+                                                                )
+                                                                .then(bodyFocusModifier),
+                                                            content = currentContent,
+                                                        )
+                                                        footerChrome?.invoke()
                                                     }
                                                 }
-                                            }
-                                        }
-                                    }
-                                    BoxWithConstraints(
-                                        modifier = spineContentModifier.fillMaxWidth(),
-                                        contentAlignment = Alignment.TopCenter,
-                                    ) {
-                                        val hasBoundedHeight = constraints.hasBoundedHeight
-                                        val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
-                                            compactMinBodyHeight = currentCompactMinBodyHeight,
-                                            compactBodyHeaderReserve = currentCompactBodyHeaderReserve,
-                                            fontScale = currentEffectiveFontScale(),
-                                        )
-                                        val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
-                                        val effectiveFooterHeightPx = if (footerChrome != null) measuredFooterHeightPx else 0
-                                        val rawUseCompactUnifiedScroll = currentCompactHeightScrollAdaptive &&
-                                            hasBoundedHeight &&
-                                            (constraints.maxHeight - effectiveFooterHeightPx) < minBodyHeightPx
-                                        val useCompactUnifiedScroll = rememberLatchedCompactScroll(
-                                            rawEnabled = rawUseCompactUnifiedScroll,
-                                            canLatch = currentCompactHeightScrollAdaptive && hasBoundedHeight,
-                                        )
-                                        val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-                                        CompositionLocalProvider(
-                                            LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || useCompactUnifiedScroll),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .then(
-                                                        // verticalScroll crashes under infinite max height
-                                                        // (unbounded dialog/bottom-sheet hosts in compact
-                                                        // landscape, tabletop and flip configs); only
-                                                        // scroll when the host bounds our height.
-                                                        if (hasBoundedHeight && useCompactUnifiedScroll) {
-                                                            Modifier.verticalScroll(bodyScrollState)
-                                                        } else {
-                                                            Modifier
-                                                        },
-                                                    ),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .then(
-                                                            if (maxMeasure != null) {
-                                                                Modifier.widthIn(max = maxMeasure)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .fillMaxWidth()
-                                                        .then(
-                                                            if (!useCompactUnifiedScroll && footerChrome != null) {
-                                                                Modifier.weight(1f, fill = false)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .then(
-                                                            if (hasBoundedHeight && !useCompactUnifiedScroll && currentScrollableBody) {
-                                                                Modifier.verticalScroll(bodyScrollState)
-                                                            } else {
-                                                                Modifier
-                                                            },
-                                                        )
-                                                        .then(bodyFocusModifier),
-                                                    content = currentContent,
-                                                )
-                                                footerChrome?.invoke()
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                        ModalSoftKeyBar(applySystemBarPadding = false)
                     }
-                    ModalSoftKeyBar(applySystemBarPadding = false)
                 }
             }
         }
@@ -972,6 +990,7 @@ private fun ThemedBottomSheetImpl(
             blurBackdrop = dialogScrimColor != Color.Transparent,
             registerSoftKeys = false,
             showSoftKeyBar = false,
+            provideModalSnackbarHost = false,
         ) { _ ->
             LaunchedEffect(wantModalBottomSheet) {
                 if (!wantModalBottomSheet && slotInModalBottomSheet) {

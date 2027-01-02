@@ -859,6 +859,8 @@ private fun NotecardEditorMetadataPane(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notecard_editor_attach_button"),
+                                // ui-audio-quiet: opens attach item picker sheet which emits DRAWER_OPEN
+                                playInteractionSound = false,
                             ) {
                                 Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

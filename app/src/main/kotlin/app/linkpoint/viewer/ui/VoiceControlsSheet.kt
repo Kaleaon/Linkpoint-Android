@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveVoicePttHoldButtonBorder(
     look: ResolvedLook,
@@ -187,28 +189,24 @@ internal fun VoiceSpatialModerationSection(
     val cs = MaterialTheme.colorScheme
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.social_voice_moderation_title))
-    Row(
-        modifier = Modifier.fillMaxWidth().testTag("voice_spatial_moderation_bar"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
+    AdaptiveActionButtonGroup(
+        modifier = Modifier.testTag("voice_spatial_moderation_bar"),
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+    ) { itemModifier ->
         ThemedChip(
             label = stringResource(R.string.social_voice_moderation_mute_all),
             icon = LinkpointIcons.Media.VoiceMicOff,
             accent = cs.error,
             enabled = !busy,
             onClick = onMuteAll,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("voice_moderate_mute_all"),
+            modifier = itemModifier.testTag("voice_moderate_mute_all"),
         )
         ThemedChip(
             label = stringResource(R.string.social_voice_moderation_unmute_all),
             icon = LinkpointIcons.Media.VoiceMic,
             enabled = !busy,
             onClick = onUnmuteAll,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("voice_moderate_unmute_all"),
+            modifier = itemModifier.testTag("voice_moderate_unmute_all"),
         )
     }
     LinkpointInlineStatusBanner(
@@ -948,7 +946,7 @@ private fun VoiceParticipantMixerSection(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
-            val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+            val anonymousResidentLabel = stringResource(UiComponentsR.string.system_dialog_anonymous_resident)
             sortedParticipants.forEach { p ->
                 key(p.agentId) {
                     val savedVolume = remember(p.agentId, p.gain, peerVolumes) {

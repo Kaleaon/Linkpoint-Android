@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.CompanionWindowLauncher
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -79,6 +80,8 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
 enum class DesktopScreenMode {
@@ -245,6 +248,7 @@ internal fun DesktopFloatersHost(
     onReturnFocusToViewport: (() -> Unit)? = null,
     destinationBadges: Map<NavDestination, Int>? = null,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    onPopOutPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
@@ -491,7 +495,7 @@ internal fun DesktopFloatersHost(
                                                 FloaterCaptionButton(
                                                     chrome = extraChrome,
                                                     icon = LinkpointIcons.Action.Add,
-                                                    contentDescription = stringResource(R.string.inventory_menu_new_window),
+                                                    contentDescription = stringResource(FeatureInventoryR.string.inventory_menu_new_window),
                                                     enabled = canOpenMoreInventoryWindows,
                                                     onClick = {
                                                         host.focusLayoutPanel(panelId)
@@ -503,6 +507,11 @@ internal fun DesktopFloatersHost(
                                         } else {
                                             null
                                         }
+                                    val popOutPane = if (onPopOutPane != null) {
+                                        CompanionWindowLauncher.resolveSplitCockpitPaneForFloaterPanel(panelId)
+                                    } else {
+                                        null
+                                    }
                                     FloaterWindowFrame(
                                         panelId = panelId,
                                         title = desktopFloaterTitle(panelDef),
@@ -553,6 +562,14 @@ internal fun DesktopFloatersHost(
                                             }
                                         },
                                         titleBarExtraAction = titleBarExtraAction,
+                                        onPopOutToWindow = if (popOutPane != null && onPopOutPane != null) {
+                                            {
+                                                host.closeLayoutPanel(panelId)
+                                                onPopOutPane(popOutPane)
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     ) {
                                         panelSaveableStateHolder.SaveableStateProvider(panelId) {
                                             CompositionLocalProvider(LocalEmbeddedInFloater provides true) {
@@ -791,10 +808,10 @@ internal fun DesktopOverlayModalContainer(
 private fun desktopFloaterTitle(panelDef: LpPanelDef): String {
     val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(panelDef.id)?.takeIf { it >= 2 }
     if (secondaryNumber != null) {
-        return stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+        return stringResource(FeatureInventoryR.string.inventory_window_numbered_title, secondaryNumber)
     }
     return when (panelDef.id) {
-        "friends" -> stringResource(R.string.tab_people)
+        "friends" -> stringResource(FeatureSocialR.string.tab_people)
         else -> stringResource(panelDef.titleRes)
     }
 }
