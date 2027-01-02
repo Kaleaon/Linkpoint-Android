@@ -8253,10 +8253,10 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             ),
             [],
         )
-        # MarketplaceComplianceSheet.kt must NOT be in the allowlist.
-        self.assertNotIn(
-            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceComplianceSheet.kt",
+        # DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST must stay empty now that all 13 sheets are migrated.
+        self.assertEqual(
             invariants.DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST,
+            frozenset(),
         )
 
     def test_unguarded_sheet_state_with_can_dismiss_rejects_and_allows_guarded(self) -> None:
@@ -8394,6 +8394,121 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
                 bad_direct_src, rel, allowlist=frozenset({rel})
             ),
             [],
+        )
+
+    def test_non_adaptive_bottom_sheet_chrome_invariant_and_stale_allowlist_checks(self) -> None:
+        bad_pinned_chrome_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadPinnedSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Properties\",\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        footer = { ThemedButton(onClick = {}) {} },\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { Text(\"Body\") }\n"
+            "}\n"
+        )
+        bad_inner_scroll_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadInnerScrollSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Vault\",\n"
+            "        scrollableBody = false,\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {\n"
+            "        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        good_adaptive_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodAdaptiveSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Properties\",\n"
+            "        scrollableBody = true,\n"
+            "        compactHeightScrollAdaptive = true,\n"
+            "        footer = { ThemedButton(onClick = {}) {} },\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { Column {} }\n"
+            "}\n"
+        )
+        good_opt_out_lazy_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodOptOutLazySheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        title = \"Lazy\",\n"
+            "        scrollableBody = false,\n"
+            "        compactHeightScrollAdaptive = false,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) { LazyColumn {} }\n"
+            "}\n"
+        )
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticSheet.kt"
+        pinned_hits = invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+            bad_pinned_chrome_src, rel
+        )
+        self.assertEqual(len(pinned_hits), 1)
+        self.assertIn("pinned title + footer", pinned_hits[0])
+
+        scroll_hits = invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+            bad_inner_scroll_src, rel
+        )
+        self.assertEqual(len(scroll_hits), 1)
+        self.assertIn("inner verticalScroll", scroll_hits[0])
+
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(good_adaptive_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(good_opt_out_lazy_src, rel),
+            [],
+        )
+        # Allowlisted files are exempt regardless of count (no numeric count ceiling).
+        self.assertEqual(
+            invariants.find_non_adaptive_bottom_sheet_chrome_violations(
+                bad_pinned_chrome_src + "\n" + bad_inner_scroll_src,
+                rel,
+                allowlist=frozenset({rel}),
+            ),
+            [],
+        )
+        # Stale allowlist entries fail when cleaned up or missing.
+        self.assertEqual(
+            invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+                {rel: bad_inner_scroll_src},
+                {rel: rel},
+                allowlist=frozenset({rel}),
+            ),
+            [],
+        )
+        stale_clean = invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+            {rel: good_adaptive_src},
+            {rel: rel},
+            allowlist=frozenset({rel}),
+        )
+        self.assertEqual(len(stale_clean), 1)
+        self.assertIn("0 matching ThemedBottomSheet sites remaining", stale_clean[0])
+        stale_missing = invariants.find_stale_non_adaptive_bottom_sheet_chrome_allowlist_entries(
+            {},
+            {},
+            allowlist=frozenset({rel}),
+        )
+        self.assertEqual(len(stale_missing), 1)
+        self.assertIn("file not found", stale_missing[0])
+        # Migrated sheets must not remain in the allowlist.
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt",
+            invariants.NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
+        )
+        self.assertNotIn(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ResidentVaultBackupSheets.kt",
+            invariants.NON_ADAPTIVE_BOTTOM_SHEET_CHROME_ALLOWLIST,
         )
 
     def test_raw_modal_surface_container_high_rule_blocks_modal_subtrees_and_enforces_allowlist(
@@ -8615,6 +8730,227 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             any(scene_sync_rel in v and "resolveFilamentSunShadowFar" in v for v in violations)
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
+
+    def test_overlay_allowlist_parity_enforces_file_level_allowlist_and_stale_entries(self) -> None:
+        from check_kotlin_source_invariants import find_overlay_allowlist_parity_violations
+
+        app_ui = "app/src/main/kotlin/app/linkpoint/viewer/ui"
+        wt_ui = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"
+
+        base_sources = {
+            f"{app_ui}/qr/QrPairingSheet.kt": (
+                "@Composable fun QrPairingSheet() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+                "}\n"
+            ),
+            f"{app_ui}/qr/ResidentPassSheet.kt": (
+                "@Composable fun ResidentPassSheet() {\n"
+                "    QrPairingSheet()\n"
+                "}\n"
+            ),
+            f"{app_ui}/LegacyNoticeDialog.kt": (
+                "@Composable fun LegacyNoticeDialog() {\n"
+                "    LegacyNoticeContent(picker = { QrPairingSheet() })\n"
+                "}\n"
+            ),
+            f"{app_ui}/ViewportHudOverlay.kt": "@Composable fun ViewportHudOverlay() {}\n",
+            f"{wt_ui}/ScriptDebugConsoleSheet.kt": "@Composable fun ScriptDebugConsoleSheet() {}\n",
+            f"{wt_ui}/LegacyWorldToolSheet.kt": "@Composable fun LegacyWorldToolSheet() {}\n",
+        }
+        base_catalog = {
+            "androidOverlays": [
+                {"id": "qr-pairing-sheet", "androidSource": "QrPairingSheet.kt"},
+                {"id": "resident-pass-sheet", "androidSource": "ResidentPassSheet.kt"},
+                {"id": "script-debug-console-sheet", "androidSource": "ScriptDebugConsoleSheet.kt"},
+            ]
+        }
+        base_allowlist = {
+            "viewportAndHudPrimitives": [
+                {"androidSource": "ViewportHudOverlay.kt", "reason": "HUD overlay"},
+            ],
+            "legacyNonArchetypeOverlays": [
+                {"androidSource": "LegacyNoticeDialog.kt", "reason": "Legacy dialog"},
+            ],
+            "legacyArchetypeExemptions": [
+                {"androidSource": "ScriptDebugConsoleSheet.kt", "reason": "Pending migration"},
+            ],
+        }
+        base_feature_allowlist = {
+            "viewportAndHudPrimitives": [],
+            "legacyNonArchetypeOverlays": [
+                {
+                    "androidSource": "LegacyWorldToolSheet.kt",
+                    "repoPath": f"{wt_ui}/LegacyWorldToolSheet.kt",
+                    "reason": "Pre-existing feature module overlay",
+                }
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            self.assertEqual(
+                find_overlay_allowlist_parity_violations(
+                    repo_root,
+                    base_sources,
+                    screen_catalog=base_catalog,
+                    overlay_allowlist=base_allowlist,
+                    feature_module_allowlist=base_feature_allowlist,
+                ),
+                [],
+            )
+
+            # 1. Un-allowlisted non-archetype overlays in app/ and feature-world-tools/ must fail.
+            unallowlisted_sources = dict(base_sources)
+            unallowlisted_sources[f"{app_ui}/SneakyNewSheet.kt"] = (
+                "@Composable fun SneakyNewSheet() { ThemedDialog {} }\n"
+            )
+            unallowlisted_sources[f"{wt_ui}/SneakyFeatureDialog.kt"] = (
+                "@Composable fun SneakyFeatureDialog() { ThemedDialog {} }\n"
+            )
+            unallowlisted_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                unallowlisted_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("SneakyNewSheet.kt" in v and "un-allowlisted" in v for v in unallowlisted_violations),
+                unallowlisted_violations,
+            )
+            self.assertTrue(
+                any("SneakyFeatureDialog.kt" in v and "un-allowlisted" in v for v in unallowlisted_violations),
+                unallowlisted_violations,
+            )
+
+            # 2. Duplicate entry in both screen-catalog.json and android-overlay-allowlist.json must fail.
+            dup_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [
+                    *base_allowlist["legacyNonArchetypeOverlays"],
+                    {"androidSource": "ResidentPassSheet.kt", "reason": "Duplicate"},
+                ],
+            }
+            dup_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=dup_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("ResidentPassSheet.kt" in v and "both" in v for v in dup_violations),
+                dup_violations,
+            )
+
+            # 3. Missing allowlist file must fail.
+            missing_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [
+                    *base_allowlist["legacyNonArchetypeOverlays"],
+                    {"androidSource": "DeletedOverlayDialog.kt", "reason": "Missing"},
+                ],
+            }
+            missing_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=missing_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("DeletedOverlayDialog.kt" in v and "not found" in v for v in missing_violations),
+                missing_violations,
+            )
+
+            # 4. Stale legacyNonArchetypeOverlays and legacyArchetypeExemptions entries must fail.
+            migrated_sources = dict(base_sources)
+            migrated_sources[f"{app_ui}/LegacyNoticeDialog.kt"] = (
+                "@Composable fun LegacyNoticeDialog() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}\n"
+                "}\n"
+            )
+            migrated_sources[f"{wt_ui}/ScriptDebugConsoleSheet.kt"] = (
+                "@Composable fun ScriptDebugConsoleSheet() {\n"
+                "    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER) {}\n"
+                "}\n"
+            )
+            stale_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                migrated_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=base_feature_allowlist,
+            )
+            self.assertTrue(
+                any("LegacyNoticeDialog.kt" in v and "stale legacyNonArchetypeOverlays" in v for v in stale_violations),
+                stale_violations,
+            )
+            self.assertTrue(
+                any(
+                    "ScriptDebugConsoleSheet.kt" in v and "stale legacyArchetypeExemptions" in v
+                    for v in stale_violations
+                ),
+                stale_violations,
+            )
+
+            # 5. migratedPendingUpstreamRemoval allows a migrated mirrored entry until upstream sync,
+            #    but rejects unmigrated entries and stale entries once upstream removes them.
+            ack_feature_allowlist = {
+                **base_feature_allowlist,
+                "migratedPendingUpstreamRemoval": [
+                    {
+                        "androidSource": "LegacyNoticeDialog.kt",
+                        "repoPath": f"{app_ui}/LegacyNoticeDialog.kt",
+                    },
+                    {
+                        "androidSource": "ScriptDebugConsoleSheet.kt",
+                        "repoPath": f"{wt_ui}/ScriptDebugConsoleSheet.kt",
+                    },
+                ],
+            }
+            self.assertEqual(
+                find_overlay_allowlist_parity_violations(
+                    repo_root,
+                    migrated_sources,
+                    screen_catalog=base_catalog,
+                    overlay_allowlist=base_allowlist,
+                    feature_module_allowlist=ack_feature_allowlist,
+                ),
+                [],
+            )
+            unmigrated_ack_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                base_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=base_allowlist,
+                feature_module_allowlist=ack_feature_allowlist,
+            )
+            self.assertTrue(
+                any(
+                    "LegacyNoticeDialog.kt" in v and "does not use AdaptiveSheetArchetype yet" in v
+                    for v in unmigrated_ack_violations
+                ),
+                unmigrated_ack_violations,
+            )
+            upstream_synced_allowlist = {
+                **base_allowlist,
+                "legacyNonArchetypeOverlays": [],
+            }
+            stale_ack_violations = find_overlay_allowlist_parity_violations(
+                repo_root,
+                migrated_sources,
+                screen_catalog=base_catalog,
+                overlay_allowlist=upstream_synced_allowlist,
+                feature_module_allowlist=ack_feature_allowlist,
+            )
+            self.assertTrue(
+                any(
+                    "LegacyNoticeDialog.kt" in v and "stale migratedPendingUpstreamRemoval" in v
+                    for v in stale_ack_violations
+                ),
+                stale_ack_violations,
+            )
 
     def test_rigid_adaptive_row_violations_flags_unwrapped_rows_and_allows_adaptive_primitives(
         self,

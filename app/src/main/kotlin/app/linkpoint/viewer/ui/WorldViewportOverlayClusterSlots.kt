@@ -127,6 +127,21 @@ internal fun WorldScreenState.WorldHopItineraryClusterSlot(
                 },
                 maxWidth = effectiveMaxWidth,
                 scale = hudOverlayLayout.hopItineraryScale,
+                displayStopOverride = minimapClusters.hopItineraryState.activeDisplayStop,
+                onHuntPrim = { stop ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    val _ = host.hopItineraryController.armHuntPrimSearch(stopId = stop.id, explicitTrigger = true)
+                    val dockedOpener = onOpenDockedPane
+                    if (isSplitCockpitDocked && dockedOpener != null) {
+                        dockedOpener(SplitCockpitPane.OBJECTS)
+                    } else {
+                        onOpenMoreDestination("AREA_SEARCH")
+                    }
+                },
+                onTogglePrizeClaimed = { stop ->
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.hopItineraryController.toggleStopPrizeClaimed(activeHopItinerary.id, stop.id)
+                },
             )
         } else {
             Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.HOP_ITINERARY)

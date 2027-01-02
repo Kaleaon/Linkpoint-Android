@@ -156,6 +156,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Il blocco rigido del limite di spesa è attivo al pagamento.</string>
     <string name="commerce_wishlist_buy_tour_started">Tour acquisti avviato con %1$d tappe</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Pulisci demo (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Pulisci demo</string>
     <string name="commerce_wishlist_close_cd">Chiudi lista acquisti</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Confronta demo</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Il blocco rigido del limite giornaliero è attivo al pagamento.</string>
@@ -171,6 +173,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Scollega demo</string>
     <string name="commerce_wishlist_empty_body">Fissa venditori dal mondo o da Ricerca area per confrontare demo, monitorare la spesa prevista e avviare un tour acquisti.</string>
     <string name="commerce_wishlist_empty_title">Nessun venditore fissato</string>
+    <string name="commerce_wishlist_expiring_soon_title">In scadenza</string>
     <string name="commerce_wishlist_launch_buy_tour">Avvia tour acquisti (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Collega demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Hai appena acquistato \"%1$s\". Segnarlo come Acquistato nella lista acquisti?</string>
@@ -183,6 +186,9 @@
     <string name="commerce_wishlist_planned_total">%1$s previsti</string>
     <string name="commerce_wishlist_price_less">%1$s in meno</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Ricorda</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Attiva le notifiche per programmare promemoria offerte.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Promemoria offerta impostato per %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Rimuovi %1$s dalla lista</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Autonomia stim. del saldo: %1$d giorno</item>
@@ -194,6 +200,9 @@
         <item quantity="many">Riduce l\'autonomia del saldo di %1$d giorni (%2$d rimasti)</item>
         <item quantity="other">Riduce l\'autonomia del saldo di %1$d giorni (%2$d rimasti)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Offerta terminata</string>
+    <string name="commerce_wishlist_sale_ends_in">Termina tra %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Scadenza offerta</string>
     <string name="commerce_wishlist_teleport_cd">Teletrasportati a %1$s</string>
     <string name="commerce_wishlist_title">Lista acquisti</string>
     <string name="commerce_wishlist_today_spent">Oggi: %1$s</string>

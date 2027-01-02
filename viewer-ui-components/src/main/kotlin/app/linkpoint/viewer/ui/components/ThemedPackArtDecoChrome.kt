@@ -1,7 +1,15 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -14,9 +22,57 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.MAX_PALETTE_SHIMMER_SPEED
+import app.linkpoint.viewer.theme.MIN_PALETTE_SHIMMER_SPEED
 import app.linkpoint.viewer.theme.MetallicEffect
+import app.linkpoint.viewer.theme.ShimmerEffect
+import kotlin.math.roundToInt
+
+/**
+ * Resolves the specular shimmer sweep phase (`0f..1f`) for Art Deco metallic chrome.
+ *
+ * Returns a static `0f` [State] without allocating an infinite transition whenever shimmer is
+ * disabled, the surface is unfocused, reduced motion is active, high contrast is active, or
+ * [LocalDecorativeMotionAllowed] is `false`.
+ */
+@Composable
+internal fun rememberArtDecoShimmerPhase(
+    style: ArtDecoMetallicStyle,
+    isFocused: Boolean = true,
+): State<Float> {
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
+    val shouldAnimate = style.shimmerEnabled &&
+        isFocused &&
+        !highContrast &&
+        AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+            requested = true,
+            reducedMotion = reducedMotion,
+            decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+        )
+    if (!shouldAnimate) {
+        return remember { mutableFloatStateOf(0f) }
+    }
+    val durationMillis = (style.shimmerSpeed.coerceIn(MIN_PALETTE_SHIMMER_SPEED, MAX_PALETTE_SHIMMER_SPEED) * 1000f)
+        .roundToInt()
+        .coerceAtLeast(500)
+    val transition = rememberInfiniteTransition(label = "art_deco_shimmer")
+    return transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = durationMillis,
+                easing = LinearEasing,
+            ),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "art_deco_shimmer_phase",
+    )
+}
 
 /**
  * Resolves a separate [ArtDecoMetallicStyle] calibrated against [topSurfaceBackground] (composited
@@ -31,6 +87,7 @@ fun resolveArtDecoSteppedFrameTopStyle(
     isFocused: Boolean,
     surfaceBackground: Color,
     topSurfaceBackground: Color?,
+    shimmer: ShimmerEffect? = null,
 ): ArtDecoMetallicStyle? {
     val specifiedTop = topSurfaceBackground?.takeIf { it != Color.Unspecified } ?: return null
     val specifiedBody = surfaceBackground.takeIf { it != Color.Unspecified }
@@ -47,6 +104,7 @@ fun resolveArtDecoSteppedFrameTopStyle(
         highContrast = highContrast,
         isFocused = isFocused,
         surfaceBackground = effectiveTop,
+        shimmer = shimmer,
     )
 }
 
@@ -69,8 +127,10 @@ fun Modifier.artDecoSteppedFrame(
     drawOuterPerimeter: Boolean = true,
     topStyle: ArtDecoMetallicStyle? = null,
     topZoneHeight: Dp = 0.dp,
+    shimmerPhase: () -> Float = { 0f },
 ): Modifier = drawWithContent {
     drawContent()
+    val phase = if (style.shimmerEnabled || topStyle?.shimmerEnabled == true) shimmerPhase() else 0f
     drawArtDecoSteppedFrame(
         style = style,
         outerStrokeWidth = outerStrokeWidth,
@@ -81,6 +141,7 @@ fun Modifier.artDecoSteppedFrame(
         drawOuterPerimeter = drawOuterPerimeter,
         topStyle = topStyle,
         topZoneHeight = topZoneHeight,
+        shimmerPhase = phase,
     )
 }
 
@@ -107,10 +168,19 @@ fun Modifier.artDecoSteppedFrame(
     surfaceBackground: Color = MaterialTheme.colorScheme.surface,
     topSurfaceBackground: Color? = null,
     topZoneHeight: Dp = 0.dp,
+    shimmer: ShimmerEffect? = LocalLinkpoint.current.shimmer,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
+    val style = remember(
+        metallic,
+        shimmer,
+        fallbackAccent,
+        reducedMotion,
+        highContrast,
+        isFocused,
+        surfaceBackground,
+    ) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
@@ -118,10 +188,12 @@ fun Modifier.artDecoSteppedFrame(
             highContrast = highContrast,
             isFocused = isFocused,
             surfaceBackground = surfaceBackground,
+            shimmer = shimmer,
         )
     }
     val topStyle = remember(
         metallic,
+        shimmer,
         fallbackAccent,
         reducedMotion,
         highContrast,
@@ -137,8 +209,13 @@ fun Modifier.artDecoSteppedFrame(
             isFocused = isFocused,
             surfaceBackground = surfaceBackground,
             topSurfaceBackground = topSurfaceBackground,
+            shimmer = shimmer,
         )
     }
+    val shimmerPhaseState = rememberArtDecoShimmerPhase(
+        style = style,
+        isFocused = isFocused,
+    )
     return artDecoSteppedFrame(
         style = style,
         outerStrokeWidth = outerStrokeWidth,
@@ -149,6 +226,7 @@ fun Modifier.artDecoSteppedFrame(
         drawOuterPerimeter = drawOuterPerimeter,
         topStyle = topStyle,
         topZoneHeight = topZoneHeight,
+        shimmerPhase = { shimmerPhaseState.value },
     )
 }
 
@@ -162,6 +240,7 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     drawOuterPerimeter: Boolean = true,
     topStyle: ArtDecoMetallicStyle? = null,
     topZoneHeight: Dp = 0.dp,
+    shimmerPhase: Float = 0f,
 ) {
     val w = size.width
     val h = size.height
@@ -171,9 +250,9 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val hasDistinctTopStyle = topStyle != null && topStyle != style
     val splitY = if (hasDistinctTopStyle) topZoneHeight.toPx().coerceIn(0f, h) else 0f
-    val bodyBrush = style.strokeBrush(size)
+    val bodyBrush = style.strokeBrush(size, shimmerPhase)
     val topBrush = if (hasDistinctTopStyle) {
-        topStyle.strokeBrush(Size(w, splitY.coerceAtLeast(1f)))
+        topStyle.strokeBrush(Size(w, splitY.coerceAtLeast(1f)), shimmerPhase)
     } else {
         bodyBrush
     }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,16 +58,20 @@ import app.linkpoint.viewer.IncidentEvidenceTarget
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -830,6 +836,98 @@ class IncidentEvidenceLockerComposeTest {
             1,
             thumbLoadCount.get(),
         )
+    }
+
+    @Test
+    fun sceneCaptionScrim_flattensToOpaqueFillUnderFlatWireframeChromeAndPreservesGradientOtherwise() {
+        val translucentScrimBottom = Color(0xFF141820).copy(alpha = 0.92f)
+
+        val defaultScrim = resolveIncidentEvidenceSceneCaptionScrim(
+            scrimBottomColor = translucentScrimBottom,
+        )
+        assertNull(defaultScrim.flatFillColor)
+        assertEquals(
+            listOf(Color.Transparent, translucentScrimBottom),
+            defaultScrim.gradientStops,
+        )
+
+        val flatScrim = resolveIncidentEvidenceSceneCaptionScrim(
+            scrimBottomColor = translucentScrimBottom,
+            useFlatWireframeChrome = true,
+        )
+        val expectedOpaque = translucentScrimBottom.copy(alpha = 1f)
+        assertNotNull(flatScrim.flatFillColor)
+        assertEquals(1f, flatScrim.flatFillColor!!.alpha, 0f)
+        assertEquals(expectedOpaque, flatScrim.flatFillColor)
+        assertEquals(listOf(expectedOpaque, expectedOpaque), flatScrim.gradientStops)
+
+        val contrastFailures = mutableListOf<String>()
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+            val scrimBottom = cs.surface.copy(alpha = 0.92f)
+            val resolved = resolveIncidentEvidenceSceneCaptionScrim(
+                scrimBottomColor = scrimBottom,
+                useFlatWireframeChrome = true,
+            )
+            val flatFill = resolved.flatFillColor
+            if (flatFill == null || flatFill.alpha != 1f) {
+                contrastFailures += "${palette.key}: expected opaque flat fill"
+                continue
+            }
+            val ratio = ColorContrast.contrastRatio(cs.onSurface, flatFill)
+            if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                contrastFailures += "${palette.key}: onSurface contrast $ratio < ${ColorContrast.WCAG_AA_TEXT}"
+            }
+        }
+        assertTrue(
+            "Brutalist scene caption scrim contrast failures:\n${contrastFailures.joinToString("\n")}",
+            contrastFailures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun frozenSceneCard_rendersCaptionScrimInBrutalistLayoutPack() {
+        val store = IncidentEvidenceLockerStore(
+            rootDir = tempFolder.newFolder("evidence-brutalist"),
+            clockMs = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val accountScope = "agent-brutalist"
+        val created = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                position = Vec3(128f, 64f, 25f),
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Brutalist flat scrim check",
+                details = "Verifies opaque flat caption scrim renders cleanly",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                IncidentEvidenceLockerSheetBody(
+                    store = store,
+                    accountScope = accountScope,
+                    initialSelectedId = created.id,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_scene_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("evidence_locker_scene_caption_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Sandcastle Central", substring = true).assertIsDisplayed()
     }
 
     @Test

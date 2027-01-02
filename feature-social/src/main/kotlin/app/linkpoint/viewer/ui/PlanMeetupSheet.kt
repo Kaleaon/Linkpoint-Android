@@ -524,7 +524,6 @@ private fun AvailabilityHeatmapCard(
     historyEnabled: Boolean,
     onSelectHour: (Int) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
@@ -534,6 +533,7 @@ private fun AvailabilityHeatmapCard(
             .fillMaxWidth()
             .testTag("plan_meetup_heatmap_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -621,6 +621,7 @@ private fun AvailabilityHeatmapCard(
                         border = look.borderStroke(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.60f)),
                         modifier = Modifier.testTag("plan_meetup_callout_badge"),
                     ) {
+                        val badgeCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -630,7 +631,7 @@ private fun AvailabilityHeatmapCard(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(look.hudStatusIndicatorShape)
-                                    .background(cs.primary),
+                                    .background(badgeCs.primary),
                             )
                             Text(
                                 text = stringResource(
@@ -639,7 +640,7 @@ private fun AvailabilityHeatmapCard(
                                     summary.totalFriends,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
+                                color = badgeCs.primary,
                             )
                         }
                     }
@@ -882,6 +883,7 @@ private fun OverlapWindowCard(
             .fillMaxWidth()
             .semantics { selected = isSelected },
     ) {
+        val cardCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -895,7 +897,7 @@ private fun OverlapWindowCard(
                     text = "$dayShort $localStart – $localEnd",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = cardCs.onSurface,
                 )
                 Text(
                     text = stringResource(
@@ -907,7 +909,7 @@ private fun OverlapWindowCard(
                         confidenceLabel,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = cardCs.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(density.listSpacing))
@@ -918,7 +920,7 @@ private fun OverlapWindowCard(
                     LinkpointIcons.Status.RadioUnchecked
                 },
                 contentDescription = null,
-                tint = if (isSelected) cs.primaryContainer else cs.outline,
+                tint = if (isSelected) cardCs.primaryContainer else cardCs.outline,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -938,7 +940,6 @@ private fun MeetupEventReadyKitCard(
     onPickOutfit: () -> Unit,
     onPickLookPreset: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val noneLabel = stringResource(FeatureSocialR.string.social_meetup_kit_none)
 
@@ -947,6 +948,7 @@ private fun MeetupEventReadyKitCard(
             .fillMaxWidth()
             .testTag("plan_meetup_ready_kit_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),

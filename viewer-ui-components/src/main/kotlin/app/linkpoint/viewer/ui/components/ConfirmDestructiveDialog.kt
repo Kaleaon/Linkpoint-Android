@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
 /**
  * Standard modal confirmation dialog for irreversible server, session, credential,
  * or cache-root destructive actions. Renders through [ThemedDialog] and [ThemedButton]
@@ -29,19 +30,11 @@ fun ConfirmDestructiveDialog(
     confirmTestTag: String = "confirm_destructive_confirm",
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val buttonMinWidth = if (currentEffectiveFontScale() >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD) {
         140.dp
     } else {
         120.dp
     }
-    val destructiveContent = ColorContrast.bestOnColor(
-        container = cs.error,
-        preferred = cs.onError,
-        alternate = cs.onSurface,
-        minRatio = look.textFloor,
-    )
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
@@ -68,6 +61,13 @@ fun ConfirmDestructiveDialog(
         },
         confirmButton = {
             val contentCs = MaterialTheme.colorScheme
+            val contentLook = LocalLinkpointLook.current
+            val destructiveContent = ColorContrast.bestOnColor(
+                container = contentCs.error,
+                preferred = contentCs.onError,
+                alternate = contentCs.onSurface,
+                minRatio = contentLook.textFloor,
+            )
             ThemedButton(
                 onClick = onConfirm,
                 variant = ThemedButtonVariant.PRIMARY,
