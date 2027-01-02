@@ -280,6 +280,7 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -292,9 +293,8 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
             'import java.io.File\n'
             'class SyntheticAllowlistedScraperTest {\n'
             '    fun check() {\n'
-            '        val appName = R.string.app_name\n'
             '        val src = File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()\n'
-            '        src.contains("WorldScreen") && appName != 0\n'
+            '        src.contains("WorldScreen")\n'
             '    }\n'
             '    // Extra scraping check\n'
             '    fun extra() { "".contains("x") }\n'
@@ -311,6 +311,7 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -319,8 +320,7 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
         target_test = fixture / rel_path
         target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
-            "package app.linkpoint.viewer\n"
-            "class MigratedTest { fun ok(): Int = R.string.app_name }\n",
+            "package app.linkpoint.viewer\nclass MigratedTest { fun ok() {} }\n",
             encoding="utf-8",
         )
 
@@ -332,6 +332,10 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
         )
+        self._register_synthetic_stranded_app_test(
+            fixture,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt",
+        )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
@@ -339,12 +343,10 @@ class CheckRepoGuardrailsTest(CheckRepoGuardrailsTestBase):
             'import java.nio.file.Files\n'
             'class XmlAndShaderAssetTest {\n'
             '    fun check() {\n'
-            '        val appName = R.string.app_name\n'
             '        File("src/main/res/values/strings.xml").readText()\n'
             '        File("build.gradle.kts").readLines()\n'
             '        Files.readString(File(".github/workflows/publish.yml").toPath())\n'
             '        File("materials/lit.mat").readText()\n'
-            '        require(appName != 0)\n'
             '    }\n'
             '}\n',
             encoding="utf-8",

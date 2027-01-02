@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -952,8 +953,9 @@ private fun CompanionSoundLslBanner(
                 color = cs.onSurface,
             )
             Text(
-                text = stringResource(
-                    R.string.upload_sound_studio_lsl_banner_summary,
+                text = pluralStringResource(
+                    R.plurals.upload_sound_studio_lsl_banner_summary,
+                    state.chunkNames.size,
                     state.linkedUuidCount,
                     state.chunkNames.size,
                 ),

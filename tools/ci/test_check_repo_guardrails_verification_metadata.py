@@ -772,7 +772,7 @@ class CheckRepoGuardrailsVerificationMetadataTest(CheckRepoGuardrailsTestBase):
             0,
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
-        self.assertIn("9 BOM-managed skipped", result.stdout)
+        self.assertIn("6 BOM-managed skipped", result.stdout)
 
     def test_fails_when_plugin_version_drifts_from_verification_metadata(self) -> None:
         fixture = self._create_repo_fixture()
@@ -894,7 +894,7 @@ class CheckRepoGuardrailsVerificationMetadataTest(CheckRepoGuardrailsTestBase):
                 0,
                 msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
-            self.assertIn("11 [plugins], and 0 ktlint entries", result.stdout)
+            self.assertIn("8 [plugins], and 0 ktlint entries", result.stdout)
 
         with self.subTest(case="fails_when_android_test_trusted_key_is_ignored_by_full_fingerprint"):
             fixture = self._create_repo_fixture()

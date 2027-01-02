@@ -474,3 +474,13 @@ class CheckRepoGuardrailsTestBase(unittest.TestCase):
         payload["classCount"] = len(timings)
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    def _register_synthetic_stranded_app_test(self, fixture: Path, rel_path: str) -> None:
+        # Synthetic app tests created by these fixture cases reference no :app
+        # declaration, so register them in the fixture's stranded allowlist;
+        # the cases exercise source-scraping rules, not stranded-test rules.
+        allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        allowlist_path.write_text(
+            allowlist_path.read_text(encoding="utf-8") + f"{rel_path}\n",
+            encoding="utf-8",
+        )
