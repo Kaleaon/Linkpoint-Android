@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
+import app.linkpoint.viewer.ui.components.LiquidGlassCanvasFrameCache
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
@@ -86,6 +87,7 @@ internal fun DrawScope.drawOffScreenVoiceCaptionPills(
     aquaShadow: Color = Color.Unspecified,
     aquaIsLight: Boolean = false,
     glassEnabled: Boolean = true,
+    liquidGlassFrameCache: LiquidGlassCanvasFrameCache? = null,
 ) {
     if (pills.isEmpty() || size.width <= 0f || size.height <= 0f) return
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
@@ -284,6 +286,7 @@ internal fun DrawScope.drawOffScreenVoiceCaptionPills(
                             isLight = frostedIsLight,
                             glassEnabled = glassEnabled,
                             borderWidthPx = borderWidthPx,
+                            drawCache = liquidGlassFrameCache,
                         )
                     } else {
                         drawMacAquaPorcelainCanvasFrame(
