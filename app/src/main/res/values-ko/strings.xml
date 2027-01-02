@@ -1737,6 +1737,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">이 번들에는 복사 불가 항목이 포함되어 있으며 %1$s에게 전송하면 인벤토리에서 영구적으로 제거됩니다.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">복사 불가 선물 전송 확인</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">복사 불가 항목 포함 — 수신자 1명으로 제한됩니다.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">전송이 완료될 때까지 복사 불가 항목을 보호하기 위해 임시 폴더가 인벤토리에 유지됩니다.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">전송하려면 추가 수신자를 제거하거나 복사 불가 항목 선택을 해제하세요.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">짧은 인사말을 입력하세요…</string>
     <string name="inventory_gift_bundle_notecard_title_default">선물 쪽지</string>
@@ -1750,9 +1751,14 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s 제거</string>
     <string name="inventory_gift_bundle_result_cancelled">전송이 취소되었습니다. 임시 폴더가 유지되었습니다.</string>
     <string name="inventory_gift_bundle_result_failed">선물 번들 전송에 실패했습니다. 임시 폴더가 삭제되지 않았습니다.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">임시 폴더를 휴지통으로 이동했습니다.</string>
     <plurals name="inventory_gift_bundle_result_partial">
         <item quantity="other">%2$d명 중 %1$d명에게 전송했습니다. 재시도할 수 있도록 임시 폴더를 유지했습니다.</item>
     </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">휴지통으로 이동할 수 없어 임시 폴더가 인벤토리에 유지되었습니다.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">선물 폴더가 인벤토리에 유지되었습니다.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">이 그리드에는 휴지통 폴더가 없어 임시 폴더가 인벤토리에 유지되었습니다.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">전송이 완료될 때까지 복사 불가 항목을 보호하기 위해 임시 폴더가 인벤토리에 유지되었습니다.</string>
     <string name="inventory_gift_bundle_section_items">항목 및 권한</string>
     <string name="inventory_gift_bundle_section_package">선물 패키지</string>
     <string name="inventory_gift_bundle_section_recipients">수신자 (%1$d)</string>
