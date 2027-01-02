@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -225,65 +226,65 @@ fun GroupLandTierContributionCard(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            ThemedTextField(
-                value = contributionInput,
-                onValueChange = { updated ->
-                    contributionInput = updated
-                    validationError = null
-                    submissionError = null
-                    statusMessage = null
-                },
-                label = { Text(stringResource(FeatureSocialR.string.group_land_your_contribution_label)) },
-                singleLine = true,
-                isError = validationError != null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointFieldError(validationError)
-                    .testTag("group_land_contribution_input"),
-            )
-            ThemedButton(
-                onClick = {
-                    val parsed = contributionInput.trim().toIntOrNull()
-                    if (parsed == null || parsed < 0) {
-                        validationError = invalidMsg
+        AdaptiveInputActionRow(
+            rowVerticalAlignment = Alignment.Bottom,
+            input = { fieldModifier ->
+                ThemedTextField(
+                    value = contributionInput,
+                    onValueChange = { updated ->
+                        contributionInput = updated
+                        validationError = null
                         submissionError = null
                         statusMessage = null
-                    } else {
-                        when (onApplyContribution(parsed)) {
-                            GroupContributionResult.Submitted -> {
-                                validationError = null
-                                submissionError = null
-                                statusMessage = savedMsg
-                            }
+                    },
+                    label = { Text(stringResource(FeatureSocialR.string.group_land_your_contribution_label)) },
+                    singleLine = true,
+                    isError = validationError != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = fieldModifier
+                        .linkpointFieldError(validationError)
+                        .testTag("group_land_contribution_input"),
+                )
+            },
+            action = { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        val parsed = contributionInput.trim().toIntOrNull()
+                        if (parsed == null || parsed < 0) {
+                            validationError = invalidMsg
+                            submissionError = null
+                            statusMessage = null
+                        } else {
+                            when (onApplyContribution(parsed)) {
+                                GroupContributionResult.Submitted -> {
+                                    validationError = null
+                                    submissionError = null
+                                    statusMessage = savedMsg
+                                }
 
-                            GroupContributionResult.InvalidAmount -> {
-                                validationError = invalidMsg
-                                submissionError = null
-                                statusMessage = null
-                            }
+                                GroupContributionResult.InvalidAmount -> {
+                                    validationError = invalidMsg
+                                    submissionError = null
+                                    statusMessage = null
+                                }
 
-                            GroupContributionResult.NotConnected -> {
-                                validationError = null
-                                submissionError = offlineMsg
-                                statusMessage = null
+                                GroupContributionResult.NotConnected -> {
+                                    validationError = null
+                                    submissionError = offlineMsg
+                                    statusMessage = null
+                                }
                             }
                         }
-                    }
-                },
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("group_land_contribution_apply"),
-            ) {
-                Text(stringResource(FeatureSocialR.string.group_land_apply_button))
-            }
-        }
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = buttonModifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_land_contribution_apply"),
+                ) {
+                    Text(stringResource(FeatureSocialR.string.group_land_apply_button))
+                }
+            },
+        )
 
         val errorText = validationError ?: submissionError
         if (errorText != null) {

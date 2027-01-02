@@ -168,7 +168,7 @@
         <item quantity="other">%1$d枚をPictures/Linkpointに保存しました</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">コンタクトシートを保存しました: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">SLフォトアルバムへアップロードするには、アップロード対応グリッドに接続してください。</string>
+    <string name="contact_sheet_status_upload_unavailable">SL フォトアルバムへアップロードするには、アップロードに対応したリージョンに接続してください。</string>
     <string name="contact_sheet_status_uploaded_sl">コンタクトシートをSLフォトアルバムにアップロードしました。</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">入れ替え</string>

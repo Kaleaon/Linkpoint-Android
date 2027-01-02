@@ -1224,6 +1224,17 @@ class DesktopChromeComposeRobolectricPart5Test : DesktopChromeComposeRobolectric
                 "Dock button ${buttonId.id} right (${buttonBounds.right}) clipped outside dock right (${dockBounds.right})",
                 buttonBounds.right <= dockBounds.right + 1.dp,
             )
+            val iconBounds = composeRule.onNodeWithTag("desktop_dock_icon_${buttonId.id}", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Dock button ${buttonId.id} icon width (${iconBounds.width}) must be positive",
+                iconBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Dock button ${buttonId.id} icon (${iconBounds.left}..${iconBounds.right}) must sit within button (${buttonBounds.left}..${buttonBounds.right})",
+                iconBounds.left >= buttonBounds.left - 1.dp && iconBounds.right <= buttonBounds.right + 1.dp,
+            )
         }
         composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertDoesNotExist()
@@ -1242,6 +1253,54 @@ class DesktopChromeComposeRobolectricPart5Test : DesktopChromeComposeRobolectric
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopTaskbar_activeDockButtonsRenderCheckmarkAndLeadingIconWithoutDuplicateSemantics() {
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.FLY || btn.id == DesktopDockButtonId.SUN) {
+                btn.copy(active = true)
+            } else {
+                btn
+            }
+        }
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(modifier = Modifier.size(width = 1024.dp, height = 160.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
+                                dockButtons = dockButtons,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (activeId in listOf(DesktopDockButtonId.FLY, DesktopDockButtonId.SUN)) {
+            val checkBounds = composeRule.onNodeWithTag("desktop_dock_active_${activeId.id}", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val iconNode = composeRule.onNodeWithTag("desktop_dock_icon_${activeId.id}", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val iconBounds = iconNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Active checkmark (${checkBounds.right}) must precede leading icon (${iconBounds.left}) on ${activeId.id}",
+                checkBounds.right <= iconBounds.left + 1.dp,
+            )
+            assertFalse(
+                "Decorative dock icon ${activeId.id} must not expose duplicate contentDescription",
+                SemanticsProperties.ContentDescription in iconNode.fetchSemanticsNode().config,
+            )
+        }
     }
 
     @Test
