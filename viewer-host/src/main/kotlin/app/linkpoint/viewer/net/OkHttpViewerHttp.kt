@@ -570,20 +570,24 @@ class OkHttpViewerHttp @JvmOverloads constructor(
                                 !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
                             }
                         }
-                        if (currentMethod == "POST" && hopResult.status in setOf(301, 302, 303)) {
-                            // A cap POST must never silently become a bodyless GET
-                            // (curl's default, which breaks LLSD cap calls). Same-host
-                            // same-port redirects (incl. http:80 -> https:443 proxy upgrades)
-                            // preserve method and body like 307/308; cross-host or cross-port
+                        if (EndpointPolicy.isStateChangingMethod(currentMethod) && hopResult.status in setOf(301, 302, 303)) {
+                            // A state-changing cap mutation must never silently become a bodyless GET
+                            // (curl's default, which breaks LLSD/AIS/Marketplace cap calls). Same-origin
+                            // redirects and same-host http -> https proxy upgrades (matching port or
+                            // http:80 -> https:443) preserve method and body like 307/308; cross-origin
                             // ones are an error the caller can retry against the original URL.
-                            if (!sameHost || (!samePort && !sameHostDefaultUpgrade)) {
+                            val sameHostMatchingPortUpgrade = sameHost &&
+                                currentUri.scheme.equals("http", ignoreCase = true) &&
+                                nextUri.scheme.equals("https", ignoreCase = true) &&
+                                samePort
+                            if (!isSameOrigin(currentUri, nextUri) && !sameHostMatchingPortUpgrade && !sameHostDefaultUpgrade) {
                                 throw IOException(
-                                    "Blocked cross-origin HTTP ${hopResult.status} redirect for POST " +
+                                    "Blocked cross-origin HTTP ${hopResult.status} redirect for $currentMethod " +
                                         "from ${currentUri.host}:$currentPort to ${nextUri.host}:$nextPort; retry the original URL",
                                 )
                             }
                             // preserve currentMethod/currentBody/currentContentType
-                        } else if (hopResult.status == 303 || ((hopResult.status == 301 || hopResult.status == 302) && currentMethod == "POST")) {
+                        } else if (hopResult.status == 303) {
                             currentMethod = "GET"
                             currentBody = null
                             currentContentType = null

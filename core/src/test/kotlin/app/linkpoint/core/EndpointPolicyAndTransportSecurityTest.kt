@@ -132,6 +132,42 @@ class EndpointPolicyAndTransportSecurityTest {
             EndpointPolicy.ALLOW_LOCAL.validateRedirectHop("POST", httpsOrigin, "https://other.example.org/next")
         }
 
+        // All state-changing HTTP mutation methods enforce same-origin redirect rules
+        val mutationMethods = listOf("POST", "PUT", "PATCH", "DELETE", "MOVE", "COPY")
+        for (method in mutationMethods) {
+            assertTrue("Expected $method to be state-changing", EndpointPolicy.isStateChangingMethod(method))
+            assertTrue("Expected ${method.lowercase()} to be state-changing", EndpointPolicy.isStateChangingMethod(method.lowercase()))
+            val _ = assertThrows("Expected HTTPS->HTTP downgrade block for $method", EndpointBlockedException::class.java) {
+                val _ = EndpointPolicy.ALLOW_LOCAL.validateRedirectHop(method, httpsOrigin, "http://login.example.org/next")
+            }
+            val crossHostEx = assertThrows("Expected cross-host block for $method", EndpointBlockedException::class.java) {
+                val _ = EndpointPolicy.ALLOW_LOCAL.validateRedirectHop(method, httpsOrigin, "https://other.example.org/next")
+            }
+            assertTrue(
+                "Expected exception message to mention $method, got ${crossHostEx.message}",
+                crossHostEx.message.orEmpty().contains(method),
+            )
+            // Even when allowHttpsDowngrade is true (e.g. custom grid allowCleartextCaps opt-in),
+            // HTTPS -> HTTP redirects for state-changing methods must still fail the same-origin check.
+            val _ = assertThrows("Expected HTTPS->HTTP block with allowHttpsDowngrade for $method", EndpointBlockedException::class.java) {
+                val _ = EndpointPolicy.ALLOW_LOCAL.validateRedirectUri(
+                    method = method,
+                    currentUri = httpsOrigin,
+                    locationHeader = "http://login.example.org/next",
+                    allowHttpsDowngrade = true,
+                )
+            }
+        }
+        assertFalse(EndpointPolicy.isStateChangingMethod("GET"))
+        assertFalse(EndpointPolicy.isStateChangingMethod("HEAD"))
+        val allowedGetDowngrade = EndpointPolicy.ALLOW_LOCAL.validateRedirectUri(
+            method = "GET",
+            currentUri = httpsOrigin,
+            locationHeader = "http://login.example.org/next",
+            allowHttpsDowngrade = true,
+        )
+        assertEquals(URI("http://login.example.org/next"), allowedGetDowngrade)
+
         // Redirect to loopback blocked under PUBLIC_ONLY
         assertThrows(EndpointBlockedException::class.java) {
             EndpointPolicy.PUBLIC_ONLY.validateRedirectHop("GET", httpsOrigin, "https://127.0.0.1/secret")
@@ -947,6 +983,23 @@ class EndpointPolicyAndTransportSecurityTest {
             }
         }
 
+        // Same-host cross-port and cross-scheme redirects must be blocked for all mutation methods
+        val additionalMutationMethods = listOf("PUT", "PATCH", "DELETE", "MOVE", "COPY")
+        for (method in additionalMutationMethods) {
+            for ((origin, location) in blockedPostRedirects) {
+                val ex = assertThrows(
+                    "Expected $method redirect from $origin to $location to be blocked",
+                    EndpointBlockedException::class.java,
+                ) {
+                    val _ = policy.validateRedirectUri(method, origin, location)
+                }
+                assertTrue(
+                    "Expected blocked $method message to include $method, got ${ex.message}",
+                    ex.message.orEmpty().contains(method),
+                )
+            }
+        }
+
         // Implicit/explicit default ports, matching explicit ports, and http:80 -> https:443 upgrades are permitted
         val allowedPostRedirects = listOf(
             URI("https://sim.example.org/cap/a") to "https://sim.example.org:443/cap/b",
@@ -961,14 +1014,27 @@ class EndpointPolicyAndTransportSecurityTest {
             val resolved = policy.validateRedirectUri("POST", origin, location)
             assertEquals("Expected POST redirect from $origin to $location to resolve", URI(location), resolved)
         }
+        for (method in additionalMutationMethods) {
+            for ((origin, location) in allowedPostRedirects) {
+                val resolved = policy.validateRedirectUri(method, origin, location)
+                assertEquals("Expected $method redirect from $origin to $location to resolve", URI(location), resolved)
+            }
+        }
 
-        // Cross-port GET redirects remain permitted
+        // Cross-port GET and HEAD redirects remain permitted
         val getCrossPortHttps = policy.validateRedirectUri(
             "GET",
             URI("https://sim.example.org/asset/1"),
             "https://sim.example.org:8443/asset/2",
         )
         assertEquals(8443, EndpointPolicy.effectivePort(getCrossPortHttps))
+
+        val headCrossPortHttps = policy.validateRedirectUri(
+            "HEAD",
+            URI("https://sim.example.org/asset/1"),
+            "https://sim.example.org:8443/asset/2",
+        )
+        assertEquals(8443, EndpointPolicy.effectivePort(headCrossPortHttps))
 
         val getCrossPortHttp = policy.validateRedirectUri(
             "GET",

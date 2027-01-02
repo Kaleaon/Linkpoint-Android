@@ -235,9 +235,10 @@ class EndpointPolicy private constructor(
      * 2. No `https` -> `http` scheme downgrade, unless [allowHttpsDowngrade]
      *    (per-grid cleartext opt-in, or a `GET` to Linden Lab's own asset CDN
      *    host, whose official ViewerAsset path is plain HTTP).
-     * 3. No cross-host, cross-scheme, or cross-port redirects on `POST` requests (prevents
-     *    credential forwarding), except same-host `http` -> `https` upgrades with matching
-     *    effective ports or default port 80 -> 443.
+     * 3. No cross-host, cross-scheme, or cross-port redirects on state-changing mutation
+     *    requests (`POST`, `PUT`, `PATCH`, `DELETE`, `MOVE`, `COPY`) (prevents credential and
+     *    body forwarding), except same-host `http` -> `https` upgrades with matching effective
+     *    ports or default port 80 -> 443.
      * 4. Zero-DNS literal host check via [validateHostLiteral].
      */
     fun validateRedirectUri(
@@ -271,7 +272,7 @@ class EndpointPolicy private constructor(
         }
 
         val upperMethod = method.uppercase()
-        if (upperMethod == "POST") {
+        if (isStateChangingMethod(upperMethod)) {
             val currentHost = currentUri.host.orEmpty()
             val currentPort = effectivePort(currentUri)
             val nextPort = effectivePort(resolvedUri)
@@ -279,16 +280,16 @@ class EndpointPolicy private constructor(
             val sameHost = currentHost.equals(nextHost, ignoreCase = true)
             val samePort = currentPort == nextPort
             // Same-host http -> https upgrade (reverse-proxy fronted OpenSim caps)
-            // keeps the POST on the host the capability already pointed at, provided
+            // keeps the mutation on the host the capability already pointed at, provided
             // ports match or upgrade from default HTTP port 80 to HTTPS port 443.
             val sameHostUpgrade = sameHost &&
                 currentScheme == "http" &&
                 scheme == "https" &&
                 (samePort || (currentPort == 80 && nextPort == 443))
-            val sameOriginPost = sameScheme && sameHost && samePort
-            if (!sameOriginPost && !sameHostUpgrade) {
+            val sameOriginMutation = sameScheme && sameHost && samePort
+            if (!sameOriginMutation && !sameHostUpgrade) {
                 throw EndpointBlockedException(
-                    "Blocked cross-origin POST redirect from $currentScheme://$currentHost:$currentPort to $scheme://$nextHost:$nextPort",
+                    "Blocked cross-origin $upperMethod redirect from $currentScheme://$currentHost:$currentPort to $scheme://$nextHost:$nextPort",
                 )
             }
         }
@@ -303,9 +304,10 @@ class EndpointPolicy private constructor(
      * Enforces:
      * 1. Valid `http(s)` scheme with no userinfo.
      * 2. No `https` -> `http` scheme downgrade.
-     * 3. No cross-host, cross-scheme, or cross-port redirects on `POST` requests (prevents
-     *    credential forwarding), except same-host `http` -> `https` upgrades with matching
-     *    effective ports or default port 80 -> 443.
+     * 3. No cross-host, cross-scheme, or cross-port redirects on state-changing mutation
+     *    requests (`POST`, `PUT`, `PATCH`, `DELETE`, `MOVE`, `COPY`) (prevents credential and
+     *    body forwarding), except same-host `http` -> `https` upgrades with matching effective
+     *    ports or default port 80 -> 443.
      * 4. Target host resolves only to addresses permitted by this [EndpointPolicy].
      */
     fun validateRedirectHop(
@@ -320,6 +322,26 @@ class EndpointPolicy private constructor(
     }
 
     companion object {
+        /**
+         * HTTP methods that perform state-changing mutations and require same-origin
+         * redirect enforcement (or same-host `http` -> `https` upgrades with matching
+         * effective ports or default `80 -> 443`).
+         */
+        val STATE_CHANGING_REDIRECT_METHODS: Set<String> = setOf(
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "MOVE",
+            "COPY",
+        )
+
+        /**
+         * Returns true when [method] is an HTTP mutation verb (`POST`, `PUT`, `PATCH`,
+         * `DELETE`, `MOVE`, or `COPY`) subject to same-origin redirect enforcement.
+         */
+        fun isStateChangingMethod(method: String): Boolean = method.uppercase() in STATE_CHANGING_REDIRECT_METHODS
+
         /** Default strict policy: permits only globally routable public IP addresses. */
         val PUBLIC_ONLY: EndpointPolicy = EndpointPolicy(allowLocalProvider = { false })
 

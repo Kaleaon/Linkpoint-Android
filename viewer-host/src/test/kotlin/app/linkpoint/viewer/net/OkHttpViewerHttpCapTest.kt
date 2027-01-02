@@ -342,4 +342,142 @@ class OkHttpViewerHttpCapTest {
             targetServer.stop(0)
         }
     }
+
+    @Test
+    fun okHttpViewerHttpBlocksCrossPortMutationRedirectsAndPreservesSamePortMutations() = runBlocking {
+        val targetHits = java.util.concurrent.atomic.AtomicInteger(0)
+        val receivedRange = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val receivedAccept = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortMethod = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortBody = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val samePortContentType = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+        val targetServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val originServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        try {
+            targetServer.createContext("/target-mutation") { ex ->
+                val _ = targetHits.incrementAndGet()
+                val _ = ex.requestBody.use { it.readBytes() }
+                val body = "unexpected".toByteArray()
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            targetServer.createContext("/target-get") { ex ->
+                receivedRange.set(ex.requestHeaders.getFirst("Range"))
+                receivedAccept.set(ex.requestHeaders.getFirst("Accept"))
+                val body = "asset-slice".toByteArray()
+                ex.sendResponseHeaders(206, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            targetServer.start()
+            val targetPort = targetServer.address.port
+
+            val redirectStatuses = listOf(301, 302, 303, 307, 308)
+            for (status in redirectStatuses) {
+                originServer.createContext("/cross-port-$status") { ex ->
+                    val _ = ex.requestBody.use { it.readBytes() }
+                    ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-mutation")
+                    ex.sendResponseHeaders(status, -1)
+                    ex.close()
+                }
+                originServer.createContext("/same-port-$status") { ex ->
+                    val _ = ex.requestBody.use { it.readBytes() }
+                    ex.responseHeaders.add("Location", "/same-port-final")
+                    ex.sendResponseHeaders(status, -1)
+                    ex.close()
+                }
+            }
+            originServer.createContext("/same-port-final") { ex ->
+                samePortMethod.set(ex.requestMethod)
+                samePortContentType.set(ex.requestHeaders.getFirst("Content-Type"))
+                samePortBody.set(ex.requestBody.use { it.readBytes().toString(Charsets.UTF_8) })
+                val body = "preserved".toByteArray()
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            originServer.createContext("/cross-port-get") { ex ->
+                ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-get")
+                ex.sendResponseHeaders(302, -1)
+                ex.close()
+            }
+            originServer.start()
+            val originPort = originServer.address.port
+
+            val http = OkHttpViewerHttp(endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val llsdPayload = "<llsd><map><key>mutation</key><boolean>1</boolean></map></llsd>"
+            val mutationMethods = listOf("PUT", "PATCH", "DELETE", "MOVE", "COPY")
+
+            // Cross-port redirects for all state-changing methods must throw EndpointBlockedException with zero target hits
+            for (method in mutationMethods) {
+                for (status in redirectStatuses) {
+                    val _ = assertThrowsSuspend<app.linkpoint.core.net.EndpointBlockedException>(
+                        "cross-port $method redirect HTTP $status",
+                    ) {
+                        val _ = http.request(
+                            method = method,
+                            url = "http://127.0.0.1:$originPort/cross-port-$status",
+                            body = llsdPayload.toByteArray(Charsets.UTF_8),
+                            contentType = "application/llsd+xml",
+                        )
+                    }
+                }
+            }
+            // Bodyless DELETE via http.delete() must also be blocked cross-port
+            for (status in redirectStatuses) {
+                val _ = assertThrowsSuspend<app.linkpoint.core.net.EndpointBlockedException>(
+                    "cross-port bodyless DELETE redirect HTTP $status",
+                ) {
+                    val _ = http.delete(url = "http://127.0.0.1:$originPort/cross-port-$status")
+                }
+            }
+            assertEquals("Expected zero requests on target port for blocked cross-port mutation redirects", 0, targetHits.get())
+
+            // Same-origin redirects preserve method, body, and Content-Type across 301/302/303/307/308
+            for (method in mutationMethods) {
+                for (status in redirectStatuses) {
+                    samePortMethod.set(null)
+                    samePortBody.set(null)
+                    samePortContentType.set(null)
+                    val res = http.request(
+                        method = method,
+                        url = "http://127.0.0.1:$originPort/same-port-$status",
+                        body = llsdPayload.toByteArray(Charsets.UTF_8),
+                        contentType = "application/llsd+xml",
+                    )
+                    assertEquals(200, res.status)
+                    assertEquals("preserved", res.text)
+                    assertEquals("Expected $method to be preserved on HTTP $status", method, samePortMethod.get())
+                    assertEquals("Expected body to be preserved for $method on HTTP $status", llsdPayload, samePortBody.get())
+                    assertTrue(
+                        "Expected Content-Type to preserve application/llsd+xml for $method on HTTP $status, got ${samePortContentType.get()}",
+                        samePortContentType.get().orEmpty().startsWith("application/llsd+xml"),
+                    )
+                }
+            }
+
+            // Bodyless DELETE on same-origin 303 must preserve DELETE rather than downgrading to GET
+            samePortMethod.set(null)
+            samePortBody.set(null)
+            val deleteRes = http.delete(url = "http://127.0.0.1:$originPort/same-port-303")
+            assertEquals(200, deleteRes.status)
+            assertEquals("DELETE", samePortMethod.get())
+            assertEquals("", samePortBody.get())
+
+            // Cross-port GET redirects remain allowed and preserve Range and Accept headers
+            val getRes = http.get(
+                url = "http://127.0.0.1:$originPort/cross-port-get",
+                headers = mapOf(
+                    "Range" to "bytes=0-4095",
+                    "Accept" to "application/vnd.ll.mesh",
+                ),
+            )
+            assertEquals(206, getRes.status)
+            assertEquals("asset-slice", getRes.text)
+            assertEquals("bytes=0-4095", receivedRange.get())
+            assertEquals("application/vnd.ll.mesh", receivedAccept.get())
+        } finally {
+            originServer.stop(0)
+            targetServer.stop(0)
+        }
+    }
 }
