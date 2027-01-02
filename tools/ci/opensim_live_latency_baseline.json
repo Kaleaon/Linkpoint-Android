@@ -8,8 +8,8 @@
     "runId": "52238761901"
   },
   "pendingCalibration": {
-    "targetInstrumentationSha256": "4b74cdb6d19d93da963dea840f6ab17d64af3f13ffcd0549d5607902ab598541",
-    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing tail P50/P95 and peak RTT budgets via shared CapabilityTimingHttp and LiveLatencyRecorder in OpenSimWorkloadBenchmarkTest.kt and OpenSimLiveTest.kt."
+    "targetInstrumentationSha256": "31d95d2eb04ad710c69ad88dcf14a976616145bc8580ea3171d0b0bbc6520e5a",
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after adding dedicated bom_bake budgets/P50/P95, post-transition GetTexture/EventQueueGet capture, region-crossing neighbor readiness diagnostics, and PBR pre-warm mode in LiveLatencyMetrics.kt and OpenSimWorkloadBenchmarkTest.kt."
   },
   "environment": {
     "os": "Linux",
