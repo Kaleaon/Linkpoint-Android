@@ -264,7 +264,7 @@
     <string name="outbound_bridge_deliveries_clear">مسح</string>
     <string name="outbound_bridge_deliveries_title">عمليات التسليم الأخيرة</string>
     <string name="outbound_bridge_delivery_test_tag">اختبار</string>
-    <string name="outbound_bridge_hmac_secret_label">سر توقيع Keystore HMAC</string>
+    <string name="outbound_bridge_hmac_secret_label">سر توقيع HMAC مشفّر</string>
     <string name="outbound_bridge_kill_switch_blocked">مفتاح الإيقاف الفوري مفعّل. يتم حظر البثوث والويب هوك الصادرة حتى إعادة الضبط.</string>
     <string name="outbound_bridge_package_label_input">تسمية العرض (اختياري)</string>
     <string name="outbound_bridge_package_name_label">اسم حزمة أندرويد</string>
@@ -279,7 +279,7 @@
     <string name="outbound_bridge_webhook_auth_label">المصادقة</string>
     <string name="outbound_bridge_webhook_auth_none">بلا</string>
     <string name="outbound_bridge_webhook_label_input">تسمية نقطة النهاية</string>
-    <string name="outbound_bridge_webhook_secret_input">سر Keystore / رمز Bearer (اختياري)</string>
+    <string name="outbound_bridge_webhook_secret_input">سر مشفّر / رمز Bearer (اختياري)</string>
     <string name="outbound_bridge_webhook_url_input">رابط ويب هوك (HTTPS أو شبكة محلية)</string>
     <string name="outbound_bridge_webhooks_empty">لم يتم حفظ أي نقاط نهاية ويب هوك بعد.</string>
     <string name="outbound_bridge_webhooks_title">نقاط نهاية ويب هوك المحفوظة</string>

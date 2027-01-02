@@ -243,7 +243,7 @@
     <string name="outbound_bridge_deliveries_clear">Effacer</string>
     <string name="outbound_bridge_deliveries_title">Livraisons récentes</string>
     <string name="outbound_bridge_delivery_test_tag">ESSAI</string>
-    <string name="outbound_bridge_hmac_secret_label">Secret de signature HMAC Keystore</string>
+    <string name="outbound_bridge_hmac_secret_label">Secret de signature HMAC chiffré</string>
     <string name="outbound_bridge_kill_switch_blocked">Le coupe-circuit est activé. Les diffusions et webhooks sortants sont bloqués jusqu\'à sa réinitialisation.</string>
     <string name="outbound_bridge_package_label_input">Libellé d\'affichage (facultatif)</string>
     <string name="outbound_bridge_package_name_label">Nom du paquet Android</string>
@@ -258,7 +258,7 @@
     <string name="outbound_bridge_webhook_auth_label">Authentification</string>
     <string name="outbound_bridge_webhook_auth_none">Aucune</string>
     <string name="outbound_bridge_webhook_label_input">Libellé du point de terminaison</string>
-    <string name="outbound_bridge_webhook_secret_input">Secret Keystore / jeton Bearer (facultatif)</string>
+    <string name="outbound_bridge_webhook_secret_input">Secret chiffré / jeton Bearer (facultatif)</string>
     <string name="outbound_bridge_webhook_url_input">URL du webhook (HTTPS ou LAN local)</string>
     <string name="outbound_bridge_webhooks_empty">Aucun point de terminaison webhook enregistré.</string>
     <string name="outbound_bridge_webhooks_title">Points de terminaison webhook enregistrés</string>

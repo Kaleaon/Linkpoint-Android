@@ -433,7 +433,7 @@
     <string name="automation_outbound_scope_local_lan">Локальная сеть</string>
     <string name="automation_outbound_send_test_button">Отправить тестовое событие</string>
     <string name="automation_outbound_sending_test">Отправка теста…</string>
-    <string name="automation_outbound_sign_hmac_label">Подписать через Keystore HMAC</string>
+    <string name="automation_outbound_sign_hmac_label">Подписать через зашифрованный HMAC</string>
     <string name="automation_outbound_test_delivered_broadcast">Тестовая рассылка отправлена (%1$d мс)</string>
     <string name="automation_outbound_test_delivered_http">Тест доставлен · HTTP %1$d (%2$d мс)</string>
     <string name="automation_outbound_test_failed">Ошибка теста: %1$s</string>
