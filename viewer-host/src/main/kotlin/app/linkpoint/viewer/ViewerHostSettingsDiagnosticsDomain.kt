@@ -829,6 +829,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             val canonicalScope = prefs.resolveGridScope(gridScope)
             if (cancelPendingTriggers) {
                 automationRuleEngine.onGridSwitched()
+                automationBannerStateFlow.value = null
+                mcpController.clearUndoSnapshots()
             }
             val reloadedRoutines = prefs.loadCustomRoutines(canonicalScope)
             customRoutinesState.value = reloadedRoutines
