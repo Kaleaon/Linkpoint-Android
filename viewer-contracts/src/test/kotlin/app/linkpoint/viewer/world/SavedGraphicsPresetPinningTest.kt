@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,6 +15,7 @@ class SavedGraphicsPresetPinningTest {
         volumetricCloudsEnabled: Boolean = true,
         softShadowPcssEnabled: Boolean = true,
         effectsBudgetTier: EffectsBudgetTier = EffectsBudgetTier.ULTRA,
+        governorDegradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
     ): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = 192f,
         maxDrawnObjects = 2000,
@@ -33,6 +35,7 @@ class SavedGraphicsPresetPinningTest {
         volumetricCloudsEnabled = volumetricCloudsEnabled,
         softShadowPcssEnabled = softShadowPcssEnabled,
         effectsBudgetTier = effectsBudgetTier,
+        governorDegradationPriority = governorDegradationPriority,
     )
 
     @Test
@@ -54,6 +57,7 @@ class SavedGraphicsPresetPinningTest {
         assertTrue(restored.volumetricCloudsEnabled)
         assertTrue(restored.softShadowPcssEnabled)
         assertEquals(EffectsBudgetTier.ULTRA, restored.effectsBudgetTier)
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, restored.governorDegradationPriority)
         assertTrue(snapshot.approxEquals(restored))
     }
 
@@ -110,6 +114,7 @@ class SavedGraphicsPresetPinningTest {
             EffectsBudgetTier.forPresetLevel(snapshot.basePresetLevel),
             snapshot.effectsBudgetTier,
         )
+        assertEquals(GovernorDegradationPriority.DEFAULT, snapshot.governorDegradationPriority)
     }
 
     @Test
@@ -135,5 +140,30 @@ class SavedGraphicsPresetPinningTest {
         assertEquals(1, decoded.size)
         assertEquals("Valid Preset", decoded.single().name)
         assertEquals(192f, decoded.single().snapshot.drawDistanceMeters, 0.001f)
+        assertEquals(GovernorDegradationPriority.DEFAULT, decoded.single().snapshot.governorDegradationPriority)
+    }
+
+    @Test
+    fun codecFallsBackToDefaultForNullOrUnknownGovernorPriorityAndRespectsScopes() {
+        val payload = """
+            [
+              {"name": "Null Priority", "draw": 128.0, "governorPriority": null},
+              {"name": "Unknown Priority", "draw": 128.0, "governorPriority": "unsupported_mode"},
+              {"name": "Protect World", "draw": 128.0, "governorPriority": "protect_world"}
+            ]
+        """.trimIndent()
+        val decoded = SavedGraphicsPresetCodec.decode(payload)
+        assertEquals(3, decoded.size)
+        assertEquals(GovernorDegradationPriority.DEFAULT, decoded[0].snapshot.governorDegradationPriority)
+        assertEquals(GovernorDegradationPriority.DEFAULT, decoded[1].snapshot.governorDegradationPriority)
+        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, decoded[2].snapshot.governorDegradationPriority)
+
+        val protectAvatars = baseSnapshot(governorDegradationPriority = GovernorDegradationPriority.PROTECT_AVATARS)
+        val protectWorld = baseSnapshot(governorDegradationPriority = GovernorDegradationPriority.PROTECT_WORLD)
+        assertFalse(protectAvatars.approxEqualsWorld(protectWorld))
+        assertFalse(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.ALL))
+        assertFalse(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.WORLD_ONLY))
+        assertTrue(protectAvatars.approxEqualsAvatar(protectWorld))
+        assertTrue(protectAvatars.approxEquals(protectWorld, scope = GraphicsPresetApplyScope.AVATAR_ONLY))
     }
 }

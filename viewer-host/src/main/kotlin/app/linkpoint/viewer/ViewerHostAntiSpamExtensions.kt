@@ -8,14 +8,6 @@ import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
 import app.linkpoint.viewer.data.antiSpamNewlineCap
 import app.linkpoint.viewer.data.antiSpamWindowSeconds
 
-internal fun ViewerHost.currentAntiSpamConfig(): GriefGuardAntiSpamConfig = GriefGuardAntiSpamConfig(
-    enabled = prefs.antiSpamEnabled,
-    eventThreshold = prefs.antiSpamEventThreshold,
-    windowSeconds = prefs.antiSpamWindowSeconds,
-    newlineCap = prefs.antiSpamNewlineCap,
-    includeOwnObjects = prefs.antiSpamIncludeOwnObjects,
-)
-
 internal fun ViewerHost.syncAntiSpamConfigToGriefGuard() {
     griefGuard.updateAntiSpamConfig(
         GriefGuardAntiSpamConfig(

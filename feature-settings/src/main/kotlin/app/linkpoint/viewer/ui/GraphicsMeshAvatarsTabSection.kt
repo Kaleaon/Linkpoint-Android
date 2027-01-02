@@ -211,6 +211,11 @@ internal fun GraphicsMeshAvatarsTabSection(
             avatarQuality.lodClampedBySafetyCeiling ||
             avatarQuality.secondaryMapsClampedBySafetyCeiling ||
             avatarQuality.attachmentsClampedBySafetyCeiling
+        val avatarPbrControlState = controlCap.resolveAvatarPbrControlState(
+            requestedMode = avatarPbrMaterialsMode,
+            secondaryMapsClampedBySafetyCeiling = avatarQuality.secondaryMapsClampedBySafetyCeiling,
+            safetyCeilingActive = avatarQualitySafetyCeilingActive,
+        )
         AvatarQualityBudgetControls(
             avatarLodFactor = avatarLodFactor,
             onAvatarLodFactorChange = host::setAvatarLodFactor,
@@ -229,6 +234,7 @@ internal fun GraphicsMeshAvatarsTabSection(
             governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
             pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
             pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
+            avatarPbrControlState = avatarPbrControlState,
         )
         val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
         val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(

@@ -445,9 +445,23 @@ fun resolveFloaterChromeInternal(
                 colorScheme.surfaceContainer
             }
 
+            DesktopHeaderStyle.LCARS_ELBOW -> when {
+                isActive -> colorScheme.primary
+
+                highContrast -> when (sweep.accentBand) {
+                    DesktopAccentBand.PRIMARY -> colorScheme.secondary
+                    DesktopAccentBand.SECONDARY -> colorScheme.tertiary
+                }
+
+                isTitlebarChrome -> colorScheme.secondary
+
+                isTonalCard -> colorScheme.surfaceContainerHighest
+
+                else -> colorScheme.surfaceContainerHigh
+            }
+
             DesktopHeaderStyle.STANDARD,
             DesktopHeaderStyle.TERMINAL_BAR,
-            DesktopHeaderStyle.LCARS_ELBOW,
             -> when {
                 isActive -> colorScheme.primary
                 isTitlebarChrome -> colorScheme.secondary
@@ -492,14 +506,9 @@ fun resolveFloaterChromeInternal(
                 overlayBlendMode = paletteOverlayBlendMode,
                 minTextContrast = textFloor,
             )
-            val envelope = buildList(frostedEnvelope.size + 2) {
-                add(opaqueTitleBarBackground)
-                add(glossedComposited)
-                addAll(frostedEnvelope)
-            }
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = candidate,
-                backgrounds = envelope,
+                backgrounds = buildFrostedTitleBarEnvelope(opaqueTitleBarBackground, glossedComposited, frostedEnvelope, isPspXmbChrome),
                 minRatio = textFloor,
             )
         } else if (ColorContrast.contrastRatio(candidate, opaqueTint) >= textFloor &&
@@ -529,6 +538,11 @@ fun resolveFloaterChromeInternal(
             isActive -> colorScheme.onPrimary
 
             isTitlebarChrome -> colorScheme.onSecondary
+
+            headerStyle == DesktopHeaderStyle.LCARS_ELBOW && highContrast -> when (sweep.accentBand) {
+                DesktopAccentBand.PRIMARY -> colorScheme.onSecondary
+                DesktopAccentBand.SECONDARY -> colorScheme.onTertiary
+            }
 
             else -> colorScheme.onSurfaceVariant
         }
@@ -656,99 +670,44 @@ fun resolveFloaterChromeInternal(
         else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
     }
 
-    val rawElbowBadgeBackground = when (sweep.accentBand) {
-        DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.secondary else colorScheme.tertiary
-        DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.tertiary else colorScheme.secondary
-    }
-    val elbowBadgePreferredFg = when (sweep.accentBand) {
-        DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.onSecondary else colorScheme.onTertiary
-        DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.onTertiary else colorScheme.onSecondary
-    }
     val showElbowBar = isSweepDesk && sweep.showElbowBar
-    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
-    val (elbowBadgeBackground, elbowBadgeSeparatorColor) = if (elbowBadgeVisible) {
-        resolveLcarsElbowBadgeAndSeparator(
-            rawBadgeBackground = rawElbowBadgeBackground,
-            opaqueTitleBarBackground = opaqueTitleBarBackground,
-            channelSeed = colorScheme.background,
-            chromeFloor = chromeFloor,
-            textFloor = textFloor,
-        )
-    } else {
-        rawElbowBadgeBackground to Color.Unspecified
-    }
-    val elbowBadgeForeground = ColorContrast.bestOnColor(
-        container = elbowBadgeBackground,
-        preferred = elbowBadgePreferredFg,
-        alternate = colorScheme.onSurface,
-        minRatio = textFloor,
-    )
-    val elbowBadgeCapRadius = if (isSweepDesk) {
-        effectiveTitleCapRadius.coerceAtMost(roundedTopCornerRadius)
-    } else {
-        effectiveTitleCapRadius
-    }
-    val elbowBadge = FloaterElbowBadgeTokens(
-        visible = elbowBadgeVisible,
-        label = if (isActive) "LCARS" else "SYS",
-        background = elbowBadgeBackground,
-        foreground = elbowBadgeForeground,
-        shape = lcars.floaterElbowBadgeShape(elbowBadgeCapRadius),
-        letterSpacingEm = 0.10f,
-        elbowWidth = sweep.elbowWidth,
-        titleCapRadius = effectiveTitleCapRadius,
-        accentBand = sweep.accentBand,
-        separatorColor = elbowBadgeSeparatorColor,
-        separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
+    val elbowBadge = resolveFloaterElbowBadgeTokens(
+        isActive = isActive,
+        isSweepDesk = isSweepDesk,
+        sweep = sweep,
+        colorScheme = colorScheme,
+        opaqueTitleBarBackground = opaqueTitleBarBackground,
+        windowSurface = windowSurface,
+        effectiveTitleCapRadius = effectiveTitleCapRadius,
+        roundedTopCornerRadius = roundedTopCornerRadius,
+        lcars = lcars,
+        chromeFloor = chromeFloor,
+        textFloor = textFloor,
     )
 
-    val isBevelActionButton = isTitlebarChrome || isBevelFrame
-    val actionButtonStyle = when {
-        isBevelActionButton -> FloaterActionButtonStyle.BEVEL
-        isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
-        isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
-        else -> FloaterActionButtonStyle.OUTLINED
-    }
-    val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
-    val actionButtonShape = when {
-        isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
-
-        isChamferFrame -> {
-            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
-            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
-        }
-
-        isPspXmbChrome -> RoundedCornerShape(999.dp)
-
-        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
-
-        effectiveControlRadius <= 0.dp -> RectangleShape
-
-        else -> RoundedCornerShape(effectiveControlRadius)
-    }
-    val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
-    val actionButtonForeground = if (isBevelActionButton) {
-        ColorContrast.bestOnColor(
-            container = windowSurface,
-            preferred = colorScheme.onSurface,
-            alternate = colorScheme.onBackground,
-            minRatio = textFloor,
-        )
-    } else {
-        titleBarForeground
-    }
-    val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
-    val actionButtonUseBevel = isBevelActionButton
-    val actionButtonAlpha = if (isBevelActionButton || isBrutalist) {
-        1f
-    } else {
-        resolveActionButtonAlpha(
-            foreground = actionButtonForeground,
-            background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
-            preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
-            minRatio = textFloor,
-        )
-    }
+    val actionButtonChrome = resolveFloaterActionButtonChrome(
+        layout = layout,
+        colorScheme = colorScheme,
+        isTitlebarChrome = isTitlebarChrome,
+        isBevelFrame = isBevelFrame,
+        isSweepDesk = isSweepDesk,
+        isPspXmbChrome = isPspXmbChrome,
+        isMacAquaChrome = isMacAquaChrome,
+        isSharpFlatOverlay = isSharpFlatOverlay,
+        isGeometricStepped = isGeometricStepped,
+        isSwissGrid = isSwissGrid,
+        isBrutalist = isBrutalist,
+        isChamferFrame = isChamferFrame,
+        isWinampClassicChrome = isWinampClassicChrome,
+        isBorderlessTonal = isBorderlessTonal,
+        highContrast = highContrast,
+        effectiveControlRadius = effectiveControlRadius,
+        windowSurface = windowSurface,
+        titleBarBackground = titleBarBackground,
+        opaqueTitleBarBackground = opaqueTitleBarBackground,
+        titleBarForeground = titleBarForeground,
+        textFloor = textFloor,
+    )
 
     return ResolvedFloaterChrome(
         isActive = isActive,
@@ -796,19 +755,117 @@ fun resolveFloaterChromeInternal(
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
         elbowBadge = elbowBadge,
-        actionButtonStyle = actionButtonStyle,
-        actionButtonSize = actionButtonSize,
-        actionButtonShape = actionButtonShape,
-        actionButtonBackground = actionButtonBackground,
-        actionButtonForeground = actionButtonForeground,
-        actionButtonBorderWidth = actionButtonBorderWidth,
-        actionButtonUseBevel = actionButtonUseBevel,
-        actionButtonAlpha = actionButtonAlpha,
+        actionButtonStyle = actionButtonChrome.style,
+        actionButtonSize = actionButtonChrome.size,
+        actionButtonShape = actionButtonChrome.shape,
+        actionButtonBackground = actionButtonChrome.background,
+        actionButtonForeground = actionButtonChrome.foreground,
+        actionButtonBorderWidth = actionButtonChrome.borderWidth,
+        actionButtonUseBevel = actionButtonChrome.useBevel,
+        actionButtonAlpha = actionButtonChrome.alpha,
+    )
+}
+
+private data class FloaterActionButtonChrome(
+    val style: FloaterActionButtonStyle,
+    val size: Dp,
+    val shape: Shape,
+    val background: Color,
+    val foreground: Color,
+    val borderWidth: Dp,
+    val useBevel: Boolean,
+    val alpha: Float,
+)
+
+private fun resolveFloaterActionButtonChrome(
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+    isTitlebarChrome: Boolean,
+    isBevelFrame: Boolean,
+    isSweepDesk: Boolean,
+    isPspXmbChrome: Boolean,
+    isMacAquaChrome: Boolean,
+    isSharpFlatOverlay: Boolean,
+    isGeometricStepped: Boolean,
+    isSwissGrid: Boolean,
+    isBrutalist: Boolean,
+    isChamferFrame: Boolean,
+    isWinampClassicChrome: Boolean,
+    isBorderlessTonal: Boolean,
+    highContrast: Boolean,
+    effectiveControlRadius: Dp,
+    windowSurface: Color,
+    titleBarBackground: Color,
+    opaqueTitleBarBackground: Color,
+    titleBarForeground: Color,
+    textFloor: Double,
+): FloaterActionButtonChrome {
+    val isBevelActionButton = isTitlebarChrome || isBevelFrame
+    val style = when {
+        isBevelActionButton -> FloaterActionButtonStyle.BEVEL
+        isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
+        isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
+        else -> FloaterActionButtonStyle.OUTLINED
+    }
+    val size = if (isBevelActionButton) 28.dp else 24.dp
+    val shape = when {
+        isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
+
+        isChamferFrame -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
+
+        isPspXmbChrome -> RoundedCornerShape(999.dp)
+
+        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
+
+        effectiveControlRadius <= 0.dp -> RectangleShape
+
+        else -> RoundedCornerShape(effectiveControlRadius)
+    }
+    val background = if (isBevelActionButton) windowSurface else Color.Transparent
+    val foreground = if (isBevelActionButton) {
+        ColorContrast.bestOnColor(
+            container = windowSurface,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+    } else {
+        titleBarForeground
+    }
+    val borderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
+    val alpha = if (isBevelActionButton || isBrutalist) {
+        1f
+    } else {
+        val targetBackgrounds = buildList {
+            add(if (highContrast) opaqueTitleBarBackground else titleBarBackground)
+            if (isPspXmbChrome && !highContrast) {
+                add(opaqueTitleBarBackground)
+                addAll(pspXmbSheenPeakSurfaces(opaqueTitleBarBackground))
+            }
+        }
+        resolveActionButtonAlpha(
+            foreground = foreground,
+            backgrounds = targetBackgrounds,
+            preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
+            minRatio = textFloor,
+        )
+    }
+    return FloaterActionButtonChrome(
+        style = style,
+        size = size,
+        shape = shape,
+        background = background,
+        foreground = foreground,
+        borderWidth = borderWidth,
+        useBevel = isBevelActionButton,
+        alpha = alpha,
     )
 }
 
 const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
-private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp
 private const val ORBITAL_INACTIVE_BORDER_BLEND_RATIO = 0.55f
 
 /**
@@ -867,21 +924,83 @@ private fun resolveDistinctOrbitalInactiveBorderColor(
     return primaryCandidate
 }
 
+private fun resolveFloaterElbowBadgeTokens(
+    isActive: Boolean,
+    isSweepDesk: Boolean,
+    sweep: DesktopSweepTokens,
+    colorScheme: ColorScheme,
+    opaqueTitleBarBackground: Color,
+    windowSurface: Color,
+    effectiveTitleCapRadius: Dp,
+    roundedTopCornerRadius: Dp,
+    lcars: LcarsChromeTokens,
+    chromeFloor: Double,
+    textFloor: Double,
+): FloaterElbowBadgeTokens {
+    val rawElbowBadgeBackground = when (sweep.accentBand) {
+        DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.secondary else colorScheme.tertiary
+        DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.tertiary else colorScheme.secondary
+    }
+    val elbowBadgePreferredFg = when (sweep.accentBand) {
+        DesktopAccentBand.PRIMARY -> if (isActive) colorScheme.onSecondary else colorScheme.onTertiary
+        DesktopAccentBand.SECONDARY -> if (isActive) colorScheme.onTertiary else colorScheme.onSecondary
+    }
+    val elbowBadgeVisible = isSweepDesk && sweep.showElbowBar
+    val (elbowBadgeBackground, elbowBadgeSeparatorColor) = if (elbowBadgeVisible) {
+        resolveLcarsElbowBadgeAndSeparator(
+            rawBadgeBackground = rawElbowBadgeBackground,
+            opaqueTitleBarBackground = opaqueTitleBarBackground,
+            windowSurface = windowSurface,
+            channelSeed = colorScheme.background,
+            chromeFloor = chromeFloor,
+            textFloor = textFloor,
+        )
+    } else {
+        rawElbowBadgeBackground to Color.Unspecified
+    }
+    val elbowBadgeForeground = ColorContrast.bestOnColor(
+        container = elbowBadgeBackground,
+        preferred = elbowBadgePreferredFg,
+        alternate = colorScheme.onSurface,
+        minRatio = textFloor,
+    )
+    val elbowBadgeCapRadius = if (isSweepDesk) {
+        effectiveTitleCapRadius.coerceAtMost(roundedTopCornerRadius)
+    } else {
+        effectiveTitleCapRadius
+    }
+    return FloaterElbowBadgeTokens(
+        visible = elbowBadgeVisible,
+        label = if (isActive) "LCARS" else "SYS",
+        background = elbowBadgeBackground,
+        foreground = elbowBadgeForeground,
+        shape = lcars.floaterElbowBadgeShape(elbowBadgeCapRadius),
+        letterSpacingEm = 0.10f,
+        elbowWidth = sweep.elbowWidth,
+        titleCapRadius = effectiveTitleCapRadius,
+        accentBand = sweep.accentBand,
+        separatorColor = elbowBadgeSeparatorColor,
+        separatorWidth = if (elbowBadgeVisible) lcars.floaterElbowSeparatorWidth else 0.dp,
+    )
+}
+
 /**
  * Resolves the LCARS floater elbow badge background and its vertical dark-channel separator color
  * such that the separator achieves at least [chromeFloor] against BOTH the elbow badge background
- * and [opaqueTitleBarBackground], while keeping the elbow badge background capable of supporting
- * [textFloor] text contrast.
+ * and [opaqueTitleBarBackground], while keeping the elbow badge background at least [chromeFloor]
+ * against [windowSurface] and capable of supporting [textFloor] text contrast.
  */
 private fun resolveLcarsElbowBadgeAndSeparator(
     rawBadgeBackground: Color,
     opaqueTitleBarBackground: Color,
+    windowSurface: Color,
     channelSeed: Color,
     chromeFloor: Double,
     textFloor: Double,
 ): Pair<Color, Color> {
     val badge = rawBadgeBackground.copy(alpha = 1f)
     val titleBar = opaqueTitleBarBackground.copy(alpha = 1f)
+    val surface = windowSurface.copy(alpha = 1f)
     val seed = channelSeed.copy(alpha = 1f)
     fun supportsText(color: Color): Boolean = maxOf(
         ColorContrast.contrastRatio(ColorContrast.WHITE, color),
@@ -889,9 +1008,11 @@ private fun resolveLcarsElbowBadgeAndSeparator(
     ) >= textFloor
     fun separatesBoth(separator: Color, candidateBadge: Color): Boolean = ColorContrast.contrastRatio(separator, titleBar) >= chromeFloor &&
         ColorContrast.contrastRatio(separator, candidateBadge) >= chromeFloor
+    fun contrastsWithWindow(candidateBadge: Color): Boolean = ColorContrast.contrastRatio(candidateBadge, surface) >= chromeFloor
 
-    // 1. Prefer the canonical dark LCARS channel when the raw badge already supports textFloor.
-    if (supportsText(badge)) {
+    // 1. Prefer the canonical dark LCARS channel when the raw badge already supports textFloor
+    //    and clears chromeFloor against windowSurface.
+    if (supportsText(badge) && contrastsWithWindow(badge)) {
         if (separatesBoth(seed, badge)) return badge to seed
         for (target in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
             for (step in 1..64) {
@@ -908,11 +1029,12 @@ private fun resolveLcarsElbowBadgeAndSeparator(
         chromeFloor = chromeFloor,
     )
 
-    // 3. Minimally adjust the elbow badge background so it clears chromeFloor against separator
-    //    and supports textFloor for its label foreground.
+    // 3. Minimally adjust the elbow badge background so it clears chromeFloor against both
+    //    separator and windowSurface, and supports textFloor for its label foreground.
     val adjustedBadge = resolveBadgeAgainstSeparator(
         candidate = badge,
         separator = separator,
+        windowSurface = surface,
         chromeFloor = chromeFloor,
         textFloor = textFloor,
     )
@@ -943,6 +1065,7 @@ private fun resolveChannelAgainstSurface(
 private fun resolveBadgeAgainstSeparator(
     candidate: Color,
     separator: Color,
+    windowSurface: Color,
     chromeFloor: Double,
     textFloor: Double,
 ): Color {
@@ -951,7 +1074,8 @@ private fun resolveBadgeAgainstSeparator(
         ColorContrast.contrastRatio(ColorContrast.BLACK, color),
     ) >= textFloor
     fun passes(color: Color): Boolean = supportsText(color) &&
-        ColorContrast.contrastRatio(color, separator) >= chromeFloor
+        ColorContrast.contrastRatio(color, separator) >= chromeFloor &&
+        ColorContrast.contrastRatio(color, windowSurface) >= chromeFloor
 
     if (passes(candidate)) return candidate
     val sepLum = ColorContrast.relativeLuminance(separator)
@@ -966,9 +1090,15 @@ private fun resolveBadgeAgainstSeparator(
             if (passes(blended)) return blended
         }
     }
-    return if (ColorContrast.contrastRatio(ColorContrast.WHITE, separator) >=
-        ColorContrast.contrastRatio(ColorContrast.BLACK, separator)
-    ) {
+    val whiteScore = minOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, separator),
+        ColorContrast.contrastRatio(ColorContrast.WHITE, windowSurface),
+    )
+    val blackScore = minOf(
+        ColorContrast.contrastRatio(ColorContrast.BLACK, separator),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, windowSurface),
+    )
+    return if (whiteScore >= blackScore) {
         ColorContrast.WHITE
     } else {
         ColorContrast.BLACK
@@ -1032,32 +1162,76 @@ private fun resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius: Dp): Paddi
     )
 }
 
+private const val PSP_XMB_SHEEN_PEAK_ALPHA = 0.18f
+
+private fun compositeOverSrgb(foreground: Color, background: Color): Color {
+    val alpha = foreground.alpha.coerceIn(0f, 1f)
+    return Color(
+        red = background.red + (foreground.red - background.red) * alpha,
+        green = background.green + (foreground.green - background.green) * alpha,
+        blue = background.blue + (foreground.blue - background.blue) * alpha,
+        alpha = 1f,
+    )
+}
+
+private fun pspXmbSheenPeakSurfaces(opaqueTitleBarBackground: Color): List<Color> {
+    val peakStop = ColorContrast.WHITE.copy(alpha = PSP_XMB_SHEEN_PEAK_ALPHA)
+    return listOf(
+        ColorContrast.compositeOver(peakStop, opaqueTitleBarBackground),
+        compositeOverSrgb(peakStop, opaqueTitleBarBackground),
+    )
+}
+
+private fun buildFrostedTitleBarEnvelope(
+    opaqueTitleBarBackground: Color,
+    glossedComposited: Color,
+    frostedEnvelope: List<Color>,
+    isPspXmbChrome: Boolean,
+): List<Color> = buildList(frostedEnvelope.size + if (isPspXmbChrome) 4 else 2) {
+    add(opaqueTitleBarBackground)
+    add(glossedComposited)
+    addAll(frostedEnvelope)
+    if (isPspXmbChrome) {
+        addAll(pspXmbSheenPeakSurfaces(opaqueTitleBarBackground))
+    }
+}
+
 /**
  * Resolves the minimum alpha in `[preferredAlpha, 1f]` for translucent floater titlebar action
- * buttons such that [foreground] composited over [background] meets WCAG 2.2 AA [minRatio]
- * (`>= 4.5:1`), keeping [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
+ * buttons such that [foreground] composited over every surface in [backgrounds] meets WCAG 2.2 AA
+ * [minRatio] (`>= 4.5:1`) under both Compose Oklab and sRGB `SrcOver` compositing, keeping
+ * [preferredAlpha] (`0.85f`) untouched whenever it already clears the floor.
  */
 private fun resolveActionButtonAlpha(
     foreground: Color,
-    background: Color,
+    backgrounds: List<Color>,
     preferredAlpha: Float = 0.85f,
     minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Float {
-    val opaqueBg = background.copy(alpha = 1f)
+    val opaqueBackgrounds = backgrounds.map { it.copy(alpha = 1f) }.distinct()
     val opaqueFg = foreground.copy(alpha = 1f)
     val baseAlpha = preferredAlpha.coerceIn(0f, 1f)
-    fun compositedContrast(alpha: Float): Double = ColorContrast.contrastRatio(
-        ColorContrast.compositeOver(opaqueFg.copy(alpha = alpha), opaqueBg),
-        opaqueBg,
-    )
-    if (compositedContrast(baseAlpha) >= minRatio) {
+    if (opaqueBackgrounds.isEmpty()) {
+        return baseAlpha
+    }
+    fun passesAll(alpha: Float): Boolean {
+        val translucentFg = opaqueFg.copy(alpha = alpha)
+        return opaqueBackgrounds.all { opaqueBg ->
+            ColorContrast.contrastRatio(
+                ColorContrast.compositeOver(translucentFg, opaqueBg),
+                opaqueBg,
+            ) >= minRatio &&
+                ColorContrast.compositedContrastRatio(translucentFg, opaqueBg) >= minRatio
+        }
+    }
+    if (passesAll(baseAlpha)) {
         return baseAlpha
     }
     var lo = baseAlpha
     var hi = 1f
     repeat(16) {
         val mid = (lo + hi) * 0.5f
-        if (compositedContrast(mid) >= minRatio) {
+        if (passesAll(mid)) {
             hi = mid
         } else {
             lo = mid

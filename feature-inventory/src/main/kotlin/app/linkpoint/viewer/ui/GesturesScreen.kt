@@ -3,8 +3,10 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +31,8 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -38,7 +42,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -91,20 +97,73 @@ fun GesturesScreenInternal(
 ) {
     val context = LocalContext.current
     val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GESTURES] ?: "list"
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val targetGestureFolderId = remember(inv) { GestureEditorLogic.resolveTargetGestureFolderId(inv) }
 
+    var displayedSubView by remember { mutableStateOf(activeSubView) }
     var creatingGestureFolderId by remember { mutableStateOf<UUID?>(null) }
     var editingGestureTarget by remember { mutableStateOf<GestureEditorTarget?>(null) }
+    var editorHasUnsavedEdits by remember { mutableStateOf(false) }
+    var editorSaving by remember { mutableStateOf(false) }
+    var externalEditorDismissNonce by remember { mutableIntStateOf(0) }
     var actionError by remember { mutableStateOf<String?>(null) }
+
+    val closeInlineEditorToList: () -> Unit = {
+        creatingGestureFolderId = null
+        editingGestureTarget = null
+        editorHasUnsavedEdits = false
+        editorSaving = false
+        displayedSubView = "list"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "list")
+    }
+
+    LaunchedEffect(activeSubView) {
+        if (activeSubView == "editor") {
+            displayedSubView = "editor"
+        } else if (displayedSubView == "editor") {
+            if (editorHasUnsavedEdits || editorSaving) {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
+                if (!editorSaving) {
+                    externalEditorDismissNonce++
+                }
+            } else {
+                creatingGestureFolderId = null
+                editingGestureTarget = null
+                displayedSubView = "list"
+            }
+        } else {
+            displayedSubView = "list"
+        }
+    }
 
     LaunchedEffect(rlvaInventoryLocked) {
         if (rlvaInventoryLocked) {
-            creatingGestureFolderId = null
-            editingGestureTarget = null
+            closeInlineEditorToList()
+        }
+    }
+
+    val canReportMainShellWidthPolicy = !LocalEmbeddedInFloater.current && !LocalInSplitCockpitPane.current
+    val isExpandedViewport = rememberWindowWidthDp() >= GESTURES_TWO_COLUMN_MIN_WIDTH
+    val reportedWidthPolicy = when {
+        rlvaInventoryLocked -> SubViewBarWidthPolicy.READING
+        displayedSubView == "editor" -> SubViewBarWidthPolicy.READING
+        isExpandedViewport -> SubViewBarWidthPolicy.WIDE_GRID
+        else -> SubViewBarWidthPolicy.READING
+    }
+    if (canReportMainShellWidthPolicy) {
+        DisposableEffect(host, reportedWidthPolicy) {
+            host.subViews.setActiveWidthPolicy(
+                ScreenSubViewRegistry.SCREEN_GESTURES,
+                reportedWidthPolicy,
+            )
+            onDispose {
+                host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES)
+            }
         }
     }
 
@@ -171,6 +230,42 @@ fun GesturesScreenInternal(
         return
     }
 
+    if (displayedSubView == "editor") {
+        val currentEditTarget = editingGestureTarget
+        val currentCreateFolderId = creatingGestureFolderId ?: targetGestureFolderId
+        when {
+            currentEditTarget != null -> {
+                GestureEditorLoaderDialog(
+                    host = host,
+                    target = currentEditTarget,
+                    onDismiss = closeInlineEditorToList,
+                    inlineInToolPanel = true,
+                    onUnsavedEditsChanged = { editorHasUnsavedEdits = it },
+                    onSavingChanged = { editorSaving = it },
+                    externalDismissRequestNonce = externalEditorDismissNonce,
+                )
+            }
+
+            currentCreateFolderId != null -> {
+                GestureEditorDialog(
+                    host = host,
+                    mode = GestureEditMode.Create(folderId = currentCreateFolderId),
+                    onSaved = closeInlineEditorToList,
+                    onDismiss = closeInlineEditorToList,
+                    inlineInToolPanel = true,
+                    onUnsavedEditsChanged = { editorHasUnsavedEdits = it },
+                    onSavingChanged = { editorSaving = it },
+                    externalDismissRequestNonce = externalEditorDismissNonce,
+                )
+            }
+
+            else -> {
+                GesturesEditorUnavailablePanel(onBackToList = closeInlineEditorToList)
+            }
+        }
+        return
+    }
+
     GesturesScreenContent(
         activeGestures = activeGestures,
         inventoryGestures = inventoryGestures,
@@ -180,7 +275,14 @@ fun GesturesScreenInternal(
         actionError = actionError,
         onDismissActionError = { actionError = null },
         onSetGesturesEnabled = { host.setGesturesEnabled(it) },
-        onNewGesture = { targetGestureFolderId?.let { creatingGestureFolderId = it } },
+        onNewGesture = {
+            targetGestureFolderId?.let { folderId ->
+                editingGestureTarget = null
+                creatingGestureFolderId = folderId
+                displayedSubView = "editor"
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
+            }
+        },
         onPlayActive = { gesture ->
             runCatching { playActiveAction(gesture) }
                 .onFailure { actionError = it.toUserFacingError(context) }
@@ -191,6 +293,7 @@ fun GesturesScreenInternal(
         },
         onEditActive = { gesture, displayName ->
             val cached = inv.findItem(gesture.itemId)
+            creatingGestureFolderId = null
             editingGestureTarget = if (cached != null) {
                 GestureEditorTarget.Item(cached)
             } else {
@@ -200,9 +303,14 @@ fun GesturesScreenInternal(
                     assetId = gesture.assetId,
                 )
             }
+            displayedSubView = "editor"
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
         },
         onEditInventory = { item ->
+            creatingGestureFolderId = null
             editingGestureTarget = GestureEditorTarget.Item(item)
+            displayedSubView = "editor"
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor")
         },
         onActivateSingle = { item ->
             runCatching { activateSingleAction(item) }
@@ -231,22 +339,47 @@ fun GesturesScreenInternal(
             }
         },
     )
+}
 
-    creatingGestureFolderId?.let { folderId ->
-        GestureEditorDialog(
-            host = host,
-            mode = GestureEditMode.Create(folderId = folderId),
-            onSaved = { creatingGestureFolderId = null },
-            onDismiss = { creatingGestureFolderId = null },
-        )
-    }
+private val GESTURES_TWO_COLUMN_MIN_WIDTH = 600.dp
 
-    editingGestureTarget?.let { target ->
-        GestureEditorLoaderDialog(
-            host = host,
-            target = target,
-            onDismiss = { editingGestureTarget = null },
-        )
+@Composable
+private fun GesturesEditorUnavailablePanel(
+    onBackToList: () -> Unit,
+) {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize(),
+        widthPolicy = PanelContentWidthPolicy.READING,
+    ) {
+        ThemedToolPanel(
+            title = stringResource(FeatureInventoryR.string.world_gesture_editor_new_gesture),
+            widthPolicy = PanelContentWidthPolicy.READING,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("gesture_editor_unavailable_panel"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(FeatureInventoryR.string.world_gestures_create_unavailable_banner),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    modifier = Modifier.testTag("gestures_editor_unavailable_banner"),
+                )
+                ThemedButton(
+                    onClick = onBackToList,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gestures_editor_back_to_list"),
+                ) {
+                    Text(stringResource(ViewerResourceBridge.stringResByName("social_info_close", "Close")))
+                }
+            }
+        }
     }
 }
 
@@ -347,169 +480,187 @@ fun GesturesScreenContent(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val headerExtraBottomSpace = (densityTokens.compactSpacing - look.compactCardStackSpacing).coerceAtLeast(0.dp)
+    val isExpandedViewport = rememberWindowWidthDp() >= GESTURES_TWO_COLUMN_MIN_WIDTH
+    val containerWidthPolicy = if (isExpandedViewport) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
 
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
-        maxWidth = 720.dp,
+        widthPolicy = containerWidthPolicy,
     ) {
         ThemedToolPanel(
             title = stringResource(ViewerResourceBridge.stringResByName("world_gestures_title", "Gestures")),
             subtitle = pluralStringResource(FeatureInventoryR.plurals.world_gestures_subtitle, activeGestures.size, activeGestures.size),
+            widthPolicy = containerWidthPolicy,
             modifier = Modifier.fillMaxSize().testTag("gestures_screen"),
         ) {
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             Column(modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-                LazyColumn(
+                BoxWithConstraints(
                     modifier = Modifier
                         .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
-                        .fillMaxWidth()
-                        .testTag("gestures_list"),
-                    contentPadding = PaddingValues().withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.compactCardStackSpacing),
+                        .fillMaxWidth(),
                 ) {
-                    item(key = "gestures_controls") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = headerExtraBottomSpace),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                        ) {
-                            GesturesControlBar(
-                                gesturesEnabled = gesturesEnabled,
-                                selectionMode = selectionMode,
-                                canCreateGesture = canCreateGesture,
-                                onSetGesturesEnabled = onSetGesturesEnabled,
-                                onToggleSelectionMode = {
-                                    if (selectionMode) exitSelection() else selectionMode = true
-                                },
-                                onNewGesture = onNewGesture,
-                            )
-
-                            actionError?.let { err ->
-                                LinkpointInlineStatusBanner(
-                                    feedback = AsyncActionFeedback.Error(err),
-                                    onDismiss = onDismissActionError,
-                                    testTag = "gestures_action_error_banner",
-                                )
-                            }
-
-                            // Mirror c1171 / iOS s2096: create-capability
-                            // warning. Android cause is the target
-                            // gestures folder being unavailable, which
-                            // previously only disabled New silently.
-                            // Warning tone with assertive override
-                            // (warning defaults polite), explicit
-                            // bodySmall (footnote analog), no action.
-                            if (!canCreateGesture) {
-                                ThemedInlineStatusBanner(
-                                    message = stringResource(FeatureInventoryR.string.world_gestures_create_unavailable_banner),
-                                    tone = StatusBadgeTone.WARNING,
-                                    textStyle = MaterialTheme.typography.bodySmall,
-                                    liveRegionMode = LiveRegionMode.Assertive,
-                                    modifier = Modifier.testTag("gestures_create_capability_banner"),
-                                )
-                            }
-
-                            if (!gesturesEnabled) {
-                                ThemedInlineStatusBanner(
-                                    message = stringResource(ViewerResourceBridge.stringResByName("world_gestures_disabled_banner", "Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.")),
-                                    tone = StatusBadgeTone.NEUTRAL,
-                                    icon = null,
-                                    modifier = Modifier.testTag("gestures_disabled_banner"),
-                                    bottomAction = {
-                                        ThemedButton(
-                                            onClick = { onSetGesturesEnabled(true) },
-                                            variant = ThemedButtonVariant.PRIMARY,
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("gestures_enable_banner_button"),
-                                        ) {
-                                            Text(stringResource(FeatureInventoryR.string.world_gestures_enable_action))
-                                        }
+                    val isTwoColumn = maxWidth >= GESTURES_TWO_COLUMN_MIN_WIDTH
+                    val columnCount = if (isTwoColumn) 2 else 1
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columnCount),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("gestures_list"),
+                        contentPadding = PaddingValues().withShellOverlayBottom(),
+                        horizontalArrangement = if (isTwoColumn) Arrangement.spacedBy(densityTokens.compactSpacing) else Arrangement.Start,
+                        verticalArrangement = Arrangement.spacedBy(if (isTwoColumn) densityTokens.compactSpacing else look.compactCardStackSpacing),
+                    ) {
+                        item(key = "gestures_controls", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = headerExtraBottomSpace),
+                                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                            ) {
+                                GesturesControlBar(
+                                    gesturesEnabled = gesturesEnabled,
+                                    selectionMode = selectionMode,
+                                    canCreateGesture = canCreateGesture,
+                                    onSetGesturesEnabled = onSetGesturesEnabled,
+                                    onToggleSelectionMode = {
+                                        if (selectionMode) exitSelection() else selectionMode = true
                                     },
+                                    onNewGesture = onNewGesture,
+                                )
+
+                                actionError?.let { err ->
+                                    LinkpointInlineStatusBanner(
+                                        feedback = AsyncActionFeedback.Error(err),
+                                        onDismiss = onDismissActionError,
+                                        testTag = "gestures_action_error_banner",
+                                    )
+                                }
+
+                                // Mirror c1171 / iOS s2096: create-capability
+                                // warning. Android cause is the target
+                                // gestures folder being unavailable, which
+                                // previously only disabled New silently.
+                                // Warning tone with assertive override
+                                // (warning defaults polite), explicit
+                                // bodySmall (footnote analog), no action.
+                                if (!canCreateGesture) {
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(FeatureInventoryR.string.world_gestures_create_unavailable_banner),
+                                        tone = StatusBadgeTone.WARNING,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        liveRegionMode = LiveRegionMode.Assertive,
+                                        modifier = Modifier.testTag("gestures_create_capability_banner"),
+                                    )
+                                }
+
+                                if (!gesturesEnabled) {
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(ViewerResourceBridge.stringResByName("world_gestures_disabled_banner", "Gestures are muted. Chat triggers and playback are paused while your active gestures stay saved.")),
+                                        tone = StatusBadgeTone.NEUTRAL,
+                                        icon = null,
+                                        modifier = Modifier.testTag("gestures_disabled_banner"),
+                                        bottomAction = {
+                                            ThemedButton(
+                                                onClick = { onSetGesturesEnabled(true) },
+                                                variant = ThemedButtonVariant.PRIMARY,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("gestures_enable_banner_button"),
+                                            ) {
+                                                Text(stringResource(FeatureInventoryR.string.world_gestures_enable_action))
+                                            }
+                                        },
+                                    )
+                                }
+
+                                GesturesSearchAndFilterBar(
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    filterMode = filterMode,
+                                    onFilterModeChange = { filterMode = it },
+                                    sortOrder = sortOrder,
+                                    onSortOrderChange = { sortOrder = it },
                                 )
                             }
-
-                            GesturesSearchAndFilterBar(
-                                searchQuery = searchQuery,
-                                onSearchQueryChange = { searchQuery = it },
-                                filterMode = filterMode,
-                                onFilterModeChange = { filterMode = it },
-                                sortOrder = sortOrder,
-                                onSortOrderChange = { sortOrder = it },
-                            )
                         }
-                    }
 
-                    item(key = "sec_active") {
-                        ThemedSectionTitle(
-                            title = stringResource(ViewerResourceBridge.stringResByName("world_gestures_active_section", "Active Gestures (%1\$d)"), filtered.activeGestures.size),
-                            modifier = Modifier.padding(bottom = headerExtraBottomSpace),
-                        )
-                    }
-                    if (filtered.activeGestures.isEmpty()) {
-                        item(key = "empty_active") {
-                            Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    stringResource(FeatureInventoryR.string.world_gestures_no_search_matches, searchQuery.trim())
-                                } else {
-                                    stringResource(FeatureInventoryR.string.world_gestures_no_active_gestures_yet_activate)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(filtered.activeGestures, key = { "active_${it.itemId}" }) { g ->
-                            ActiveGestureRow(
-                                gesture = g,
-                                gesturesEnabled = gesturesEnabled,
-                                selectionMode = selectionMode,
-                                isSelected = g.itemId in selectedIds,
-                                onToggleSelection = { toggleItemSelection(g.itemId) },
-                                onLongPressSelect = { enterSelectionWith(g.itemId) },
-                                onPlay = { onPlayActive(g) },
-                                onEdit = { displayName -> onEditActive(g, displayName) },
-                                onDeactivate = { onDeactivateSingle(g.itemId) },
-                            )
-                        }
-                    }
-
-                    if (filterMode == GestureFilterMode.ALL) {
-                        item(key = "sec_inv") {
-                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                        item(key = "sec_active", span = { GridItemSpan(maxLineSpan) }) {
                             ThemedSectionTitle(
-                                title = stringResource(FeatureInventoryR.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
+                                title = stringResource(ViewerResourceBridge.stringResByName("world_gestures_active_section", "Active Gestures (%1\$d)"), filtered.activeGestures.size),
                                 modifier = Modifier.padding(bottom = headerExtraBottomSpace),
                             )
                         }
-                        if (filtered.inventoryGestures.isEmpty()) {
-                            item(key = "empty_inv") {
+                        if (filtered.activeGestures.isEmpty()) {
+                            item(key = "empty_active", span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
                                     text = if (searchQuery.isNotBlank()) {
                                         stringResource(FeatureInventoryR.string.world_gestures_no_search_matches, searchQuery.trim())
                                     } else {
-                                        stringResource(FeatureInventoryR.string.world_gestures_open_your_gestures_folder_in)
+                                        stringResource(FeatureInventoryR.string.world_gestures_no_active_gestures_yet_activate)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         } else {
-                            items(filtered.inventoryGestures, key = { "inv_${it.id}" }) { item ->
-                                InventoryGestureRow(
-                                    item = item,
-                                    isActive = item.id in activeIds,
+                            items(filtered.activeGestures, key = { "active_${it.itemId}" }) { g ->
+                                ActiveGestureRow(
+                                    gesture = g,
                                     gesturesEnabled = gesturesEnabled,
                                     selectionMode = selectionMode,
-                                    isSelected = item.id in selectedIds,
-                                    onToggleSelection = { toggleItemSelection(item.id) },
-                                    onLongPressSelect = { enterSelectionWith(item.id) },
-                                    onPlay = { onPlayInventory(item) },
-                                    onEdit = { onEditInventory(item) },
-                                    onActivate = { onActivateSingle(item) },
-                                    onDeactivate = { onDeactivateSingle(item.id) },
+                                    isSelected = g.itemId in selectedIds,
+                                    onToggleSelection = { toggleItemSelection(g.itemId) },
+                                    onLongPressSelect = { enterSelectionWith(g.itemId) },
+                                    onPlay = { onPlayActive(g) },
+                                    onEdit = { displayName -> onEditActive(g, displayName) },
+                                    onDeactivate = { onDeactivateSingle(g.itemId) },
                                 )
+                            }
+                        }
+
+                        if (filterMode == GestureFilterMode.ALL) {
+                            item(key = "sec_inv", span = { GridItemSpan(maxLineSpan) }) {
+                                Column {
+                                    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+                                    ThemedSectionTitle(
+                                        title = stringResource(FeatureInventoryR.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
+                                        modifier = Modifier.padding(bottom = headerExtraBottomSpace),
+                                    )
+                                }
+                            }
+                            if (filtered.inventoryGestures.isEmpty()) {
+                                item(key = "empty_inv", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        text = if (searchQuery.isNotBlank()) {
+                                            stringResource(FeatureInventoryR.string.world_gestures_no_search_matches, searchQuery.trim())
+                                        } else {
+                                            stringResource(FeatureInventoryR.string.world_gestures_open_your_gestures_folder_in)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                items(filtered.inventoryGestures, key = { "inv_${it.id}" }) { item ->
+                                    InventoryGestureRow(
+                                        item = item,
+                                        isActive = item.id in activeIds,
+                                        gesturesEnabled = gesturesEnabled,
+                                        selectionMode = selectionMode,
+                                        isSelected = item.id in selectedIds,
+                                        onToggleSelection = { toggleItemSelection(item.id) },
+                                        onLongPressSelect = { enterSelectionWith(item.id) },
+                                        onPlay = { onPlayInventory(item) },
+                                        onEdit = { onEditInventory(item) },
+                                        onActivate = { onActivateSingle(item) },
+                                        onDeactivate = { onDeactivateSingle(item.id) },
+                                    )
+                                }
                             }
                         }
                     }
