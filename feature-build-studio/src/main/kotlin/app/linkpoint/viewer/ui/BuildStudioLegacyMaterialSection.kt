@@ -428,6 +428,7 @@ fun BuildStudioLegacyUvCard(
     onOffVChange: (Float) -> Unit,
     onRotDegChange: (Float) -> Unit,
     onSyncWithDiffuse: () -> Unit,
+    syncMaterials: Boolean = false,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     initialRepeatsPerMeter: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
@@ -500,7 +501,7 @@ fun BuildStudioLegacyUvCard(
                 trailing = {
                     ThemedButton(
                         onClick = onSyncWithDiffuse,
-                        enabled = enabled,
+                        enabled = enabled && !syncMaterials,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

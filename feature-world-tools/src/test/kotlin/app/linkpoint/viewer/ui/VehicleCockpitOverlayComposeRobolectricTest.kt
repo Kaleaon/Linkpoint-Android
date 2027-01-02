@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -895,6 +897,92 @@ class VehicleCockpitOverlayComposeRobolectricTest {
                 "Auto-slow toggle chip must keep chipShape ($pillChip) at ${scale}x, found $toggleShapes",
                 toggleShapes.contains(pillChip),
             )
+        }
+    }
+
+    @Test
+    fun vehicleCockpitTelemetryWrapsWithoutEllipsizingAt2xFontScaleInside304dp() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(
+                                horizontalSpeedMps = 12.4f,
+                                headingDegrees = 90,
+                                altitudeMeters = 45.2f,
+                            ),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Cockpit overlay width (${overlayBounds.right - overlayBounds.left}) must remain capped at 304.dp",
+            overlayBounds.right - overlayBounds.left <= VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp + 0.5.dp,
+        )
+
+        val speedBounds = composeRule.onNodeWithTag("vehicle_cockpit_telemetry_speed")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val headingBounds = composeRule.onNodeWithTag("vehicle_cockpit_telemetry_heading")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val altitudeBounds = composeRule.onNodeWithTag("vehicle_cockpit_telemetry_altitude")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Telemetry strip should wrap onto multiple lines at 2.0x font scale inside 304.dp " +
+                "(speed=$speedBounds, heading=$headingBounds, altitude=$altitudeBounds)",
+            altitudeBounds.top >= speedBounds.bottom - 1.dp || headingBounds.top >= speedBounds.bottom - 1.dp,
+        )
+
+        for (valueText in listOf("12.4 m/s", "90° E", "45m")) {
+            val node = composeRule.onNodeWithText(valueText, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val getTextLayoutResult = node.config[SemanticsActions.GetTextLayoutResult]
+            assertTrue("Expected text layout result for '$valueText'", getTextLayoutResult.action?.invoke(results) == true)
+            assertTrue("Expected non-empty layout result for '$valueText'", results.isNotEmpty())
+            val layoutResult = results.first()
+            assertFalse(
+                "Telemetry value '$valueText' must not overflow vertically at 2.0x font scale",
+                layoutResult.didOverflowHeight,
+            )
+            val maxLineRightPx = (0 until layoutResult.lineCount)
+                .maxOfOrNull { line -> layoutResult.getLineRight(line) } ?: 0f
+            assertTrue(
+                "Telemetry value '$valueText' rendered width ($maxLineRightPx) must fit within measured width (${layoutResult.size.width}) at 2.0x font scale",
+                maxLineRightPx <= layoutResult.size.width + 1f,
+            )
+            for (line in 0 until layoutResult.lineCount) {
+                assertFalse(
+                    "Telemetry value '$valueText' line $line must not be ellipsized at 2.0x font scale",
+                    layoutResult.isLineEllipsized(line),
+                )
+            }
         }
     }
 

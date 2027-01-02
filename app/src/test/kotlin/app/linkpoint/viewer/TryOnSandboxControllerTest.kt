@@ -14,6 +14,8 @@ import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ui.UiText
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,12 +220,6 @@ class TryOnSandboxControllerTest {
 
     @Test
     fun toggleAttachmentAndWearableDiffInvokeExpectedGatewayOperations() = runTest {
-        val gateway = FakeTryOnSandboxGateway()
-        val controller = TryOnSandboxController(gateway)
-        val _ = controller.tryOnFolder(UUID.randomUUID(), "Jacket Demo") {
-            OutfitActionResult.Success(itemCount = 2)
-        }
-
         val addedId = UUID.randomUUID()
         val displacedId = UUID.randomUUID()
         val displacedEntry = TryOnAttachmentDiffEntry(
@@ -236,11 +232,6 @@ class TryOnSandboxControllerTest {
             displacedName = "Default Hair",
             arcDelta = 1_500,
         )
-        val attRes = controller.toggleAttachmentDiff(displacedEntry)
-        assertTrue(attRes.isSuccess)
-        assertEquals(listOf(addedId to "skull"), gateway.detachCalls)
-        assertEquals(listOf(displacedId to 2), gateway.restoreAttachmentCalls)
-
         val alphaId = UUID.randomUUID()
         val wearableEntry = TryOnWearableDiffEntry(
             slot = WearableType.ALPHA,
@@ -249,6 +240,23 @@ class TryOnSandboxControllerTest {
             itemName = "Demo Torso Alpha",
             currentLayerIndex = 1,
         )
+        val gateway = FakeTryOnSandboxGateway().apply {
+            nextDiff = TryOnOutfitDiff(
+                attachmentDiffs = listOf(displacedEntry),
+                wearableDiffs = listOf(wearableEntry),
+                complexity = TryOnComplexitySummary(42_100, 43_600, 1_500, 4),
+            )
+        }
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Jacket Demo") {
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        val attRes = controller.toggleAttachmentDiff(displacedEntry)
+        assertTrue(attRes.isSuccess)
+        assertEquals(listOf(addedId to "skull"), gateway.detachCalls)
+        assertEquals(listOf(displacedId to 2), gateway.restoreAttachmentCalls)
+
         val wearRes = controller.toggleWearableDiff(wearableEntry)
         assertTrue(wearRes.isSuccess)
         assertEquals(listOf(alphaId), gateway.takeOffWearableCalls)
@@ -350,12 +358,6 @@ class TryOnSandboxControllerTest {
 
     @Test
     fun toggleLayerReorderedWearableDiffRestoresOnlyTargetSlotWithoutFullRevertOrDetach() = runTest {
-        val gateway = FakeTryOnSandboxGateway()
-        val controller = TryOnSandboxController(gateway)
-        val _ = controller.tryOnFolder(UUID.randomUUID(), "BoM Demo") {
-            OutfitActionResult.Success(itemCount = 2)
-        }
-
         val alphaId = UUID.randomUUID()
         val reorderedEntry = TryOnWearableDiffEntry(
             slot = WearableType.ALPHA,
@@ -367,6 +369,17 @@ class TryOnSandboxControllerTest {
             previousLayerIndex = 0,
             currentLayerIndex = 1,
         )
+        val gateway = FakeTryOnSandboxGateway().apply {
+            nextDiff = TryOnOutfitDiff(
+                attachmentDiffs = emptyList(),
+                wearableDiffs = listOf(reorderedEntry),
+                complexity = TryOnComplexitySummary(42_100, 42_100, 0, 0),
+            )
+        }
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "BoM Demo") {
+            OutfitActionResult.Success(itemCount = 2)
+        }
 
         val res = controller.toggleWearableDiff(reorderedEntry)
         assertTrue(res.isSuccess)
@@ -453,6 +466,11 @@ class TryOnSandboxControllerTest {
         // 1. When displaced baseline item is missing/deleted, do NOT detach the try-on attachment.
         run {
             val gateway = FakeTryOnSandboxGateway().apply {
+                nextDiff = TryOnOutfitDiff(
+                    attachmentDiffs = listOf(displacedEntry),
+                    wearableDiffs = emptyList(),
+                    complexity = TryOnComplexitySummary(42_100, 43_600, 1_500, 4),
+                )
                 nextValidateRestoreAttachmentResult = OutfitActionResult.Failed("Item is no longer available in Inventory.")
             }
             val controller = TryOnSandboxController(gateway)
@@ -473,7 +491,13 @@ class TryOnSandboxControllerTest {
 
         // 2. When displaced baseline item validates (e.g. resolved on demand), validate -> detach -> restore in order.
         run {
-            val gateway = FakeTryOnSandboxGateway()
+            val gateway = FakeTryOnSandboxGateway().apply {
+                nextDiff = TryOnOutfitDiff(
+                    attachmentDiffs = listOf(displacedEntry),
+                    wearableDiffs = emptyList(),
+                    complexity = TryOnComplexitySummary(42_100, 43_600, 1_500, 4),
+                )
+            }
             val controller = TryOnSandboxController(gateway)
             val _ = controller.tryOnFolder(UUID.randomUUID(), "Demo Hair") {
                 OutfitActionResult.Success(itemCount = 1)
@@ -763,5 +787,121 @@ class TryOnSandboxControllerTest {
         assertEquals(1, gateway.captureCount)
         assertEquals(1, wearCalls)
         assertNotNull(controller.session.value)
+    }
+
+    @Test
+    fun toggleAttachmentAndWearableDiffRejectMidRevertCallsWithoutMutatingWornItems() = runTest {
+        val addedId = UUID.randomUUID()
+        val displacedId = UUID.randomUUID()
+        val attachmentEntry = TryOnAttachmentDiffEntry(
+            pointId = 2,
+            pointLabel = "Skull",
+            kind = TryOnAttachmentDiffKind.DISPLACED,
+            addedItemId = addedId,
+            addedName = "Demo Hair",
+            displacedItemId = displacedId,
+            displacedName = "Default Hair",
+            arcDelta = 1_500,
+        )
+        val alphaId = UUID.randomUUID()
+        val wearableEntry = TryOnWearableDiffEntry(
+            slot = WearableType.ALPHA,
+            kind = TryOnWearableDiffKind.ADDED,
+            itemId = alphaId,
+            itemName = "Demo Torso Alpha",
+            currentLayerIndex = 1,
+        )
+        val revertStarted = CompletableDeferred<Unit>()
+        val allowRevertFinish = CompletableDeferred<Unit>()
+        val gateway = FakeTryOnSandboxGateway().apply {
+            nextDiff = TryOnOutfitDiff(
+                attachmentDiffs = listOf(attachmentEntry),
+                wearableDiffs = listOf(wearableEntry),
+                complexity = TryOnComplexitySummary(42_100, 43_600, 1_500, 4),
+            )
+            revertAction = {
+                val _ = revertStarted.complete(Unit)
+                allowRevertFinish.await()
+                nextRevertResult
+            }
+        }
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Cyber Jacket Demo") {
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        val revertJob = async { controller.revert() }
+        revertStarted.await()
+        assertTrue("Expected session.isReverting while revert is in flight", controller.session.value?.isReverting == true)
+
+        val attachmentRes = controller.toggleAttachmentDiff(attachmentEntry)
+        val wearableRes = controller.toggleWearableDiff(wearableEntry)
+        assertTrue("Mid-revert attachment toggle must be rejected", attachmentRes is OutfitActionResult.NotWorn)
+        assertTrue("Mid-revert wearable toggle must be rejected", wearableRes is OutfitActionResult.NotWorn)
+        assertTrue(gateway.validateRestoreAttachmentCalls.isEmpty())
+        assertTrue(gateway.detachCalls.isEmpty())
+        assertTrue(gateway.restoreAttachmentCalls.isEmpty())
+        assertTrue(gateway.takeOffWearableCalls.isEmpty())
+        assertTrue(gateway.restoreWearableCalls.isEmpty())
+        assertTrue(gateway.restoreWearableSlotOrderCalls.isEmpty())
+
+        val _ = allowRevertFinish.complete(Unit)
+        assertTrue(revertJob.await().isFullRevert)
+        assertNull(controller.session.value)
+    }
+
+    @Test
+    fun toggleAttachmentAndWearableDiffRejectStaleEntriesNotInActiveDiff() = runTest {
+        val addedId = UUID.randomUUID()
+        val displacedId = UUID.randomUUID()
+        val staleAttachmentEntry = TryOnAttachmentDiffEntry(
+            pointId = 2,
+            pointLabel = "Skull",
+            kind = TryOnAttachmentDiffKind.DISPLACED,
+            addedItemId = addedId,
+            addedName = "Demo Hair",
+            displacedItemId = displacedId,
+            displacedName = "Default Hair",
+            arcDelta = 1_500,
+        )
+        val alphaId = UUID.randomUUID()
+        val staleWearableEntry = TryOnWearableDiffEntry(
+            slot = WearableType.ALPHA,
+            kind = TryOnWearableDiffKind.ADDED,
+            itemId = alphaId,
+            itemName = "Demo Torso Alpha",
+            currentLayerIndex = 1,
+        )
+        val emptyDiff = TryOnOutfitDiff(
+            attachmentDiffs = emptyList(),
+            wearableDiffs = emptyList(),
+            complexity = TryOnComplexitySummary(42_100, 42_100, 0, 0),
+        )
+        val gateway = FakeTryOnSandboxGateway().apply {
+            nextDiff = TryOnOutfitDiff(
+                attachmentDiffs = listOf(staleAttachmentEntry),
+                wearableDiffs = listOf(staleWearableEntry),
+                complexity = TryOnComplexitySummary(42_100, 43_600, 1_500, 4),
+            )
+        }
+        val controller = TryOnSandboxController(gateway)
+        val _ = controller.tryOnFolder(UUID.randomUUID(), "Cyber Jacket Demo") {
+            OutfitActionResult.Success(itemCount = 2)
+        }
+
+        // Live appearance changed so neither entry is in the active diff anymore.
+        gateway.nextDiff = emptyDiff
+
+        val attachmentRes = controller.toggleAttachmentDiff(staleAttachmentEntry)
+        val wearableRes = controller.toggleWearableDiff(staleWearableEntry)
+        assertTrue("Stale attachment toggle must be rejected", attachmentRes is OutfitActionResult.NotWorn)
+        assertTrue("Stale wearable toggle must be rejected", wearableRes is OutfitActionResult.NotWorn)
+        assertTrue(gateway.validateRestoreAttachmentCalls.isEmpty())
+        assertTrue(gateway.detachCalls.isEmpty())
+        assertTrue(gateway.restoreAttachmentCalls.isEmpty())
+        assertTrue(gateway.takeOffWearableCalls.isEmpty())
+        assertTrue(gateway.restoreWearableCalls.isEmpty())
+        assertTrue(gateway.restoreWearableSlotOrderCalls.isEmpty())
+        assertEquals(emptyDiff, controller.session.value?.diff)
     }
 }

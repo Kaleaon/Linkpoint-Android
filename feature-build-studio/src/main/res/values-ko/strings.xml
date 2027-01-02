@@ -567,6 +567,7 @@
     <string name="world_build_studio_features_section_physics">물리</string>
     <string name="world_build_studio_features_section_projector">라이트 프로젝터</string>
     <string name="world_build_studio_features_section_reflection_probe">반사 프로브</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">완전 포함</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">최대 거리</string>
     <string name="world_build_studio_filter_movable_chip">이동 가능</string>
     <string name="world_build_studio_filter_my_objects_chip">내 오브젝트</string>
@@ -947,6 +948,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">원기둥</string>
     <string name="world_build_studio_sculpt_stitching_plane">평면</string>
     <string name="world_build_studio_sculpt_stitching_sphere">구</string>
+    <string name="world_build_studio_select_by_surrounding_label">둘러싸서 선택</string>
+    <string name="world_build_studio_select_by_surrounding_summary">드래그 사각형 안에 완전히 포함된 오브젝트만 박스 선택</string>
     <string name="world_build_studio_select_movable_only_label">이동 가능한 오브젝트만 선택</string>
     <string name="world_build_studio_select_movable_only_summary">잠겼거나 이동할 수 없는 오브젝트 건너뛰기</string>
     <string name="world_build_studio_select_owned_only_label">내 오브젝트만 선택</string>
@@ -1057,6 +1060,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">머티리얼 견본</string>
     <string name="world_build_studio_swatch_unpin_cd">견본 고정 해제</string>
+    <string name="world_build_studio_sync_materials">재질 동기화</string>
+    <string name="world_build_studio_sync_materials_summary">디퓨즈, 노멀 및 스페큘러 UV 잠금</string>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_array">배열</string>

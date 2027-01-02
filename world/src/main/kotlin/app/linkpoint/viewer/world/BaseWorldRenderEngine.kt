@@ -298,6 +298,10 @@ abstract class BaseWorldRenderEngine internal constructor(
     @Volatile
     override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
 
+    /** When true, Build Studio marquee box selection only matches objects fully enclosed by the drag rectangle. */
+    @Volatile
+    override var buildSelectBySurrounding: Boolean = false
+
     /** Callback invoked on the main thread when a build-mode tap matches only filtered-out objects. */
     @Volatile
     override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
@@ -728,6 +732,7 @@ abstract class BaseWorldRenderEngine internal constructor(
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
         buildPickCandidateFilterProvider = { buildPickCandidateFilter },
+        isBuildSelectBySurrounding = { buildSelectBySurrounding },
         onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
         sharedMediaEnabledProvider = { sharedMediaEnabled },
         isBuildModeSelectionActive = { buildModeSelectionActive },
@@ -1571,7 +1576,7 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     internal open fun isEffectiveBatterySaverActive(): Boolean = framePacing.effectiveBatterySaver
 
-    internal open fun isEffectiveThermalThrottlingActive(): Boolean = framePacing.appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal open fun isEffectiveThermalThrottlingActive(): Boolean = framePacing.appliedThermalTier == ThermalHeadroomTier.THROTTLED
 
     protected abstract fun resolveEffectiveStereoPreviewActive(): Boolean
 

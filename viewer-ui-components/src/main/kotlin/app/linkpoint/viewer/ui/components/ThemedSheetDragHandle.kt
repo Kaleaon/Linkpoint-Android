@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 
 const val THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG = "themed_sheet_art_deco_drag_handle"
 const val THEMED_SHEET_STARGATE_DRAG_HANDLE_TAG = "themed_sheet_stargate_drag_handle"
+const val THEMED_SHEET_LCARS_DRAG_HANDLE_TAG = "themed_sheet_lcars_drag_handle"
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -126,14 +127,21 @@ fun ThemedSheetDragHandle(
     modifier: Modifier = Modifier,
     secondaryColor: Color = MaterialTheme.colorScheme.secondary,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    applyDefaultPadding: Boolean = true,
 ) {
     val resolvedLook = LocalLinkpointLook.current
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(
-                top = LocalLinkpointDensity.current.rowVerticalPadding,
-                bottom = LocalLinkpointDensity.current.compactSpacing,
+            .then(
+                if (applyDefaultPadding) {
+                    Modifier.padding(
+                        top = LocalLinkpointDensity.current.rowVerticalPadding,
+                        bottom = LocalLinkpointDensity.current.compactSpacing,
+                    )
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -172,6 +180,7 @@ fun ThemedSheetDragHandle(
             SheetDragHandleStyle.LCARS_DUAL_CAPSULE -> LcarsDualCapsuleHandle(
                 primaryColor = color,
                 secondaryColor = secondaryColor,
+                modifier = Modifier.testTag(THEMED_SHEET_LCARS_DRAG_HANDLE_TAG),
             )
 
             SheetDragHandleStyle.TERMINAL_RULE -> Row(

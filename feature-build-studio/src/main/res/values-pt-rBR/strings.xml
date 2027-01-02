@@ -579,6 +579,7 @@
     <string name="world_build_studio_features_section_physics">Física</string>
     <string name="world_build_studio_features_section_projector">Projetor de luz</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda de reflexão</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Por contorno</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Distância máx.</string>
     <string name="world_build_studio_filter_movable_chip">Móveis</string>
     <string name="world_build_studio_filter_my_objects_chip">Meus objetos</string>
@@ -959,6 +960,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
     <string name="world_build_studio_sculpt_stitching_plane">Plano</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Esfera</string>
+    <string name="world_build_studio_select_by_surrounding_label">Selecionar por contorno</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Selecionar apenas objetos totalmente dentro do retângulo de arraste</string>
     <string name="world_build_studio_select_movable_only_label">Selecionar apenas objetos móveis</string>
     <string name="world_build_studio_select_movable_only_summary">Ignorar objetos bloqueados ou não móveis</string>
     <string name="world_build_studio_select_owned_only_label">Selecionar apenas meus objetos</string>
@@ -1069,6 +1072,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Amostras de material</string>
     <string name="world_build_studio_swatch_unpin_cd">Desafixar amostra</string>
+    <string name="world_build_studio_sync_materials">Sincronizar materiais</string>
+    <string name="world_build_studio_sync_materials_summary">Bloquear UV difuso, normal e especular</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizar com UV difuso</string>
     <string name="world_build_studio_tab_align">Alinhar</string>
     <string name="world_build_studio_tab_array">Matriz</string>

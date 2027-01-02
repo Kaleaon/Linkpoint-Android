@@ -4,6 +4,7 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -14,6 +15,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
@@ -24,8 +26,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidatePlacement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,6 +44,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.UiEffectsPolicy
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 
 /**
  * Pure AGSL shader source strings for Android 13+ (API 33+) [RuntimeShader] rendering.
@@ -621,6 +631,25 @@ fun resolveBackdropBlurRadiusPx(
     return (blurRadiusDp * density).coerceAtLeast(0f)
 }
 
+private val defaultBackdropBlurRenderEffectFactory: (Float) -> ComposeRenderEffect? = { radiusPx ->
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radiusPx > 0f) {
+        RenderEffect
+            .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+            .asComposeRenderEffect()
+    } else {
+        null
+    }
+}
+
+@VisibleForTesting
+@Volatile
+var backdropBlurRenderEffectFactoryForTesting: ((Float) -> ComposeRenderEffect?)? = null
+
+private fun createBackdropBlurRenderEffect(radiusPx: Float): ComposeRenderEffect? {
+    val factory = backdropBlurRenderEffectFactoryForTesting ?: defaultBackdropBlurRenderEffectFactory
+    return factory(radiusPx)
+}
+
 /**
  * Applies a gated Android 12+ (API 31+) [RenderEffect.createBlurEffect] blur to a 2D Compose
  * container layer behind [ThemedDialog], modal sheets, and Compose overlays.
@@ -637,30 +666,149 @@ fun Modifier.liquidGlassBackdropBlur(
     blurRadiusDp: Float,
 ): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
-    if (!active || !UiEffectsPolicy.isBackdropBlurEligible(
-            sdkInt = Build.VERSION.SDK_INT,
+    return this then LiquidGlassBackdropBlurElement(
+        active = active,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadiusDp = blurRadiusDp,
+    )
+}
+
+data class LiquidGlassBackdropBlurElement(
+    val active: Boolean,
+    val surfaceTreatment: SurfaceTreatment,
+    val glassEffectsEnabled: Boolean,
+    val backdropBlurAllowed: Boolean,
+    val blurRadiusDp: Float,
+) : ModifierNodeElement<LiquidGlassBackdropBlurNode>() {
+
+    override fun create(): LiquidGlassBackdropBlurNode = LiquidGlassBackdropBlurNode(
+        active = active,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadiusDp = blurRadiusDp,
+    )
+
+    override fun update(node: LiquidGlassBackdropBlurNode) {
+        node.update(
+            active = active,
             surfaceTreatment = surfaceTreatment,
             glassEffectsEnabled = glassEffectsEnabled,
             backdropBlurAllowed = backdropBlurAllowed,
-            blurRadius = blurRadiusDp,
+            blurRadiusDp = blurRadiusDp,
         )
-    ) {
-        return this
     }
-    return graphicsLayer {
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "liquidGlassBackdropBlur"
+        properties["active"] = active
+        properties["surfaceTreatment"] = surfaceTreatment
+        properties["glassEffectsEnabled"] = glassEffectsEnabled
+        properties["backdropBlurAllowed"] = backdropBlurAllowed
+        properties["blurRadiusDp"] = blurRadiusDp
+    }
+}
+
+class LiquidGlassBackdropBlurNode(
+    private var active: Boolean,
+    private var surfaceTreatment: SurfaceTreatment,
+    private var glassEffectsEnabled: Boolean,
+    private var backdropBlurAllowed: Boolean,
+    private var blurRadiusDp: Float,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val renderEffectFactory: (Float) -> ComposeRenderEffect? = ::createBackdropBlurRenderEffect,
+) : Modifier.Node(),
+    LayoutModifierNode {
+
+    private var cachedRadiusPx: Float = Float.NaN
+    private var cachedRenderEffect: ComposeRenderEffect? = null
+
+    private var layerBlock: GraphicsLayerScope.() -> Unit = buildLayerBlock()
+
+    private fun buildLayerBlock(): GraphicsLayerScope.() -> Unit = {
+        applyLayerBlock()
+    }
+
+    internal fun GraphicsLayerScope.applyLayerBlock() {
         val radiusPx = resolveBackdropBlurRadiusPx(
-            active = true,
-            sdkInt = Build.VERSION.SDK_INT,
+            active = active,
+            sdkInt = sdkInt,
             surfaceTreatment = surfaceTreatment,
             glassEffectsEnabled = glassEffectsEnabled,
             backdropBlurAllowed = backdropBlurAllowed,
             blurRadiusDp = blurRadiusDp,
             density = density,
         )
-        if (radiusPx > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            renderEffect = RenderEffect
-                .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+        if (radiusPx > 0f) {
+            if (cachedRenderEffect == null || cachedRadiusPx != radiusPx) {
+                cachedRadiusPx = radiusPx
+                cachedRenderEffect = renderEffectFactory(radiusPx)
+            }
+            renderEffect = cachedRenderEffect
+        } else {
+            clearCachedRenderEffect()
+            renderEffect = null
+        }
+    }
+
+    internal fun isBlurEligible(): Boolean = active && UiEffectsPolicy.isBackdropBlurEligible(
+        sdkInt = sdkInt,
+        surfaceTreatment = surfaceTreatment,
+        glassEffectsEnabled = glassEffectsEnabled,
+        backdropBlurAllowed = backdropBlurAllowed,
+        blurRadius = blurRadiusDp,
+    )
+
+    private fun clearCachedRenderEffect() {
+        cachedRadiusPx = Float.NaN
+        cachedRenderEffect = null
+    }
+
+    fun update(
+        active: Boolean,
+        surfaceTreatment: SurfaceTreatment,
+        glassEffectsEnabled: Boolean,
+        backdropBlurAllowed: Boolean,
+        blurRadiusDp: Float,
+    ) {
+        val changed = this.active != active ||
+            this.surfaceTreatment != surfaceTreatment ||
+            this.glassEffectsEnabled != glassEffectsEnabled ||
+            this.backdropBlurAllowed != backdropBlurAllowed ||
+            this.blurRadiusDp != blurRadiusDp
+        this.active = active
+        this.surfaceTreatment = surfaceTreatment
+        this.glassEffectsEnabled = glassEffectsEnabled
+        this.backdropBlurAllowed = backdropBlurAllowed
+        this.blurRadiusDp = blurRadiusDp
+        if (!isBlurEligible()) {
+            clearCachedRenderEffect()
+        }
+        if (changed) {
+            layerBlock = buildLayerBlock()
+            if (isAttached) {
+                invalidatePlacement()
+            }
+        }
+    }
+
+    override fun onDetach() {
+        clearCachedRenderEffect()
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            if (isBlurEligible()) {
+                placeable.placeWithLayer(0, 0, layerBlock = layerBlock)
+            } else {
+                placeable.place(0, 0)
+            }
         }
     }
 }

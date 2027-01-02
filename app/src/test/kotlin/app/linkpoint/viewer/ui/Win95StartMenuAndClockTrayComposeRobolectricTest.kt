@@ -39,6 +39,7 @@ import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -80,6 +81,7 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         onOpenMyProfile: () -> Unit = {},
         onLogout: () -> Unit = {},
         destinationBadges: Map<NavDestination, Int> = emptyMap(),
+        navLayout: NavigationLayoutProjection = NavigationLayoutProjection.DEFAULT,
         desktopChrome: DesktopChromeState = DesktopChromeState(enabled = false, clockText = "14:25"),
     ): ShellChromeState = ShellChromeState(
         title = "Ahern Welcome Hub",
@@ -90,6 +92,7 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         snack = SnackbarHostState(),
         host = testHost(),
         destinationBadges = destinationBadges,
+        navLayout = navLayout,
         onOpenBalance = onOpenBalance,
         onOpenMyProfile = onOpenMyProfile,
         onOpenAppearance = onOpenAppearance,
@@ -573,5 +576,334 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
                 popupLeftInHostDp >= hingeRightDp - 1.5f,
             )
         }
+    }
+
+    @Test
+    fun wideViewport_startMenuUsesWideItemsForCompactSlots4And6InClassicAndDesktopFloaters() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val slot4Projection = NavigationLayoutSettings(compactPrimarySlots = 4).toProjection()
+        val slot6Projection = NavigationLayoutSettings(compactPrimarySlots = 6).toProjection()
+        assertEquals(4, slot4Projection.compactItems.size)
+        assertEquals(5, slot4Projection.wideItems.size)
+        assertEquals(6, slot6Projection.compactItems.size)
+        assertEquals(5, slot6Projection.wideItems.size)
+
+        var activeProjection by mutableStateOf(slot4Projection)
+        var desktopEnabled by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            navLayout = activeProjection,
+                            desktopChrome = DesktopChromeState(
+                                enabled = desktopEnabled,
+                                floaters = if (desktopEnabled) defaultDesktopFloaters() else emptyList(),
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Win95 wide body")
+                    }
+                }
+            }
+        }
+
+        for (isDesktop in listOf(false, true)) {
+            for (projection in listOf(slot4Projection, slot6Projection)) {
+                composeRule.runOnUiThread {
+                    desktopEnabled = isDesktop
+                    activeProjection = projection
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+                composeRule.waitForIdle()
+
+                val expectedPrimary = projection.wideItems.filterNot { it == NavDestination.MORE }
+                for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                    val tag = "win95_start_menu_item_${dest.testTagKey}"
+                    if (dest in expectedPrimary) {
+                        val _ = composeRule.onNodeWithTag(tag).assertExists()
+                    } else {
+                        composeRule.onNodeWithTag(tag).assertDoesNotExist()
+                    }
+                }
+                val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertExists()
+
+                // Close popup before next configuration
+                val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+    }
+
+    @Test
+    fun compactViewport_startMenuUsesCompactItemsForSlots4And5And6() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val projections = listOf(4, 5, 6).map { slots ->
+            slots to NavigationLayoutSettings(compactPrimarySlots = slots).toProjection()
+        }
+        var activeProjection by mutableStateOf(projections.first().second)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = false,
+                            viewportWidthDp = 360.dp,
+                            navLayout = activeProjection,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for ((slots, projection) in projections) {
+            assertEquals("Expected compactItems size to match compactPrimarySlots=$slots", slots, projection.compactItems.size)
+            composeRule.runOnUiThread {
+                activeProjection = projection
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+            composeRule.waitForIdle()
+
+            val expectedPrimary = projection.compactItems.filterNot { it == NavDestination.MORE }
+            for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
+                val tag = "win95_start_menu_item_${dest.testTagKey}"
+                if (dest in expectedPrimary) {
+                    val _ = composeRule.onNodeWithTag(tag).assertExists()
+                } else {
+                    composeRule.onNodeWithTag(tag).assertDoesNotExist()
+                }
+            }
+            val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertExists()
+
+            val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun promotedSecondaryDestinations_renderInUserOrderAndSelectInStartMenuAndMenuBar() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val promotedOrder = listOf(
+            NavDestination.OUTFITS,
+            NavDestination.GROUPS,
+            NavDestination.TRANSACTIONS,
+            NavDestination.PARCEL,
+            NavDestination.MUTE_LIST,
+            NavDestination.OBJECTS,
+            NavDestination.WORLD,
+            NavDestination.MORE,
+        )
+        val customProjection = NavigationLayoutProjection(
+            compactItems = promotedOrder,
+            wideItems = promotedOrder,
+        )
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            navLayout = customProjection,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify Start menu renders promoted destinations in user order and selects them
+        val promotedPrimary = promotedOrder.filterNot { it == NavDestination.MORE }
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val startTops = promotedPrimary.map { dest ->
+            composeRule.onNodeWithTag("win95_start_menu_item_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+                .top
+        }
+        for (i in 0 until startTops.lastIndex) {
+            assertTrue(
+                "Expected Start menu item ${promotedPrimary[i]} top (${startTops[i]}) < ${promotedPrimary[i + 1]} top (${startTops[i + 1]})",
+                startTops[i] < startTops[i + 1],
+            )
+        }
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_outfits").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.OUTFITS, selectedDestination)
+
+        // Verify VIEW dropdown preserves user order (Appearance, OUTFITS, TRANSACTIONS, MUTE_LIST) and selection state
+        val expectedViewOrder = listOf(
+            NavDestination.OUTFITS,
+            NavDestination.TRANSACTIONS,
+            NavDestination.MUTE_LIST,
+        )
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val appearanceTop = composeRule.onNodeWithTag("win95_menu_item_appearance").getUnclippedBoundsInRoot().top
+        val viewTops = expectedViewOrder.map { dest ->
+            composeRule.onNodeWithTag("win95_menu_item_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+                .top
+        }
+        assertTrue("Expected Appearance above dynamic VIEW destinations", appearanceTop < viewTops.first())
+        for (i in 0 until viewTops.lastIndex) {
+            assertTrue(
+                "Expected VIEW item ${expectedViewOrder[i]} top (${viewTops[i]}) < ${expectedViewOrder[i + 1]} top (${viewTops[i + 1]})",
+                viewTops[i] < viewTops[i + 1],
+            )
+        }
+        val _ = composeRule.onNodeWithTag("win95_menu_item_outfits").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_transactions").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.TRANSACTIONS, selectedDestination)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_mute_list").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MUTE_LIST, selectedDestination)
+
+        // Verify WORLD dropdown preserves user order (GROUPS, PARCEL, OBJECTS, WORLD) and selects each
+        val expectedWorldOrder = listOf(
+            NavDestination.GROUPS,
+            NavDestination.PARCEL,
+            NavDestination.OBJECTS,
+            NavDestination.WORLD,
+        )
+        val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
+        composeRule.waitForIdle()
+        val worldTops = expectedWorldOrder.map { dest ->
+            composeRule.onNodeWithTag("win95_menu_item_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+                .top
+        }
+        for (i in 0 until worldTops.lastIndex) {
+            assertTrue(
+                "Expected WORLD item ${expectedWorldOrder[i]} top (${worldTops[i]}) < ${expectedWorldOrder[i + 1]} top (${worldTops[i + 1]})",
+                worldTops[i] < worldTops[i + 1],
+            )
+        }
+        val _ = composeRule.onNodeWithTag("win95_menu_item_groups").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.GROUPS, selectedDestination)
+
+        for (dest in listOf(NavDestination.PARCEL, NavDestination.OBJECTS, NavDestination.WORLD)) {
+            val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("win95_menu_item_${dest.testTagKey}").performClick()
+            composeRule.waitForIdle()
+            assertEquals(dest, selectedDestination)
+        }
+    }
+
+    @Test
+    fun hiddenDestinations_areOmittedFromStartMenuAndMenuBarWhileProtectedAndSystemChromeRemain() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val hiddenProjection = NavigationLayoutSettings(
+            hiddenDestinationKeys = setOf(
+                NavigationLayoutSettings.KEY_CHAT,
+                NavigationLayoutSettings.KEY_FRIENDS,
+                NavigationLayoutSettings.KEY_MAP,
+            ),
+        ).toProjection()
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var appearanceClicks = 0
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            onOpenAppearance = { appearanceClicks++ },
+                            onOpenBalance = { balanceClicks++ },
+                            navLayout = hiddenProjection,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Start menu omits hidden destinations while preserving WORLD, MORE, and system actions
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("win95_start_menu_item_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("win95_start_menu_item_people").assertDoesNotExist()
+        composeRule.onNodeWithTag("win95_start_menu_item_map").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_world").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_appearance").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+
+        // VIEW menu omits hidden CHAT while keeping fixed Appearance
+        val _ = composeRule.onNodeWithTag("win95_menu_view").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("win95_menu_item_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceClicks)
+
+        // WORLD menu omits hidden FRIENDS and MAP while keeping protected WORLD
+        val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("win95_menu_item_people").assertDoesNotExist()
+        composeRule.onNodeWithTag("win95_menu_item_map").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_world").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, selectedDestination)
+
+        // FILE keeps Balance / My Profile / Log Out and HELP keeps More
+        val _ = composeRule.onNodeWithTag("win95_menu_file").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_profile").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_logout").assertExists()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_balance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+
+        val _ = composeRule.onNodeWithTag("win95_menu_help").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
     }
 }

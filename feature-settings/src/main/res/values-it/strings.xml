@@ -663,6 +663,13 @@
     <string name="settings_chat_translation_title">Traduzione chat sul dispositivo</string>
     <string name="settings_chat_translation_wifi_only_summary">Chiedi conferma prima di scaricare modelli di traduzione offline (~30 MB) su rete cellulare o a consumo</string>
     <string name="settings_chat_translation_wifi_only_title">Download pacchetti lingua solo su Wi-Fi</string>
+    <string name="settings_chat_typing_sound_customize">Personalizza</string>
+    <string name="settings_chat_typing_sound_preview">Anteprima</string>
+    <string name="settings_chat_typing_sound_status_custom">Suono di digitazione: personalizzato</string>
+    <string name="settings_chat_typing_sound_status_default">Suono di digitazione: predefinito</string>
+    <string name="settings_chat_typing_sound_summary_off">Disattivo — resta silenzioso quando i residenti vicini iniziano a digitare nella chat locale</string>
+    <string name="settings_chat_typing_sound_summary_on">Attivo — riproduce un avviso lieve quando i residenti vicini iniziano a digitare nella chat locale</string>
+    <string name="settings_chat_typing_sound_title">Riproduci suono di digitazione nella chat vicina</string>
     <string name="settings_clear_history_cancel">Annulla</string>
     <string name="settings_clear_history_cat_chat_logs">Registri chat e IM</string>
     <string name="settings_clear_history_cat_linden_tx">Cronologia transazioni Linden</string>
@@ -717,6 +724,13 @@
     <string name="settings_connection_open_cache_manager">Apri gestore cache avanzato</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
+    <string name="settings_connection_web_browser_in_app_all">In-app (tutti i link)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-app (link SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Apre i link web in una scheda integrata così il viewer 3D resta attivo.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Apre i link di Second Life e della grid nell’app; gli altri link usano il browser esterno.</string>
+    <string name="settings_connection_web_browser_summary_system">Apre tutti i link web nel browser esterno predefinito.</string>
+    <string name="settings_connection_web_browser_system">Browser esterno</string>
+    <string name="settings_connection_web_browser_title">Browser web</string>
     <string name="settings_controller_action_short_crouch_fly_down">Accovacciati / Scendi</string>
     <string name="settings_controller_action_short_focus_chat">Chat locale</string>
     <string name="settings_controller_action_short_interact_reticle">Interagisci</string>
@@ -1264,7 +1278,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia riepilogo risposte rapide aicore locale</string>
     <string name="settings_search_keywords_chat_behavior">chat comportamento inserimento dettatura digitazione scrittura animazione indicatore fumetti sospesi sostituzione automatica comando pose ooc colori del testo orari anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">chat traduzione traduci offline pacchetto lingua</string>
-    <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività larghezza di banda cache sveglie promemoria bandwidth alarms</string>
+    <string name="settings_search_keywords_connection">connessione riconnessione wifi batteria sfondo rete connettività larghezza di banda cache sveglie promemoria bandwidth alarms browser web link esterno</string>
     <string name="settings_search_keywords_controls">controlli ingresso gamepad tastiera aptica vibrazione</string>
     <string name="settings_search_keywords_diagnostics">sviluppatore diagnostica errore segnalazione registri arresto prestazioni monitor</string>
     <string name="settings_search_keywords_display_accessibility">schermo accessibilità densità compatto testo grande finestre mobili desktop riduci movimento dimensione carattere</string>

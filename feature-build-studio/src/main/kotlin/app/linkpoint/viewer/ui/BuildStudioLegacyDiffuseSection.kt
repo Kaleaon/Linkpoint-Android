@@ -246,13 +246,13 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                 state.isDiffuseUvGestureActive = active
             },
             onTransformChange = { next ->
-                state.repU = LocaleFormatters.formatDecimal(next.repeatU, decimals = 2)
-                state.repV = LocaleFormatters.formatDecimal(next.repeatV, decimals = 2)
-                state.repUError = null
-                state.repVError = null
-                state.offU = next.offsetU
-                state.offV = next.offsetV
-                state.rotationDeg = next.rotationDeg
+                state.updateDiffuseUvTransform(
+                    repeatU = LocaleFormatters.formatDecimal(next.repeatU, decimals = 2),
+                    repeatV = LocaleFormatters.formatDecimal(next.repeatV, decimals = 2),
+                    offsetU = next.offsetU,
+                    offsetV = next.offsetV,
+                    rotationDeg = next.rotationDeg,
+                )
                 if (state.canEditTexture && state.livePreviewEnabled) {
                     if (state.livePreviewBaselineSnapshot == null) {
                         state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
@@ -272,10 +272,7 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                 content = {
                     ThemedTextField(
                         state.repU,
-                        {
-                            state.repU = it
-                            state.repUError = null
-                        },
+                        state::updateDiffuseRepU,
                         label = {
                             Text(stringResource(BuildStudioR.string.world_build_studio_repeat_u))
                         },
@@ -293,10 +290,7 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                     Spacer(Modifier.width(repeatSpacing))
                     ThemedTextField(
                         state.repV,
-                        {
-                            state.repV = it
-                            state.repVError = null
-                        },
+                        state::updateDiffuseRepV,
                         label = {
                             Text(stringResource(BuildStudioR.string.world_build_studio_repeat_v))
                         },
@@ -334,8 +328,7 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                 onFlipH = {
                     val current = LocaleFormatters.parseDecimalFloat(state.repU) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
                     val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
-                    state.repU = LocaleFormatters.formatDecimal(flipped, decimals = 2)
-                    state.repUError = null
+                    state.updateDiffuseRepU(LocaleFormatters.formatDecimal(flipped, decimals = 2))
                     if (state.canEditTexture && state.livePreviewEnabled) {
                         if (state.livePreviewBaselineSnapshot == null) {
                             state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
@@ -346,8 +339,7 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                 onFlipV = {
                     val current = LocaleFormatters.parseDecimalFloat(state.repV) ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
                     val flipped = BuildStudioTextureLogic.flipUvRepeat(current)
-                    state.repV = LocaleFormatters.formatDecimal(flipped, decimals = 2)
-                    state.repVError = null
+                    state.updateDiffuseRepV(LocaleFormatters.formatDecimal(flipped, decimals = 2))
                     if (state.canEditTexture && state.livePreviewEnabled) {
                         if (state.livePreviewBaselineSnapshot == null) {
                             state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
@@ -406,8 +398,10 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                             axes = state.activeFaceAxes,
                             repeatsPerMeter = parsedRpm,
                         )
-                        state.repU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
-                        state.repV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+                        state.updateDiffuseRepeats(
+                            repeatU = LocaleFormatters.formatDecimal(nextU, decimals = 2),
+                            repeatV = LocaleFormatters.formatDecimal(nextV, decimals = 2),
+                        )
                         if (state.canEditTexture && state.livePreviewEnabled) {
                             if (state.livePreviewBaselineSnapshot == null) {
                                 state.livePreviewBaselineSnapshot = extendedFields.textureSnapshot
@@ -439,19 +433,21 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
                                 state.sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
                                 val face0 = updatedTe.face(0)
-                                state.repU = LocaleFormatters.formatDecimal(face0.repeatU, decimals = 2)
-                                state.repV = LocaleFormatters.formatDecimal(face0.repeatV, decimals = 2)
+                                state.updateDiffuseRepeats(
+                                    repeatU = LocaleFormatters.formatDecimal(face0.repeatU, decimals = 2),
+                                    repeatV = LocaleFormatters.formatDecimal(face0.repeatV, decimals = 2),
+                                )
                             },
                         )
                     }
                 },
             )
-            ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_u), state.offU, -1f..1f, enabled = state.canEditTexture) { state.offU = it }
-            ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_v), state.offV, -1f..1f, enabled = state.canEditTexture) { state.offV = it }
+            ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_u), state.offU, -1f..1f, enabled = state.canEditTexture, onValueChange = state::updateDiffuseOffU)
+            ShapeSlider(stringResource(BuildStudioR.string.world_build_studio_offset_v), state.offV, -1f..1f, enabled = state.canEditTexture, onValueChange = state::updateDiffuseOffV)
             ThemedLabeledSlider(
                 label = viewerStringResource("world_build_studio_rotation", "Rotation"),
                 value = state.rotationDeg.coerceIn(-180f, 180f),
-                onValueChange = { state.rotationDeg = it },
+                onValueChange = state::updateDiffuseRotationDeg,
                 valueRange = -180f..180f,
                 enabled = state.canEditTexture,
                 unit = SliderValueUnit.DEGREES,
@@ -485,11 +481,13 @@ internal fun BuildStudioLegacyDiffuseChannelSection(
             extendedFields = extendedFields,
             onRecordTextureEdit = onRecordTextureEdit,
             onApplyAlignedFace = { updatedFace ->
-                state.repU = LocaleFormatters.formatDecimal(updatedFace.repeatU, decimals = 2)
-                state.repV = LocaleFormatters.formatDecimal(updatedFace.repeatV, decimals = 2)
-                state.offU = updatedFace.offsetU
-                state.offV = updatedFace.offsetV
-                state.rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(updatedFace.rotation)
+                state.updateDiffuseUvTransform(
+                    repeatU = LocaleFormatters.formatDecimal(updatedFace.repeatU, decimals = 2),
+                    repeatV = LocaleFormatters.formatDecimal(updatedFace.repeatV, decimals = 2),
+                    offsetU = updatedFace.offsetU,
+                    offsetV = updatedFace.offsetV,
+                    rotationDeg = BuildStudioTextureLogic.radiansToNormalizedDegrees(updatedFace.rotation),
+                )
             },
             onStatus = onStatus,
         )
