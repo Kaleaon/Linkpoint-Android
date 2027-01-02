@@ -76,6 +76,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun OfflineChatLogsTab(
@@ -278,7 +279,7 @@ internal fun OfflineChatLogsTab(
                                     .ifBlank { "linkpoint" }
                                 val _ = exportLauncher.safeLaunch("linkpoint_chat_$safeName.txt") {
                                     status = OfflineChatStatus(
-                                        message = context.getString(R.string.picker_file_unavailable),
+                                        message = context.getString(FeatureWorldToolsR.string.picker_file_unavailable),
                                         isError = true,
                                     )
                                 }

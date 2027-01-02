@@ -1290,7 +1290,7 @@
     <string name="world_oxp_import_error_empty">アーカイブが空です。</string>
     <string name="world_oxp_import_error_invalid_manifest">アーカイブのマニフェストは有効な XML ファイルではありません。</string>
     <string name="world_oxp_import_error_invalid_zip">有効な圧縮 .oxp ZIP アーカイブではありません。</string>
-    <string name="world_oxp_import_error_missing_manifest">アーカイブに LLSD マニフェストがありません。</string>
+    <string name="world_oxp_import_error_missing_manifest">このアーカイブには必要なマニフェストファイルが含まれていません。有効な .oxp アーカイブをエクスポートして再試行してください。</string>
     <string name="world_oxp_import_error_open_file">選択したアーカイブを開けませんでした。</string>
     <string name="world_oxp_import_error_safety_limit">アーカイブが展開の安全上限を超えています。</string>
     <string name="world_oxp_import_error_unsupported_version">未対応の .oxp 形式バージョン %1$d（最大 %2$d）。</string>

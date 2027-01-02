@@ -30,6 +30,8 @@ internal fun GraphicsQualityPresetSection(
     exactPreset: GraphicsPreset?,
     worldPreset: GraphicsPreset?,
     avatarPreset: GraphicsPreset?,
+    avatarDiffersFromWorldPreset: Boolean,
+    worldDiffersFromAvatarPreset: Boolean,
     sliderLevel: Int,
     presetApplyScope: GraphicsPresetApplyScope,
     maxAllowedTextureDimension: Int,
@@ -96,7 +98,7 @@ internal fun GraphicsQualityPresetSection(
     }
 
     if (presetApplyScope == GraphicsPresetApplyScope.AVATAR_ONLY) {
-        if (avatarPreset != null && exactPreset == null) {
+        if (avatarPreset != null && exactPreset == null && worldDiffersFromAvatarPreset) {
             Text(
                 text = stringResource(
                     FeatureSettingsR.string.settings_graphics_world_differs_from_tier,
@@ -107,7 +109,7 @@ internal fun GraphicsQualityPresetSection(
                 modifier = Modifier.testTag("settings_graphics_world_differs_notice"),
             )
         }
-    } else if (worldPreset != null && exactPreset == null) {
+    } else if (worldPreset != null && exactPreset == null && avatarDiffersFromWorldPreset) {
         Text(
             text = viewerStringResource(
                 "settings_graphics_avatar_differs_from_tier",

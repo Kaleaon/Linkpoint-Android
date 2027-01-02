@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for tools/ci/report_pss_soak.py."""
 
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -1670,6 +1671,151 @@ class ReportPssSoakTest(unittest.TestCase):
                 ])
             self.assertEqual(rc_ok, 0, stderr_ok.getvalue())
             self.assertIn("OK: validated PSS soak baseline", stdout_ok.getvalue())
+
+    def test_fail_on_new_honors_bounded_pending_calibration_for_region_crossing(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "pss_soak_baseline.json")
+        committed_baseline = report_pss_soak.load_baseline(baseline_path)
+        assert committed_baseline is not None
+
+        def _make_reports_dir(root_dir: str, *, include_extra_backend: bool = False) -> None:
+            for backend in ("filament", "gles"):
+                standard_rep = _sample_soak_report(
+                    backend,
+                    peak_total_pss_kb=440_000,
+                    peak_native_graphics_pss_kb=195_000,
+                    slope_kb_per_cycle=500.0,
+                    median_growth_kb=4_000,
+                    ui_hidden_trim_delta_bytes=35_000,
+                    bg_trim_delta_bytes=140_000,
+                    low_mem_trim_delta_bytes=140_000,
+                )
+                _write_json(
+                    os.path.join(root_dir, f"multi-teleport-pss-soak-report-{backend}.json"),
+                    standard_rep,
+                )
+                rc_rep = _sample_soak_report(
+                    backend,
+                    peak_total_pss_kb=450_000,
+                    peak_native_graphics_pss_kb=200_000,
+                    slope_kb_per_cycle=500.0,
+                    median_growth_kb=4_000,
+                    ui_hidden_trim_delta_bytes=35_000,
+                    bg_trim_delta_bytes=140_000,
+                    low_mem_trim_delta_bytes=140_000,
+                )
+                rc_rep["suiteName"] = "RegionCrossingPssSoakInstrumentationTest"
+                rc_rep["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+                _write_json(
+                    os.path.join(root_dir, f"region-crossing-pss-soak-report-{backend}.json"),
+                    rc_rep,
+                )
+            if include_extra_backend:
+                extra_rep = _sample_soak_report("vulkan")
+                _write_json(
+                    os.path.join(root_dir, "multi-teleport-pss-soak-report-vulkan.json"),
+                    extra_rep,
+                )
+
+        # 1. Valid synthetic filament + gles standard + region-crossing reports exit 0 with ::warning annotations.
+        with tempfile.TemporaryDirectory() as tmp:
+            _make_reports_dir(tmp)
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf), mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_pss_soak.main([
+                    "--results-dir", tmp,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc, 0, stdout_buf.getvalue() + stderr_buf.getvalue())
+            self.assertIn("::warning title=filament%3A%3Aregion-crossing", stdout_buf.getvalue())
+            self.assertIn("::warning title=gles%3A%3Aregion-crossing", stdout_buf.getvalue())
+            self.assertNotIn("::error ", stdout_buf.getvalue())
+
+            reports, parse_errors, _ = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+
+            # 2. Expired expiresAtUtc fails closed with exit status 1 and stale/expired message.
+            expired_doc = json.loads(json.dumps(committed_baseline))
+            expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2026-12-25T00:00:00Z"
+            expired_path = os.path.join(tmp, "expired_baseline.json")
+            _write_json(expired_path, expired_doc)
+            exp_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", exp_stdout):
+                rc_exp = report_pss_soak.main([
+                    "--results-dir", tmp,
+                    "--baseline", expired_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_exp, 1)
+            self.assertIn("expired", exp_stdout.getvalue())
+
+            # 3. Exceeding max-pending-calibration-age-days fails closed.
+            comp_stale = report_pss_soak.compare_against_baseline(
+                reports,
+                committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 2, 1, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertTrue(
+                any(f.get("kind") == "unbaselined_stale_pending_calibration" for f in comp_stale["failures"]),
+                comp_stale["failures"],
+            )
+
+            # 4. Removing pendingCalibration causes unbaselined region-crossing metrics to fail closed.
+            canonical_doc = json.loads(json.dumps(committed_baseline))
+            canonical_doc["workloadContract"] = baseline_common.build_baseline_workload_contract(
+                report_pss_soak.REQUIRED_BASELINE_WORKLOAD_TIERS
+            )
+            no_pending_path = os.path.join(tmp, "no_pending_baseline.json")
+            _write_json(no_pending_path, canonical_doc)
+            no_pend_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", no_pend_stdout):
+                rc_no_pend = report_pss_soak.main([
+                    "--results-dir", tmp,
+                    "--baseline", no_pending_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_no_pend, 1)
+            self.assertIn("::error title=filament%3A%3Aregion-crossing", no_pend_stdout.getvalue())
+
+            # 5. Unbaselined metric for a calibrated tier (teleport-churn) still fails closed.
+            _make_reports_dir(tmp, include_extra_backend=True)
+            extra_stdout = io.StringIO()
+            with mock.patch.object(sys, "stdout", extra_stdout):
+                rc_extra = report_pss_soak.main([
+                    "--results-dir", tmp,
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_extra, 1)
+            self.assertIn("::error title=vulkan%3A%3ApeakTotalPssKb", extra_stdout.getvalue())
+
+            # 6. Hard regressions and missing baseline metrics are never downgraded while pendingCalibration is active.
+            regressed_reports = json.loads(json.dumps(reports))
+            regressed_reports["filament"]["metrics"]["peakTotalPssKb"] = 999_999.0
+            regressed_reports["gles"]["metrics"].pop("medianGrowthKb", None)
+            comp_reg = report_pss_soak.compare_against_baseline(
+                regressed_reports,
+                committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            failure_kinds = {f["kind"] for f in comp_reg["failures"]}
+            self.assertIn("hard_regression", failure_kinds)
+            self.assertIn("missing", failure_kinds)
 
 
 if __name__ == "__main__":

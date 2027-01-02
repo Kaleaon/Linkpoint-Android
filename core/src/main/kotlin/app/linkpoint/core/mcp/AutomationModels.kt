@@ -389,6 +389,7 @@ data class AutomationRule(
     val gridScope: String = "",
     val conditions: List<AutomationCondition> = emptyList(),
     val conditionMatchMode: AutomationConditionMatchMode = AutomationConditionMatchMode.ALL,
+    val mirrorToOutboundBridge: Boolean = false,
 ) {
     fun sanitized(): AutomationRule = copy(
         id = id.trim().take(64).ifBlank { "rule_${System.currentTimeMillis()}" },
@@ -462,10 +463,18 @@ enum class AutomationStepKind(val toolName: String) {
     AVATAR_POSE("apply_avatar_pose"),
     CINEMATIC_LOOK("set_cinematic_look"),
     HUD_TAP("trigger_hud_macro"),
+    EXTERNAL_BROADCAST("outbound_external_broadcast"),
+    LOCAL_WEBHOOK("outbound_local_webhook"),
     ;
+
+    val isOutboundBridgeStep: Boolean
+        get() = this == EXTERNAL_BROADCAST || this == LOCAL_WEBHOOK
 
     companion object {
         fun fromToolName(toolName: String): AutomationStepKind? = entries.firstOrNull { it.toolName == toolName }
+
+        fun isOutboundStepTool(toolName: String): Boolean = toolName == EXTERNAL_BROADCAST.toolName ||
+            toolName == LOCAL_WEBHOOK.toolName
     }
 }
 
@@ -671,6 +680,49 @@ object AutomationStepBuilders {
             arguments = buildJsonObject {
                 if (cleanId != null) put("macroId", cleanId)
                 if (cleanName.isNotEmpty()) put("macroName", cleanName)
+            },
+        )
+    }
+
+    fun externalBroadcastStep(
+        eventName: String,
+        targetPackage: String = "",
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): QuickRoutineStep {
+        val cleanEvent = eventName.trim().take(96).ifBlank { "routine_event" }
+        val cleanPackage = targetPackage.trim().take(128)
+        return QuickRoutineStep(
+            label = "External Broadcast · $cleanEvent",
+            toolName = AutomationStepKind.EXTERNAL_BROADCAST.toolName,
+            arguments = buildJsonObject {
+                put("eventName", cleanEvent)
+                if (cleanPackage.isNotEmpty()) put("targetPackage", cleanPackage)
+                put("includeContext", includeContext)
+                put("signWithHmac", signWithHmac)
+            },
+        )
+    }
+
+    fun localWebhookStep(
+        endpointId: String,
+        eventName: String,
+        endpointLabel: String = "",
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): QuickRoutineStep {
+        val cleanEndpointId = endpointId.trim().take(64)
+        val cleanEvent = eventName.trim().take(96).ifBlank { "routine_event" }
+        val cleanEndpointLabel = endpointLabel.trim().take(64)
+        return QuickRoutineStep(
+            label = "Smart-Home Webhook · $cleanEvent",
+            toolName = AutomationStepKind.LOCAL_WEBHOOK.toolName,
+            arguments = buildJsonObject {
+                put("endpointId", cleanEndpointId)
+                if (cleanEndpointLabel.isNotEmpty()) put("endpointLabel", cleanEndpointLabel)
+                put("eventName", cleanEvent)
+                put("includeContext", includeContext)
+                put("signWithHmac", signWithHmac)
             },
         )
     }
@@ -892,6 +944,9 @@ object AutomationStorageCodec {
                                 if (rule.gridScope.isNotEmpty()) {
                                     put("gridScope", rule.gridScope)
                                 }
+                                if (rule.mirrorToOutboundBridge) {
+                                    put("mirrorToOutboundBridge", true)
+                                }
                                 if (rule.conditions.isNotEmpty()) {
                                     put("conditionMatchMode", rule.conditionMatchMode.name)
                                     put(
@@ -966,6 +1021,7 @@ object AutomationStorageCodec {
                     gridScope = obj["gridScope"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     conditions = conditions,
                     conditionMatchMode = conditionMatchMode,
+                    mirrorToOutboundBridge = obj["mirrorToOutboundBridge"]?.jsonPrimitive?.booleanOrNull ?: false,
                 ).sanitized()
             }
         }.getOrDefault(emptyList())
