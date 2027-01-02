@@ -2118,7 +2118,15 @@
     <string name="upload_mic_studio_selected_duration">%1$.1f s sélectionnées</string>
     <string name="upload_mic_studio_subtitle">PCM mono 44,1 kHz · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">Poignée de rognage de fin</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">Avancer le rognage de fin</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">Reculer le rognage de fin</string>
+    <string name="upload_mic_studio_trim_end_label">Fin</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">Réinitialiser le rognage de fin à la fin du clip</string>
     <string name="upload_mic_studio_trim_start_a11y">Poignée de rognage de début</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">Avancer le rognage de début</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">Reculer le rognage de début</string>
+    <string name="upload_mic_studio_trim_start_label">Début</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">Réinitialiser le rognage de début au début du clip</string>
     <string name="upload_mic_use_clip">Utiliser l’enregistrement</string>
     <string name="upload_pbr_apply_after_upload">Appliquer à la face prévisualisée après l\'envoi</string>
     <string name="upload_pbr_error_incomplete_texture_set">Ensemble de textures confirmées incomplet</string>
