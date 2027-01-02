@@ -402,6 +402,11 @@ class ParcelAudioPlayer(
         }
         val focusFlow: StateFlow<MediaFocusState> =
             audioFocusCoordinator?.mediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
+        val focusLostPermanentlyFlow: StateFlow<Boolean> =
+            audioFocusCoordinator?.mediaFocusLostPermanently ?: MutableStateFlow(false)
+        val focusInputs = combine(focusFlow, focusLostPermanentlyFlow) { focusState, lostPermanently ->
+            focusState to lostPermanently
+        }
         scope.launch(mainDispatcher) {
             val baseInputs = combine(
                 session.state,
@@ -425,11 +430,11 @@ class ParcelAudioPlayer(
             val controlInputs = combine(
                 mediaOverride,
                 customUrl,
-                focusFlow,
+                focusInputs,
                 userPaused,
                 stoppedMusicUrl,
-            ) { ov, c, f, paused, stoppedUrl ->
-                ControlInputs(ov, c, f, paused, stoppedUrl)
+            ) { ov, c, (f, lostPermanently), paused, stoppedUrl ->
+                ControlInputs(ov, c, f, lostPermanently, paused, stoppedUrl)
             }
             val reconnectContinuityFlow = combine(
                 session.reconnectSnapshotActive,
@@ -481,6 +486,7 @@ class ParcelAudioPlayer(
                     override = ctrl.override,
                     custom = ctrl.custom,
                     focusState = ctrl.focusState,
+                    focusLostPermanently = ctrl.focusLostPermanently,
                     paused = ctrl.paused,
                     stoppedMusicUrl = ctrl.stoppedMusicUrl,
                     regionName = region?.name?.takeIf { it.isNotBlank() },
@@ -501,6 +507,7 @@ class ParcelAudioPlayer(
                     override = snap.override,
                     custom = snap.custom,
                     observedFocusState = snap.focusState,
+                    focusLostPermanently = snap.focusLostPermanently,
                     paused = snap.paused,
                     stoppedUrl = snap.stoppedMusicUrl,
                     regionName = snap.regionName,
@@ -531,6 +538,7 @@ class ParcelAudioPlayer(
         val override: MediaUserOverride,
         val custom: String,
         val focusState: MediaFocusState,
+        val focusLostPermanently: Boolean,
         val paused: Boolean,
         val stoppedMusicUrl: String?,
     )
@@ -546,6 +554,7 @@ class ParcelAudioPlayer(
         val override: MediaUserOverride,
         val custom: String,
         val focusState: MediaFocusState,
+        val focusLostPermanently: Boolean,
         val paused: Boolean,
         val stoppedMusicUrl: String?,
         val regionName: String?,
@@ -1205,12 +1214,15 @@ class ParcelAudioPlayer(
     fun clearReconnectMediaContinuity() {
         backgroundMuteOverride.value = false
         awaitingPostReconnectParcel = false
-        val keepSession = !userPaused.value && ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
-            musicConfigured = lastMusicConfigured,
-            mediaConfigured = lastMediaConfigured,
-            masterMuted = settings.value.masterMuted,
-            mutedForBackground = isBackgroundMuted(),
-        )
+        val focusLostPermanently = audioFocusCoordinator?.mediaFocusLostPermanently?.value == true
+        val keepSession = !userPaused.value &&
+            !focusLostPermanently &&
+            ParcelAudioPlaybackControlLogic.shouldKeepSessionActive(
+                musicConfigured = lastMusicConfigured,
+                mediaConfigured = lastMediaConfigured,
+                masterMuted = settings.value.masterMuted,
+                mutedForBackground = isBackgroundMuted(),
+            )
         if (!keepSession) {
             _state.update { current ->
                 if (current.mediaContinuityActive) {
@@ -1291,6 +1303,7 @@ class ParcelAudioPlayer(
         override: MediaUserOverride,
         custom: String,
         observedFocusState: MediaFocusState,
+        focusLostPermanently: Boolean,
         paused: Boolean,
         stoppedUrl: String?,
         regionName: String?,
@@ -1609,6 +1622,10 @@ class ParcelAudioPlayer(
                 lastSeek = i.playback.timeSeconds
             }
         }
+        val effectiveFocusLostPermanently =
+            (audioFocusCoordinator?.mediaFocusLostPermanently?.value ?: focusLostPermanently) &&
+                !castConnected &&
+                (musicConfigured || mediaConfigured)
         val mediaContinuityActive = ParcelAudioPlaybackControlLogic.shouldRetainMediaContinuity(
             musicConfigured = musicConfigured,
             mediaConfigured = mediaConfigured,
@@ -1619,7 +1636,7 @@ class ParcelAudioPlayer(
             connectionState = i.connectionState,
             hasParcelData = i.hasParcelData,
             mutedForBackground = backgroundMuted,
-            userPaused = effectivePaused,
+            userPaused = effectivePaused || effectiveFocusLostPermanently,
         )
         awaitingPostReconnectParcel = when {
             !mediaContinuityActive -> false
