@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
     <string name="friend_presence_alerts_desc">친구의 로그인 및 로그아웃 알림 표시 방식을 제어합니다. 연락처 세트 규칙은 음소거되거나 강조 표시된 친구에게 계속 우선 적용됩니다.</string>
     <string name="friend_presence_alerts_title">친구 접속 알림</string>
+    <string name="friend_presence_clear_history_action">접속 기록 지우기</string>
+    <string name="friend_presence_clear_history_done">저장된 접속 기록이 삭제되었습니다.</string>
+    <string name="friend_presence_history_desc">모임 히트맵을 위해 친구의 온라인 시간대를 이 기기에만 저장합니다. 끄면 저장된 기록이 삭제됩니다.</string>
+    <string name="friend_presence_history_title">로컬 접속 기록</string>
     <string name="friend_presence_local_chat_desc">친구의 온라인 및 오프라인 알림을 로컬 채팅에 표시합니다</string>
     <string name="friend_presence_local_chat_preview">시스템: Aria Linden 님이 온라인 상태입니다</string>
     <string name="friend_presence_local_chat_title">로컬 채팅 알림</string>

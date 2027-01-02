@@ -581,6 +581,16 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Débloquer %1$s personnellement</string>
     <string name="social_chat_group_roster_unmute_text_cd">Rétablir le texte de groupe pour %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Rétablir la voix de groupe pour %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d message d\'objet masqué</item>
+        <item quantity="many">%1$d messages d\'objets masqués</item>
+        <item quantity="other">%1$d messages d\'objets masqués</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d autre message masqué</item>
+        <item quantity="many">%1$d autres messages masqués</item>
+        <item quantity="other">%1$d autres messages masqués</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Message envoyé suivant</string>
     <string name="social_chat_history_recalling">Rappel du message envoyé</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
@@ -596,9 +606,26 @@
     <string name="social_chat_quote_reply">Répondre en citant</string>
     <string name="social_chat_remove_bookmark">Retirer le favori</string>
     <string name="social_chat_save_bookmark">Enregistrer le favori</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d résultat dans les messages d\'objets masqués</item>
+        <item quantity="many">%1$d résultats dans les messages d\'objets masqués</item>
+        <item quantity="other">%1$d résultats dans les messages d\'objets masqués</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d résultat dans les messages masqués</item>
+        <item quantity="many">%1$d résultats dans les messages masqués</item>
+        <item quantity="other">%1$d résultats dans les messages masqués</item>
+    </plurals>
     <string name="social_chat_send_im">Envoyer un IM</string>
     <string name="social_chat_slash_command_chip_cd">Insérer la commande %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Syntaxe de la commande %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filtre : %1$s</string>
+    <string name="social_chat_source_filter_all">Tous</string>
+    <string name="social_chat_source_filter_empty">Aucun message ne correspond à ce filtre.</string>
+    <string name="social_chat_source_filter_group_cd">Filtres de source du chat proche</string>
+    <string name="social_chat_source_filter_objects">Objets</string>
+    <string name="social_chat_source_filter_residents">Résidents</string>
+    <string name="social_chat_source_filter_show_all">Tout afficher</string>
     <string name="social_chat_unblock_resident">Débloquer le résident</string>
     <string name="social_contact_set_color_swatch_cd">Échantillon de couleur %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alertes coupées</string>
@@ -695,6 +722,52 @@
     <string name="social_logs_sync_dm_summary">Fusionne les MI directs récents de Second Life en mémoire de session sans écrire dans les journaux locaux</string>
     <string name="social_logs_sync_dm_title">Synchroniser l\'historique des messages directs du serveur</string>
     <string name="social_logs_unknown_error">erreur inconnue</string>
+    <string name="social_meetup_availability_overlap">Chevauchement des disponibilités</string>
+    <string name="social_meetup_best_windows_title">Meilleurs créneaux communs</string>
+    <string name="social_meetup_confidence_high">Confiance élevée</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="one">Confiance faible (%1$d relevé)</item>
+        <item quantity="many">Confiance faible (%1$d relevés)</item>
+        <item quantity="other">Confiance faible (%1$d relevés)</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">Confiance moyenne</string>
+    <string name="social_meetup_empty_history_notice">Aucun historique local enregistré pour l\'instant. Les tendances apparaîtront ici dès que vos amis se connecteront. Vous pouvez tout de même choisir une heure ci-dessous.</string>
+    <string name="social_meetup_filter_all_days">Tous les jours</string>
+    <string name="social_meetup_filter_weekdays">Semaine</string>
+    <string name="social_meetup_filter_weekends">Fins de semaine</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="one">%1$s · %2$d ami</item>
+        <item quantity="many">%1$s · %2$d amis</item>
+        <item quantity="other">%1$s · %2$d amis</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d sur %4$d amis souvent en ligne</string>
+    <string name="social_meetup_invite_after_arrival">Inviter les amis après l\'arrivée</string>
+    <string name="social_meetup_invite_copied_feedback">Invitation SLT copiée dans le presse-papiers.</string>
+    <string name="social_meetup_invite_sent_feedback">Invitation SLT envoyée et copiée.</string>
+    <string name="social_meetup_kit_none">Aucun</string>
+    <string name="social_meetup_legend_low">Faible</string>
+    <string name="social_meetup_legend_peak">Pic</string>
+    <string name="social_meetup_look_preset_value">Préréglage visuel : %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="one">Estimation initiale · %1$d relevé</item>
+        <item quantity="many">Estimation initiale · %1$d relevés</item>
+        <item quantity="other">Estimation initiale · %1$d relevés</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">Tenue : %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">Choisir un préréglage visuel</string>
+    <string name="social_meetup_pick_outfit_title">Choisir une tenue</string>
+    <string name="social_meetup_plan_title">Planifier une rencontre</string>
+    <string name="social_meetup_ready_kit_title">Kit d\'événement</string>
+    <string name="social_meetup_schedule_action">Programmer la rencontre</string>
+    <string name="social_meetup_scheduled_feedback">Rappel programmé avec le Kit d\'événement.</string>
+    <string name="social_meetup_send_slt_invite">Envoyer l\'invitation SLT</string>
+    <string name="social_meetup_slt_hour_suffix">%1$s heure SLT</string>
+    <string name="social_meetup_title_label">Titre de la rencontre</string>
+    <string name="social_meetup_tracking_disabled_notice">L\'historique local de présence est désactivé. Activez-le dans les paramètres ou choisissez une heure ci-dessous.</string>
+    <string name="social_meetup_usually_online_badge">%1$d sur %2$d souvent en ligne</string>
+    <string name="social_meetup_venue_label">Lieu ou SLURL</string>
+    <string name="social_meetup_venue_placeholder">Nom de région ou SLURL secondlife://</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %3$d sur %4$d amis · %5$s</string>
     <plurals name="social_people_friend_rez_day_in_days">
         <item quantity="one">Anniversaire dans %1$d jour</item>
         <item quantity="many">Anniversaire dans %1$d jours</item>

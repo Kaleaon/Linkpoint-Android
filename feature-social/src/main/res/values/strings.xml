@@ -561,6 +561,14 @@
     <string name="social_chat_group_roster_unblock_personally_cd">Unblock %1$s personally</string>
     <string name="social_chat_group_roster_unmute_text_cd">Unmute group text for %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Unmute group voice for %1$s</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d object message hidden</item>
+        <item quantity="other">%1$d object messages hidden</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d other message hidden</item>
+        <item quantity="other">%1$d other messages hidden</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Next sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
@@ -575,9 +583,24 @@
     <string name="social_chat_quote_reply">Quote Reply</string>
     <string name="social_chat_remove_bookmark">Remove bookmark</string>
     <string name="social_chat_save_bookmark">Save bookmark</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d match in hidden object messages</item>
+        <item quantity="other">%1$d matches in hidden object messages</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d match in hidden messages</item>
+        <item quantity="other">%1$d matches in hidden messages</item>
+    </plurals>
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_slash_command_chip_cd">Insert command %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Command syntax %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filter: %1$s</string>
+    <string name="social_chat_source_filter_all">All</string>
+    <string name="social_chat_source_filter_empty">No messages match this filter.</string>
+    <string name="social_chat_source_filter_group_cd">Nearby chat source filters</string>
+    <string name="social_chat_source_filter_objects">Objects</string>
+    <string name="social_chat_source_filter_residents">Residents</string>
+    <string name="social_chat_source_filter_show_all">Show all</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_contact_set_color_swatch_cd">Color swatch %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alerts muted</string>
@@ -668,6 +691,49 @@
     <string name="social_logs_sync_dm_summary">Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs</string>
     <string name="social_logs_sync_dm_title">Sync Server Direct Message History</string>
     <string name="social_logs_unknown_error">unknown error</string>
+    <string name="social_meetup_availability_overlap">Availability overlap</string>
+    <string name="social_meetup_best_windows_title">Best overlap windows</string>
+    <string name="social_meetup_confidence_high">High confidence</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="one">Low confidence (%1$d sample)</item>
+        <item quantity="other">Low confidence (%1$d samples)</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">Medium confidence</string>
+    <string name="social_meetup_empty_history_notice">No local presence history recorded yet. As friends come online, overlap patterns appear here. You can still pick any custom time below.</string>
+    <string name="social_meetup_filter_all_days">All days</string>
+    <string name="social_meetup_filter_weekdays">Weekdays</string>
+    <string name="social_meetup_filter_weekends">Weekends</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="one">%1$s · %2$d friend</item>
+        <item quantity="other">%1$s · %2$d friends</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d of %4$d friends usually online</string>
+    <string name="social_meetup_invite_after_arrival">Invite friends after arrival</string>
+    <string name="social_meetup_invite_copied_feedback">SLT invite copied to clipboard.</string>
+    <string name="social_meetup_invite_sent_feedback">SLT invite sent and copied to clipboard.</string>
+    <string name="social_meetup_kit_none">None</string>
+    <string name="social_meetup_legend_low">Low</string>
+    <string name="social_meetup_legend_peak">Peak</string>
+    <string name="social_meetup_look_preset_value">Look preset: %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="one">Early estimate · %1$d sample</item>
+        <item quantity="other">Early estimate · %1$d samples</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">Outfit: %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">Choose look preset</string>
+    <string name="social_meetup_pick_outfit_title">Choose outfit</string>
+    <string name="social_meetup_plan_title">Plan meetup</string>
+    <string name="social_meetup_ready_kit_title">Event Ready Kit</string>
+    <string name="social_meetup_schedule_action">Schedule meetup</string>
+    <string name="social_meetup_scheduled_feedback">Meetup reminder scheduled with Event Ready Kit.</string>
+    <string name="social_meetup_send_slt_invite">Send SLT invite</string>
+    <string name="social_meetup_slt_hour_suffix">%1$s SLT</string>
+    <string name="social_meetup_title_label">Meetup title</string>
+    <string name="social_meetup_tracking_disabled_notice">Local presence history is turned off. Enable it in notification settings to see overlap patterns, or pick any custom time below.</string>
+    <string name="social_meetup_usually_online_badge">%1$d of %2$d usually online</string>
+    <string name="social_meetup_venue_label">Venue or SLURL</string>
+    <string name="social_meetup_venue_placeholder">Region name or secondlife:// SLURL</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %3$d of %4$d friends · %5$s</string>
     <plurals name="social_people_friend_rez_day_in_days">
         <item quantity="one">Rez day in %1$d day</item>
         <item quantity="other">Rez day in %1$d days</item>
