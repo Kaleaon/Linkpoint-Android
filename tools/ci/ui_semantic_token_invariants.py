@@ -463,13 +463,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                     "on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
                 ),
             ),
-            "HudPrecisionLoupeOverlay.kt": BrutalistUiWashCanvasExemption(
-                functions=("HudPrecisionLoupeOverlay",),
-                rationale=(
-                    "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner "
-                    "reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
-                ),
-            ),
             "ProjectedWorldLabelOverlaySupport.kt": BrutalistUiWashCanvasExemption(
                 functions=("resolveAvatarNameplateAccentColors",),
                 rationale=(

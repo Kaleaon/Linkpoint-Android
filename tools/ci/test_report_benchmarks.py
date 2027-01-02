@@ -7368,7 +7368,12 @@ jobs:
         with tempfile.TemporaryDirectory() as tmp:
             report_path = os.path.join(tmp, "benchmarkData.json")
             _write_json(report_path, payload)
-            records, errors, _ = report_benchmarks.parse_benchmark_reports(report_path)
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_SHA": "1234567890abcdef1234567890abcdef12345678", "GITHUB_REF_NAME": "main"},
+                clear=False,
+            ):
+                records, errors, _ = report_benchmarks.parse_benchmark_reports(report_path)
             self.assertEqual(errors, [])
 
             for metric_name in (*report_benchmarks.CORE_VIEWPORT_RENDERER_TRACE_METRICS, *expected_subsystems):
