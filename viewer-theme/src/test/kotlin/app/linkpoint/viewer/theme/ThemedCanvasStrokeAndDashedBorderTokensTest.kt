@@ -180,4 +180,77 @@ class ThemedCanvasStrokeAndDashedBorderTokensTest {
         assertTrue("Terminal non-color cue badge must keep dashed outline", termCueSpec.dashed)
         assertEquals(1.dp, termCueSpec.strokeWidth)
     }
+
+    @Test
+    fun dashedBorderSpecClampsOpaqueAndForcesSolidForWireframePacksEvenWhenEnforceContrastIsFalse() {
+        val ink = Palettes.byKey("ink")
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)) {
+            val stdCs = buildLinkpointColorScheme(ink, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(ink, pack, highContrast = false)
+            val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, highContrast = false)
+
+            val translucentSpec = resolveThemedDashedBorderSpec(
+                look = stdLook,
+                colorScheme = stdCs,
+                color = stdCs.primary.copy(alpha = 0.72f),
+                width = resolveThemedCanvasStrokeWidth(stdLook, 1.25.dp),
+                enforceContrast = false,
+                preserveDashAsNonColorCue = false,
+            )
+            assertEquals("${pack.key} wireframe border must clamp alpha to 1f", 1f, translucentSpec.color.alpha, 0.001f)
+            assertFalse("${pack.key} wireframe structural border must be solid", translucentSpec.dashed)
+            assertEquals("${pack.key} wireframe standard width must be 1.dp", 1.dp, translucentSpec.strokeWidth)
+
+            val nonColorCueSpec = resolveThemedDashedBorderSpec(
+                look = stdLook,
+                colorScheme = stdCs,
+                color = stdCs.error.copy(alpha = 0.72f),
+                width = resolveThemedCanvasStrokeWidth(stdLook, 1.5.dp),
+                enforceContrast = false,
+                preserveDashAsNonColorCue = true,
+            )
+            assertEquals(
+                "${pack.key} non-color cue border must still clamp alpha to 1f",
+                1f,
+                nonColorCueSpec.color.alpha,
+                0.001f,
+            )
+            assertTrue("${pack.key} non-color cue border must keep dashing", nonColorCueSpec.dashed)
+            assertEquals("${pack.key} non-color cue width must be 1.dp", 1.dp, nonColorCueSpec.strokeWidth)
+
+            val hcCs = buildLinkpointColorScheme(ink, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(ink, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+
+            val hcSpec = resolveThemedDashedBorderSpec(
+                look = hcLook,
+                colorScheme = hcCs,
+                color = hcCs.primary.copy(alpha = 0.72f),
+                width = resolveThemedCanvasStrokeWidth(hcLook, 1.25.dp),
+                enforceContrast = false,
+                preserveDashAsNonColorCue = false,
+            )
+            assertEquals("${pack.key} HC wireframe border must be opaque", 1f, hcSpec.color.alpha, 0.001f)
+            assertFalse("${pack.key} HC wireframe border must be solid", hcSpec.dashed)
+            assertTrue("${pack.key} HC wireframe border width must be >= 2.dp", hcSpec.strokeWidth >= 2.dp)
+        }
+
+        val defaultCs = buildLinkpointColorScheme(ink, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultExtra = buildLinkpointExtraColors(ink, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = false)
+        val defaultSpec = resolveThemedDashedBorderSpec(
+            look = defaultLook,
+            colorScheme = defaultCs,
+            color = defaultCs.primary.copy(alpha = 0.72f),
+            width = resolveThemedCanvasStrokeWidth(defaultLook, 1.25.dp),
+            enforceContrast = false,
+        )
+        assertEquals(
+            "Default pack preserves translucent alpha when enforceContrast=false",
+            defaultCs.primary.copy(alpha = 0.72f),
+            defaultSpec.color,
+        )
+        assertTrue("Default pack preserves dashed outline", defaultSpec.dashed)
+        assertEquals(1.25.dp, defaultSpec.strokeWidth)
+    }
 }

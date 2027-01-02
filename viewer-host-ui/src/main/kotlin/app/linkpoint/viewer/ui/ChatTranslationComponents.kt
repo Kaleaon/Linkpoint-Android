@@ -526,17 +526,23 @@ fun OutgoingTranslationPreviewStrip(
         else -> stringResource(UiComponentsR.string.social_chat_reply_preview_hint, langName)
     }
 
+    val isViewportOverlay = surfaceRole == ThemedSurfaceRole.VIEWPORT_OVERLAY
     ThemedSurface(
         role = surfaceRole,
         containerColor = cs.surfaceContainerLow,
+        useDefaultBorder = isViewportOverlay,
+        allowBorderlessInBrutalist = !isViewportOverlay,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_outgoing_translation_preview"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(Modifier.fillMaxWidth()) {
-            if (surfaceRole != ThemedSurfaceRole.VIEWPORT_OVERLAY) {
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            if (!isViewportOverlay) {
+                ThemedHorizontalDivider(
+                    style = ThemedDividerStyle.SUBTLE,
+                    modifier = Modifier.testTag("chat_outgoing_translation_preview_divider"),
+                )
             }
             Row(
                 modifier = Modifier

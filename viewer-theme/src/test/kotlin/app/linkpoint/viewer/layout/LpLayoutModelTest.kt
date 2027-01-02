@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.layout
 
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -16,6 +19,19 @@ class LpLayoutModelTest {
 
     private val vp = LpViewport(1920, 1080)
     private val model = LpLayoutModel
+
+    @Before
+    fun installPaletteValidator() {
+        ViewerResourceBridge.install(
+            stringProvider = { 0 },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+            isKnownPaletteKey = { key ->
+                key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key }
+            },
+        )
+    }
 
     @Test
     fun aO1_1_defaultStateWideAndPhone() {
