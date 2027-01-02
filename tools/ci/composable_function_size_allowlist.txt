@@ -61,7 +61,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedT
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 774
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 881
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 726
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 698
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684

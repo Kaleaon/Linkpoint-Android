@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -258,99 +258,101 @@ internal fun SoundStudioWaveformScrubber(
                     val startHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_a11y)
                     val endHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_a11y)
 
-                    var startDragFraction by remember(trimStartFraction) { mutableFloatStateOf(trimStartFraction) }
-                    val startOffsetX = ((trackWidthPx * trimStartFraction) - handleTouchWidthPx / 2f)
-                        .roundToInt()
-                        .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(startOffsetX, 0) }
-                            .width(48.dp)
-                            .fillMaxHeight()
-                            .semantics { contentDescription = startHandleDesc }
-                            .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                if (!enabled) return@pointerInput
-                                detectHorizontalDragGestures(
-                                    onDragStart = { startDragFraction = latestStart },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val delta = dragAmount / trackWidthPx
-                                        startDragFraction = (startDragFraction + delta)
-                                            .coerceIn(0f, (latestEnd - minSpanFraction).coerceAtLeast(0f))
-                                        latestOnStart(startDragFraction)
-                                    },
-                                )
-                            }
-                            .testTag("mic_studio_trim_start_handle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
+                        var startDragFraction by remember(trimStartFraction) { mutableFloatStateOf(trimStartFraction) }
+                        val startOffsetX = ((trackWidthPx * trimStartFraction) - handleTouchWidthPx / 2f)
+                            .roundToInt()
+                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
+                                .absoluteOffset { IntOffset(startOffsetX, 0) }
+                                .width(48.dp)
                                 .fillMaxHeight()
-                                .background(cs.primary),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 32.dp)
-                                .clip(look.badgeShape)
-                                .background(cs.primary),
+                                .semantics { contentDescription = startHandleDesc }
+                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
+                                    if (!enabled) return@pointerInput
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { startDragFraction = latestStart },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val delta = dragAmount / trackWidthPx
+                                            startDragFraction = (startDragFraction + delta)
+                                                .coerceIn(0f, (latestEnd - minSpanFraction).coerceAtLeast(0f))
+                                            latestOnStart(startDragFraction)
+                                        },
+                                    )
+                                }
+                                .testTag("mic_studio_trim_start_handle"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 2.dp, height = 14.dp)
-                                    .clip(look.badgeShape)
-                                    .background(cs.onPrimary),
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(cs.primary),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 32.dp)
+                                    .clip(look.badgeShape)
+                                    .background(cs.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 2.dp, height = 14.dp)
+                                        .clip(look.badgeShape)
+                                        .background(cs.onPrimary),
+                                )
+                            }
                         }
-                    }
 
-                    var endDragFraction by remember(trimEndFraction) { mutableFloatStateOf(trimEndFraction) }
-                    val endOffsetX = ((trackWidthPx * trimEndFraction) - handleTouchWidthPx / 2f)
-                        .roundToInt()
-                        .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(endOffsetX, 0) }
-                            .width(48.dp)
-                            .fillMaxHeight()
-                            .semantics { contentDescription = endHandleDesc }
-                            .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                if (!enabled) return@pointerInput
-                                detectHorizontalDragGestures(
-                                    onDragStart = { endDragFraction = latestEnd },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val delta = dragAmount / trackWidthPx
-                                        endDragFraction = (endDragFraction + delta)
-                                            .coerceIn((latestStart + minSpanFraction).coerceAtMost(1f), 1f)
-                                        latestOnEnd(endDragFraction)
-                                    },
-                                )
-                            }
-                            .testTag("mic_studio_trim_end_handle"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                        var endDragFraction by remember(trimEndFraction) { mutableFloatStateOf(trimEndFraction) }
+                        val endOffsetX = ((trackWidthPx * trimEndFraction) - handleTouchWidthPx / 2f)
+                            .roundToInt()
+                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
+                                .absoluteOffset { IntOffset(endOffsetX, 0) }
+                                .width(48.dp)
                                 .fillMaxHeight()
-                                .background(cs.primary),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 14.dp, height = 32.dp)
-                                .clip(look.badgeShape)
-                                .background(cs.primary),
+                                .semantics { contentDescription = endHandleDesc }
+                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
+                                    if (!enabled) return@pointerInput
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { endDragFraction = latestEnd },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val delta = dragAmount / trackWidthPx
+                                            endDragFraction = (endDragFraction + delta)
+                                                .coerceIn((latestStart + minSpanFraction).coerceAtMost(1f), 1f)
+                                            latestOnEnd(endDragFraction)
+                                        },
+                                    )
+                                }
+                                .testTag("mic_studio_trim_end_handle"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 2.dp, height = 14.dp)
-                                    .clip(look.badgeShape)
-                                    .background(cs.onPrimary),
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(cs.primary),
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 14.dp, height = 32.dp)
+                                    .clip(look.badgeShape)
+                                    .background(cs.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 2.dp, height = 14.dp)
+                                        .clip(look.badgeShape)
+                                        .background(cs.onPrimary),
+                                )
+                            }
                         }
                     }
                 }
