@@ -336,6 +336,17 @@ fun PresetGroupHeaderStrip(
                         .background(groupAccent),
                 )
             }
+
+            PresetGroupHeaderIndicator.ART_DECO_DIAMOND -> {
+                Text(
+                    text = "◆",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = groupAccent,
+                    modifier = Modifier
+                        .testTag("preset_group_indicator_art_deco")
+                        .clearAndSetSemantics {},
+                )
+            }
         }
         Column(
             modifier = Modifier.weight(1f),

@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "8e18fcff94b46b55f92c4b5308ad60df94e786d6",
-  "contentHash": "sha256:b284494edc10486a4ffe457a866e96e8ce0320a253641ebe153c9c9c6b563d40",
+  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
+  "contentHash": "sha256:2f2185f963d194a6def897501d239b54743ef1f5293df8dfd61efe84d1e4d068",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -8512,7 +8512,7 @@
         "surf2": "#0E333C",
         "ink": "#E0FFF9",
         "ink2": "#A3DCD5",
-        "muted": "#557B94",
+        "muted": "#7E9BAE",
         "pri": "#00E5CC",
         "onpri": "#001F1C",
         "priC": "#009E8E",
@@ -8526,7 +8526,7 @@
         "outv": "#669E98",
         "ok": "#00E5CC",
         "onok": "#001F1C",
-        "err": "#F46672",
+        "err": "#F46975",
         "onerr": "#000000",
         "warn": "#F0A30A",
         "onwarn": "#000000",

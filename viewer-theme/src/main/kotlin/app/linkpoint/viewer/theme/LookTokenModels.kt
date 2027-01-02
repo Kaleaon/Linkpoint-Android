@@ -264,6 +264,7 @@ enum class PresetGroupHeaderIndicator {
     BRUTALIST_BLOCK,
     TACTILE_DOT,
     SOFT_BADGE_DOT,
+    ART_DECO_DIAMOND,
 }
 
 /**
