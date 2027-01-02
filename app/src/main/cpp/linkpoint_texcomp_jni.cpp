@@ -34,6 +34,9 @@ bool parse_format(jint wire_id, Format* out_format) {
         case 6:
             *out_format = Format::kAstc8x8;
             return true;
+        case 7:
+            *out_format = Format::kEacRg11;
+            return true;
         default:
             return false;
     }
@@ -96,8 +99,13 @@ Java_app_linkpoint_viewer_world_NativeTextureCompressor_nativeCompressMipChain(
         if (!parse_usage(usage_wire_id, &usage)) {
             return nullptr;
         }
-        // Never pass tangent-space normal maps through lossy 3-bit RGB block encoders.
-        if (usage == Usage::kTangentNormal && is_block_compressed(format)) {
+        // Never pass tangent-space normal maps through lossy 3-bit RGB block encoders;
+        // only two-channel EAC_RG11 (or uncompressed RG8/RGBA8) is permitted for normals.
+        if (usage == Usage::kTangentNormal) {
+            if (is_block_compressed(format)) {
+                return nullptr;
+            }
+        } else if (format == Format::kEacRg11) {
             return nullptr;
         }
 

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import androidx.annotation.StringRes
 import app.linkpoint.core.EffectsQualityTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -440,8 +441,8 @@ fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMax
  * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
  * during preset switching and preset matching.
  *
- * - [ALL]: Applies or compares all 34 world and avatar fields.
- * - [WORLD_ONLY]: Applies or compares the 26 world/rendering fields while preserving the 8 avatar
+ * - [ALL]: Applies or compares all 35 world and avatar fields.
+ * - [WORLD_ONLY]: Applies or compares the 27 world/rendering fields while preserving the 8 avatar
  *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
  *   `avatarPhysicsDetail`, `avatarLodFactor`, `avatarPbrMaterialsMode`,
  *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`).
@@ -492,6 +493,7 @@ data class GraphicsQualitySnapshot(
     val avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT,
     val avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS,
     val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
+    val governorDegradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = RenderSettingBounds.clampDrawDistance(drawDistanceMeters),
@@ -548,7 +550,8 @@ data class GraphicsQualitySnapshot(
             terrainTriplanarEnabled == other.terrainTriplanarEnabled &&
             volumetricCloudsEnabled == other.volumetricCloudsEnabled &&
             softShadowPcssEnabled == other.softShadowPcssEnabled &&
-            effectsBudgetTier == other.effectsBudgetTier
+            effectsBudgetTier == other.effectsBudgetTier &&
+            governorDegradationPriority == other.governorDegradationPriority
     }
 
     fun approxEqualsAvatar(other: GraphicsQualitySnapshot): Boolean = gpuSkinningEnabled == other.gpuSkinningEnabled &&
@@ -716,6 +719,7 @@ object SavedGraphicsPresetCodec {
                         put("avatarPbr", s.avatarPbrMaterialsMode.key)
                         put("avatarDraw", s.avatarDrawDistanceMeters.toDouble())
                         put("maxAttachmentsPerAvatar", s.maxAttachmentsPerAvatar)
+                        put("governorPriority", s.governorDegradationPriority.key)
                     },
                 )
             }
@@ -775,6 +779,7 @@ object SavedGraphicsPresetCodec {
         val avatarPbr = obj.strictNullableString("avatarPbr")
         val avatarDraw = obj.strictNullableDouble("avatarDraw")
         val maxAttachmentsPerAvatar = obj.strictNullableInt("maxAttachmentsPerAvatar")
+        val governorPriority = obj.strictNullableString("governorPriority")
 
         val aaMode = AntiAliasingMode.byKey(aa)
         val ssaoQual = SsaoQuality.byKey(ssao)
@@ -818,6 +823,8 @@ object SavedGraphicsPresetCodec {
             ?: RenderSettingBounds.defaultAvatarDrawDistanceForPresetLevel(resolvedBasePreset)
         val resolvedMaxAttachments = maxAttachmentsPerAvatar
             ?: RenderSettingBounds.defaultMaxAttachmentsPerAvatarForPresetLevel(resolvedBasePreset)
+        val resolvedGovernorPriority = governorPriority?.let { GovernorDegradationPriority.byKey(it) }
+            ?: GovernorDegradationPriority.DEFAULT
         val snap = GraphicsQualitySnapshot(
             drawDistanceMeters = draw.toFloat(),
             maxDrawnObjects = objs,
@@ -853,6 +860,7 @@ object SavedGraphicsPresetCodec {
             avatarPbrMaterialsMode = resolvedAvatarPbr,
             avatarDrawDistanceMeters = resolvedAvatarDraw,
             maxAttachmentsPerAvatar = resolvedMaxAttachments,
+            governorDegradationPriority = resolvedGovernorPriority,
         ).clamped()
         return SavedGraphicsPreset(name = name, snapshot = snap)
     }

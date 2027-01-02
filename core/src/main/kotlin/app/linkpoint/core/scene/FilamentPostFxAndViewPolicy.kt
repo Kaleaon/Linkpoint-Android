@@ -6,6 +6,7 @@ import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.Sky
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.pow
 
 internal fun resolveDofCameraExposureImpl(apertureFStop: Float): FilamentCameraExposure {
@@ -202,6 +203,28 @@ internal fun applyAdaptiveExposureImpl(
     return baseGrade
 }
 
+internal fun resolveBloomResolutionImpl(
+    baseResolution: Int,
+    viewportWidth: Int = 0,
+    viewportHeight: Int = 0,
+    dynamicResolutionActive: Boolean = false,
+    dynamicResolutionMinScale: Float = 1.0f,
+): Int {
+    val maxCap = baseResolution.coerceIn(1, FilamentRenderPolicy.MAX_FILAMENT_BLOOM_RESOLUTION)
+    val minViewportAxis = minOf(viewportWidth, viewportHeight)
+    if (minViewportAxis <= 0) {
+        return maxCap
+    }
+    val effectiveScale = if (dynamicResolutionActive && dynamicResolutionMinScale.isFinite()) {
+        dynamicResolutionMinScale.coerceIn(0.25f, 1.0f)
+    } else {
+        1.0f
+    }
+    val scaledMinorAxis = floor(minViewportAxis * effectiveScale).toInt()
+    val viewportCeiling = (scaledMinorAxis - 1).coerceAtLeast(1)
+    return minOf(maxCap, viewportCeiling)
+}
+
 internal fun resolvePostProcessImpl(
     glowOn: Boolean,
     auroraSettings: AuroraRenderSettings,
@@ -212,6 +235,10 @@ internal fun resolvePostProcessImpl(
     bloomAnamorphism: Float,
     bloomLensFlare: Boolean,
     visualComfort: VisualComfortSettings = VisualComfortSettings.OFF,
+    viewportWidth: Int = 0,
+    viewportHeight: Int = 0,
+    dynamicResolutionActive: Boolean = false,
+    dynamicResolutionMinScale: Float = 1.0f,
 ): FilamentPostProcessPlan {
     val toneMappingLabel = FilamentRenderPolicy.toneMappingLabel(toneMapper)
     val requestedStrength = auroraFrame?.bloomStrength ?: auroraSettings.bloomStrength
@@ -255,7 +282,13 @@ internal fun resolvePostProcessImpl(
         postProcessingEnabled = true,
         bloomEnabled = true,
         bloomStrength = base.strength.coerceAtMost(maxStrength),
-        bloomResolution = base.resolution.coerceAtMost(384),
+        bloomResolution = resolveBloomResolutionImpl(
+            baseResolution = base.resolution,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            dynamicResolutionActive = dynamicResolutionActive,
+            dynamicResolutionMinScale = dynamicResolutionMinScale,
+        ),
         bloomLevels = FilamentRenderPolicy.SAFE_FILAMENT_BLOOM_LEVELS,
         bloomThreshold = true,
         bloomHighlightClamp = FilamentRenderPolicy.MAX_BLOOM_HIGHLIGHT_CLAMP,
@@ -523,8 +556,8 @@ internal fun resolveViewQualityImpl(
     val tier = presetLevel.coerceIn(0, 6)
     if (throttled) {
         return FilamentViewQualityPlan(
-            antiAliasing = FilamentAntiAliasing.FXAA,
-            dithering = tierPolicy.dithering,
+            antiAliasing = if (fsrUpscalingActive) FilamentAntiAliasing.NONE else FilamentAntiAliasing.FXAA,
+            dithering = if (fsrUpscalingActive) FilamentDithering.NONE else tierPolicy.dithering,
             hdrColorBufferQuality = FilamentQualityLevel.MEDIUM,
             msaaEnabled = false,
             msaaSampleCount = 1,
@@ -630,8 +663,8 @@ internal fun resolveViewQualityImpl(
         powerPolicy = powerPolicy,
     )
     return FilamentViewQualityPlan(
-        antiAliasing = FilamentAntiAliasing.FXAA,
-        dithering = FilamentDithering.TEMPORAL,
+        antiAliasing = if (fsrUpscalingActive) FilamentAntiAliasing.NONE else FilamentAntiAliasing.FXAA,
+        dithering = if (fsrUpscalingActive) FilamentDithering.NONE else FilamentDithering.TEMPORAL,
         hdrColorBufferQuality = hdrColorBufferQuality,
         msaaEnabled = msaaSamples > 1,
         msaaSampleCount = msaaSamples,

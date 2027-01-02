@@ -162,7 +162,8 @@ data class ModalSafePanePx(
 
 /**
  * Physical pixel window insets already covered by the opposite foldable pane and hinge gap
- * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame].
+ * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame] or
+ * [HingeSafeOverlayFrame].
  */
 data class HingeSafeConsumedInsetsPx(
     val leftPx: Int = 0,
@@ -1105,7 +1106,8 @@ fun resolveHingeSafeOverlayConsumedBottomInsetPx(
 /**
  * Pure, JVM-testable resolver computing the physical pixel window insets already covered on every
  * hinge-facing edge of a constrained [ModalSafePanePx] (opposite pane + hinge gap + any offset
- * between the host container edge and the outer window edge).
+ * between the host container edge and the outer window edge). Shared by [HingeSafeModalFrame] and
+ * [HingeSafeOverlayFrame].
  *
  * Returns [HingeSafeConsumedInsetsPx.ZERO] when [safePanePx] is unconstrained, and returns `0` for
  * every edge that still touches the host container boundary so outer system bar, cutout, and IME

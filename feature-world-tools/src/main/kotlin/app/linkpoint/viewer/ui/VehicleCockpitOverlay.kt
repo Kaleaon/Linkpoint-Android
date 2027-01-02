@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
@@ -52,6 +53,29 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+const val VEHICLE_HUD_THROTTLE_ROW_TAG: String = "vehicle_cockpit_throttle_row"
+const val VEHICLE_HUD_TRIM_ROW_TAG: String = "vehicle_cockpit_trim_row"
+const val VEHICLE_HUD_COMPACT_MIN_WIDTH_DP: Int = 216
+const val VEHICLE_HUD_COMPACT_MAX_WIDTH_DP: Int = 304
+val VEHICLE_HUD_MIN_TOUCH_TARGET: Dp = HUD_MIN_TOUCH_TARGET
+val VEHICLE_HUD_WRAPPING_ACTION_ROWS: List<String> = listOf(
+    VEHICLE_HUD_THROTTLE_ROW_TAG,
+    VEHICLE_HUD_TRIM_ROW_TAG,
+)
+
+internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp
+
+internal fun resolveVehicleCockpitMaxWidthDp(
+    bookLeadingPaneWidthDp: Dp?,
+): Dp {
+    val bookWidth = bookLeadingPaneWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    return if (bookWidth != null) {
+        minOf(VEHICLE_COCKPIT_MAX_WIDTH, bookWidth)
+    } else {
+        VEHICLE_COCKPIT_MAX_WIDTH
+    }
+}
 
 /**
  * Adaptive vehicle cockpit HUD replacing the walking joystick/D-pad when seated on a scripted
@@ -125,6 +149,11 @@ fun VehicleCockpitOverlay(
         else -> stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_center_value)
     }
 
+    val windowWidthDp = rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
+    val maxOverlayWidthDp = resolveVehicleCockpitMaxWidthDp(bookLeadingPaneWidthDp)
+    val minOverlayWidthDp = minOf(VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp, maxOverlayWidthDp)
+
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
@@ -133,7 +162,10 @@ fun VehicleCockpitOverlay(
         borderColor = borderColor,
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
-            .widthIn(max = 304.dp)
+            .widthIn(
+                min = minOverlayWidthDp,
+                max = maxOverlayWidthDp,
+            )
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
         val surfaceCs = MaterialTheme.colorScheme
@@ -179,7 +211,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_throttle_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_THROTTLE_ROW_TAG),
             ) {
                 if (isLatchMode) {
                     ThemedHudChip(
@@ -316,7 +348,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_TRIM_ROW_TAG),
             ) {
                 ThemedHudChip(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),

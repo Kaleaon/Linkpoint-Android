@@ -57,9 +57,10 @@ internal data class StargateHeaderChevronLayout(
 )
 
 /**
- * Computes the horizontal width available to [StargateCommandShell]'s header column after
- * subtracting the active start rail (scaled via [computeAdaptiveRailWidth]) and its vertical
- * divider whenever [useStartRail] is enabled.
+ * Computes the horizontal width available to [StargateCommandShell]'s header column, clamping
+ * the base header width to [bookLeadingPaneWidthDp] when non-null (for `BOOK` posture foldables
+ * whose top bar is confined to the leading pane), and subtracting the active start rail (scaled
+ * via [computeAdaptiveRailWidth]) and its vertical divider whenever [useStartRail] is enabled.
  */
 internal fun resolveStargateHeaderAvailableWidth(
     viewportWidth: Dp,
@@ -67,15 +68,21 @@ internal fun resolveStargateHeaderAvailableWidth(
     railBaseWidth: Dp,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    bookLeadingPaneWidthDp: Dp? = null,
 ): Dp {
     val safeViewportWidth = viewportWidth.coerceAtLeast(0.dp)
-    if (!useStartRail) return safeViewportWidth
+    val baseHeaderWidth = if (bookLeadingPaneWidthDp != null) {
+        minOf(safeViewportWidth, bookLeadingPaneWidthDp.coerceAtLeast(0.dp))
+    } else {
+        safeViewportWidth
+    }
+    if (!useStartRail) return baseHeaderWidth
     val railWidth = computeAdaptiveRailWidth(
         baseWidth = railBaseWidth,
         fontScale = fontScale,
         windowWidthDp = safeViewportWidth,
     )
-    return (safeViewportWidth - railWidth - dividerThickness.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+    return (baseHeaderWidth - railWidth - dividerThickness.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
 }
 
 /**
@@ -161,6 +168,7 @@ internal fun StargateCommandShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidth)
     val effectiveFontScale = currentEffectiveFontScale()
     val railBaseWidth = resolvePackRailBaseWidth(packGeometry)
     val headerAvailableWidth = resolveStargateHeaderAvailableWidth(
@@ -169,6 +177,7 @@ internal fun StargateCommandShell(
         railBaseWidth = railBaseWidth,
         dividerThickness = chromeRuleWidth,
         fontScale = effectiveFontScale,
+        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
     )
     val chevronLayout = resolveStargateHeaderChevronLayout(
         collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,

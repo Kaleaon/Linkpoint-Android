@@ -2914,6 +2914,7 @@
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
     <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR وFXAA إصدار OpenGL ES 3.0+؛ ويبقى 4x MSAA متاحًا على OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">يبقى FXAA و4x MSAA وSSAO وSSR نشطين على OpenGL ES 3.0؛ ويتطلب TAA محرك Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">تتوقف SSAO وTAA وSSR مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
@@ -3423,8 +3424,16 @@
     <string name="world_radial_pie_state_rlva_blocked">محظور بواسطة RLVa</string>
     <string name="world_radial_pie_state_unavailable">غير متاح</string>
     <string name="world_radial_resident_fallback_id">مقيم #%1$d</string>
+    <string name="world_render_metadata_lod">مستوى التفاصيل %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (عالي)</string>
+    <string name="world_render_metadata_lod_low">1 (منخفض)</string>
+    <string name="world_render_metadata_lod_med">2 (متوسط)</string>
+    <string name="world_render_metadata_lod_min">0 (أدنى)</string>
     <string name="world_render_metadata_range_label">نطاق البيانات الوصفية</string>
     <string name="world_render_metadata_section_title">بيانات العرض الوصفية</string>
+    <string name="world_render_metadata_texture_density">%1$d بكسل/م</string>
+    <string name="world_render_metadata_tris">%1$d مثلث</string>
+    <string name="world_render_metadata_tris_k">%1$s ألف مثلث</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_title">الموقع مخفي</string>

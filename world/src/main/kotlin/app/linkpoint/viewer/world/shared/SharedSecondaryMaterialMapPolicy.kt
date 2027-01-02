@@ -25,8 +25,14 @@ object SharedSecondaryMaterialMapPolicy {
         currentlyBound: Boolean = false,
         hysteresisMeters: Float = RenderTierPolicy.DEFAULT_SECONDARY_MAP_DISTANCE_HYSTERESIS_METERS,
         minDimension: Int = RenderTierPolicy.MIN_SECONDARY_MAP_DIMENSION,
+        isAvatarAttachment: Boolean = false,
     ): SecondaryMaterialMapResolution {
-        if (!tierPolicy.allowSecondaryMaterialMaps || !budget.allowSecondaryMaterialMaps) {
+        val budgetAllowsSecondaryMaps = if (isAvatarAttachment) {
+            budget.allowAvatarSecondaryMaterialMaps
+        } else {
+            budget.allowSecondaryMaterialMaps
+        }
+        if (!tierPolicy.allowSecondaryMaterialMaps || !budgetAllowsSecondaryMaps) {
             return SecondaryMaterialMapResolution(allowSecondaryMaps = false, targetMaxDimension = 0)
         }
         if (!tierPolicy.allowsSecondaryMapsAtDistance(distanceMeters, currentlyBound, hysteresisMeters)) {

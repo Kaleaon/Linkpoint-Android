@@ -330,10 +330,47 @@ object WorldRenderOptimization {
         val maxScale: Float,
         val highQualityUpscaling: Boolean,
         val capOptionalPostFx: Boolean = false,
-        val upscalingQuality: FilamentQualityLevel = if (highQualityUpscaling) FilamentQualityLevel.ULTRA else FilamentQualityLevel.LOW,
+        val upscalingQuality: FilamentQualityLevel = selectSpatialUpscalingQuality(
+            highQualityUpscaling = highQualityUpscaling,
+            deviceTier = DeviceTier.STANDARD,
+        ),
         val upscalingSharpness: Float = if (highQualityUpscaling) DEFAULT_FSR_SHARPNESS else 0f,
         val homogeneousScaling: Boolean = true,
-    )
+    ) {
+        /**
+         * Whether Filament spatial upscaling (`MEDIUM` SGSR 1.0, `HIGH` mobile FSR 1.0, or
+         * `ULTRA` desktop FSR 1.0) is active on this profile (`LOW` bilinear is excluded).
+         */
+        val spatialUpscalingActive: Boolean
+            get() = enabled && isSpatialUpscalingQuality(upscalingQuality)
+
+        companion object {
+            /**
+             * Shared mobile spatial-upscaling tier selector:
+             * - [FilamentQualityLevel.LOW] (bilinear) when [highQualityUpscaling] is `false` or
+             *   on [DeviceTier.CONSTRAINED].
+             * - [FilamentQualityLevel.HIGH] (mobile FSR 1.0) on [DeviceTier.HIGH_END] for
+             *   high-tier presets.
+             * - [FilamentQualityLevel.MEDIUM] (Qualcomm SGSR 1.0) on [DeviceTier.STANDARD] and
+             *   mid-tier presets.
+             * - Never defaults to desktop-cost [FilamentQualityLevel.ULTRA].
+             */
+            fun selectSpatialUpscalingQuality(
+                highQualityUpscaling: Boolean,
+                deviceTier: DeviceTier = DeviceTier.STANDARD,
+                highTierPreset: Boolean = true,
+            ): FilamentQualityLevel = when {
+                !highQualityUpscaling || deviceTier == DeviceTier.CONSTRAINED -> FilamentQualityLevel.LOW
+                deviceTier == DeviceTier.HIGH_END && highTierPreset -> FilamentQualityLevel.HIGH
+                else -> FilamentQualityLevel.MEDIUM
+            }
+
+            /** Whether [quality] uses a Filament spatial upscaler (`MEDIUM`, `HIGH`, or `ULTRA`). */
+            fun isSpatialUpscalingQuality(quality: FilamentQualityLevel): Boolean = quality == FilamentQualityLevel.MEDIUM ||
+                quality == FilamentQualityLevel.HIGH ||
+                quality == FilamentQualityLevel.ULTRA
+        }
+    }
 
     /**
      * Resolved Filament 1.81.1 anti-aliasing, TAA upscaling, SSAO, Screen-Space Reflections, and
@@ -423,6 +460,7 @@ object WorldRenderOptimization {
         thermalThrottling: Boolean = false,
         dynamicResolutionActive: Boolean = false,
         fsrUpscalingActive: Boolean = false,
+        spatialUpscalingActive: Boolean = false,
         bloomEnabled: Boolean = false,
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         gpuOverloaded: Boolean = false,
@@ -452,6 +490,7 @@ object WorldRenderOptimization {
         thermalThrottling = thermalThrottling,
         dynamicResolutionActive = dynamicResolutionActive,
         fsrUpscalingActive = fsrUpscalingActive,
+        spatialUpscalingActive = spatialUpscalingActive,
         bloomEnabled = bloomEnabled,
         deviceTier = deviceTier,
         gpuOverloaded = gpuOverloaded,
@@ -559,7 +598,14 @@ object WorldRenderOptimization {
         colorGradingTemporalDitheringEnabled: Boolean,
         cubemapCaptureActive: Boolean = false,
         sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
-    ): FilamentDithering = resolveViewDitheringImpl(viewQualityDithering = viewQualityDithering, colorGradingTemporalDitheringEnabled = colorGradingTemporalDitheringEnabled, cubemapCaptureActive = cubemapCaptureActive, sharedViewDithering = sharedViewDithering)
+        spatialUpscalingActive: Boolean = false,
+    ): FilamentDithering = resolveViewDitheringImpl(
+        viewQualityDithering = viewQualityDithering,
+        colorGradingTemporalDitheringEnabled = colorGradingTemporalDitheringEnabled,
+        cubemapCaptureActive = cubemapCaptureActive,
+        sharedViewDithering = sharedViewDithering,
+        spatialUpscalingActive = spatialUpscalingActive,
+    )
 
     /**
      * Return `true` when [cubemapPoseOverride] transitions across the null/non-null boundary
@@ -1007,8 +1053,6 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_BLEND = "prim_lit_blend"
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
-    const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
-    const val SHADER_PATH_PRIM_LIT_REFRACT_THIN = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
@@ -1030,8 +1074,6 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND
     const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS
-    const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
-    const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
     /**
      * Whether lit translucent blending (`prim_lit_blend` / `prim_lit_blend_2pass`) is permitted

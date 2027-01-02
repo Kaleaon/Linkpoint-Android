@@ -8,6 +8,7 @@ internal fun WorldRenderer.applyPostFrameGovernorResult(
     PostFrameGovernorReconciliation.apply(
         frameResult = frameResult,
         lastBudgetAllowSecondaryMaps = lastBudgetAllowSecondaryMaps,
+        lastBudgetAllowAvatarSecondaryMaps = lastBudgetAllowAvatarSecondaryMaps,
         onVsyncDirty = { vsyncDirty = true },
         onDynamicResDirty = { dynamicResDirty = true },
         onSunShadowsDirty = { sunShadowsDirty = true },
@@ -15,6 +16,11 @@ internal fun WorldRenderer.applyPostFrameGovernorResult(
         onSecondaryMaterialMapsChanged = { allowSecondaryMaps ->
             lastBudgetAllowSecondaryMaps = allowSecondaryMaps
             staticInstancePool.destroyAll()
+            forceSync = true
+            hudRenderer.invalidateTextures()
+        },
+        onAvatarSecondaryMaterialMapsChanged = { allowAvatarSecondaryMaps ->
+            lastBudgetAllowAvatarSecondaryMaps = allowAvatarSecondaryMaps
             forceSync = true
             hudRenderer.invalidateTextures()
         },

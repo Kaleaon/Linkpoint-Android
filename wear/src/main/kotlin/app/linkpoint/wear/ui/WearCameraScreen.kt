@@ -29,6 +29,21 @@ import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.wear.R
 import kotlinx.coroutines.delay
+import java.util.Locale
+
+@Composable
+private fun localizedCameraPresetLabel(presetKey: String?): String? {
+    val normalized = presetKey?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (normalized.lowercase(Locale.ROOT)) {
+        "behind" -> stringResource(R.string.wear_camera_preset_behind)
+        "shoulder" -> stringResource(R.string.wear_camera_preset_shoulder)
+        "front" -> stringResource(R.string.wear_camera_preset_front)
+        "left" -> stringResource(R.string.wear_camera_preset_left)
+        "right" -> stringResource(R.string.wear_camera_preset_right)
+        "overhead" -> stringResource(R.string.wear_camera_preset_overhead)
+        else -> normalized
+    }
+}
 
 @Composable
 internal fun WearCameraScreen(
@@ -39,6 +54,7 @@ internal fun WearCameraScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onCapture: (WearCommand.CaptureSnapshot) -> Unit,
     modifier: Modifier = Modifier,
+    onCyclePreset: () -> Unit = {},
 ) {
     val norm = cameraStatus.normalized()
     var localCountdown by remember { mutableIntStateOf(0) }
@@ -71,6 +87,7 @@ internal fun WearCameraScreen(
     }
 
     val isCapturing = norm.state == WearCameraCaptureState.CAPTURING || localCountdown > 0
+    val activePresetLabel = localizedCameraPresetLabel(norm.activePreset)
 
     TransformingLazyColumn(
         modifier = modifier
@@ -173,15 +190,26 @@ internal fun WearCameraScreen(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (activePresetLabel != null) {
+                    Text(
+                        text = stringResource(R.string.wear_camera_active_preset, activePresetLabel),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(WearCompanionTestTags.CAMERA_ACTIVE_PRESET_TEXT),
+                    )
+                }
             }
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_SHUTTER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
                 },
+                iconRes = R.drawable.ic_wear_camera,
+                iconTagKey = "camera_shutter",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.buttonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
@@ -199,12 +227,41 @@ internal fun WearCameraScreen(
             )
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP) {
+            val cycleLabel = if (activePresetLabel != null) {
+                stringResource(R.string.wear_camera_cycle_preset_with_value, activePresetLabel)
+            } else {
+                stringResource(R.string.wear_camera_cycle_preset)
+            }
+            WearPrimaryActionChip(
+                onClick = onCyclePreset,
+                iconRes = R.drawable.ic_wear_sync,
+                iconTagKey = "camera_cycle_preset",
+                enabled = isConnected && !isSending && !isCapturing,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = cycleLabel,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP),
+            )
+        }
+
+        item(key = WearCompanionTestTags.CAMERA_TIMER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
                 },
+                iconRes = R.drawable.ic_wear_timer,
+                iconTagKey = "camera_timer",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
