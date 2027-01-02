@@ -63,13 +63,17 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
@@ -295,30 +299,40 @@ internal fun WorldMapPhotoMemorySheet(
                 aspectRatio = 16f / 9f,
                 compactHeightFraction = WORLD_MAP_PHOTO_MEMORY_COMPACT_HEIGHT_FRACTION,
                 minHeight = WORLD_MAP_PHOTO_MEMORY_COMPACT_MIN_HEIGHT,
-                previewModifier = Modifier
-                    .clip(LocalLinkpointLook.current.cardShape)
-                    .background(contentCs.surfaceContainerHigh)
-                    .testTag("world_map_photo_memory_preview_box"),
                 contentAlignment = Alignment.Center,
             ) {
-                if (imageBitmap != null) {
-                    Image(
-                        bitmap = imageBitmap,
-                        contentDescription = pin.regionName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("world_map_photo_memory_thumbnail"),
-                    )
-                } else {
-                    Icon(
-                        imageVector = LinkpointIcons.Media.Camera,
-                        contentDescription = null,
-                        tint = contentCs.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("world_map_photo_memory_fallback_icon"),
-                    )
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = LocalLinkpointLook.current.cardShape,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("world_map_photo_memory_preview_box"),
+                ) {
+                    val previewCs = MaterialTheme.colorScheme
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (imageBitmap != null) {
+                            Image(
+                                bitmap = imageBitmap,
+                                contentDescription = pin.regionName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("world_map_photo_memory_thumbnail"),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = LinkpointIcons.Media.Camera,
+                                contentDescription = null,
+                                tint = previewCs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("world_map_photo_memory_fallback_icon"),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -330,10 +344,9 @@ internal fun WorldMapPhotoMemorySheet(
             )
 
             if (externalUriResolvable == false) {
-                Text(
-                    text = stringResource(R.string.world_map_photo_memory_file_missing),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.error,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_map_photo_memory_file_missing),
+                    tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("world_map_photo_memory_missing_notice"),
                 )
             }

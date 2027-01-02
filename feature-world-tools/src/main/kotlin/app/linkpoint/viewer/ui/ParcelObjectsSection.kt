@@ -57,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -282,7 +281,6 @@ fun ParcelObjectsSection(
             modifier =
             Modifier
                 .weight(1f)
-                .worldTextInputFocus(host.worldInput)
                 .linkpointFieldError(autoReturnError)
                 .testTag("parcel_auto_return_input"),
         )

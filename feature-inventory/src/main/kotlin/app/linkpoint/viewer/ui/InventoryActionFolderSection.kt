@@ -38,13 +38,6 @@ internal fun InventoryActionFolderSection(
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onTryOnFolderOutfit: (InventoryFolder) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit,
-    onNewNotecard: (UUID) -> Unit,
-    onNewScript: (UUID) -> Unit,
-    onNewGesture: (UUID) -> Unit,
-    onNewMaterial: (UUID) -> Unit,
-    onNewClothes: (UUID) -> Unit,
-    onNewBodyParts: (UUID) -> Unit,
-    onNewSettings: (UUID) -> Unit,
 ) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
@@ -120,20 +113,6 @@ internal fun InventoryActionFolderSection(
                 .testTag("inventory_sheet_remove_folder"),
             role = Role.Button,
             onClick = { onRemoveFolderOutfit(folder) },
-        )
-    }
-    if (uiState.caps.canCreateSubfolder) {
-        InventoryActionFolderCreateRows(
-            folderId = folder.id,
-            actionsEnabled = uiState.mutationGate.canMutate,
-            onNewNotecard = onNewNotecard,
-            onNewScript = onNewScript,
-            onNewGesture = onNewGesture,
-            canCreateMaterial = uiState.hasUpdateMaterialCap,
-            onNewMaterial = onNewMaterial,
-            onNewClothes = onNewClothes,
-            onNewBodyParts = onNewBodyParts,
-            onNewSettings = onNewSettings,
         )
     }
 }

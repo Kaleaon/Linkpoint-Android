@@ -73,9 +73,17 @@ data class FrostedSurfaceTreatmentSpec(
     val onSurface: Color,
     val onSurfaceVariant: Color,
     val primary: Color,
+    val onPrimary: Color,
     val secondary: Color,
+    val onSecondary: Color,
     val tertiary: Color,
+    val onTertiary: Color,
     val error: Color,
+    val onError: Color,
+    val onPrimaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val onTertiaryContainer: Color,
+    val onErrorContainer: Color,
     val outline: Color = rimBorderColor,
     val outlineVariant: Color = rimBorderColor,
     val linkpointColors: LinkpointColors? = null,
@@ -140,8 +148,10 @@ fun calibrateFrostedLinkpointColors(
  * Pure, JVM-testable resolver for frosted [Modifier.themedSurfaceTreatment] containers.
  * Derives polarity from [resolvedContainer] via [ColorContrast.isLightSurface], applies palette
  * overlays before [ColorContrast.resolveLiquidGlassTint], and calibrates rim, primary content,
- * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, `outline`,
- * `outlineVariant`, and optional [linkpointColors] against the full frosted composite envelope.
+ * `onSurface`, `onSurfaceVariant`, `primary`, `secondary`, `tertiary`, `error`, their paired
+ * `onPrimary`/`onSecondary`/`onTertiary`/`onError` tokens, role-matched `on*Container` tokens,
+ * `outline`, `outlineVariant`, and optional [linkpointColors] against the full frosted composite
+ * envelope.
  */
 fun resolveFrostedSurfaceTreatment(
     resolvedContainer: Color,
@@ -188,6 +198,87 @@ fun resolveFrostedSurfaceTreatment(
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
     )
+    val calibratedPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedSecondary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.secondary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedTertiary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.tertiary,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedError = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.error,
+        backgrounds = envelope,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnPrimary = ColorContrast.bestOnColor(
+        container = calibratedPrimary,
+        preferred = colorScheme.onPrimary,
+        alternate = if (ColorContrast.isLightSurface(calibratedPrimary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnSecondary = ColorContrast.bestOnColor(
+        container = calibratedSecondary,
+        preferred = colorScheme.onSecondary,
+        alternate = if (ColorContrast.isLightSurface(calibratedSecondary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnTertiary = ColorContrast.bestOnColor(
+        container = calibratedTertiary,
+        preferred = colorScheme.onTertiary,
+        alternate = if (ColorContrast.isLightSurface(calibratedTertiary)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val calibratedOnError = ColorContrast.bestOnColor(
+        container = calibratedError,
+        preferred = colorScheme.onError,
+        alternate = if (ColorContrast.isLightSurface(calibratedError)) ColorContrast.BLACK else ColorContrast.WHITE,
+        minRatio = effectiveTextContrast,
+    )
+    val isRealContainer = resolvedContainer != Color.Unspecified && resolvedContainer != Color.Transparent
+    val calibratedOnPrimaryContainer = if (isRealContainer && opaqueContainer == colorScheme.primaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onPrimaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onPrimaryContainer
+    }
+    val calibratedOnSecondaryContainer = if (isRealContainer && opaqueContainer == colorScheme.secondaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onSecondaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onSecondaryContainer
+    }
+    val calibratedOnTertiaryContainer = if (isRealContainer && opaqueContainer == colorScheme.tertiaryContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onTertiaryContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onTertiaryContainer
+    }
+    val calibratedOnErrorContainer = if (isRealContainer && opaqueContainer == colorScheme.errorContainer.copy(alpha = 1f)) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = colorScheme.onErrorContainer,
+            backgrounds = envelope,
+            minRatio = effectiveTextContrast,
+        )
+    } else {
+        colorScheme.onErrorContainer
+    }
     return FrostedSurfaceTreatmentSpec(
         tint = calibratedTint,
         highlight = highlight,
@@ -213,26 +304,18 @@ fun resolveFrostedSurfaceTreatment(
             backgrounds = envelope,
             minRatio = effectiveTextContrast,
         ),
-        primary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.primary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        secondary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.secondary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        tertiary = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.tertiary,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
-        error = ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.error,
-            backgrounds = envelope,
-            minRatio = effectiveTextContrast,
-        ),
+        primary = calibratedPrimary,
+        onPrimary = calibratedOnPrimary,
+        secondary = calibratedSecondary,
+        onSecondary = calibratedOnSecondary,
+        tertiary = calibratedTertiary,
+        onTertiary = calibratedOnTertiary,
+        error = calibratedError,
+        onError = calibratedOnError,
+        onPrimaryContainer = calibratedOnPrimaryContainer,
+        onSecondaryContainer = calibratedOnSecondaryContainer,
+        onTertiaryContainer = calibratedOnTertiaryContainer,
+        onErrorContainer = calibratedOnErrorContainer,
         outline = ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outline,
             backgrounds = envelope,

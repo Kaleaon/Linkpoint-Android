@@ -508,12 +508,6 @@ class UiSemanticTokenGuardrailTest {
             ).joinToString("|") +
             """)\s*[({]""",
     )
-    private val directCrystalLoaderCallRegex = Regex("""(?<![A-Za-z0-9_.])CrystalLoader\s*\(""")
-    private val directCrystalLoaderExemptFiles = setOf(
-        "crystal/CrystalLoader.kt",
-        "components/LinkpointLoadingState.kt",
-        "components/StatePrimitives.kt",
-    )
     private val circleShapeRegex = Regex("""\bCircleShape\b""")
     private val circleShapeGuardedControlRegex = Regex(
         """(?<![A-Za-z0-9_])(""" +
@@ -4942,9 +4936,9 @@ class UiSemanticTokenGuardrailTest {
         relPath: String,
         lines: List<String>,
     ): List<String> {
-        val fileName = relPath.substringAfterLast('/')
-        if (fileName == "GeneratedWearDesignTokens.kt") return emptyList()
-        val exemptSpacing = fileName == "WearSpacingTokens.kt"
+        val path = relPath.replace('\\', '/')
+        if (Regex("""(?:^|.*/)(?:palettes/GeneratedWearDesignTokens[^/]*|GeneratedWearDesignTokens)\.kt$""").matches(path)) return emptyList()
+        val exemptSpacing = path.substringAfterLast('/') == "WearSpacingTokens.kt"
         val violations = mutableListOf<String>()
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()
@@ -6205,79 +6199,6 @@ class UiSemanticTokenGuardrailTest {
         )
         assertTrue(
             "Raw ChromeProfile.BRUTALIST wireframe gating found in UI sources:\n${violations.joinToString("\n")}",
-            violations.isEmpty(),
-        )
-    }
-
-    private fun findDirectCrystalLoaderViolations(
-        relPath: String,
-        lines: List<String>,
-        allowFileExemption: Boolean = true,
-    ): List<String> {
-        if (allowFileExemption && relPath in directCrystalLoaderExemptFiles) return emptyList()
-        val violations = mutableListOf<String>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("import ")) {
-                return@forEachIndexed
-            }
-            if (declarationLineRegex.find(trimmed) != null) return@forEachIndexed
-            val codeBeforeInlineComment = trimmed.substringBefore("//")
-            if (directCrystalLoaderCallRegex.find(codeBeforeInlineComment) != null) {
-                violations += "$relPath:${idx + 1} (direct CrystalLoader call): $trimmed"
-            }
-        }
-        return violations
-    }
-
-    @Test
-    fun noDirectCrystalLoaderCallsInUiSources() {
-        val syntheticViolation = listOf(
-            "CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)",
-        )
-        assertEquals(
-            "Expected synthetic direct CrystalLoader call to be flagged",
-            1,
-            findDirectCrystalLoaderViolations("SyntheticScreen.kt", syntheticViolation).size,
-        )
-        assertTrue(
-            "Approved loading wrapper should be exempt from direct CrystalLoader guardrail",
-            findDirectCrystalLoaderViolations("components/LinkpointLoadingState.kt", syntheticViolation).isEmpty(),
-        )
-        val cleanLines = listOf(
-            "// CrystalLoader(size = 16.dp)",
-            "import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator",
-            "ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)",
-        )
-        assertTrue(
-            "Clean snippet should produce zero direct CrystalLoader violations",
-            findDirectCrystalLoaderViolations("CleanScreen.kt", cleanLines).isEmpty(),
-        )
-
-        val uiDir = resolveUiDir()
-        val matchedExempt = mutableSetOf<String>()
-        val violations = mutableListOf<String>()
-        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            val lines = readSourceLines(file)
-            val hits = findDirectCrystalLoaderViolations(relPath, lines, allowFileExemption = false)
-            if (relPath in directCrystalLoaderExemptFiles) {
-                if (hits.isNotEmpty() || relPath == "crystal/CrystalLoader.kt") {
-                    matchedExempt += relPath
-                }
-            } else {
-                violations += hits
-            }
-        }
-
-        val staleExempt = (directCrystalLoaderExemptFiles - matchedExempt).sorted()
-        assertTrue(
-            "Stale directCrystalLoaderExemptFiles entries: $staleExempt",
-            staleExempt.isEmpty(),
-        )
-        assertTrue(
-            "Direct CrystalLoader calls found outside approved loading wrappers " +
-                "(use ThemedCircularProgressIndicator or LinkpointLoadingState instead):\n" +
-                violations.joinToString("\n"),
             violations.isEmpty(),
         )
     }

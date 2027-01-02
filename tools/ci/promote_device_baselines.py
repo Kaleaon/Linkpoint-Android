@@ -670,6 +670,14 @@ def validate_opensim_workload_candidate(
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        if isinstance(data, dict):
+            report_benchmarks.validate_workload_contract(
+                data.get("workloadContract"),
+                manifest_path=manifest_path,
+                allow_pending_calibration=False,
+                source=str(candidate_path),
+            )
         validated = report_benchmarks.validate_baseline_document(
             data,
             source=str(candidate_path),
@@ -677,8 +685,9 @@ def validate_opensim_workload_candidate(
             require_run_provenance=True,
             require_max_spread=True,
             require_renderer_trace_baselines=False,
+            allow_pending_workload_calibration=False,
+            manifest_path=manifest_path,
         )
-        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
         manifest = report_benchmarks.load_canonical_workloads(manifest_path)
         expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
         present_suites = {
@@ -692,12 +701,6 @@ def validate_opensim_workload_candidate(
                 f"OpenSim workload candidate {str(candidate_path)!r} is missing canonical workload "
                 f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
             )
-        report_benchmarks.validate_workload_contract(
-            validated.get("workloadContract"),
-            manifest_path=manifest_path,
-            allow_pending_calibration=False,
-            source=str(candidate_path),
-        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
         if workflow_path.is_file():
             alignment_source = (

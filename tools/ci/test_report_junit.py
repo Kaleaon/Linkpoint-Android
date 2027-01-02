@@ -3682,7 +3682,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 "hardThresholdPct": 150.0,
                 "minDeltaMs": 250.0,
                 "minDeltaRelCap": 0.15,
-                "minAbsNoiseFloorMs": 150.0,
+                "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
             },
             "metrics": {
                 "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {"elapsedMs": 85.0},
