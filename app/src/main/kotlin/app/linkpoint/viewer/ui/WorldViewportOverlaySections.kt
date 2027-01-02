@@ -38,6 +38,7 @@ import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -582,6 +583,14 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     } else {
         0.dp
     }
+    val actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale)
+    val hasVerticalRoomForActionCluster = shouldShowWorldActionClusterForVerticalBudget(
+        viewportHeightDp = maxHeight,
+        hudTopClearanceDp = hudTopClearance,
+        hudBottomClearanceDp = hudBottomClearance,
+        actionChipMinHeightDp = actionChipMinHeight,
+        hud2dEditLayoutMode = hud2dEditLayoutMode,
+    )
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
@@ -605,7 +614,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         movementSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.movementPadScale),
         topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.topEssentialsScale),
         topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.topEssentialsScale),
-        actionChipMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.actionClusterScale),
+        actionChipMinHeight = actionChipMinHeight,
         actionSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = hudOverlayLayout.actionClusterScale),
         chatBarMinHeight = chatBarMinHeight,
         effectiveOneHandedMode = effectiveOneHandedMode,
@@ -653,6 +662,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         topLeadingChromeOccupiedWidthDp = topLeadingChromeOccupiedWidthDp,
         topCenterChromeClearanceDp = topCenterChromeClearanceDp,
         topCenterChromeOccupiedWidthDp = topCenterChromeOccupiedWidthDp,
+        hasVerticalRoomForActionCluster = hasVerticalRoomForActionCluster,
     )
 }
 
@@ -1084,6 +1094,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         minimapClusters.desktopTaskbarOnlyObstacles
     }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val densityProfile = LocalLinkpointDensity.current.densityProfile
     val active2dClusterLayout = solveActive2dClusterLayout(
         viewportWidthDp = base.maxWidth,
         viewportHeightDp = base.maxHeight,
@@ -1118,6 +1129,8 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
         isRtl = isRtl,
+        hasVerticalRoomForActionCluster = base.hasVerticalRoomForActionCluster,
+        densityProfile = densityProfile,
     )
     val oneHandedLayout = if (base.effectiveOneHandedMode.isActive) {
         WorldHudSlotLayout.solveOneHandedSlots(
@@ -1433,12 +1446,14 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
             )
     val windowPosture = LocalWindowPosture.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val densityProfile = LocalLinkpointDensity.current.densityProfile
     val soundRadarObstacles = if (soundRadarVisible) {
         resolveSoundRadarObstacleRects(
             state = state,
             keypadActive = keypadActive,
             windowPosture = windowPosture,
             isRtl = isRtl,
+            densityProfile = densityProfile,
         )
     } else {
         emptyList()
@@ -1510,6 +1525,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     keypadActive: Boolean,
     windowPosture: WindowPostureState = WindowPostureState.FLAT,
     isRtl: Boolean = false,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
 ): List<HudRect> {
     val base = state.base
     val macroDesktop = state.macroDesktop
@@ -1612,7 +1628,8 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             hud2dEditLayoutMode = hud2dEditLayoutMode,
         ),
         movementPadSizeDp = effectivePadW to effectivePadH,
-        actionClusterVisible = hudVisibility.showActionCluster,
+        actionClusterVisible = hudVisibility.showActionCluster &&
+            (base.effectiveOneHandedMode.isActive || base.hasVerticalRoomForActionCluster),
         actionClusterSizeDp = effectiveActionW to effectiveActionH,
         perfLagVisible = hudVisibility.showPerformanceOverlays && (perfMonitorEnabled || showRenderStats || showLagMeter),
         perfLagSizeDp = perfLagMeasured ?: (0f to 0f),
@@ -1629,6 +1646,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         extraHudPadTopDp = base.extraHudPadTop.value,
         extraHudPadBottomDp = base.extraHudPadBottom.value,
         trailingDrawerClearanceDp = base.trailingDrawerClearance.value,
+        densityProfile = densityProfile,
         hingeObstacleBounds = hingeObstacleBounds,
         sideToolbarRailObstacles = base.sideToolbarReserves.activeRailObstacleRects,
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp.value,

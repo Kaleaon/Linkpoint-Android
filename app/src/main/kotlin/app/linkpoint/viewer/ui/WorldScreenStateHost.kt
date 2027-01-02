@@ -482,6 +482,10 @@ internal class WorldScreenState(
             hud2dClusterSizesDp[clusterId] = clampedW to clampedH
         }
     }
+
+    fun clearHud2dClusterSize(clusterId: Hud2dClusterId) {
+        val _ = hud2dClusterSizesDp.remove(clusterId)
+    }
     var hudPanExpanded by mutableStateOf(false)
     var hudLowerOffsetActive by mutableStateOf(false)
     var isSuppressingHudForSnapshot by mutableStateOf(false)

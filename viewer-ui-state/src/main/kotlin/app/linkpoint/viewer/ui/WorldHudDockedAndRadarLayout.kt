@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.DensityProfile
 import kotlin.math.abs
 
 /**
@@ -599,6 +600,7 @@ fun collectSoundRadarHudObstacles(
     extraHudPadTopDp: Float = 0f,
     extraHudPadBottomDp: Float = 0f,
     trailingDrawerClearanceDp: Float = 0f,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
     hingeObstacleBounds: HudRect? = null,
     sideToolbarRailObstacles: List<HudRect> = emptyList(),
     sideToolbarStartClearanceDp: Float = 0f,
@@ -658,6 +660,7 @@ fun collectSoundRadarHudObstacles(
                     extraHudPadTopDp = extraHudPadTopDp,
                     extraHudPadBottomDp = extraHudPadBottomDp,
                     trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                    densityProfile = densityProfile,
                     sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                     sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
                     isRtl = isRtl,
@@ -692,6 +695,7 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                densityProfile = densityProfile,
                 voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
@@ -781,6 +785,7 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                densityProfile = densityProfile,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
                 isRtl = isRtl,
@@ -810,6 +815,7 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                densityProfile = densityProfile,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
                 isRtl = isRtl,
@@ -840,6 +846,7 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                densityProfile = densityProfile,
                 hudTopClearanceDp = hudTopClearanceDp,
                 activeTopBanner = activeTopBanner,
                 measuredBannerHeightDp = measuredBannerHeightDp,

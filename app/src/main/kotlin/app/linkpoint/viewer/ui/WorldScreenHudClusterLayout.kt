@@ -9,6 +9,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
@@ -50,6 +51,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
     isRtl: Boolean = false,
+    hasVerticalRoomForActionCluster: Boolean = true,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
 ): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -95,7 +98,9 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
             )
 
-            Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+            Hud2dClusterId.ACTION_CLUSTER ->
+                !imeVisible &&
+                    ((hudVisibility.showActionCluster && hasVerticalRoomForActionCluster) || hud2dEditLayoutMode)
 
             Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || hud2dEditLayoutMode
 
@@ -168,6 +173,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     extraHudPadTopDp = extraHudPadTop.value,
                     extraHudPadBottomDp = extraHudPadBottom.value,
                     trailingDrawerClearanceDp = trailingDrawerClearance.value,
+                    densityProfile = densityProfile,
                     hudTopClearanceDp = hudTopClearance.value,
                     activeTopBanner = activeTopBanner != null && !effectiveOneHandedMode.isActive,
                     measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },

@@ -71,6 +71,7 @@ internal data class WorldHudBaseMetrics(
     val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
     val topCenterChromeClearanceDp: Dp = 0.dp,
     val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
+    val hasVerticalRoomForActionCluster: Boolean = true,
 )
 
 internal data class WorldHudMacroAndDesktopState(
