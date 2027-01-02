@@ -299,6 +299,8 @@ class BannerAndForegroundContrastGuardrailTest {
                 checkOpaque("primary[active].bg", lcars.activePrimaryBlock.background)
                 checkOpaque("primary[active].fg", lcars.activePrimaryBlock.foreground)
                 checkOpaque("primary[active].code", lcars.activePrimaryBlock.codeColor)
+                checkOpaque("primary[active].badgeBg", lcars.activePrimaryBlock.badgeBackground)
+                checkOpaque("primary[active].badgeFg", lcars.activePrimaryBlock.badgeForeground)
                 checkOpaque("primary[active].borderColor", lcars.activePrimaryBlock.borderColor)
                 checkContrast(
                     failures,
@@ -312,6 +314,20 @@ class BannerAndForegroundContrastGuardrailTest {
                     "$tag primary[active] code",
                     lcars.activePrimaryBlock.codeColor,
                     lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active].badgeBg vs primary[active].bg",
+                    lcars.activePrimaryBlock.badgeBackground,
+                    lcars.activePrimaryBlock.background,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[active] badge fg",
+                    lcars.activePrimaryBlock.badgeForeground,
+                    lcars.activePrimaryBlock.badgeBackground,
                     ColorContrast.WCAG_AA_TEXT,
                 )
                 checkContrast(
@@ -349,6 +365,8 @@ class BannerAndForegroundContrastGuardrailTest {
                     checkOpaque("primary[$idx].bg", block.background)
                     checkOpaque("primary[$idx].fg", block.foreground)
                     checkOpaque("primary[$idx].code", block.codeColor)
+                    checkOpaque("primary[$idx].badgeBg", block.badgeBackground)
+                    checkOpaque("primary[$idx].badgeFg", block.badgeForeground)
                     checkContrast(
                         failures,
                         "$tag primary[$idx].bg vs background",
@@ -375,6 +393,20 @@ class BannerAndForegroundContrastGuardrailTest {
                         "$tag primary[$idx] code",
                         block.codeColor,
                         block.background,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx].badgeBg vs primary[$idx].bg",
+                        block.badgeBackground,
+                        block.background,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag primary[$idx] badge fg",
+                        block.badgeForeground,
+                        block.badgeBackground,
                         ColorContrast.WCAG_AA_TEXT,
                     )
                 }
