@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -33,14 +34,17 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.DesktopBuildCommand
@@ -1527,6 +1532,105 @@ class DesktopChromeComposeRobolectricPart4Test : DesktopChromeComposeRobolectric
         val fileStyle = readTextStyle(fileHeader, "Art Deco File menu header")
         assertEquals(11.sp, fileStyle.fontSize)
         assertEquals(0.18.em, fileStyle.letterSpacing)
+    }
+
+    @Test
+    fun artDecoTaskbarDockButtons_applyUppercaseTransformTrackingAndCleanOverflowAt1000And1024Dp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val decoPalette = Palettes.byKey("deco")
+        val defaultPalette = Palettes.byKey("ink")
+        var useArtDeco by mutableStateOf(true)
+        var viewportWidthDp by mutableStateOf(1000.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = if (useArtDeco) decoPalette else defaultPalette,
+                layout = if (useArtDeco) LayoutPacks.RULE_RAIL else LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters().map { floater ->
+                                    if (floater.id == "chat") floater.copy(isOpen = true, isFocused = true) else floater
+                                },
+                                dockButtons = defaultDesktopDockButtons(
+                                    activeIds = setOf(DesktopDockButtonId.FLY, DesktopDockButtonId.INV),
+                                ),
+                                camHudActive = true,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+
+        for (width in listOf(1000.dp, 1024.dp)) {
+            composeRule.runOnIdle { viewportWidthDp = width }
+            composeRule.waitForIdle()
+
+            val stripNode = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").assertIsDisplayed()
+            val stripBounds = stripNode.getBoundsInRoot()
+
+            for (dockId in DesktopDockButtonId.DEFAULT_DOCK_IDS) {
+                val tag = "desktop_dock_btn_${dockId.id}"
+                val node = composeRule.onNodeWithTag(tag)
+                val _ = node.assertExists()
+                val _ = node.performScrollTo()
+                composeRule.waitForIdle()
+                val _ = node.assertIsDisplayed()
+
+                val rawLabel = context.getString(dockId.labelRes)
+                val expectedLabel = LookResolver.applyDesktopTextTransform(rawLabel, DesktopTextTransform.UPPERCASE)
+                val _ = node.assertTextEquals(expectedLabel)
+                val _ = node.assertContentDescriptionEquals(context.getString(dockId.contentDescriptionRes))
+
+                val layoutResults = mutableListOf<TextLayoutResult>()
+                val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+                assertTrue("Expected GetTextLayoutResult action on $tag at $width", action?.invoke(layoutResults) == true)
+                assertTrue("Expected TextLayoutResult on $tag at $width", layoutResults.isNotEmpty())
+                val layoutResult = layoutResults.first()
+                assertEquals(
+                    "Art Deco dock button $tag must apply 0.18.em letterSpacing at $width",
+                    0.18.em,
+                    layoutResult.layoutInput.style.letterSpacing,
+                )
+                assertEquals(
+                    "Art Deco dock button $tag must remain single-line at $width",
+                    1,
+                    layoutResult.lineCount,
+                )
+                assertFalse(
+                    "Art Deco dock button $tag must not ellipsize label at $width",
+                    layoutResult.isLineEllipsized(0),
+                )
+
+                val bounds = node.getBoundsInRoot()
+                assertTrue("Art Deco dock button $tag width must be positive at $width", bounds.width > 0.dp)
+                assertTrue(
+                    "Art Deco dock button $tag height (${bounds.height}) must be >= 48.dp at $width",
+                    bounds.height >= 48.dp,
+                )
+                assertTrue(
+                    "Art Deco dock button $tag must not clip vertically inside dock strip at $width",
+                    bounds.top >= stripBounds.top - 1.dp && bounds.bottom <= stripBounds.bottom + 1.dp,
+                )
+            }
+        }
+
+        // Non-Art-Deco pack keeps default dock button label styling without Art Deco tracking override.
+        composeRule.runOnIdle { useArtDeco = false }
+        composeRule.waitForIdle()
+
+        val defaultFly = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed()
+        val _ = defaultFly.assertTextEquals(context.getString(DesktopDockButtonId.FLY.labelRes))
+        val defaultFlyStyle = readTextStyle(defaultFly, "Default pack Fly dock button")
+        assertNotEquals(
+            "Default pack dock button must not inherit Art Deco 0.18.em letterSpacing",
+            0.18.em,
+            defaultFlyStyle.letterSpacing,
+        )
     }
 
     @Test

@@ -92,9 +92,9 @@ class WaterFogMaterialTest {
             assertTrue("$name: fog colour", src.contains("{ type : float3, name : uWaterFogColor }"))
             assertTrue("$name: density", src.contains("{ type : float,  name : uWaterFogDensity }"))
             assertTrue("$name: KS", src.contains("{ type : float,  name : uWaterFogKS }"))
-            assertTrue("$name: height", src.contains("{ type : float,  name : uWaterHeight }"))
+            assertTrue("$name: height", src.contains("{ type : float,  name : uWaterHeight, precision : high }"))
             assertFalse("$name: must not declare uEyePos", src.contains("uEyePos"))
-            assertTrue("$name: reads built-in world camera position", src.contains("vec3 eyePos = getWorldCameraPosition();"))
+            assertTrue("$name: reads built-in world camera position in highp", src.contains("highp vec3 eyePos = getWorldCameraPosition();"))
         }
     }
 
@@ -215,7 +215,7 @@ class WaterFogMaterialTest {
         // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
         assertFalse(blend.contains("vec3(1.0 / 2.2)"))
-        assertTrue(blend.contains("vec3 fragPos = getWorldPosition();"))
+        assertTrue(blend.contains("highp vec3 fragPos = getWorldPosition();"))
         assertFalse(blend.contains("vec3 waterFog("))
         val fogIndex = blend.indexOf("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
         val outputIndex = blend.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);")
@@ -568,7 +568,7 @@ class WaterFogMaterialTest {
             "declares uAerialFogColor" to "{ type : float3, name : uAerialFogColor }",
             "declares uAerialFogInscatterColor" to "{ type : float3, name : uAerialFogInscatterColor }",
             "declares uAerialFogLightDirPower" to "{ type : float4, name : uAerialFogLightDirPower }",
-            "evaluates pbr_aerial_fog.glsl from vWorld.xyz" to "vec3 fragPos = vWorld.xyz;",
+            "evaluates pbr_aerial_fog.glsl from highp vWorld.xyz" to "highp vec3 fragPos = vWorld.xyz;",
             "evaluates shared aerial fog density gate" to "if (aerialDensity > 1e-5)",
         )
         for (name in listOf("water.mat", "water_lit.mat")) {
@@ -596,6 +596,148 @@ class WaterFogMaterialTest {
         )
         for ((message, call) in requiredDriverCalls) {
             assertTrue(message, driverSrc.contains(call))
+        }
+    }
+
+    @Test fun worldDistanceCoordinatesAndTimeUseHighpAcrossAllMaterialsAndIncludes() {
+        val highpUniformNames = setOf(
+            "uTime",
+            "uWaterHeight",
+            "uUnderwaterCausticsTime",
+            "uProjOrigin",
+            "uProjOrigin1",
+            "uProjCenter",
+            "uProjCenter1",
+            "uLocalProbeCenter",
+        )
+        val canonicalMats = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty().sortedBy { it.name }
+        assertTrue("Expected canonical .mat files under ${materialsDir()}", canonicalMats.isNotEmpty())
+
+        val mediumpFragPosRegex = Regex("""(?<!highp\s)\bvec3\s+fragPos\s*=\s*getWorldPosition\(\)\s*;""")
+        var checkedHighpUniformCount = 0
+        var checkedFragPosMaterials = 0
+
+        for (matFile in canonicalMats) {
+            val expanded = mat(matFile.name)
+            val parsed = MatFileParser.parse(expanded)
+            for (param in parsed.parameters) {
+                if (param.name in highpUniformNames) {
+                    assertEquals(
+                        "${matFile.name}: parameter '${param.name}' must declare precision : high",
+                        "high",
+                        param.precision,
+                    )
+                    checkedHighpUniformCount++
+                }
+            }
+            if (expanded.contains("fragPos = getWorldPosition()")) {
+                assertTrue(
+                    "${matFile.name}: must declare highp vec3 fragPos = getWorldPosition();",
+                    expanded.contains("highp vec3 fragPos = getWorldPosition();"),
+                )
+                assertFalse(
+                    "${matFile.name}: must not declare mediump vec3 fragPos = getWorldPosition();",
+                    mediumpFragPosRegex.containsMatchIn(expanded),
+                )
+                checkedFragPosMaterials++
+            }
+        }
+        assertTrue("Expected at least 50 highp uniform declarations verified, got $checkedHighpUniformCount", checkedHighpUniformCount >= 50)
+        assertTrue("Expected at least 55 materials with highp fragPos, got $checkedFragPosMaterials", checkedFragPosMaterials >= 55)
+
+        // Water and underwater materials compute world positions, camera deltas, distances, and time in highp.
+        for (name in listOf("water.mat", "water_lit.mat")) {
+            val src = mat(name)
+            for (snippet in listOf(
+                "highp vec3 vWorld = variable_world.xyz;",
+                "highp vec3 toCamera = getWorldCameraPosition() - vWorld;",
+                "highp float distanceToCamera = length(toCamera);",
+                "highp float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;",
+                "highp float footprint = distanceToCamera * materialParams.uPixelAngle / max(viewDir.z, 0.1);",
+                "highp float arg = dot(direction[i], vWorld.xy) * frequency[i] + materialParams.uTime * materialParams.uDynamicWaves * phase[i];",
+                "highp float foamTime = materialParams.uTime * 0.5;",
+                "highp vec3 fragPos = vWorld.xyz;",
+            )) {
+                assertTrue("$name must contain highp snippet: $snippet", src.contains(snippet))
+            }
+        }
+        val underwaterSrc = mat("underwater.mat")
+        for (snippet in listOf(
+            "highp vec3 vWorld = variable_world.xyz;",
+            "highp vec3 eyePos = getWorldCameraPosition();",
+            "highp vec3 toCamera = eyePos - vWorld;",
+            "highp float distanceToCamera = length(toCamera);",
+            "highp float t = materialParams.uTime * 0.5 * materialParams.uDynamicWaves;",
+            "highp float e0 = max(materialParams.uWaterHeight - eyePos.z, 0.0);",
+            "highp float l = max(distanceToCamera, 0.1);",
+        )) {
+            assertTrue("underwater.mat must contain highp snippet: $snippet", underwaterSrc.contains(snippet))
+        }
+
+        // Terrain materials compute worldPos, camPos, camDist, and underwater fog/caustics in highp.
+        for (name in listOf("terrain.mat", "terrain_low.mat")) {
+            val src = mat(name)
+            for (snippet in listOf(
+                "highp vec3 worldPos = getWorldPosition();",
+                "highp vec3 camPos = getWorldCameraPosition();",
+                "highp float camDist = length(worldPos - camPos);",
+                "highp vec3 fragPos = getWorldPosition();",
+                "highp vec3 eyePos = getWorldCameraPosition();",
+                "highp float depth = length(fragPos - int_v);",
+                "highp float causticTime = materialParams.uUnderwaterCausticsTime >= 0.0",
+            )) {
+                assertTrue("$name must contain highp snippet: $snippet", src.contains(snippet))
+            }
+        }
+
+        // Shared includes: aerial fog, water fog, projector helper, and local probe post.
+        val includeDir = File(materialsDir(), "include")
+        val aerialFog = File(includeDir, "pbr_aerial_fog.glsl").readText()
+        for (snippet in listOf(
+            "highp vec3 aerialEyePos = getWorldCameraPosition();",
+            "highp vec3 aerialDelta = fragPos - aerialEyePos;",
+            "highp float aerialDist = length(aerialDelta);",
+            "highp float aerialHeightAtten = exp(-aerialAvgAlt * aerialFalloff);",
+            "highp float aerialEffDist = max(airDist - materialParams.uAerialFogParams.z, 0.0);",
+            "highp float aerialOpticalDepth = (aerialHeightAtten > 1e-6 && aerialEffDist > 0.0)",
+            "min(aerialEffDist, 65536.0) * aerialDensity * aerialHeightAtten",
+        )) {
+            assertTrue("pbr_aerial_fog.glsl must contain: $snippet", aerialFog.contains(snippet))
+        }
+
+        val waterFog = File(includeDir, "pbr_water_fog.glsl").readText()
+        for (snippet in listOf(
+            "highp vec3 eyePos = getWorldCameraPosition();",
+            "highp vec3 view = normalize(fragPos - eyePos);",
+            "highp float t = (materialParams.uWaterHeight - eyePos.z) / min(view.z, -1e-6);",
+            "highp vec3 int_v = mix(eyePos + view * t, eyePos, step(eyePos.z, materialParams.uWaterHeight));",
+            "highp float depth = length(fragPos - int_v);",
+            "highp float causticTime = materialParams.uUnderwaterCausticsTime >= 0.0",
+            "highp float ct = causticTime * 1.15;",
+        )) {
+            assertTrue("pbr_water_fog.glsl must contain: $snippet", waterFog.contains(snippet))
+        }
+
+        val projectorHelper = File(includeDir, "pbr_projector_helper.glsl").readText()
+        for (snippet in listOf(
+            "highp vec3 projOrigin,",
+            "highp vec3 projCenter,",
+            "highp vec3 projToCenter = projPos - projCenter;",
+            "highp float projCenterDist = length(projToCenter);",
+            "highp vec3 projRel = projPos - projOrigin;",
+            "highp vec3 projToCam = getWorldCameraPosition() - projPos;",
+        )) {
+            assertTrue("pbr_projector_helper.glsl must contain: $snippet", projectorHelper.contains(snippet))
+        }
+
+        val localProbePost = File(includeDir, "pbr_local_probe_post.glsl").readText()
+        for (snippet in listOf(
+            "highp vec3 probeFragPos = getWorldPosition();",
+            "highp vec3 probeRelPos = probeFragPos - materialParams.uLocalProbeCenter;",
+            "highp vec3 probeLocalPos = vec3(",
+            "highp vec3 probeToCam = getWorldCameraPosition() - probeFragPos;",
+        )) {
+            assertTrue("pbr_local_probe_post.glsl must contain: $snippet", localProbePost.contains(snippet))
         }
     }
 }

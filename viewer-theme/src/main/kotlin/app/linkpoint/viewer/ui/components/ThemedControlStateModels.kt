@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
@@ -20,6 +22,7 @@ import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.computeInsetFocusOutline
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 
 /**
@@ -790,6 +793,10 @@ fun resolveInteractiveStateVisuals(
  * Draws a contrast-verified state-layer overlay and optional border accent over a control when
  * [enabled] and any of [hovered], [pressed], or [dragged] is active. Returns `this` unchanged at
  * rest or when disabled so resting snapshots, semantics, and layout bounds remain untouched.
+ *
+ * The state fill overlay covers the full control outline so surface tint reaches clipped edges,
+ * while centered border strokes are inset by half their stroke width so clipped containers keep
+ * the full 1 dp standard or 2 dp High Contrast border thickness visible.
  */
 fun Modifier.themedInteractiveStateOverlay(
     tokens: ThemedControlStateTokens,
@@ -811,16 +818,60 @@ fun Modifier.themedInteractiveStateOverlay(
     if (!visuals.isInteractiveActive) return this
     return this.drawWithContent {
         drawContent()
-        val outline = shape.createOutline(size, layoutDirection, this)
-        if (visuals.overlayColor.alpha > 0f) {
-            drawOutline(outline = outline, color = visuals.overlayColor)
-        }
-        val borderColor = visuals.borderColor
-        if (drawBorder && borderColor != null && borderWidth > 0.dp) {
+        drawThemedInteractiveStateOverlay(
+            visuals = visuals,
+            shape = shape,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+        )
+    }
+}
+
+internal fun DrawScope.drawThemedInteractiveStateOverlay(
+    visuals: InteractiveStateVisuals,
+    shape: Shape,
+    borderWidth: Dp,
+    drawBorder: Boolean,
+) {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    if (visuals.overlayColor.alpha > 0f) {
+        drawOutline(outline = outline, color = visuals.overlayColor)
+    }
+    val borderColor = visuals.borderColor
+    if (drawBorder && borderColor != null && borderWidth > 0.dp) {
+        val strokeWidthPx = borderWidth.toPx()
+        if (strokeWidthPx <= 0f) return
+        val halfStrokePx = strokeWidthPx / 2f
+        val borderStroke = Stroke(width = strokeWidthPx)
+        val insetBorder = computeInsetFocusOutline(
+            shape = shape,
+            size = size,
+            layoutDirection = layoutDirection,
+            density = this,
+            insetPx = halfStrokePx,
+        )
+        if (insetBorder == null) {
             drawOutline(
                 outline = outline,
                 color = borderColor,
-                style = Stroke(width = borderWidth.toPx()),
+                style = borderStroke,
+            )
+            return
+        }
+        val (borderOutline, needsTranslation) = insetBorder
+        if (needsTranslation) {
+            translate(left = halfStrokePx, top = halfStrokePx) {
+                drawOutline(
+                    outline = borderOutline,
+                    color = borderColor,
+                    style = borderStroke,
+                )
+            }
+        } else {
+            drawOutline(
+                outline = borderOutline,
+                color = borderColor,
+                style = borderStroke,
             )
         }
     }

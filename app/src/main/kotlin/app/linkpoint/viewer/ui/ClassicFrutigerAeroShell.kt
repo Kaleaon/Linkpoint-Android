@@ -490,8 +490,13 @@ internal fun FrutigerAeroShell(
                     viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                 )
                 val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+                val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+                    outerHorizontalMarginDp = panelGap,
+                    bookDockWidthDp = bookDockWidthDp,
+                    viewportWidthDp = state.viewportWidthDp,
+                )
                 val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
-                    windowWidthDp = bookDockWidthDp,
+                    windowWidthDp = dockAvailableWidthDp,
                     fontScale = currentEffectiveFontScale(),
                 )
                 val aeroDockContent: @Composable () -> Unit = {
@@ -539,7 +544,7 @@ internal fun FrutigerAeroShell(
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                             forceScroll = forceScrollBookDock,
-                            availableWidthDp = bookDockWidthDp,
+                            availableWidthDp = dockAvailableWidthDp,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             leadingReservedWidthDp = 48.dp,
                             leadingContent = {

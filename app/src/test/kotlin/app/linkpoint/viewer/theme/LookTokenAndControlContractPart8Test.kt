@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveRadarCardBorderStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -154,5 +155,50 @@ class LookTokenAndControlContractPart8Test : LookTokenAndControlContractTestBase
             "High Contrast mode (7.0:1 floor) must calibrate foreground to >= 7.0:1, got $hcRatio",
             hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
+    }
+
+    @Test
+    fun focusRingPairClearsLcarsRailBlocksInStandardAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsPack = LayoutPacks.LCARS
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "highContrast" else "standard"
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val lcarsSurfaceFloor = if (highContrast) 6.89 else chromeFloor
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} [$mode]"
+                val scheme = buildLinkpointColorScheme(palette, lcarsPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsPack, scheme, highContrast = highContrast)
+                val resolved = LookResolver.resolve(lcarsPack, scheme, extra, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(scheme, highContrast = highContrast)
+                val cardBgRef = if (resolved.cardSurface == Color.Transparent) scheme.surface else resolved.cardSurface
+
+                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, chromeFloor)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, 9.0)
+
+                val lcarsSurfaces = listOf(
+                    "scheme.primary" to scheme.primary.copy(alpha = 1f),
+                    "scheme.secondary" to scheme.secondary.copy(alpha = 1f),
+                    "scheme.tertiary" to scheme.tertiary.copy(alpha = 1f),
+                    "primary" to lcars.inactivePrimaryBlocks[0].background,
+                    "secondary" to lcars.inactivePrimaryBlocks[1].background,
+                    "tertiary" to lcars.inactivePrimaryBlocks[2].background,
+                    "primaryContainer" to lcars.inactivePrimaryBlocks[3].background,
+                    "activePrimaryBlock" to lcars.activePrimaryBlock.background,
+                    "activeSubViewBlock" to lcars.activeSubViewBlock.background,
+                    "inactiveSubViewBlock" to lcars.inactiveSubViewBlock.background,
+                    "lowerSpineBg" to lcars.lowerSpineBackground,
+                )
+                for ((role, bg) in lcarsSurfaces) {
+                    assertTwoColorFocusContrast(
+                        "$tag focusRing pair vs LCARS $role",
+                        resolved.focusRingColor,
+                        resolved.focusRingHaloColor,
+                        bg,
+                        lcarsSurfaceFloor,
+                    )
+                }
+            }
+        }
     }
 }
