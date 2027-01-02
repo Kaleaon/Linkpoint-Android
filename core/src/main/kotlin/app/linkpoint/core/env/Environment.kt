@@ -735,6 +735,13 @@ object Env {
         } else {
             doubleArrayOf(0.0, 0.0, -1.0)
         }
+        val glow = if (sunUp) {
+            1.0
+        } else if (moonUp) {
+            sky.moonBrightness * 0.25
+        } else {
+            0.0
+        }
         val lightAtten = DoubleArray(3) { (sky.blueDensity[it] + sky.hazeDensity * 0.25) * sky.densityMultiplier * sky.maxY }
         val transmittance = DoubleArray(3) { exp(-(sky.blueDensity[it] + sky.hazeDensity) * sky.densityMultiplier * sky.maxY) }
         val sunAmbient = DoubleArray(3) { sky.ambient[it] + (1 - sky.ambient[it]) * sky.cloudShadow * 0.5 }
@@ -742,13 +749,6 @@ object Env {
         val twilight = horizonTwilightFactor(sunDir[2])
         if (twilight <= 0.0 || twilight >= 1.0) {
             // Outside the horizon twilight band: exact official viewer parity (z = ±0.9, etc.).
-            val glow = if (sunUp) {
-                1.0
-            } else if (moonUp) {
-                sky.moonBrightness * 0.25
-            } else {
-                0.0
-            }
             var lighty = abs(light[2])
             if (lighty >= LIGHT_LIMIT) lighty = 1 / lighty
             lighty = max(LIGHT_LIMIT, lighty)
@@ -770,6 +770,9 @@ object Env {
         // Inside the horizon twilight band (-HORIZON_TWILIGHT_BAND..+HORIZON_TWILIGHT_BAND):
         // attenuate sun and moon independently using each body's elevation (zero at z == 0 to avoid
         // the 1/lighty singularity) and crossfade continuously via twilightFactor.
+        // Note: sunMoonGlowFactor keeps the EEP shader gate contract (>= 1.0 while sunUp) because
+        // atmosphere.glsl, clouds.mat, GlesEnvironmentShaders, Env.atmosphereColor, and
+        // EepAtmosphereEvaluator/DynamicSH all gate Mie haze glow on `uSunMoonGlow < 1.0`.
         fun attenuateAtElevation(z: Double, c: DoubleArray): DoubleArray {
             val az = abs(z)
             if (az < LIGHT_LIMIT) return DoubleArray(3) { 0.0 }
@@ -782,8 +785,6 @@ object Env {
         val moonDiffuse = attenuateAtElevation(moonDir[2], sky.sunlightColor).map { it * moonBrightness }.toDoubleArray()
         val moonTargetDiffuse = DoubleArray(3) { moonDiffuse[it] * moonTwilight }
         val lightDiffuse = DoubleArray(3) { moonTargetDiffuse[it] + (sunDiffuse[it] - moonTargetDiffuse[it]) * twilight }
-        val moonTargetGlow = (sky.moonBrightness * 0.25) * moonTwilight
-        val glow = moonTargetGlow + (1.0 - moonTargetGlow) * twilight
         return SkyState(sunDir, moonDir, sunUp, moonUp, light, lightDiffuse, glow, sunDiffuse, sunAmbient, moonDiffuse, moonAmbient)
     }
 

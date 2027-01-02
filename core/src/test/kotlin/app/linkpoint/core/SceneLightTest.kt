@@ -75,7 +75,6 @@ class SceneLightTest {
         val sky = Env.DEFAULT_SKY
         val steps = (10 downTo -10).map { it * 0.01 }
         var prevSample: EnvSample? = null
-        var prevGlow = 0.0
         var prevIntensityFactor = 1.0
 
         for (z in steps) {
@@ -84,6 +83,12 @@ class SceneLightTest {
             val moonDir = doubleArrayOf(-horiz, 0.0, -z)
             val st = Env.skyState(sky, sunDir, moonDir)
             val sample = EnvSample(sky, Env.DEFAULT_WATER, st, estimated = false)
+
+            if (st.sunUp) {
+                assertEquals("sunMoonGlowFactor must stay 1.0 while sun is up for shader/SH parity", 1.0, st.sunMoonGlowFactor, 1e-9)
+            } else {
+                assertTrue("sunMoonGlowFactor must drop below 1.0 below horizon", st.sunMoonGlowFactor < 1.0)
+            }
 
             if (abs(z) < 1e-9) {
                 assertEquals("twilightFactor at horizon", 0.5, st.twilightFactor, 1e-9)
@@ -105,13 +110,10 @@ class SceneLightTest {
                     assertTrue("ambientColor[$c] jumped by $ambientDelta at z=$z", ambientDelta < 0.05)
                     assertTrue("lightDiffuse[$c] jumped by $diffuseDelta at z=$z", diffuseDelta < 0.08)
                 }
-                val glowDelta = abs(st.sunMoonGlowFactor - prevGlow)
-                assertTrue("sunMoonGlowFactor jumped by $glowDelta at z=$z", glowDelta < 0.12)
                 val intensityDelta = abs(st.horizonLightIntensityFactor - prevIntensityFactor)
                 assertTrue("horizonLightIntensityFactor jumped by $intensityDelta at z=$z", intensityDelta < 0.25)
             }
             prevSample = sample
-            prevGlow = st.sunMoonGlowFactor
             prevIntensityFactor = st.horizonLightIntensityFactor
         }
     }
