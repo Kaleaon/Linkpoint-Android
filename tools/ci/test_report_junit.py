@@ -4334,6 +4334,219 @@ class SharedReportJunitTest(unittest.TestCase):
                 self.assertIn(prefix, telemetry)
                 self.assertIn("lastPingRttMs", telemetry[prefix])
 
+    def test_pending_calibration_downgrades_fail_missing_new_and_fails_closed_on_expiry_or_digest_mismatch(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        current_digest = report_junit.compute_live_instrumentation_digest(repo_root)
+        wrong_digest = ("f" if current_digest[0] != "f" else "0") + current_digest[1:]
+
+        now_utc = report_junit.datetime.now(report_junit.timezone.utc)
+        created_utc = (now_utc - report_junit.datetime.resolution * 0).replace(microsecond=0)
+        from datetime import timedelta
+        created_str = (created_utc - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expires_str = (created_utc + timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expired_created_str = (created_utc - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        expired_str = (created_utc - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        base_doc = {
+            "schemaVersion": 1,
+            "generatedAtUtc": created_str,
+            "commit": {
+                "sha": "b" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "52238761901",
+            },
+            "pendingCalibration": {
+                "targetInstrumentationSha256": current_digest,
+                "createdAtUtc": created_str,
+                "expiresAtUtc": expires_str,
+                "reason": "Pending multi-sample baseline refresh after adding get_mesh2 p50/p95.",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            },
+            "metrics": {
+                "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_send_a_to_b": {"elapsedMs": 100.0},
+                "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_reply_b_to_a": {"elapsedMs": 200.0},
+                "OpenSimLiveSocialTest.instantMessagesTravelBothWays::im_missing_op": {"elapsedMs": 150.0},
+            },
+        }
+
+        # Direct helper checks: valid active, expired, digest mismatch, stale (already calibrated), absent.
+        self.assertIsNotNone(
+            report_junit.get_active_pending_calibration(
+                base_doc,
+                expected_instrumentation_sha256=current_digest,
+            )
+        )
+        self.assertIsNone(
+            report_junit.get_active_pending_calibration(
+                base_doc,
+                expected_instrumentation_sha256=wrong_digest,
+            )
+        )
+        already_calibrated = json.loads(json.dumps(base_doc))
+        already_calibrated["commit"]["instrumentationSha256"] = current_digest
+        self.assertIsNone(
+            report_junit.get_active_pending_calibration(
+                already_calibrated,
+                expected_instrumentation_sha256=current_digest,
+            )
+        )
+        no_pending_doc = json.loads(json.dumps(base_doc))
+        no_pending_doc.pop("pendingCalibration", None)
+        no_pending_doc["commit"]["instrumentationSha256"] = current_digest
+        self.assertIsNone(
+            report_junit.get_active_pending_calibration(
+                no_pending_doc,
+                expected_instrumentation_sha256=current_digest,
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results_dir = os.path.join(tmp, "results")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(results_dir)
+            os.makedirs(latency_dir)
+            with open(os.path.join(results_dir, "TEST-social.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<testsuite tests="1" failures="0">'
+                    '<testcase classname="OpenSimLiveSocialTest" name="instantMessagesTravelBothWays"/>'
+                    "</testsuite>"
+                )
+            # Produces: PASS (im_send_a_to_b), FAIL (im_reply_b_to_a), MISSING (im_missing_op), NEW (get_mesh2).
+            with open(os.path.join(latency_dir, "social.json"), "w", encoding="utf-8") as fh:
+                json.dump({
+                    "suite": "OpenSimLiveSocialTest",
+                    "testName": "instantMessagesTravelBothWays",
+                    "status": "PASS",
+                    "totalElapsedMs": 1500,
+                    "operations": [
+                        {"name": "im_send_a_to_b", "elapsedMs": 110},
+                        {"name": "im_reply_b_to_a", "elapsedMs": 1200},
+                        {"name": "get_mesh2", "elapsedMs": 85},
+                    ],
+                }, fh)
+
+            # 1) Active, unexpired pendingCalibration with matching digest downgrades FAIL/MISSING/NEW to ::warning and exits 0.
+            active_path = os.path.join(tmp, "active_baseline.json")
+            with open(active_path, "w", encoding="utf-8") as fh:
+                json.dump(base_doc, fh)
+            summary_path = os.path.join(tmp, "summary_active.md")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main([
+                    "--title", "OpenSim Live Protocol Tests",
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", active_path,
+                    "--check-instrumentation-root", repo_root,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc, 0, msg=f"stdout={out.getvalue()}\nstderr={err.getvalue()}")
+            self.assertEqual(err.getvalue(), "")
+            annotations = out.getvalue()
+            self.assertNotIn("::error", annotations)
+            self.assertIn(
+                "::warning title=Live Latency Regression%3A OpenSimLiveSocialTest.instantMessagesTravelBothWays%3A%3Aim_reply_b_to_a::",
+                annotations,
+            )
+            self.assertIn(
+                "::warning title=Missing Live Latency Metric%3A OpenSimLiveSocialTest.instantMessagesTravelBothWays%3A%3Aim_missing_op::",
+                annotations,
+            )
+            self.assertIn(
+                "::warning title=Unbaselined Live Latency Metric%3A OpenSimLiveSocialTest.instantMessagesTravelBothWays%3A%3Aget_mesh2::",
+                annotations,
+            )
+            self.assertIn("advisory warning while pendingCalibration is active", annotations)
+            with open(summary_path, encoding="utf-8") as fh:
+                summary = fh.read()
+            self.assertIn("Pending calibration window active", summary)
+            self.assertIn(expires_str, summary)
+            self.assertIn("`FAIL`", summary)
+            self.assertIn("`MISSING`", summary)
+            self.assertIn("`NEW`", summary)
+
+            # 2) Expired pendingCalibration fails closed with exit code 1.
+            expired_doc = json.loads(json.dumps(base_doc))
+            expired_doc["pendingCalibration"]["createdAtUtc"] = expired_created_str
+            expired_doc["pendingCalibration"]["expiresAtUtc"] = expired_str
+            expired_path = os.path.join(tmp, "expired_baseline.json")
+            with open(expired_path, "w", encoding="utf-8") as fh:
+                json.dump(expired_doc, fh)
+            out_exp = io.StringIO()
+            err_exp = io.StringIO()
+            with contextlib.redirect_stdout(out_exp), contextlib.redirect_stderr(err_exp):
+                rc_exp = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", expired_path,
+                    "--check-instrumentation-root", repo_root,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", os.path.join(tmp, "summary_exp.md"),
+                ])
+            self.assertEqual(rc_exp, 1)
+            self.assertIn("expired", err_exp.getvalue())
+
+            # 3) Instrumentation digest mismatch fails closed with exit code 1.
+            mismatch_doc = json.loads(json.dumps(base_doc))
+            mismatch_doc["pendingCalibration"]["targetInstrumentationSha256"] = wrong_digest
+            mismatch_path = os.path.join(tmp, "mismatch_baseline.json")
+            with open(mismatch_path, "w", encoding="utf-8") as fh:
+                json.dump(mismatch_doc, fh)
+            out_mis = io.StringIO()
+            err_mis = io.StringIO()
+            with contextlib.redirect_stdout(out_mis), contextlib.redirect_stderr(err_mis):
+                rc_mis = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", mismatch_path,
+                    "--check-instrumentation-root", repo_root,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", os.path.join(tmp, "summary_mis.md"),
+                ])
+            self.assertEqual(rc_mis, 1)
+            self.assertIn("does not match current instrumentation digest", err_mis.getvalue())
+
+            # 4) Without pendingCalibration (matching commit.instrumentationSha256), FAIL/MISSING/NEW still emit ::error and exit 1.
+            calibrated_path = os.path.join(tmp, "calibrated_baseline.json")
+            with open(calibrated_path, "w", encoding="utf-8") as fh:
+                json.dump(no_pending_doc, fh)
+            out_cal = io.StringIO()
+            err_cal = io.StringIO()
+            with contextlib.redirect_stdout(out_cal), contextlib.redirect_stderr(err_cal):
+                rc_cal = report_junit.main([
+                    "--results-dir", results_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", calibrated_path,
+                    "--check-instrumentation-root", repo_root,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", os.path.join(tmp, "summary_cal.md"),
+                ])
+            self.assertEqual(rc_cal, 1)
+            self.assertIn("::error", out_cal.getvalue())
+
+        # 5) reusable-opensim-live.yml passes --check-instrumentation-root . to both report_junit invocations.
+        wf_path = os.path.join(repo_root, ".github", "workflows", "reusable-opensim-live.yml")
+        with open(wf_path, encoding="utf-8") as fh:
+            wf_text = fh.read()
+        self.assertGreaterEqual(
+            wf_text.count("--check-instrumentation-root ."),
+            2,
+            "reusable-opensim-live.yml must pass --check-instrumentation-root . for both live and workload latency gates",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

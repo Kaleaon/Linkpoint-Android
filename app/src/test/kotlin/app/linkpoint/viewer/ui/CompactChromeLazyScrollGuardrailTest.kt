@@ -764,6 +764,7 @@ class CompactChromeLazyScrollGuardrailTest {
                 ThemedBottomSheet(
                     onDismissRequest = onDismiss,
                     paneTitleText = "Alpha Body Map",
+                    scrollableBody = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
@@ -806,6 +807,7 @@ class CompactChromeLazyScrollGuardrailTest {
                 ThemedBottomSheet(
                     onDismissRequest = onDismiss,
                     paneTitleText = "OptOut Sheet",
+                    scrollableBody = false,
                     compactHeightScrollAdaptive = false,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -1093,6 +1095,150 @@ class CompactChromeLazyScrollGuardrailTest {
         assertTrue(
             "Expected omitted sheetState to pass",
             CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodDefaultSheet.kt", omittedSheetState).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsNestedVerticalScrollAndUnguardedLazyColumnInScrollingThemedBottomSheet() {
+        val scrollingTitlelessNestedScroll =
+            """
+            @Composable
+            fun ScrollingTitlelessNestedScroll(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Map Share",
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Copy SLURL")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val scrollingTitledNestedScrollViaHelper =
+            """
+            @Composable
+            fun ScrollingTitledSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Share",
+                ) {
+                    InnerVerticalScrollBody()
+                }
+            }
+
+            @Composable
+            private fun InnerVerticalScrollBody() {
+                Column(modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    Text("Action")
+                }
+            }
+            """.trimIndent()
+
+        val scrollingSheetUnguardedLazyWhenAdaptiveDisabled =
+            """
+            @Composable
+            fun ScrollingLazySheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Recent Items",
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        item { Text("Row") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val scrollingSheetUnifiedBranchLazy =
+            """
+            @Composable
+            fun ScrollingUnifiedBranchLazySheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Picker",
+                ) {
+                    val unified = LocalCompactChromeUnifiedScroll.current
+                    if (unified) {
+                        Column { Text("Row") }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            item { Text("Row") }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val scrollingSheetBoundedLazy =
+            """
+            @Composable
+            fun ScrollingBoundedLazySheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Bounded Picker",
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                        item { Text("Row") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val titlelessNestedViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource(
+            "ScrollingTitlelessNestedScroll.kt",
+            scrollingTitlelessNestedScroll,
+        )
+        assertFalse(
+            "Expected nested verticalScroll inside scrolling titleless ThemedBottomSheet to fail",
+            titlelessNestedViolations.isEmpty(),
+        )
+        assertTrue(
+            "Expected violation message to recommend scrollableBody = false; got: $titlelessNestedViolations",
+            titlelessNestedViolations.any { it.contains("scrollableBody = false") },
+        )
+
+        val titledHelperViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource(
+            "ScrollingTitledSheet.kt",
+            scrollingTitledNestedScrollViaHelper,
+        )
+        assertFalse(
+            "Expected helper nested verticalScroll inside scrolling titled ThemedBottomSheet to fail",
+            titledHelperViolations.isEmpty(),
+        )
+
+        val lazyWhenAdaptiveDisabledViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource(
+            "ScrollingLazySheet.kt",
+            scrollingSheetUnguardedLazyWhenAdaptiveDisabled,
+        )
+        assertFalse(
+            "Expected unguarded LazyColumn inside scrolling ThemedBottomSheet (even with compactHeightScrollAdaptive = false) to fail",
+            lazyWhenAdaptiveDisabledViolations.isEmpty(),
+        )
+
+        val unifiedBranchLazyViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource(
+            "ScrollingUnifiedBranchLazySheet.kt",
+            scrollingSheetUnifiedBranchLazy,
+        )
+        assertFalse(
+            "Expected LazyColumn guarded only by LocalCompactChromeUnifiedScroll inside scrolling ThemedBottomSheet to fail",
+            unifiedBranchLazyViolations.isEmpty(),
+        )
+
+        val boundedLazyViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource(
+            "ScrollingBoundedLazySheet.kt",
+            scrollingSheetBoundedLazy,
+        )
+        assertTrue(
+            "Expected heightIn-bounded LazyColumn inside scrolling ThemedBottomSheet to pass; got: $boundedLazyViolations",
+            boundedLazyViolations.isEmpty(),
         )
     }
 }

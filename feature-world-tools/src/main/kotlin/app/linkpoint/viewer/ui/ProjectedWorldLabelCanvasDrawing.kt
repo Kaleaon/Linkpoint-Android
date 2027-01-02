@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.SpatialPinCategory
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.ui.components.LiquidGlassCanvasFrameCache
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
@@ -164,6 +165,7 @@ fun DrawScope.drawProjectedLabelFrame(
     aeroBaseColor: Color = fillColor,
     aeroBorderColor: Color = borderColor,
     alphaScale: Float = 1f,
+    liquidGlassFrameCache: LiquidGlassCanvasFrameCache? = null,
 ) {
     when (frameStyle.cornerStyle) {
         HudOverlayCornerStyle.SHARP -> {
@@ -266,6 +268,7 @@ fun DrawScope.drawProjectedLabelFrame(
                     glassEnabled = glassEnabled,
                     borderWidthPx = borderWidthPx,
                     alphaScale = alphaScale,
+                    drawCache = liquidGlassFrameCache,
                 )
             } else {
                 drawMacAquaPorcelainCanvasFrame(

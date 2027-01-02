@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
 import app.linkpoint.viewer.ui.components.UnifiedSoundSection
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -450,6 +452,7 @@ fun ChatScreen(host: ViewerHost) {
     val shareFailedMsg = stringResource(FeatureSocialR.string.inventory_share_failed)
     val chatContext = LocalContext.current
     val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
 
     LaunchedEffect(pendingChatDropPayload) {
         val queued = pendingChatDropPayload ?: return@LaunchedEffect
@@ -482,6 +485,9 @@ fun ChatScreen(host: ViewerHost) {
             chatContext = chatContext,
             chatSnackbarHost = chatSnackbarHost,
             scope = scope,
+            onHaptic = { isError ->
+                performHaptic(if (isError) HapticEffect.REJECT else HapticEffect.CONFIRM)
+            },
         )
     }
 
@@ -489,7 +495,7 @@ fun ChatScreen(host: ViewerHost) {
         Modifier
             .fillMaxSize()
             .dragAndDropTarget(
-                shouldStartDragAndDrop = InventoryDragPayload::hasInventoryMimeType,
+                shouldStartDragAndDrop = ExternalDragCoordinator::hasSupportedDragMimeType,
                 target = chatDropTarget,
             ),
     ) {

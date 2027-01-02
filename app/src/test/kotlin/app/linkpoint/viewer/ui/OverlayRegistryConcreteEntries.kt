@@ -528,19 +528,14 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onDismissRequest = {},
                     paneTitleText = "Maya Linden",
                     sheetState = sheetState,
+                    scrollableBody = false,
                     delegateHeaderFocus = true,
                     compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 ) {
                     FriendDetailSheetContent(
                         host = host,
-                        friend = Friend(
-                            id = OverlayFixtureFactory.PARTNER_ID,
-                            name = "Maya Linden",
-                            rightsGiven = 0,
-                            rightsHas = 0,
-                            online = true,
-                        ),
+                        friend = Friend(OverlayFixtureFactory.PARTNER_ID, "Maya Linden", 0, 0, true),
                         isConnected = true,
                         contacts = emptyList(),
                         contactSetState = ContactSetState(),
@@ -1268,6 +1263,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 ThemedBottomSheet(
                     onDismissRequest = {},
                     paneTitleText = "Crowded Region",
+                    scrollableBody = false,
                     compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     modifier = Modifier.testTag("pre_teleport_readiness_sheet"),

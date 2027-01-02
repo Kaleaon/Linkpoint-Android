@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
+  "contentHash": "sha256:dd823daf61bd69151e5608c888e05823d1e5517c476fbd6f314b004d08d58013",
+  "sourceContentHash": "sha256:dd823daf61bd69151e5608c888e05823d1e5517c476fbd6f314b004d08d58013",
+  "description": "Reviewed non-catalog allowlist for Linkpoint-Android app/src/main/kotlin/ and feature-*/src/main/kotlin/ *(Sheet|Overlay|Dialog).kt files that are either non-sheet viewport/HUD primitives (aligned with OverlayMatrixCompletenessTest.kt) or legacy overlays pending follow-up AdaptiveSheetArchetype migration.",
+  "viewportAndHudPrimitives": [
+    {
+      "androidSource": "GamepadActionWheelOverlay.kt",
+      "reason": "3D viewport radial gamepad action wheel HUD overlay, not a modal sheet archetype."
+    },
+    {
+      "androidSource": "LoginStartupOverlay.kt",
+      "reason": "Transient login startup loading overlay rather than a reusable modal overlay archetype."
+    },
+    {
+      "androidSource": "LookCompareOverlay.kt",
+      "reason": "Split-screen 3D viewport appearance comparison overlay rather than a modal sheet."
+    },
+    {
+      "androidSource": "SoundRadarOverlay.kt",
+      "reason": "3D viewport directional sound radar HUD overlay rather than a modal sheet."
+    },
+    {
+      "androidSource": "TimelapseDimScreenOverlay.kt",
+      "reason": "Screen-dimming timelapse viewport protection overlay rather than a modal sheet."
+    },
+    {
+      "androidSource": "VisualLensCropOverlay.kt",
+      "reason": "Interactive viewfinder crop rectangle overlay over the camera/lens canvas."
+    },
+    {
+      "androidSource": "WorldCameraPassthroughOverlay.kt",
+      "reason": "Non-interactive 3D viewport camera passthrough layer rather than a modal sheet."
+    },
+    {
+      "androidSource": "WorldHudBottomControlsOverlay.kt",
+      "reason": "Persistent 3D world HUD bottom control bar overlay hosting drawer triggers."
+    },
+    {
+      "androidSource": "WorldHudTopOverlay.kt",
+      "reason": "Persistent 3D world HUD top status and navigation chrome overlay."
+    },
+    {
+      "androidSource": "WorldPhototoolsOverlay.kt",
+      "reason": "Non-interactive 3D viewport phototools canvas overlay (exempted in OverlayMatrixCompletenessTest.VIEWPORT_CANVAS_EXEMPTION_PATHS)."
+    }
+  ],
+  "legacyNonArchetypeOverlays": [
+    {
+      "androidSource": "FriendDetailSheet.kt",
+      "reason": "Legacy modal sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "IncidentEvidenceLockerSheet.kt",
+      "reason": "Legacy incident evidence dialog/sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "OfflineDressingRoomSheet.kt",
+      "reason": "Legacy offline dressing room dialog/sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "ParcelBanDurationDialog.kt",
+      "reason": "Legacy parcel ban duration confirmation dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "PoseCaptureDialog.kt",
+      "reason": "Legacy poser capture dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "PoserPublishDialog.kt",
+      "reason": "Legacy poser publish dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "PostGroupNoticeDialog.kt",
+      "reason": "Legacy post-group-notice composer dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "ProfileExtrasDialog.kt",
+      "reason": "Legacy profile extras dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "ReportAbuseDialog.kt",
+      "reason": "Legacy abuse report dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "SoundParcelVideoDialog.kt",
+      "reason": "Legacy parcel video playback dialog pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "SystemDialogScriptSheet.kt",
+      "reason": "Legacy LSL script dialog sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "TeleportModalSheet.kt",
+      "reason": "Legacy Crystal teleport modal sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "TeleportRecoverySheet.kt",
+      "reason": "Legacy teleport recovery sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "VisualLensSheet.kt",
+      "reason": "Legacy visual lens sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "VoiceControlsSheet.kt",
+      "reason": "Legacy voice controls sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "WorldActionSheet.kt",
+      "reason": "Legacy world action sheet pending follow-up migration to AdaptiveSheetArchetype."
+    },
+    {
+      "androidSource": "WorldObjectDetailsDialog.kt",
+      "reason": "Legacy world object details dialog pending follow-up migration to AdaptiveSheetArchetype."
+    }
+  ],
+  "legacyArchetypeExemptions": [
+    {
+      "androidSource": "ScriptDebugConsoleSheet.kt",
+      "archetype": "content-reader-sheet",
+      "reason": "Existing cataloged script debug console hosted via WorldOverlaySheetHost/ThemedDialog; pending AdaptiveSheetArchetype.CONTENT_READER adoption."
+    },
+    {
+      "androidSource": "ObjectsDetailInspector.kt",
+      "archetype": "content-reader-sheet",
+      "reason": "Existing cataloged split-pane object detail inspector rendered inside AdaptiveNonWorldSplitHost; pending AdaptiveSheetArchetype.CONTENT_READER adoption."
+    }
+  ]
+}
