@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -148,7 +150,7 @@ fun GesturesScreenInternal(
     }
 
     val canReportMainShellWidthPolicy = !LocalEmbeddedInFloater.current && !LocalInSplitCockpitPane.current
-    val isExpandedViewport = rememberWindowWidthDp() >= GESTURES_TWO_COLUMN_MIN_WIDTH
+    val isExpandedViewport = isGesturesTwoColumnEligible(rememberWindowWidthDp())
     val reportedWidthPolicy = when {
         rlvaInventoryLocked -> SubViewBarWidthPolicy.READING
         displayedSubView == "editor" -> SubViewBarWidthPolicy.READING
@@ -342,6 +344,20 @@ fun GesturesScreenInternal(
 }
 
 private val GESTURES_TWO_COLUMN_MIN_WIDTH = 600.dp
+private const val GESTURES_TWO_COLUMN_MAX_FONT_SCALE = 1.5f
+
+@Composable
+private fun isGesturesTwoColumnEligible(availableWidth: Dp): Boolean {
+    val ambientLayout = LocalWindowLayoutClass.current
+    val isCompactHeight = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+        ambientLayout.isCompactHeight
+    } else {
+        currentLinkpointWindowClass().isCompactHeight
+    }
+    return availableWidth >= GESTURES_TWO_COLUMN_MIN_WIDTH &&
+        !isCompactHeight &&
+        currentEffectiveFontScale() < GESTURES_TWO_COLUMN_MAX_FONT_SCALE
+}
 
 @Composable
 private fun GesturesEditorUnavailablePanel(
@@ -480,7 +496,7 @@ fun GesturesScreenContent(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val headerExtraBottomSpace = (densityTokens.compactSpacing - look.compactCardStackSpacing).coerceAtLeast(0.dp)
-    val isExpandedViewport = rememberWindowWidthDp() >= GESTURES_TWO_COLUMN_MIN_WIDTH
+    val isExpandedViewport = isGesturesTwoColumnEligible(rememberWindowWidthDp())
     val containerWidthPolicy = if (isExpandedViewport) {
         PanelContentWidthPolicy.WIDE_GRID
     } else {
@@ -504,7 +520,7 @@ fun GesturesScreenContent(
                         .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                         .fillMaxWidth(),
                 ) {
-                    val isTwoColumn = maxWidth >= GESTURES_TWO_COLUMN_MIN_WIDTH
+                    val isTwoColumn = isGesturesTwoColumnEligible(maxWidth)
                     val columnCount = if (isTwoColumn) 2 else 1
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columnCount),

@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
@@ -473,6 +474,9 @@ fun LslScriptRevisionHistoryDialog(
                                     }
                                 } else {
                                     val hScroll = rememberScrollState()
+                                    val gutterScale = currentEffectiveFontScale().coerceAtLeast(1f)
+                                    val lineNumberGutterWidth = 36.dp * gutterScale
+                                    val prefixGutterWidth = 14.dp * gutterScale
                                     val codeStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = look.monoFontFamily,
                                     )
@@ -500,7 +504,7 @@ fun LslScriptRevisionHistoryDialog(
                                             itemsIndexed(
                                                 items = hunk.lines,
                                                 key = { lineIdx, _ -> "hunk_${hunkIdx}_line_$lineIdx" },
-                                            ) { _, line ->
+                                            ) { lineIdx, line ->
                                                 val prefix = when (line.kind) {
                                                     ScriptDiffLineKind.ADDED -> "+"
                                                     ScriptDiffLineKind.REMOVED -> "-"
@@ -530,15 +534,23 @@ fun LslScriptRevisionHistoryDialog(
                                                         style = codeStyle.copy(fontFeatureSettings = "tnum"),
                                                         color = lp.mutedOnSurface,
                                                         maxLines = 1,
+                                                        softWrap = false,
                                                         overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.width(36.dp),
+                                                        modifier = Modifier
+                                                            .width(lineNumberGutterWidth)
+                                                            .testTag("lsl_diff_line_no_${hunkIdx}_$lineIdx"),
                                                     )
                                                     Text(
                                                         text = prefix,
                                                         style = codeStyle,
                                                         color = prefixColor,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.width(14.dp),
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .width(prefixGutterWidth)
+                                                            .testTag("lsl_diff_prefix_${hunkIdx}_$lineIdx"),
                                                     )
                                                     Text(
                                                         text = line.text,
