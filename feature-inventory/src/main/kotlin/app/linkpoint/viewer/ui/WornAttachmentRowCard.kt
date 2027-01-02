@@ -42,8 +42,10 @@ fun WornAttachmentRowCard(
     isHud: Boolean = false,
     liveLocalId: Long? = null,
     canTouch: Boolean = false,
+    touchBlockReason: String? = null,
     onTouch: (Long) -> Unit = {},
     canDetach: Boolean,
+    detachBlockReason: String? = null,
     onDetach: () -> Unit,
     onOpenActions: () -> Unit,
     isSelected: Boolean = false,
@@ -53,7 +55,18 @@ fun WornAttachmentRowCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val attachmentActionsLabel = stringResource(FeatureInventoryR.string.outfits_attachment_actions_cd)
     val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
+    val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach"))
     val showInlineTouch = isHud && liveLocalId != null
+    val effectiveCanTouch = canTouch && touchBlockReason == null
+    val effectiveCanDetach = canDetach && detachBlockReason == null
+    val touchAccessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        if (touchBlockReason != null) "$touchLabel ($touchBlockReason)" else touchLabel,
+        entry.name,
+    )
+    val detachAccessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        if (detachBlockReason != null) "$detachLabel ($detachBlockReason)" else detachLabel,
+        entry.name,
+    )
     val rowActionLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         attachmentActionsLabel,
         entry.name,
@@ -116,6 +129,26 @@ fun WornAttachmentRowCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
                     )
+                    if (detachBlockReason != null) {
+                        Text(
+                            text = detachBlockReason,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("cof_attachment_detach_lock_${entry.testTagId}"),
+                        )
+                    }
+                    if (showInlineTouch && touchBlockReason != null && touchBlockReason != detachBlockReason) {
+                        Text(
+                            text = touchBlockReason,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("cof_attachment_touch_lock_${entry.testTagId}"),
+                        )
+                    }
                 }
                 if (matchedComplexity != null) {
                     val isHeavy = isHeavyAttachmentComplexity(
@@ -137,13 +170,10 @@ fun WornAttachmentRowCard(
                 }
                 if (!showInlineTouch) {
                     ThemedChip(
-                        label = stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach")),
+                        label = detachLabel,
                         icon = LinkpointIcons.Action.Decrease,
-                        enabled = canDetach,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach")),
-                            entry.name,
-                        ),
+                        enabled = effectiveCanDetach,
+                        accessibilityLabel = detachAccessibilityLabel,
                         onClick = onDetach,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -171,24 +201,18 @@ fun WornAttachmentRowCard(
                         label = touchLabel,
                         icon = LinkpointIcons.Avatar.GestureHand,
                         active = true,
-                        enabled = canTouch,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            touchLabel,
-                            entry.name,
-                        ),
+                        enabled = effectiveCanTouch,
+                        accessibilityLabel = touchAccessibilityLabel,
                         onClick = { onTouch(liveLocalId) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("cof_attachment_touch_${entry.testTagId}"),
                     )
                     ThemedChip(
-                        label = stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach")),
+                        label = detachLabel,
                         icon = LinkpointIcons.Action.Decrease,
-                        enabled = canDetach,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach")),
-                            entry.name,
-                        ),
+                        enabled = effectiveCanDetach,
+                        accessibilityLabel = detachAccessibilityLabel,
                         onClick = onDetach,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

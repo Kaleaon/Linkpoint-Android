@@ -210,6 +210,7 @@ fun AttachmentSlotsOccupancySection(
     onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
     modifier: Modifier = Modifier,
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)? = null,
+    detachBlockReasonForItem: ((OccupiedAttachmentEntry, String) -> String?)? = null,
 ) {
     val look = LocalLinkpointLook.current
     var selectedHudPointId by remember { mutableStateOf<Int?>(null) }
@@ -231,6 +232,7 @@ fun AttachmentSlotsOccupancySection(
             onMoveItemToFreeSlot = onMoveItemToFreeSlot,
             onDetachItem = onDetachItem,
             onInspectItem = onInspectItem,
+            detachBlockReasonForItem = detachBlockReasonForItem,
         )
 
         AttachmentBodyRegion.BODY_REGIONS.forEach { region ->
@@ -247,6 +249,7 @@ fun AttachmentSlotsOccupancySection(
                 onMoveItemToFreeSlot = onMoveItemToFreeSlot,
                 onDetachItem = onDetachItem,
                 onInspectItem = onInspectItem,
+                detachBlockReasonForItem = detachBlockReasonForItem,
             )
         }
 
@@ -257,6 +260,7 @@ fun AttachmentSlotsOccupancySection(
                 onMoveItemToFreeSlot = onMoveItemToFreeSlot,
                 onDetachItem = { entry -> onDetachItem(entry, "") },
                 onInspectItem = onInspectItem,
+                detachBlockReasonForItem = detachBlockReasonForItem,
             )
         }
     }
@@ -392,6 +396,7 @@ private fun HudAnchorsGridCard(
     onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
     onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+    detachBlockReasonForItem: ((OccupiedAttachmentEntry, String) -> String?)?,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -613,11 +618,13 @@ private fun HudAnchorsGridCard(
                 ) {
                     SlotPointHeaderRow(slot = selectedSlot)
                     selectedSlot.items.forEach { entry ->
+                        val pointNameLower = selectedSlot.pointName.lowercase()
                         SlotItemActionRow(
                             entry = entry,
                             canMutate = canMutate,
+                            detachBlockReason = detachBlockReasonForItem?.invoke(entry, pointNameLower),
                             onMove = { onMoveItemToFreeSlot(entry) },
-                            onDetach = { onDetachItem(entry, selectedSlot.pointName.lowercase()) },
+                            onDetach = { onDetachItem(entry, pointNameLower) },
                             onInspect = onInspectItem?.let { cb -> { cb(entry) } },
                         )
                     }
@@ -638,6 +645,7 @@ private fun BodyRegionOccupancyCard(
     onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
     onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+    detachBlockReasonForItem: ((OccupiedAttachmentEntry, String) -> String?)?,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val regionLabel = bodyRegionLabel(region)
@@ -688,11 +696,13 @@ private fun BodyRegionOccupancyCard(
                         ) {
                             SlotPointHeaderRow(slot = slot)
                             slot.items.forEach { entry ->
+                                val pointNameLower = slot.pointName.lowercase()
                                 SlotItemActionRow(
                                     entry = entry,
                                     canMutate = canMutate,
+                                    detachBlockReason = detachBlockReasonForItem?.invoke(entry, pointNameLower),
                                     onMove = { onMoveItemToFreeSlot(entry) },
-                                    onDetach = { onDetachItem(entry, slot.pointName.lowercase()) },
+                                    onDetach = { onDetachItem(entry, pointNameLower) },
                                     onInspect = onInspectItem?.let { cb -> { cb(entry) } },
                                 )
                             }
@@ -711,6 +721,7 @@ private fun UnknownPointOccupancyCard(
     onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
     onDetachItem: (OccupiedAttachmentEntry) -> Unit,
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
+    detachBlockReasonForItem: ((OccupiedAttachmentEntry, String) -> String?)?,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -736,6 +747,7 @@ private fun UnknownPointOccupancyCard(
                 SlotItemActionRow(
                     entry = entry,
                     canMutate = canMutate,
+                    detachBlockReason = detachBlockReasonForItem?.invoke(entry, ""),
                     onMove = { onMoveItemToFreeSlot(entry) },
                     onDetach = { onDetachItem(entry) },
                     onInspect = onInspectItem?.let { cb -> { cb(entry) } },
@@ -820,11 +832,14 @@ private fun SlotItemActionRow(
     onMove: () -> Unit,
     onDetach: () -> Unit,
     onInspect: (() -> Unit)?,
+    detachBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val moveLabel = stringResource(UiComponentsR.string.outfits_slot_move_to_free)
     val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach", "Detach"))
+    val canDetach = canMutate && detachBlockReason == null
+    val detachActionLabel = if (detachBlockReason != null) "$detachLabel ($detachBlockReason)" else detachLabel
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -845,22 +860,36 @@ private fun SlotItemActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
     ) {
-        Row(
+        Column(
             modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
         ) {
-            Text(
-                text = entry.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (entry.isTemporary) {
-                TemporaryAttachmentBadge(
-                    modifier = Modifier.testTag("slot_item_temp_badge_${entry.itemId}"),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            ) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (entry.isTemporary) {
+                    TemporaryAttachmentBadge(
+                        modifier = Modifier.testTag("slot_item_temp_badge_${entry.itemId}"),
+                    )
+                }
+            }
+            if (detachBlockReason != null) {
+                Text(
+                    text = detachBlockReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("slot_item_detach_lock_${entry.itemId}"),
                 )
             }
         }
@@ -876,9 +905,9 @@ private fun SlotItemActionRow(
         )
         ThemedEntityIconButton(
             icon = LinkpointIcons.Action.RemoveCircle,
-            actionLabel = detachLabel,
+            actionLabel = detachActionLabel,
             entityName = entry.name,
-            enabled = canMutate,
+            enabled = canDetach,
             tint = cs.error,
             onClick = onDetach,
             modifier = Modifier

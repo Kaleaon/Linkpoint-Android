@@ -302,6 +302,16 @@ internal fun ViewerSession.queryRlvaDetachBlockReasonInternal(
     )
 }
 
+internal fun ViewerSession.queryRlvaDetachObjectBlockReasonInternal(
+    localId: Long,
+    rawPointName: String,
+): SessionNoticeReason? = (
+    attachmentRlvaGate.canDetachSceneObject(
+        localId = localId,
+        rawPointName = rawPointName,
+    ) as? AttachmentRlvaGate.Decision.Blocked
+    )?.typedReason
+
 internal fun ViewerSession.queryRlvaAttachInventoryItemBlockReasonInternal(
     item: InventoryItem,
     attachmentPt: Int,

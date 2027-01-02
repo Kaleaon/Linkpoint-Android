@@ -793,6 +793,20 @@ interface ViewerSessionWorldApi {
         normal: Vec3 = Vec3.ZERO,
         binormal: Vec3 = Vec3.ZERO,
     ): Boolean
+
+    /**
+     * Touch an object face and return a structured [SessionActionResult] carrying the typed
+     * [SessionNoticeReason] when blocked by RLVa restrictions.
+     */
+    fun touchObjectResult(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ): SessionActionResult
     fun requestAgentName(id: UUID)
     fun requestObjectProperties(localId: Long, fullId: UUID? = null, force: Boolean = false)
     fun objectPropertiesFor(localId: Long, fullId: UUID? = null): ObjectPropertiesInfo?

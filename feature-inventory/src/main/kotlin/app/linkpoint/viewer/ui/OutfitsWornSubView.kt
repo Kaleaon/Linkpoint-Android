@@ -44,7 +44,6 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -64,7 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
@@ -230,30 +229,12 @@ fun OutfitsWornSubView(
     val isSearchActive = searchQuery.isNotBlank()
 
     val onTouchWornAttachment: (MergedWornAttachment, Long) -> Unit = { entry, localId ->
-        val touched = try {
-            host.session.touchObject(
-                localId = localId,
-                faceIndex = 0,
-                position = Vec3.ZERO,
-                uv = Vec3.ZERO,
-                st = Vec3.ZERO,
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
         onStatus(
-            OutfitStatusMessage(
-                text = ctx.getString(
-                    if (touched) {
-                        FeatureInventoryR.string.outfits_worn_attachment_touched
-                    } else {
-                        FeatureInventoryR.string.outfits_worn_attachment_touch_failed
-                    },
-                    entry.name,
-                ),
-                isError = !touched,
+            executeWornAttachmentTouch(
+                session = host.session,
+                context = ctx,
+                attachmentName = entry.name,
+                localId = localId,
             ),
         )
     }
@@ -531,6 +512,11 @@ fun OutfitsWornSubView(
                             occupancySnapshot = occupancySnapshot,
                             wornAttachments = wornAttachments,
                             canMutate = isConnected && !isOutfitMutationBusy,
+                            rlvaEnabled = rlvaEnabled,
+                            rlvaRestrictions = rlvaRestrictions,
+                            wornAttachmentIds = wornAttachmentIds,
+                            selfAttachmentRevision = selfAttachmentRevision,
+                            activeLocaleTags = activeLocaleTags,
                             onOpenAttachPickerForFreeSlot = { invItem ->
                                 attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
                                 attachPickerItem = invItem
@@ -587,39 +573,27 @@ fun OutfitsWornSubView(
                                         ""
                                     }
                                 }
-                            val matchedComplexity = remember(entry, selfComplexity) {
-                                matchAttachmentComplexity(entry, selfComplexity)
-                            }
-                            val isHud = remember(entry, selfAttachmentRevision, meObj) {
-                                isWornHudAttachment(
-                                    entry = entry,
-                                    scene = host.session.scene,
-                                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                                    ownerLocalId = meObj?.localId,
-                                )
-                            }
-                            val liveLocalId = remember(entry, selfAttachmentRevision, meObj) {
-                                resolveLiveWornAttachmentLocalId(
-                                    entry = entry,
-                                    scene = host.session.scene,
-                                    ownerLocalId = meObj?.localId,
-                                )
-                            }
-                            WornAttachmentRowCard(
+                            OutfitsWornAttachmentRowItem(
+                                host = host,
+                                ctx = ctx,
                                 entry = entry,
                                 resolvedSlotLabel = resolvedSlotLabel,
-                                matchedComplexity = matchedComplexity,
+                                resolvedPointName = resolvedPointName,
+                                selfAttachmentRevision = selfAttachmentRevision,
+                                meObjLocalId = meObj?.localId,
+                                selfComplexity = selfComplexity,
                                 maxAvatarComplexity = maxAvatarComplexity,
-                                isHud = isHud,
-                                liveLocalId = liveLocalId,
-                                canTouch = isConnected && !isOutfitMutationBusy,
+                                activeLocaleTags = activeLocaleTags,
+                                canMutate = isConnected && !isOutfitMutationBusy,
+                                rlvaEnabled = rlvaEnabled,
+                                rlvaRestrictions = rlvaRestrictions,
+                                wornAttachmentIds = wornAttachmentIds,
+                                isSelected = isSplitDetailPaneActive && selectedWornAttachmentKey == entry.key,
                                 onTouch = { localId -> onTouchWornAttachment(entry, localId) },
-                                canDetach = isConnected && !isOutfitMutationBusy,
                                 onDetach = { onDetachWornAttachment(entry, resolvedPointName) },
                                 onOpenActions = { actionSheetAttachmentKey = entry.key },
-                                isSelected = isSplitDetailPaneActive && selectedWornAttachmentKey == entry.key,
                                 onSelect = if (isSplitDetailPaneActive) {
-                                    {
+                                    { liveLocalId ->
                                         splitSelection.selectWornAttachment(
                                             attachmentKey = entry.key,
                                             itemId = entry.detachItemId,
@@ -723,6 +697,9 @@ fun OutfitsWornSubView(
             activeLocaleTags = activeLocaleTags,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
+            rlvaEnabled = rlvaEnabled,
+            rlvaRestrictions = rlvaRestrictions,
+            wornAttachmentIds = wornAttachmentIds,
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { actionSheetAttachmentKey = null },
             onTouch = { localId ->
@@ -805,6 +782,9 @@ private fun WornAttachmentActionSheetHost(
     activeLocaleTags: String,
     isConnected: Boolean,
     isOutfitMutationBusy: Boolean,
+    rlvaEnabled: Boolean,
+    rlvaRestrictions: Any?,
+    wornAttachmentIds: Set<UUID>,
     rlvaAllowsRez: Boolean,
     onDismiss: () -> Unit,
     onTouch: (Long) -> Unit,
@@ -853,6 +833,21 @@ private fun WornAttachmentActionSheetHost(
             ownerLocalId = meObjLocalId,
         )
     }
+    val gateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = ctx,
+        canMutate = isConnected && !isOutfitMutationBusy,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        liveLocalId = liveLocalId,
+        detachItemId = entry.detachItemId,
+        isTemporary = entry.isTemporary,
+        resolvedPointName = sheetPointName,
+        hasDetachTarget = entry.detachItemId != null || liveLocalId != null || entry.localId != null,
+    )
     // Attach-to entry is not detach-gated: same-point
     // re-attach is allowed, and the picker below gates
     // each destination point individually.
@@ -866,6 +861,8 @@ private fun WornAttachmentActionSheetHost(
         isOutfitMutationBusy = isOutfitMutationBusy,
         rlvaAllowsRez = rlvaAllowsRez,
         attachToBlockReason = attachToBlockReason,
+        touchBlockReason = gateState.touchBlockReason,
+        detachBlockReason = gateState.detachBlockReason,
         onDismiss = onDismiss,
         onTouch = onTouch,
         onFitAttachment = { localId ->
@@ -1048,4 +1045,78 @@ private fun CurrentlyWornWearableRow(
             content = rowContent,
         )
     }
+}
+
+@Composable
+private fun OutfitsWornAttachmentRowItem(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    entry: MergedWornAttachment,
+    resolvedSlotLabel: String,
+    resolvedPointName: String,
+    selfAttachmentRevision: Long,
+    meObjLocalId: Long?,
+    selfComplexity: AvatarComplexityReport?,
+    maxAvatarComplexity: Int,
+    activeLocaleTags: String,
+    canMutate: Boolean,
+    rlvaEnabled: Boolean,
+    rlvaRestrictions: Any?,
+    wornAttachmentIds: Set<UUID>,
+    isSelected: Boolean,
+    onTouch: (Long) -> Unit,
+    onDetach: () -> Unit,
+    onOpenActions: () -> Unit,
+    onSelect: ((Long?) -> Unit)?,
+) {
+    val matchedComplexity = remember(entry, selfComplexity) {
+        matchAttachmentComplexity(entry, selfComplexity)
+    }
+    val isHud = remember(entry, selfAttachmentRevision, meObjLocalId) {
+        isWornHudAttachment(
+            entry = entry,
+            scene = host.session.scene,
+            resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            ownerLocalId = meObjLocalId,
+        )
+    }
+    val liveLocalId = remember(entry, selfAttachmentRevision, meObjLocalId) {
+        resolveLiveWornAttachmentLocalId(
+            entry = entry,
+            scene = host.session.scene,
+            ownerLocalId = meObjLocalId,
+        )
+    }
+    val gateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = ctx,
+        canMutate = canMutate,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        liveLocalId = liveLocalId,
+        detachItemId = entry.detachItemId,
+        isTemporary = entry.isTemporary,
+        resolvedPointName = resolvedPointName,
+        hasDetachTarget = entry.detachItemId != null || liveLocalId != null || entry.localId != null,
+    )
+    WornAttachmentRowCard(
+        entry = entry,
+        resolvedSlotLabel = resolvedSlotLabel,
+        matchedComplexity = matchedComplexity,
+        maxAvatarComplexity = maxAvatarComplexity,
+        isHud = isHud,
+        liveLocalId = liveLocalId,
+        canTouch = gateState.canTouch,
+        touchBlockReason = gateState.touchBlockReason,
+        onTouch = onTouch,
+        canDetach = gateState.canDetach,
+        detachBlockReason = gateState.detachBlockReason,
+        onDetach = onDetach,
+        onOpenActions = onOpenActions,
+        isSelected = isSelected,
+        onSelect = onSelect?.let { select -> { select(liveLocalId) } },
+    )
 }

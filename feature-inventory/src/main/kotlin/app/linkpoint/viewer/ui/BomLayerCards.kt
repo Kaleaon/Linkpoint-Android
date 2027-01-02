@@ -26,6 +26,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -322,8 +323,15 @@ fun AttachmentSummaryRow(
     summary: WornAttachmentSummary,
     onDetach: () -> Unit,
     detachEnabled: Boolean = true,
+    detachBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val detachLabel = stringResource(ViewerResourceBridge.stringResByName("bom_layer_detach", "Detach"))
+    val effectiveDetachEnabled = detachEnabled && detachBlockReason == null
+    val detachAccessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+        if (detachBlockReason != null) "$detachLabel ($detachBlockReason)" else detachLabel,
+        summary.name,
+    )
     val baseSubtitle = if (summary.isHud) {
         stringResource(ViewerResourceBridge.stringResByName("bom_layer_attachment_subtitle_hud", "%1\$s · HUD"), summary.attachmentPointLabel)
     } else {
@@ -362,13 +370,25 @@ fun AttachmentSummaryRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (detachBlockReason != null) {
+                    val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
+                    Text(
+                        text = detachBlockReason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("bom_detach_lock_$detachTagSuffix"),
+                    )
+                }
             }
             if (summary.detachItemId != null || summary.localId != null) {
                 val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
                 ThemedChip(
-                    label = stringResource(ViewerResourceBridge.stringResByName("bom_layer_detach", "Detach")),
+                    label = detachLabel,
                     icon = LinkpointIcons.Action.RemoveCircle,
-                    enabled = detachEnabled,
+                    enabled = effectiveDetachEnabled,
+                    accessibilityLabel = detachAccessibilityLabel,
                     onClick = onDetach,
                     modifier = Modifier.testTag("bom_detach_$detachTagSuffix"),
                 )

@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +41,6 @@ import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -59,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -1251,6 +1251,7 @@ private data class OutfitsInspectorOverflowAction(
     val testTag: String,
     val enabled: Boolean = true,
     val isDestructive: Boolean = false,
+    val contentDescription: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -1338,6 +1339,23 @@ private fun OutfitsWornAttachmentDetailSection(
             rlvaEnabled = rlvaEnabled,
         )
     }
+    val gateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = ctx,
+        canMutate = canMutateOutfit,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        liveLocalId = liveLocalId,
+        detachItemId = selectedAttachment.detachItemId,
+        isTemporary = selectedAttachment.isTemporary,
+        resolvedPointName = resolvedPointName,
+        hasDetachTarget = selectedAttachment.detachItemId != null || liveLocalId != null || selectedAttachment.localId != null,
+    )
+    val effectiveDetachBlockReason = gateState.detachBlockReason ?: policy.detachBlockReason
+    val effectiveCanDetach = policy.canDetach && gateState.canDetach
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1380,9 +1398,9 @@ private fun OutfitsWornAttachmentDetailSection(
                 value = resolvedSlotLabel,
             )
             val cs = MaterialTheme.colorScheme
-            if (policy.detachBlockReason != null) {
+            if (effectiveDetachBlockReason != null) {
                 Text(
-                    text = policy.detachBlockReason,
+                    text = effectiveDetachBlockReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.testTag("detail_worn_rlva_lock_reason"),
@@ -1395,10 +1413,20 @@ private fun OutfitsWornAttachmentDetailSection(
                     modifier = Modifier.testTag("detail_worn_drop_disabled_reason"),
                 )
             }
+            if (liveLocalId != null && gateState.touchBlockReason != null && gateState.touchBlockReason != effectiveDetachBlockReason) {
+                Text(
+                    text = gateState.touchBlockReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("detail_worn_touch_lock_reason"),
+                )
+            }
         }
     }
     val performDetach: () -> Unit = {
-        if (policy.canDetach) {
+        if (effectiveCanDetach) {
             val detachId = selectedAttachment.detachItemId
             val res = when {
                 selectedAttachment.isTemporary && liveLocalId != null ->
@@ -1481,46 +1509,38 @@ private fun OutfitsWornAttachmentDetailSection(
     } else {
         null
     }
+    val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
+    val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach"))
+    val touchContentDescription = gateState.touchBlockReason?.let { reason -> "$touchLabel ($reason)" }
+    val detachContentDescription = effectiveDetachBlockReason?.let { reason -> "$detachLabel ($reason)" }
     if (liveLocalId != null) {
         OutfitsInspectorActionRow(
-            primaryLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch),
+            primaryLabel = touchLabel,
             primaryTestTag = "detail_worn_action_touch",
-            primaryEnabled = canMutateOutfit,
+            primaryEnabled = gateState.canTouch,
+            primaryContentDescription = touchContentDescription,
             onPrimaryClick = {
-                if (!canMutateOutfit) return@OutfitsInspectorActionRow
-                val touched = try {
-                    host.session.touchObject(
-                        localId = liveLocalId,
-                        faceIndex = 0,
-                        position = Vec3.ZERO,
-                        uv = Vec3.ZERO,
-                        st = Vec3.ZERO,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    false
-                }
+                if (!gateState.canTouch) return@OutfitsInspectorActionRow
+                val outcome = executeWornAttachmentTouch(
+                    session = host.session,
+                    context = ctx,
+                    attachmentName = selectedAttachment.name,
+                    localId = liveLocalId,
+                )
                 actionCoordinator.showOutcome(
-                    ctx.getString(
-                        if (touched) {
-                            FeatureInventoryR.string.outfits_worn_attachment_touched
-                        } else {
-                            FeatureInventoryR.string.outfits_worn_attachment_touch_failed
-                        },
-                        selectedAttachment.name,
-                    ),
-                    isError = !touched,
+                    outcome.text,
+                    isError = outcome.isError,
                 )
             },
             overflowActions = listOfNotNull(
                 revealAction,
                 dropAction,
                 OutfitsInspectorOverflowAction(
-                    label = stringResource(ViewerResourceBridge.stringResByName("social_info_detach")),
+                    label = detachLabel,
                     testTag = "detail_worn_action_detach",
-                    enabled = policy.canDetach,
+                    enabled = effectiveCanDetach,
                     isDestructive = true,
+                    contentDescription = detachContentDescription,
                     onClick = performDetach,
                 ),
             ),
@@ -1529,9 +1549,10 @@ private fun OutfitsWornAttachmentDetailSection(
         )
     } else {
         OutfitsInspectorActionRow(
-            primaryLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach")),
+            primaryLabel = detachLabel,
             primaryTestTag = "detail_worn_action_detach",
-            primaryEnabled = policy.canDetach,
+            primaryEnabled = effectiveCanDetach,
+            primaryContentDescription = detachContentDescription,
             onPrimaryClick = performDetach,
             overflowActions = listOfNotNull(
                 revealAction,
@@ -1605,6 +1626,7 @@ private fun OutfitsInspectorActionRow(
     overflowActions: List<OutfitsInspectorOverflowAction>,
     overflowButtonTestTag: String,
     overflowMenuTestTag: String,
+    primaryContentDescription: String? = null,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -1619,6 +1641,13 @@ private fun OutfitsInspectorActionRow(
             variant = ThemedButtonVariant.PRIMARY,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .let { mod ->
+                    if (primaryContentDescription != null) {
+                        mod.semantics { contentDescription = primaryContentDescription }
+                    } else {
+                        mod
+                    }
+                }
                 .testTag(primaryTestTag),
         ) {
             Text(primaryLabel)
@@ -1655,7 +1684,16 @@ private fun OutfitsInspectorActionRow(
                                 overflowExpanded = false
                                 action.onClick()
                             },
-                            modifier = Modifier.testTag(action.testTag),
+                            modifier = Modifier
+                                .let { mod ->
+                                    val cd = action.contentDescription
+                                    if (cd != null) {
+                                        mod.semantics { contentDescription = cd }
+                                    } else {
+                                        mod
+                                    }
+                                }
+                                .testTag(action.testTag),
                         )
                     }
                 }

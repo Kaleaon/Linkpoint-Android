@@ -47,6 +47,8 @@ fun WornAttachmentActionSheet(
     onFitAttachment: ((Long) -> Unit)? = null,
     rlvaAllowsRez: Boolean = true,
     attachToBlockReason: String? = null,
+    touchBlockReason: String? = null,
+    detachBlockReason: String? = null,
 ) {
     val subtitle = if (slotLabel != fallbackSlotLabel) {
         stringResource(FeatureInventoryR.string.outfits_worn_attachment_sheet_subtitle, slotLabel)
@@ -55,6 +57,7 @@ fun WornAttachmentActionSheet(
     }
     val canMutate = isConnected && !isOutfitMutationBusy
     val canActInScene = canMutate && liveLocalId != null
+    val canTouch = canActInScene && touchBlockReason == null
     val canDrop = canActInScene && rlvaAllowsRez
     val sceneUnavailableText = stringResource(FeatureInventoryR.string.outfits_worn_attachment_scene_unavailable)
     val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
@@ -65,7 +68,15 @@ fun WornAttachmentActionSheet(
     val takeOffLabel = stringResource(FeatureInventoryR.string.social_info_take_off)
     val revealItemId = resolveWornAttachmentRevealItemId(entry)
     val inventoryItem = entry.inventoryItem
-    val canDetach = canMutate && (entry.detachItemId != null || liveLocalId != null || entry.localId != null)
+    val canDetach = canMutate && detachBlockReason == null && (entry.detachItemId != null || liveLocalId != null || entry.localId != null)
+    val touchContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+        if (touchBlockReason != null) "$touchLabel ($touchBlockReason)" else touchLabel,
+        entry.name,
+    )
+    val takeOffContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+        if (detachBlockReason != null) "$takeOffLabel ($detachBlockReason)" else takeOffLabel,
+        entry.name,
+    )
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -81,27 +92,28 @@ fun WornAttachmentActionSheet(
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             SafeListItem(
-                enabled = canActInScene,
+                enabled = canTouch,
                 headlineContent = { Text(touchLabel) },
                 supportingContent = {
                     Text(
-                        if (liveLocalId != null) {
-                            stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch_desc)
-                        } else {
-                            sceneUnavailableText
+                        text = when {
+                            touchBlockReason != null -> touchBlockReason
+                            liveLocalId != null -> stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch_desc)
+                            else -> sceneUnavailableText
                         },
+                        color = if (touchBlockReason != null) contentCs.error else LocalContentColor.current,
                     )
                 },
                 leadingContent = {
                     Icon(
                         imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
-                        tint = if (canActInScene) contentCs.primary else LocalContentColor.current,
+                        tint = if (canTouch) contentCs.primary else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
+                        contentDescription = touchContentDescription
                     }
                     .testTag("worn_attachment_action_touch"),
                 role = Role.Button,
@@ -263,7 +275,10 @@ fun WornAttachmentActionSheet(
                     )
                 },
                 supportingContent = {
-                    Text(stringResource(FeatureInventoryR.string.outfits_worn_attachment_take_off_desc))
+                    Text(
+                        text = detachBlockReason ?: stringResource(FeatureInventoryR.string.outfits_worn_attachment_take_off_desc),
+                        color = if (detachBlockReason != null) contentCs.error else LocalContentColor.current,
+                    )
                 },
                 leadingContent = {
                     Icon(
@@ -274,7 +289,7 @@ fun WornAttachmentActionSheet(
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
+                        contentDescription = takeOffContentDescription
                     }
                     .testTag("worn_attachment_action_take_off"),
                 role = Role.Button,

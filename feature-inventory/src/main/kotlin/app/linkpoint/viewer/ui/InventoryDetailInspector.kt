@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -796,6 +798,8 @@ private fun InventoryDetailAttachedActionButtons(
             )
         }
     }
+    val detachLabel = stringResource(FeatureInventoryR.string.outfits_favorites_action_detach)
+    val detachContentDescription = attachedPolicy.detachBlockReason?.let { reason -> "$detachLabel ($reason)" }
     ThemedButton(
         onClick = {
             if (attachedPolicy.canDetach) {
@@ -818,9 +822,16 @@ private fun InventoryDetailAttachedActionButtons(
         variant = ThemedButtonVariant.OUTLINED,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .let { mod ->
+                if (detachContentDescription != null) {
+                    mod.semantics { contentDescription = detachContentDescription }
+                } else {
+                    mod
+                }
+            }
             .testTag("detail_inventory_action_detach"),
     ) {
-        Text(stringResource(FeatureInventoryR.string.outfits_favorites_action_detach))
+        Text(detachLabel)
     }
     if (attachedPolicy.showDrop) {
         ThemedButton(

@@ -307,6 +307,30 @@ internal fun ViewerSession.endTouchObjectImpl(
  * SurfaceInfo ([position], [uv], [st], [normal], [binormal] — see
  * [Messages.objectGrab]) — and it works for any object, HUD or in-world.
  */
+internal fun ViewerSession.touchObjectResultImpl(
+    localId: Long,
+    faceIndex: Int,
+    position: Vec3,
+    uv: Vec3,
+    st: Vec3,
+    normal: Vec3 = Vec3.ZERO,
+    binormal: Vec3 = Vec3.ZERO,
+): SessionActionResult {
+    val c = circuit ?: return SessionActionResult.Skipped("Not connected")
+    return when (val decision = worldInteractionRlvaGate.checkTouchAllowedDecision(localId, position)) {
+        WorldInteractionRlvaGate.Decision.Allowed -> {
+            c.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
+            c.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
+            SessionActionResult.Executed
+        }
+
+        is WorldInteractionRlvaGate.Decision.Blocked -> SessionActionResult.BlockedByRlva(
+            reason = decision.reason,
+            typedReason = decision.typedReason,
+        )
+    }
+}
+
 internal fun ViewerSession.touchObjectImpl(
     localId: Long,
     faceIndex: Int,
@@ -317,8 +341,5 @@ internal fun ViewerSession.touchObjectImpl(
     binormal: Vec3 = Vec3.ZERO,
 ): Boolean {
     requireConnected()
-    if (!checkTouchAllowed(localId, position)) return false
-    circuit!!.send(Messages.objectGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
-    circuit!!.send(Messages.objectDeGrab(agentId, sessionId, localId, faceIndex, position, uv, st, normal, binormal))
-    return true
+    return touchObjectResultImpl(localId, faceIndex, position, uv, st, normal, binormal).isExecuted
 }
