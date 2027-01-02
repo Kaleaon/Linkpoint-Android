@@ -218,7 +218,12 @@ internal suspend fun ViewerSession.enterSimulator(
                             reconcileAttachmentLifecycle()
                             flushDeferredCofRemovals()
                         }
-                        dispatchRootCircuitMessage(fresh, rx)
+                        // Promoted neighbor circuits have already completed UseCircuitCode, so a
+                        // RegionHandshake arriving before AgentMovementComplete must not immediately
+                        // emit a duplicate CompleteAgentMovement (which causes OpenSim's Incoming
+                        // Packets thread to block for 10s waiting for a second agent update).
+                        // Genuine packet loss is still covered by reliable UDP resends and movementRetryJob.
+                        dispatchRootCircuitMessage(fresh, rx, allowMovementRetry = promoted == null)
                     }
                 },
             )

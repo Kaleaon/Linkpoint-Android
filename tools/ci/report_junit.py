@@ -2473,12 +2473,39 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     return rows
 
 
+def is_pending_calibration_active_for_digest(
+    latency_baseline,
+    expected_instrumentation_sha256,
+    *,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
+):
+    """Return True iff latency_baseline has a valid, non-expired pendingCalibration matching expected_instrumentation_sha256."""
+    if not isinstance(latency_baseline, dict) or "pendingCalibration" not in latency_baseline:
+        return False
+    if not is_valid_sha256_hex(expected_instrumentation_sha256):
+        return False
+    try:
+        validate_latency_baseline_document(
+            latency_baseline,
+            expected_instrumentation_sha256=expected_instrumentation_sha256,
+            allow_pending_calibration=True,
+            enforce_outlier_guards=True,
+            max_pending_calibration_age_days=max_pending_calibration_age_days,
+            now_utc=now_utc,
+        )
+    except ValueError:
+        return False
+    return True
+
+
 def emit_latency_baseline_annotations(
     latency_comparison,
     stream=None,
     *,
     fail_on_new=False,
     fail_on_regression=True,
+    downgrade_new_to_warning=False,
 ):
     out = stream or sys.stdout
     for row in latency_comparison or []:
@@ -2491,11 +2518,19 @@ def emit_latency_baseline_annotations(
                 current_str = _format_ms_metric(row["currentMs"])
             else:
                 current_str = "unknown"
-            body = escape_annotation_value(
-                f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
-                f"latency baseline; add a calibrated baseline entry or run the refresh workflow."
-            )
-            print(f"::error title={title}::{body}", file=out)
+            if downgrade_new_to_warning:
+                body = escape_annotation_value(
+                    f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
+                    f"latency baseline; downgraded to warning while active pendingCalibration "
+                    f"matches the current live-test instrumentation digest."
+                )
+                print(f"::warning title={title}::{body}", file=out)
+            else:
+                body = escape_annotation_value(
+                    f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
+                    f"latency baseline; add a calibrated baseline entry or run the refresh workflow."
+                )
+                print(f"::error title={title}::{body}", file=out)
             continue
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
@@ -3353,11 +3388,30 @@ def main(argv=None):
         latency_comparison = []
     else:
         latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
+    downgrade_new_for_pending_calibration = False
+    if (
+        args.fail_on_new
+        and latency_baseline is not None
+        and "pendingCalibration" in latency_baseline
+    ):
+        try:
+            current_instrumentation_digest = compute_live_instrumentation_digest(
+                args.check_instrumentation_root or None
+            )
+        except (OSError, ValueError):
+            current_instrumentation_digest = None
+        downgrade_new_for_pending_calibration = is_pending_calibration_active_for_digest(
+            latency_baseline,
+            current_instrumentation_digest,
+            max_pending_calibration_age_days=args.max_pending_calibration_age_days,
+        )
+
     emit_annotations(failures)
     emit_latency_baseline_annotations(
         latency_comparison,
         fail_on_new=args.fail_on_new,
         fail_on_regression=args.fail_on_latency_regression,
+        downgrade_new_to_warning=downgrade_new_for_pending_calibration,
     )
 
     include_log = False
@@ -3435,8 +3489,10 @@ def main(argv=None):
         r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
     ):
         return 1
-    if args.fail_on_new and any(
-        r.get("status") == "NEW" for r in latency_comparison
+    if (
+        args.fail_on_new
+        and not downgrade_new_for_pending_calibration
+        and any(r.get("status") == "NEW" for r in latency_comparison)
     ):
         return 1
     return 0
