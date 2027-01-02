@@ -27,6 +27,8 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.WorldMapRoutePlanner
+import app.linkpoint.viewer.data.LinkpointBackupAgent
+import app.linkpoint.viewer.data.ResidentVaultCodec
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
 import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
@@ -248,6 +250,8 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
         )
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
+        val _ = ResidentVaultCodec.cleanupStaleFiles(stagingParentDir = app.cacheDir)
+        val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
     }
     McpRuntime.quickRoutineRunner = quickRoutineRunner
     McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -1116,6 +1120,7 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                     } else {
                         null
                     }
+                    resetGriefProtectionIfDisconnected()
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
                     progressiveDrawDistanceController.reset()
@@ -1681,5 +1686,12 @@ internal fun diffStackableLayerOrders(
         if (prevOrder != nextOrder) {
             put(slot, nextOrder)
         }
+    }
+}
+
+internal fun ViewerHost.resetGriefProtectionIfDisconnected() {
+    if (session.state.value == ConnectionState.DISCONNECTED) {
+        griefGuard.onSessionOrRegionReset()
+        griefPanicShieldController.reset()
     }
 }

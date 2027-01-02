@@ -325,6 +325,7 @@ fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                     playInteractionSound = false,
                     trailingContent = if (destBadgeCount > 0) {
                         {
@@ -350,6 +351,7 @@ fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    // ui-audio-quiet: balance modal emits transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -359,6 +361,7 @@ fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    // ui-audio-quiet: profile sheet emits transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -368,6 +371,7 @@ fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    // ui-audio-quiet: appearance sheet emits transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -378,6 +382,7 @@ fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    // ui-audio-quiet: logout confirmation dialog emits transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -434,7 +439,6 @@ internal fun metroFoldedHeaderOverflowActions(
                     icon = LinkpointIcons.Inventory.Object,
                     onClick = { host.setPocketModeEnabled(false) },
                     testTag = "metro_appbar_action_pocket_mode",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -468,7 +472,6 @@ internal fun metroFoldedHeaderOverflowActions(
                         }
                     },
                     testTag = "metro_appbar_action_privacy_shield",
-                    playInteractionSound = false,
                 ),
             )
         }
@@ -479,6 +482,7 @@ internal fun metroFoldedHeaderOverflowActions(
                     icon = LinkpointIcons.Media.VolumeOn,
                     onClick = onOpenSound,
                     testTag = "metro_appbar_action_sound",
+                    // ui-audio-quiet: sound sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -494,6 +498,7 @@ internal fun metroFoldedHeaderOverflowActions(
                     },
                     onClick = host::openNotificationDrawer,
                     testTag = "metro_appbar_action_notifications",
+                    // ui-audio-quiet: notification drawer emits modal transition audio
                     playInteractionSound = false,
                     trailingContent = if (unreadNotificationCount > 0) {
                         {
@@ -516,6 +521,7 @@ internal fun metroFoldedHeaderOverflowActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = onOpenAccountHub,
                     testTag = "metro_appbar_action_account_hub",
+                    // ui-audio-quiet: account hub sheet emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
@@ -787,6 +793,7 @@ internal fun MetroUltraCompactWorldOverflowActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    // ui-audio-quiet: balance dialog emits modal transition audio
                     playInteractionSound = false,
                 ),
             )
