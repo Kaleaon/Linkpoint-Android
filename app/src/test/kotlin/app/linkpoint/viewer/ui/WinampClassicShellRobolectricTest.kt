@@ -26,9 +26,11 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -63,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -211,6 +215,80 @@ class WinampClassicShellRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "+ja")
+    fun wideWinampShellJapaneseFontScale20x_keepsTrailingControlsInsideTitlebarWithoutOverlappingTitle() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.JAPANESE)
+            RuntimeEnvironment.setQualifiers("+w600dp-h768dp")
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            val expectedJapaneseTitle = app.getString(R.string.shell_classic_app_linkpoint_winamp)
+            assertEquals("LINKPOINT // WINAMP(リンクポイント)", expectedJapaneseTitle)
+
+            val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+            val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = true,
+                                selected = NavDestination.CHAT,
+                            ),
+                        ) {
+                            Text("Constrained wide Japanese body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val titlebarBounds = composeRule
+                .onNodeWithTag("shell_winamp_titlebar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val controlsBounds = composeRule
+                .onNodeWithTag("shell_winamp_titlebar_controls")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val titleBounds = composeRule
+                .onNodeWithText(expectedJapaneseTitle)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Trailing controls width ${controlsBounds.width} must remain uncollapsed (>= 42.dp)",
+                controlsBounds.width >= 42.dp,
+            )
+            assertTrue(
+                "Trailing controls left (${controlsBounds.left}) must stay inside titlebar left (${titlebarBounds.left})",
+                controlsBounds.left >= titlebarBounds.left,
+            )
+            assertTrue(
+                "Trailing controls right (${controlsBounds.right}) must stay inside titlebar right (${titlebarBounds.right})",
+                controlsBounds.right <= titlebarBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Title left (${titleBounds.left}) must stay inside titlebar left (${titlebarBounds.left})",
+                titleBounds.left >= titlebarBounds.left,
+            )
+            assertTrue(
+                "Title right (${titleBounds.right}) must not overlap trailing controls left (${controlsBounds.left})",
+                titleBounds.right <= controlsBounds.left + 0.5.dp,
+            )
+
+            // Decorative window button glyphs "-", "^", "x" remain cleared from TalkBack (merged) semantics.
+            for (glyph in listOf("-", "^", "x")) {
+                composeRule.onAllNodesWithText(glyph).assertCountEquals(0)
+            }
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
     }
 
     @Test
