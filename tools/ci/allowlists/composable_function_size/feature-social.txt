@@ -1,0 +1,18 @@
+# Downward-only ratcheted baseline allowlist for legacy @Composable functions
+# exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private sub-composables or state holders so each @Composable stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 690
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::GroupNoticeCard 544
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubView.kt::GroupsNoticesDigestSubView 646
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 931
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 756

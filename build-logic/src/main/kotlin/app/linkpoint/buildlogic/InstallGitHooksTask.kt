@@ -47,6 +47,18 @@ constructor(
     @get:Input
     abstract val expectedVerificationMergeDriverCommand: Property<String>
 
+    @get:Input
+    abstract val expectedRatchetAllowlistMergeDriverName: Property<String>
+
+    @get:Input
+    abstract val expectedRatchetAllowlistMergeDriverCommand: Property<String>
+
+    @get:Input
+    abstract val expectedHelperTimingsMergeDriverName: Property<String>
+
+    @get:Input
+    abstract val expectedHelperTimingsMergeDriverCommand: Property<String>
+
     @get:OutputFile
     abstract val markerFile: RegularFileProperty
 
@@ -126,6 +138,10 @@ constructor(
         if (configValues["merge \"android-strings\"" to "driver"] != expectedMergeDriverCommand.get()) return false
         if (configValues["merge \"gradle-verification-metadata\"" to "name"] != expectedVerificationMergeDriverName.get()) return false
         if (configValues["merge \"gradle-verification-metadata\"" to "driver"] != expectedVerificationMergeDriverCommand.get()) return false
+        if (configValues["merge \"ci-ratchet-allowlist\"" to "name"] != expectedRatchetAllowlistMergeDriverName.get()) return false
+        if (configValues["merge \"ci-ratchet-allowlist\"" to "driver"] != expectedRatchetAllowlistMergeDriverCommand.get()) return false
+        if (configValues["merge \"helper-timings-json\"" to "name"] != expectedHelperTimingsMergeDriverName.get()) return false
+        if (configValues["merge \"helper-timings-json\"" to "driver"] != expectedHelperTimingsMergeDriverCommand.get()) return false
 
         val isWindows = System.getProperty("os.name").lowercase().contains("win")
         if (!isWindows) {
@@ -138,6 +154,10 @@ constructor(
             if (mergeDriverScript.isFile && !mergeDriverScript.canExecute()) return false
             val verificationMergeDriverScript = File(rootDir, "tools/ci/merge_verification_metadata_xml.py")
             if (verificationMergeDriverScript.isFile && !verificationMergeDriverScript.canExecute()) return false
+            val ratchetAllowlistMergeDriverScript = File(rootDir, "tools/ci/merge_ratchet_allowlist.py")
+            if (ratchetAllowlistMergeDriverScript.isFile && !ratchetAllowlistMergeDriverScript.canExecute()) return false
+            val helperTimingsMergeDriverScript = File(rootDir, "tools/ci/merge_helper_timings_json.py")
+            if (helperTimingsMergeDriverScript.isFile && !helperTimingsMergeDriverScript.canExecute()) return false
         }
         return true
     }
@@ -149,17 +169,25 @@ constructor(
         val gitHooksDir = File(rootDir, ".githooks")
         val mergeDriverScript = File(rootDir, "tools/ci/merge_strings_xml.py")
         val verificationMergeDriverScript = File(rootDir, "tools/ci/merge_verification_metadata_xml.py")
+        val ratchetAllowlistMergeDriverScript = File(rootDir, "tools/ci/merge_ratchet_allowlist.py")
+        val helperTimingsMergeDriverScript = File(rootDir, "tools/ci/merge_helper_timings_json.py")
 
         if (gradlewFile.exists()) gradlewFile.setExecutable(true)
         gitHooksDir.listFiles()?.filter { it.isFile }?.forEach { it.setExecutable(true) }
         if (mergeDriverScript.exists()) mergeDriverScript.setExecutable(true)
         if (verificationMergeDriverScript.exists()) verificationMergeDriverScript.setExecutable(true)
+        if (ratchetAllowlistMergeDriverScript.exists()) ratchetAllowlistMergeDriverScript.setExecutable(true)
+        if (helperTimingsMergeDriverScript.exists()) helperTimingsMergeDriverScript.setExecutable(true)
 
         val hooksPath = expectedHooksPath.get()
         val mergeDriverName = expectedMergeDriverName.get()
         val mergeDriverCommand = expectedMergeDriverCommand.get()
         val verificationMergeDriverName = expectedVerificationMergeDriverName.get()
         val verificationMergeDriverCommand = expectedVerificationMergeDriverCommand.get()
+        val ratchetAllowlistMergeDriverName = expectedRatchetAllowlistMergeDriverName.get()
+        val ratchetAllowlistMergeDriverCommand = expectedRatchetAllowlistMergeDriverCommand.get()
+        val helperTimingsMergeDriverName = expectedHelperTimingsMergeDriverName.get()
+        val helperTimingsMergeDriverCommand = expectedHelperTimingsMergeDriverCommand.get()
 
         listOf(
             listOf("git", "config", "core.hooksPath", hooksPath),
@@ -187,6 +215,30 @@ constructor(
                 "merge.gradle-verification-metadata.driver",
                 verificationMergeDriverCommand,
             ),
+            listOf(
+                "git",
+                "config",
+                "merge.ci-ratchet-allowlist.name",
+                ratchetAllowlistMergeDriverName,
+            ),
+            listOf(
+                "git",
+                "config",
+                "merge.ci-ratchet-allowlist.driver",
+                ratchetAllowlistMergeDriverCommand,
+            ),
+            listOf(
+                "git",
+                "config",
+                "merge.helper-timings-json.name",
+                helperTimingsMergeDriverName,
+            ),
+            listOf(
+                "git",
+                "config",
+                "merge.helper-timings-json.driver",
+                helperTimingsMergeDriverCommand,
+            ),
         ).forEach { cmd ->
             execOperations.exec { spec ->
                 spec.workingDir = rootDir
@@ -201,7 +253,11 @@ constructor(
                 "merge.android-strings.name=$mergeDriverName\n" +
                 "merge.android-strings.driver=$mergeDriverCommand\n" +
                 "merge.gradle-verification-metadata.name=$verificationMergeDriverName\n" +
-                "merge.gradle-verification-metadata.driver=$verificationMergeDriverCommand\n",
+                "merge.gradle-verification-metadata.driver=$verificationMergeDriverCommand\n" +
+                "merge.ci-ratchet-allowlist.name=$ratchetAllowlistMergeDriverName\n" +
+                "merge.ci-ratchet-allowlist.driver=$ratchetAllowlistMergeDriverCommand\n" +
+                "merge.helper-timings-json.name=$helperTimingsMergeDriverName\n" +
+                "merge.helper-timings-json.driver=$helperTimingsMergeDriverCommand\n",
             Charsets.UTF_8,
         )
     }

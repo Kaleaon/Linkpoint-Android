@@ -18,3 +18,9 @@ wear/src/main/res/values*/strings*.xml merge=android-strings
 
 # Component-level XML three-way merge driver for Gradle dependency verification metadata.
 gradle/verification-metadata.xml merge=gradle-verification-metadata
+
+# Key-level three-way merge driver for sharded CI function-size ratchet allowlists.
+tools/ci/allowlists/**/*.txt merge=ci-ratchet-allowlist
+
+# Key-level JSON three-way merge driver for helper test shard timings manifest.
+tools/ci/helper_test_shard_timings.json merge=helper-timings-json

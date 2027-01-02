@@ -1330,8 +1330,10 @@ class RunHelperTestsTest(unittest.TestCase):
         case_keys = list(doc["testCaseTimingsSeconds"].keys())
         self.assertEqual(mod_keys, sorted(mod_keys))
         self.assertEqual(case_keys, sorted(case_keys))
-        self.assertEqual(doc["moduleCount"], 2)
-        self.assertEqual(doc["testCaseCount"], 3)
+        for legacy_key in ("moduleCount", "testCaseCount", "totalModuleSeconds", "totalTestCaseSeconds"):
+            self.assertNotIn(legacy_key, doc)
+        self.assertEqual(len(mod_keys), 2)
+        self.assertEqual(len(case_keys), 3)
         self.assertEqual(mod_keys, ["tools/ci/test_b.py", "tools/opensim/test_a.py"])
         self.assertEqual(
             case_keys,
@@ -1357,8 +1359,8 @@ class RunHelperTestsTest(unittest.TestCase):
         case_keys = list(doc["testCaseTimingsSeconds"].keys())
         self.assertEqual(mod_keys, sorted(mod_keys))
         self.assertEqual(case_keys, sorted(case_keys))
-        self.assertEqual(doc["moduleCount"], len(mod_keys))
-        self.assertEqual(doc["testCaseCount"], len(case_keys))
+        for legacy_key in ("moduleCount", "testCaseCount", "totalModuleSeconds", "totalTestCaseSeconds"):
+            self.assertNotIn(legacy_key, doc)
 
         manifest = run_helper_tests.load_timings_manifest(manifest_path)
         for rel_path in (
@@ -1506,8 +1508,10 @@ class RunHelperTestsTest(unittest.TestCase):
                 "shardCount": 4,
             },
         )
-        self.assertEqual(doc["moduleCount"], 6)
-        self.assertEqual(doc["testCaseCount"], 12)
+        for legacy_key in ("moduleCount", "testCaseCount", "totalModuleSeconds", "totalTestCaseSeconds"):
+            self.assertNotIn(legacy_key, doc)
+        self.assertEqual(len(doc["moduleTimingsSeconds"]), 6)
+        self.assertEqual(len(doc["testCaseTimingsSeconds"]), 12)
         self.assertEqual(list(doc["moduleTimingsSeconds"].keys()), sorted(doc["moduleTimingsSeconds"].keys()))
         self.assertEqual(list(doc["testCaseTimingsSeconds"].keys()), sorted(doc["testCaseTimingsSeconds"].keys()))
         # Sliced modules must have their per-shard durations summed.

@@ -1,0 +1,18 @@
+# Downward-only ratcheted baseline allowlist for legacy @Composable functions
+# exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private sub-composables or state holders so each @Composable stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt::AlphaBodyMapSheet 515
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 834
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 647
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::RoutinesAndRulesContent 554
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt::WornHudPanel 708
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt::ParcelAudioBarContent 519

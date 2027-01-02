@@ -46,7 +46,7 @@ DEFAULT_TIMEOUT_SECONDS = 780.0
 DEFAULT_SPLIT_MIN_BYTES = 120_000
 DEFAULT_SPLIT_MIN_TESTS = 50
 DEFAULT_TIMINGS_MANIFEST_REL = "tools/ci/helper_test_shard_timings.json"
-TIMINGS_MANIFEST_SCHEMA_VERSION = 1
+TIMINGS_MANIFEST_SCHEMA_VERSION = 2
 DEFAULT_FALLBACK_TEST_DURATION_SECONDS = 0.05
 DEFAULT_FALLBACK_MODULE_DURATION_SECONDS = 1.0
 _MIN_LPT_WEIGHT_SECONDS = 0.0001
@@ -228,10 +228,6 @@ def write_timings_manifest(
         payload["provenance"] = dict(provenance)
     payload.update(
         {
-            "moduleCount": len(sorted_modules),
-            "testCaseCount": len(sorted_cases),
-            "totalModuleSeconds": round(sum(sorted_modules.values()), 4),
-            "totalTestCaseSeconds": round(sum(sorted_cases.values()), 4),
             "moduleTimingsSeconds": sorted_modules,
             "testCaseTimingsSeconds": sorted_cases,
         }
@@ -1298,9 +1294,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"run_helper_tests error: {exc}", file=sys.stderr)
             return 2
+        merged_mod_count = len(merged_payload["moduleTimingsSeconds"])  # type: ignore[arg-type]
+        merged_case_count = len(merged_payload["testCaseTimingsSeconds"])  # type: ignore[arg-type]
         print(
             f"[run_helper_tests] Merged {len(input_paths)} timing manifests into {output_path} "
-            f"({merged_payload['moduleCount']} modules, {merged_payload['testCaseCount']} test cases)."
+            f"({merged_mod_count} modules, {merged_case_count} test cases)."
         )
         return 0
 

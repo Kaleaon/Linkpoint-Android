@@ -230,7 +230,7 @@ class Coordinator {
             # 25 body lines + fun header + closing brace = 27 lines
             _write_file(
                 root,
-                DEFAULT_ALLOWLIST_REL.as_posix(),
+                (DEFAULT_ALLOWLIST_REL / "core.txt").as_posix(),
                 f"# baseline\n{rel}::legacyHandle 27\n",
             )
             violations, _, _, _ = check_kotlin_function_sizes(root, max_lines=20)
@@ -253,7 +253,7 @@ class Coordinator {
             # Actual is 25 lines, cap is 27 -> tightenable
             _write_file(
                 root,
-                DEFAULT_ALLOWLIST_REL.as_posix(),
+                (DEFAULT_ALLOWLIST_REL / "core.txt").as_posix(),
                 f"{rel}::legacyHandle 27\n{rel}::removedHelper 30\n",
             )
             violations, _, _, _ = check_kotlin_function_sizes(root, max_lines=20)
@@ -290,6 +290,79 @@ class Coordinator {
             self.assertEqual(code, 0)
             self.assertIn("OK:", out.getvalue())
             self.assertEqual(err.getvalue(), "")
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "world.txt").is_file())
+
+    def test_rejects_misplaced_shard_entry_and_cross_shard_duplicate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = "core/src/main/kotlin/app/linkpoint/core/LegacyHandler.kt"
+            _write_file(root, rel, _make_kotlin_fun_source("legacyHandle", 25))
+            _write_file(
+                root,
+                (DEFAULT_ALLOWLIST_REL / "world.txt").as_posix(),
+                f"{rel}::legacyHandle 27\n",
+            )
+            violations, _, _, _ = check_kotlin_function_sizes(root, max_lines=20)
+            self.assertTrue(
+                any("belongs to module `core`" in v and "must be placed in `core.txt`" in v for v in violations),
+                violations,
+            )
+
+            _write_file(
+                root,
+                (DEFAULT_ALLOWLIST_REL / "core.txt").as_posix(),
+                f"{rel}::legacyHandle 27\n",
+            )
+            violations, _, _, _ = check_kotlin_function_sizes(root, max_lines=20)
+            self.assertTrue(
+                any("duplicate allowlist entry" in v and "already defined in" in v for v in violations),
+                violations,
+            )
+
+    def test_write_allowlist_deletes_empty_shard_and_supports_single_file_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel_core = "core/src/main/kotlin/app/linkpoint/core/BigCore.kt"
+            rel_world = "world/src/main/kotlin/app/linkpoint/viewer/world/BigWorld.kt"
+            _write_file(root, rel_core, _make_kotlin_fun_source("bigCore", 25))
+            _write_file(root, rel_world, _make_kotlin_fun_source("bigWorld", 25))
+
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main(["--repo-root", str(root), "--max-lines", "20", "--write-allowlist"]),
+                    0,
+                )
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "core.txt").is_file())
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "world.txt").is_file())
+
+            _write_file(root, rel_world, _make_kotlin_fun_source("bigWorld", 5))
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main(["--repo-root", str(root), "--max-lines", "20", "--write-allowlist"]),
+                    0,
+                )
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "core.txt").is_file())
+            self.assertFalse((root / DEFAULT_ALLOWLIST_REL / "world.txt").exists())
+
+            single_file = root / "custom_kotlin_allowlist.txt"
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main([
+                        "--repo-root",
+                        str(root),
+                        "--max-lines",
+                        "20",
+                        "--allowlist",
+                        str(single_file),
+                        "--write-allowlist",
+                    ]),
+                    0,
+                )
+            self.assertTrue(single_file.is_file())
+            violations, _, _, _ = check_kotlin_function_sizes(
+                root, max_lines=20, allowlist_path=single_file
+            )
+            self.assertEqual(violations, [])
 
 
 if __name__ == "__main__":

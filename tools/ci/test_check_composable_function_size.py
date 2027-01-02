@@ -153,7 +153,7 @@ private fun <T> BoxScope.OverlayChip(value: T) {
             # 25 body lines + fun header + closing brace = 27 lines
             _write_file(
                 root,
-                DEFAULT_ALLOWLIST_REL.as_posix(),
+                (DEFAULT_ALLOWLIST_REL / "app.txt").as_posix(),
                 f"# baseline\n{rel}::LegacyScreen 27\n",
             )
             violations, _, _, _ = check_composable_function_sizes(root, max_lines=20)
@@ -173,7 +173,7 @@ private fun <T> BoxScope.OverlayChip(value: T) {
             # Actual is 25 lines, cap is 27 -> tightenable
             _write_file(
                 root,
-                DEFAULT_ALLOWLIST_REL.as_posix(),
+                (DEFAULT_ALLOWLIST_REL / "app.txt").as_posix(),
                 f"{rel}::LegacyScreen 27\n{rel}::RemovedScreen 30\n",
             )
             violations, _, _, _ = check_composable_function_sizes(root, max_lines=20)
@@ -208,6 +208,83 @@ private fun <T> BoxScope.OverlayChip(value: T) {
             self.assertEqual(code, 0)
             self.assertIn("OK:", out.getvalue())
             self.assertEqual(err.getvalue(), "")
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "feature-build-studio.txt").is_file())
+
+    def test_rejects_misplaced_shard_entry_and_cross_shard_duplicate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+            _write_file(root, rel, _make_composable_source("LegacyScreen", 25))
+            # Entry placed in wrong module shard
+            _write_file(
+                root,
+                (DEFAULT_ALLOWLIST_REL / "wear.txt").as_posix(),
+                f"{rel}::LegacyScreen 27\n",
+            )
+            violations, _, _, _ = check_composable_function_sizes(root, max_lines=20)
+            self.assertTrue(
+                any("belongs to module `app`" in v and "must be placed in `app.txt`" in v for v in violations),
+                violations,
+            )
+
+            # Duplicate across shards
+            _write_file(
+                root,
+                (DEFAULT_ALLOWLIST_REL / "app.txt").as_posix(),
+                f"{rel}::LegacyScreen 27\n",
+            )
+            violations, _, _, _ = check_composable_function_sizes(root, max_lines=20)
+            self.assertTrue(
+                any("duplicate allowlist entry" in v and "already defined in" in v for v in violations),
+                violations,
+            )
+
+    def test_write_allowlist_deletes_empty_shard_and_supports_single_file_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel_app = "app/src/main/kotlin/app/linkpoint/viewer/ui/BigApp.kt"
+            rel_wear = "wear/src/main/kotlin/app/linkpoint/wear/ui/BigWear.kt"
+            _write_file(root, rel_app, _make_composable_source("BigApp", 25))
+            _write_file(root, rel_wear, _make_composable_source("BigWear", 25))
+
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main(["--repo-root", str(root), "--max-lines", "20", "--write-allowlist"]),
+                    0,
+                )
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "app.txt").is_file())
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "wear.txt").is_file())
+
+            # Shrink wear composable below ceiling -> wear.txt shard should be deleted.
+            _write_file(root, rel_wear, _make_composable_source("BigWear", 5))
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main(["--repo-root", str(root), "--max-lines", "20", "--write-allowlist"]),
+                    0,
+                )
+            self.assertTrue((root / DEFAULT_ALLOWLIST_REL / "app.txt").is_file())
+            self.assertFalse((root / DEFAULT_ALLOWLIST_REL / "wear.txt").exists())
+
+            # Single-file --allowlist override still works cleanly for fixtures.
+            single_file = root / "custom_allowlist.txt"
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    main([
+                        "--repo-root",
+                        str(root),
+                        "--max-lines",
+                        "20",
+                        "--allowlist",
+                        str(single_file),
+                        "--write-allowlist",
+                    ]),
+                    0,
+                )
+            self.assertTrue(single_file.is_file())
+            violations, _, _, _ = check_composable_function_sizes(
+                root, max_lines=20, allowlist_path=single_file
+            )
+            self.assertEqual(violations, [])
 
 
 if __name__ == "__main__":

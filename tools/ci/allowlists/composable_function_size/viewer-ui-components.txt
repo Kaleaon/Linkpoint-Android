@@ -1,0 +1,21 @@
+# Downward-only ratcheted baseline allowlist for legacy @Composable functions
+# exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private sub-composables or state holders so each @Composable stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt::FoldableTwoPaneScaffold 710
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt::LinkifiedMessageText 546
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt::SkinCheckboxIndicatorContent 515
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt::SkinRadioIndicatorContent 536
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt::SkinSlider 513
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt::SkinSwitchIndicatorContent 849
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 797
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 545
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 881
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 639

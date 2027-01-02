@@ -292,21 +292,17 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            composable_size_allowlist_path = (
-                root / "tools/ci/composable_function_size_allowlist.txt"
+            composable_size_allowlist_dir = (
+                root / "tools/ci/allowlists/composable_function_size"
             )
-            composable_size_allowlist_path.write_text(
-                "# Stub composable function size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            shutil.rmtree(composable_size_allowlist_dir, ignore_errors=True)
+            composable_size_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
-            kotlin_function_size_allowlist_path = (
-                root / "tools/ci/kotlin_function_size_allowlist.txt"
+            kotlin_function_size_allowlist_dir = (
+                root / "tools/ci/allowlists/kotlin_function_size"
             )
-            kotlin_function_size_allowlist_path.write_text(
-                "# Stub kotlin function size allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
+            shutil.rmtree(kotlin_function_size_allowlist_dir, ignore_errors=True)
+            kotlin_function_size_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
             timeout_rule_allowlist_path = root / "tools/ci/test_timeout_rule_allowlist.txt"
             timeout_rule_allowlist_path.write_text(
@@ -1215,6 +1211,34 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("tools/ci/merge_verification_metadata_xml.py", result.stderr)
         self.assertIn("not executable on disk", result.stderr)
+
+    def test_fails_when_gitattributes_omits_ci_ratchet_or_helper_timings_merge_drivers(self) -> None:
+        for attr in ("merge=ci-ratchet-allowlist", "merge=helper-timings-json"):
+            with self.subTest(attr=attr):
+                fixture = self._create_repo_fixture()
+                gitattributes = fixture / ".gitattributes"
+                original = gitattributes.read_text(encoding="utf-8")
+                updated = "\n".join(
+                    line for line in original.splitlines() if attr not in line
+                ) + "\n"
+                self.assertNotEqual(original, updated)
+                gitattributes.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(attr, result.stderr)
+
+    def test_fails_when_new_ci_merge_drivers_are_not_executable(self) -> None:
+        for rel in ("tools/ci/merge_ratchet_allowlist.py", "tools/ci/merge_helper_timings_json.py"):
+            with self.subTest(driver=rel):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                driver = fixture / rel
+                driver.chmod(driver.stat().st_mode & ~0o111)
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(rel, result.stderr)
+                self.assertIn("not executable on disk", result.stderr)
 
     def test_fails_when_repo_guardrails_step_is_gated_by_if(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))

@@ -1,0 +1,23 @@
+# Downward-only ratcheted baseline allowlist for legacy @Composable functions
+# exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private sub-composables or state holders so each @Composable stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 723
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 538
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::AppearanceBottomSheet 770
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt::AvatarRenderSettingsScreen 519
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt::BackupRestoreResetSection 797
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt::ControlsSettingsScreen 814
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt::DeveloperSettingsScreen 635
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt::GridConsoleScreen 538
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt::LoginBrandHeader 579
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt::LoginScreen 737
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt::NotificationAlertsAndTonesPanel 625
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::SettingsScreen 634

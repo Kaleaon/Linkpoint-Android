@@ -1,10 +1,6 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": "tools/ci/run_helper_tests.py",
-  "moduleCount": 75,
-  "testCaseCount": 2005,
-  "totalModuleSeconds": 2921.9152,
-  "totalTestCaseSeconds": 3868.306,
   "moduleTimingsSeconds": {
     "tools/ci/test_apply_main_ruleset.py": 38.93,
     "tools/ci/test_audit_open_prs.py": 33.9396,

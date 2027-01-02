@@ -69,7 +69,8 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         tasks.register<InstallGitHooksTask>("installGitHooks") {
             group = "build setup"
             description =
-                "Configures git core.hooksPath and the android-strings and gradle-verification-metadata XML merge drivers, " +
+                "Configures git core.hooksPath and the android-strings, gradle-verification-metadata, " +
+                "ci-ratchet-allowlist, and helper-timings-json merge drivers, " +
                 "and ensures gradlew, hook scripts, and the merge drivers are executable."
             repoDir.set(layout.projectDirectory)
             hookFiles.from(
@@ -77,6 +78,8 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
                 layout.projectDirectory.file("gradlew"),
                 layout.projectDirectory.file("tools/ci/merge_strings_xml.py"),
                 layout.projectDirectory.file("tools/ci/merge_verification_metadata_xml.py"),
+                layout.projectDirectory.file("tools/ci/merge_ratchet_allowlist.py"),
+                layout.projectDirectory.file("tools/ci/merge_helper_timings_json.py"),
             )
             expectedHooksPath.set(".githooks")
             expectedMergeDriverName.set("Android string XML key-level merge driver")
@@ -86,6 +89,18 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
             )
             expectedVerificationMergeDriverCommand.set(
                 "python3 tools/ci/merge_verification_metadata_xml.py %O %A %B %L",
+            )
+            expectedRatchetAllowlistMergeDriverName.set(
+                "CI ratchet allowlist key-level merge driver",
+            )
+            expectedRatchetAllowlistMergeDriverCommand.set(
+                "python3 tools/ci/merge_ratchet_allowlist.py %O %A %B %L",
+            )
+            expectedHelperTimingsMergeDriverName.set(
+                "Helper test shard timings JSON key-level merge driver",
+            )
+            expectedHelperTimingsMergeDriverCommand.set(
+                "python3 tools/ci/merge_helper_timings_json.py %O %A %B %L",
             )
             markerFile.set(layout.buildDirectory.file("git-hooks-installed.marker"))
             val gitMarker = layout.projectDirectory.file(".git").asFile

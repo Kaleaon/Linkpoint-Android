@@ -1,0 +1,24 @@
+# Downward-only ratcheted baseline allowlist for legacy @Composable functions
+# exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private sub-composables or state holders so each @Composable stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.kt::BuildStudioArrayTab 503
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioBulkContentPermissionsSheet.kt::BuildStudioBulkContentPermissionsSheet 506
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 970
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt::BuildStudioObjectTab 605
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 789
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 802
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTab.kt::BuildStudioShapeTab 674
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetState.kt::rememberBuildStudioSheetState 647
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas.kt::BuildStudioUvCanvasCard 696
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt::CameraTextureCaptureDialog 921
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 845
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 643
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 512
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792

@@ -1,0 +1,21 @@
+# Downward-only ratcheted baseline allowlist for legacy non-@Composable Kotlin
+# functions exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private or internal helpers so each non-@Composable function stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_kotlin_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionCapabilitiesAndEventsHandler.kt::startCaps 573
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionLegacyBakeTransferHandler.kt::performLegacyBake 555
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionTryOnRemediationHandler.kt::revertToTryOnSnapshotResultImpl 506
+core/src/main/kotlin/app/linkpoint/core/audio/SoundScene.kt::tick 737
+core/src/main/kotlin/app/linkpoint/core/net/MessagesIncomingDecoder.kt::parseIncomingPrimaryOrNull 1100
+core/src/main/kotlin/app/linkpoint/core/net/MessagesIncomingWorldDecoder.kt::parseIncomingSecondaryOrNull 1111
+core/src/main/kotlin/app/linkpoint/core/scene/AnimConstraints.kt::applySingleConstraintInPlace 526
+core/src/main/kotlin/app/linkpoint/core/scene/OxpImportCoordinator.kt::importArchive 726
+core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezFinalizationPhaseRunner.kt::run 518
+core/src/main/kotlin/app/linkpoint/core/sim/LocalGridUdpDispatcher.kt::handlePacket 715
+core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processCommandHelper 510

@@ -1,0 +1,12 @@
+# Downward-only ratcheted baseline allowlist for legacy non-@Composable Kotlin
+# functions exceeding the 500-line ceiling across production Kotlin source roots.
+#
+# Do NOT add new functions or increase line budgets here. Extract cohesive
+# private or internal helpers so each non-@Composable function stays <= 500 lines.
+#
+# As legacy functions are decomposed, lower or remove the corresponding entry
+# (or run `python3 tools/ci/check_kotlin_function_size.py --write-allowlist`).
+#
+# Format: <repo-relative-path>::<function_name> <max_lines>
+app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt::resolveStringRes 1285
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1345

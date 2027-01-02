@@ -124,6 +124,8 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_main_merge_commit.sh"
     "tools/ci/merge_strings_xml.py"
     "tools/ci/merge_verification_metadata_xml.py"
+    "tools/ci/merge_ratchet_allowlist.py"
+    "tools/ci/merge_helper_timings_json.py"
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
@@ -1595,6 +1597,8 @@ if not gitattributes.is_file():
 required_rules = [
     ("app/src/main/res/values*/strings*.xml", "merge=android-strings"),
     ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
+    ("tools/ci/allowlists/**/*.txt", "merge=ci-ratchet-allowlist"),
+    ("tools/ci/helper_test_shard_timings.json", "merge=helper-timings-json"),
 ]
 if (repo_root / "wear/build.gradle.kts").is_file():
     required_rules.append(("wear/src/main/res/values*/strings*.xml", "merge=android-strings"))
@@ -1619,8 +1623,8 @@ if missing:
     sys.exit(1)
 
 print(
-    "[check_repo_guardrails] OK: .gitattributes declares merge=android-strings "
-    "and merge=gradle-verification-metadata."
+    "[check_repo_guardrails] OK: .gitattributes declares merge=android-strings, "
+    "merge=gradle-verification-metadata, merge=ci-ratchet-allowlist, and merge=helper-timings-json."
 )
 ' "$REPO_ROOT"
 fi
