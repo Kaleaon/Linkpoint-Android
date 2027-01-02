@@ -962,7 +962,7 @@ internal fun SkinSkeuomorphCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
-    val reducedMotion = rememberReducedMotionEnabled()
+    val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val clampedProgress = clampProgressValue(progress)
     val chaseRotation = rememberIndeterminateRotationDegrees(
         active = clampedProgress == null && !reducedMotion,

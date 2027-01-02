@@ -1,6 +1,7 @@
 package app.linkpoint.core.image
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,8 @@ internal class CachedLocalTexture(
     val profile: TextureCompressionProfile,
     val data: TextureData,
     val byteSize: Long,
+    val highPriority: Boolean = false,
+    val buildUncompressedSrgbMips: Boolean = false,
 )
 
 internal class InFlightLocalPrep(
@@ -21,6 +24,8 @@ internal class InFlightLocalPrep(
     val maxDimension: Int,
     val profile: TextureCompressionProfile,
     val job: Deferred<Result<TextureData>>,
+    val highPriority: Boolean = false,
+    val buildUncompressedSrgbMips: Boolean = false,
 )
 
 private fun TextureFetcher.getLocalPrepared(key: TextureFetcher.UsageCacheKey): CachedLocalTexture? = synchronized(localPreparedLock) {
@@ -371,4 +376,233 @@ internal fun TextureFetcher.requestLocalTexturePreparation(
     }
     val _ = job.start()
     return true
+}
+
+private fun buildTopDownSrgbMipTextureData(source: TextureData): TextureData {
+    val base = source.levels.firstOrNull() ?: return source
+    if (source.width <= 0 || source.height <= 0 || source.pixelFormat != TexturePixelFormat.RGBA8) return source
+    if (source.isTopDown && source.usage == TextureUsage.SRGB_COLOR && source.levels.size > 1) {
+        return source
+    }
+    val mipLevels = TextureOps.buildSrgbMipChain(
+        rgba = base,
+        w = source.width,
+        h = source.height,
+        flipSourceVertically = !source.isTopDown,
+        packRgb565 = false,
+    )
+    if (mipLevels.isEmpty()) return source
+    return TextureData(
+        width = source.width,
+        height = source.height,
+        hasAlpha = source.hasAlpha,
+        levels = mipLevels,
+        isFullyTransparent = source.isFullyTransparent,
+        isPreviewMip = source.isPreviewMip,
+        targetMaxDimension = maxOf(source.width, source.height),
+        pixelFormat = TexturePixelFormat.RGBA8,
+        usage = TextureUsage.SRGB_COLOR,
+        isTopDown = true,
+    )
+}
+
+internal fun TextureFetcher.peekBakedTexture(id: UUID): TextureData? {
+    val raw = bakedTextureResolver?.invoke(id) ?: return null
+    val usage = TextureUsage.SRGB_COLOR
+    val key = TextureFetcher.UsageCacheKey(id, usage)
+    val safeMax = maxDimension.coerceAtLeast(1)
+    val compressor = activeBlockCompressor
+    val effectiveProfile = if (compressor != null) compressionProfile else TextureCompressionProfile.UNCOMPRESSED
+    val expectedFormat = expectedPixelFormatFor(
+        hasAlpha = raw.hasAlpha,
+        usage = usage,
+        profile = effectiveProfile,
+        highPriority = true,
+    )
+    val needsDownsample = maxOf(raw.width, raw.height) > safeMax
+    val needsCompression = effectiveProfile.isEnabled &&
+        compressor != null &&
+        expectedFormat.isCompressed &&
+        raw.pixelFormat != expectedFormat
+    val needsSrgbMipChain = !needsCompression &&
+        raw.pixelFormat == TexturePixelFormat.RGBA8 &&
+        ((raw.levels.size <= 1 && maxOf(raw.width, raw.height) > 1) || !raw.isTopDown)
+    if (!needsDownsample && !needsCompression && !needsSrgbMipChain) {
+        removeLocalPrepared(key)
+        cancelInFlightLocalPrep(key)
+        return raw
+    }
+    val cached = getLocalPrepared(key)
+    if (cached != null &&
+        cached.source === raw &&
+        cached.maxDimension == safeMax &&
+        cached.profile == effectiveProfile &&
+        cached.highPriority &&
+        cached.buildUncompressedSrgbMips
+    ) {
+        return cached.data
+    }
+    if (cached != null) {
+        removeLocalPrepared(key)
+    }
+    return null
+}
+
+internal fun TextureFetcher.requestBakedTexturePreparationDeferred(
+    id: UUID,
+    raw: TextureData,
+): Deferred<Result<TextureData>>? {
+    val usage = TextureUsage.SRGB_COLOR
+    val key = TextureFetcher.UsageCacheKey(id, usage)
+    val safeMax = maxDimension.coerceAtLeast(1)
+    val compressor = activeBlockCompressor
+    val effectiveProfile = if (compressor != null) compressionProfile else TextureCompressionProfile.UNCOMPRESSED
+    val expectedFormat = expectedPixelFormatFor(
+        hasAlpha = raw.hasAlpha,
+        usage = usage,
+        profile = effectiveProfile,
+        highPriority = true,
+    )
+    val needsDownsample = maxOf(raw.width, raw.height) > safeMax
+    val needsCompression = effectiveProfile.isEnabled &&
+        compressor != null &&
+        expectedFormat.isCompressed &&
+        raw.pixelFormat != expectedFormat
+    val needsSrgbMipChain = !needsCompression &&
+        raw.pixelFormat == TexturePixelFormat.RGBA8 &&
+        ((raw.levels.size <= 1 && maxOf(raw.width, raw.height) > 1) || !raw.isTopDown)
+    if (!needsDownsample && !needsCompression && !needsSrgbMipChain) {
+        removeLocalPrepared(key)
+        cancelInFlightLocalPrep(key)
+        telemetry.recordRamHit()
+        return CompletableDeferred(Result.success(raw))
+    }
+    val cached = getLocalPrepared(key)
+    if (cached != null) {
+        if (cached.source === raw &&
+            cached.maxDimension == safeMax &&
+            cached.profile == effectiveProfile &&
+            cached.highPriority &&
+            cached.buildUncompressedSrgbMips
+        ) {
+            telemetry.recordRamHit()
+            return CompletableDeferred(Result.success(cached.data))
+        }
+        removeLocalPrepared(key)
+    }
+    val existing = localPrepInFlight[key]
+    if (existing != null &&
+        !existing.job.isCompleted &&
+        !existing.job.isCancelled &&
+        existing.source === raw &&
+        existing.maxDimension == safeMax &&
+        existing.profile == effectiveProfile &&
+        existing.highPriority &&
+        existing.buildUncompressedSrgbMips
+    ) {
+        val _ = existing.job.start()
+        telemetry.recordCoalescedJoin()
+        return existing.job
+    }
+    val reqGen = generation.get()
+    val reqEpoch = localPreparedEpoch.get()
+    lateinit var inFlight: InFlightLocalPrep
+    val job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
+        runCatching {
+            if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                throw CancellationException("TextureFetcher local preparation invalidated")
+            }
+            avatarDecodeGate.withPermit {
+                if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                    throw CancellationException("TextureFetcher local preparation invalidated")
+                }
+                if (bakedTextureResolver?.invoke(id) !== raw) {
+                    throw CancellationException("Baked texture source changed or removed")
+                }
+                val capped = if (needsDownsample) {
+                    downsampleLocalTexture(raw, safeMax, usage)
+                } else {
+                    raw
+                }
+                val compressed = if (needsCompression) {
+                    compressLocalTexture(capped, expectedFormat, usage, checkNotNull(compressor))
+                } else {
+                    capped
+                }
+                val prepared = if (compressed.pixelFormat.isCompressed) {
+                    compressed
+                } else {
+                    buildTopDownSrgbMipTextureData(compressed)
+                }
+                if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+                    throw CancellationException("TextureFetcher local preparation invalidated")
+                }
+                val currentMax = maxDimension.coerceAtLeast(1)
+                val currentCompressor = activeBlockCompressor
+                val currentProfile = if (currentCompressor != null) compressionProfile else TextureCompressionProfile.UNCOMPRESSED
+                if (localPrepInFlight[key] === inFlight &&
+                    bakedTextureResolver.invoke(id) === raw &&
+                    currentMax == safeMax &&
+                    currentProfile == effectiveProfile
+                ) {
+                    val byteSize = prepared.levels.sumOf { it.size.toLong() }.coerceAtLeast(1L)
+                    putLocalPrepared(
+                        key = key,
+                        entry = CachedLocalTexture(
+                            source = raw,
+                            maxDimension = safeMax,
+                            profile = effectiveProfile,
+                            data = prepared,
+                            byteSize = byteSize,
+                            highPriority = true,
+                            buildUncompressedSrgbMips = true,
+                        ),
+                        reqGen = reqGen,
+                        reqEpoch = reqEpoch,
+                    )
+                }
+                prepared
+            }
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+        }
+    }
+    inFlight = InFlightLocalPrep(
+        source = raw,
+        maxDimension = safeMax,
+        profile = effectiveProfile,
+        job = job,
+        highPriority = true,
+        buildUncompressedSrgbMips = true,
+    )
+    if (existing != null) {
+        val replaced = localPrepInFlight.replace(key, existing, inFlight)
+        if (!replaced) {
+            val prior = localPrepInFlight.putIfAbsent(key, inFlight)
+            if (prior != null) {
+                job.cancel()
+                val _ = prior.job.start()
+                return prior.job
+            }
+        } else if (!existing.job.isCompleted) {
+            existing.job.cancel()
+        }
+    } else {
+        val prior = localPrepInFlight.putIfAbsent(key, inFlight)
+        if (prior != null) {
+            job.cancel()
+            val _ = prior.job.start()
+            return prior.job
+        }
+    }
+    if (generation.get() != reqGen || localPreparedEpoch.get() != reqEpoch) {
+        val _ = localPrepInFlight.remove(key, inFlight)
+        job.cancel()
+        return null
+    }
+    val _ = job.invokeOnCompletion {
+        val _ = localPrepInFlight.remove(key, inFlight)
+    }
+    val _ = job.start()
+    return job
 }
