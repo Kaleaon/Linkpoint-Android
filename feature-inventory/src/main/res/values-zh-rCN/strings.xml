@@ -355,6 +355,13 @@
     <string name="inventory_settings_use_shared">使用共享环境</string>
     <string name="inventory_settings_use_shared_desc">清除本地覆盖并恢复区域/地块光照</string>
     <string name="inventory_sheet_edit_material">编辑材质</string>
+    <string name="inventory_sheet_quick_actions_cd">快捷操作</string>
+    <string name="inventory_sheet_quick_move">移动</string>
+    <string name="inventory_sheet_quick_share">分享</string>
+    <string name="inventory_sheet_section_create">创建</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">网格与双栏</string>
+    <string name="inventory_sheet_section_organize">整理</string>
+    <string name="inventory_sheet_section_share_and_links">分享与链接</string>
     <string name="inventory_sheet_view_material">查看材质</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="link_manager_affected_folders">受影响的装扮和文件夹 (%1$d)</string>

@@ -197,7 +197,6 @@ fun OfflineLslScriptEditorModal(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val hostWindowHeightDp = rememberWindowHeightDp()
-    val hostImeVisible = rememberImeVisible()
     val effectiveFontScale = currentEffectiveFontScale()
     val savedSource = remember(initialSource) { initialSource }
     var editorValue by remember(initialSource) {
@@ -505,7 +504,7 @@ fun OfflineLslScriptEditorModal(
 
             val editorLineBounds = resolveAdaptiveEditorLineBounds(
                 windowHeightDp = hostWindowHeightDp,
-                isImeVisible = hostImeVisible || rememberImeVisible(),
+                isImeVisible = rememberEffectiveImeVisible(),
                 effectiveFontScale = effectiveFontScale,
                 standardMinLines = 8,
                 standardMaxLines = 14,
@@ -581,7 +580,6 @@ fun OfflineNotecardEditorModal(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val hostWindowHeightDp = rememberWindowHeightDp()
-    val hostImeVisible = rememberImeVisible()
     val effectiveFontScale = currentEffectiveFontScale()
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -645,7 +643,7 @@ fun OfflineNotecardEditorModal(
 
             val editorLineBounds = resolveAdaptiveEditorLineBounds(
                 windowHeightDp = hostWindowHeightDp,
-                isImeVisible = hostImeVisible || rememberImeVisible(),
+                isImeVisible = rememberEffectiveImeVisible(),
                 effectiveFontScale = effectiveFontScale,
                 standardMinLines = 6,
                 standardMaxLines = 12,

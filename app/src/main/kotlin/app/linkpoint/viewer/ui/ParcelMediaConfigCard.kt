@@ -29,7 +29,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
 internal fun ParcelMediaConfigCard(
@@ -129,7 +128,6 @@ internal fun ParcelMediaConfigCard(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_media_desc_input"),
             )
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -171,7 +169,6 @@ internal fun ParcelMediaConfigCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
                         .testTag("parcel_media_width_input"),
                 )
                 ThemedTextField(
@@ -184,7 +181,6 @@ internal fun ParcelMediaConfigCard(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
                         .testTag("parcel_media_height_input"),
                 )
             }
