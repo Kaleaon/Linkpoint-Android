@@ -355,91 +355,15 @@ internal fun HeaderActionIcons(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
-            if (guestHandoffActive && slotVisibility.showGuestHandoffPill) {
-                val unlockPromptTitle = stringResource(R.string.guest_handoff_unlock_prompt_title)
-                val unlockPromptSubtitle = stringResource(R.string.guest_handoff_unlock_prompt_subtitle)
-                val unlockCancelledMessage = stringResource(R.string.guest_handoff_unlock_cancelled)
-                val unlockFailedMessage = stringResource(R.string.guest_handoff_unlock_failed)
-                val unavailableMessage = stringResource(R.string.guest_handoff_unavailable_notice)
-                GuestHandoffHeaderPill(
-                    compact = compactStatusPills,
-                    onClick = {
-                        val currentCapability = BiometricGate.capability(rootContext)
-                        BiometricGatePolicy.dispatchGuestHandoffExit(
-                            guestHandoffActive = true,
-                            capability = currentCapability,
-                            prompt = { onResult ->
-                                BiometricGate.authenticate(
-                                    context = rootContext,
-                                    title = unlockPromptTitle,
-                                    subtitle = unlockPromptSubtitle,
-                                    onResult = onResult,
-                                )
-                            },
-                            onUnlocked = {
-                                host.exitGuestHandoffModeVerified()
-                            },
-                            onDenied = { reason ->
-                                val message = when (reason) {
-                                    BiometricAuthResult.Cancelled -> unlockCancelledMessage
-                                    is BiometricAuthResult.NotAvailable -> unavailableMessage
-                                    is BiometricAuthResult.Failed -> unlockFailedMessage
-                                    BiometricAuthResult.Succeeded -> null
-                                }
-                                if (!message.isNullOrBlank()) {
-                                    val _ = coroutineScope.launch {
-                                        val _ = resolvedSnack?.showSnackbar(message)
-                                    }
-                                }
-                            },
-                        )
-                    },
-                    modifier = Modifier.padding(end = 2.dp),
-                )
-            }
-            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
-            if (!guestHandoffActive && pocketModeEnabled && slotVisibility.showPocketModePill) {
-                PocketModeHeaderPill(
-                    compact = compactStatusPills,
-                    onClick = {
-                        host.setPocketModeEnabled(false)
-                    },
-                    modifier = Modifier.padding(end = 2.dp),
-                )
-            }
-            val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-            if (privacyShield.isActive && slotVisibility.showPrivacyShieldPill) {
-                val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
-                val guestHandoffLockedMessage = stringResource(R.string.guest_handoff_privacy_shield_locked_snackbar)
-                PrivacyShieldHeaderPill(
-                    privacyShield = privacyShield,
-                    compact = compactStatusPills,
-                    onClick = {
-                        when (
-                            PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
-                                host.setPrivacyShieldManualEnabled(false)
-                            }
-                        ) {
-                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
-                                val _ = coroutineScope.launch {
-                                    val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
-                                }
-                            }
-
-                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE -> {
-                                val _ = coroutineScope.launch {
-                                    val _ = resolvedSnack?.showSnackbar(guestHandoffLockedMessage)
-                                }
-                            }
-
-                            PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
-                            PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
-                            -> Unit
-                        }
-                    },
-                    modifier = Modifier.padding(end = 2.dp),
-                )
-            }
+            HeaderSafetyStatusPills(
+                host = host,
+                guestHandoffActive = guestHandoffActive,
+                slotVisibility = slotVisibility,
+                compactStatusPills = compactStatusPills,
+                rootContext = rootContext,
+                coroutineScope = coroutineScope,
+                resolvedSnack = resolvedSnack,
+            )
         }
 
         val look = LocalLinkpointLook.current
@@ -452,135 +376,12 @@ internal fun HeaderActionIcons(
 
         // Slot 1: Unified Sound header button across all viewport widths and NavChrome shells
         if (host != null && slotVisibility.showSoundButton) {
-            val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
-            val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
-            val voice = host.session.voice
-            val voiceState by voice.state.collectAsStateWithLifecycle()
-            val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
-            val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
-            val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
-            val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
-            val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
-            val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
-            val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
-
-            val soundIndicator = resolveHeaderSoundIndicator(
-                audioSettings = audioSettings,
-                parcelAudioState = parcelAudioState,
-                voiceState = voiceState,
-                voiceMicMuted = voiceMicMuted,
-                voiceListenOnly = voiceListenOnly,
-                voiceModeratorMuted = voiceModeratorMuted,
-                voicePttEnabled = voicePttEnabled,
-                voicePttActive = voicePttActive,
-                activeCallLabel = activeCallLabel,
+            HeaderSoundButtonSlot(
+                host = host,
+                actionMinSize = actionMinSize,
+                soundButtonVerticalInset = soundButtonVerticalInset,
+                onOpenSoundSheet = { setShowSoundSheet(true) },
             )
-            val soundStateLabel = when (soundIndicator.state) {
-                HeaderSoundState.ERROR -> stringResource(R.string.social_voice_pill_error)
-
-                HeaderSoundState.MASTER_MUTED -> stringResource(R.string.world_sound_world_audio_muted)
-
-                HeaderSoundState.VOICE_LIVE -> when {
-                    voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
-                    !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
-                    voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
-                    voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
-                    voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
-                    activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
-                    voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
-                    else -> stringResource(R.string.social_voice_pill_live)
-                }
-
-                HeaderSoundState.MUSIC_ACTIVE -> stringResource(R.string.parcel_audio_bar_badge_live)
-
-                HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
-            }
-            val soundCd = stringResource(R.string.shell_login_sound)
-            val soundContainerColor = resolveHeaderSoundContainerColor(
-                state = soundIndicator.state,
-                look = look,
-                colorScheme = cs,
-            )
-            val soundBorderColor = when (soundIndicator.state) {
-                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
-                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primary
-                HeaderSoundState.IDLE -> cs.outlineVariant
-            }
-            val soundIconTint = when (soundIndicator.state) {
-                HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.onErrorContainer
-                HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.onPrimaryContainer
-                HeaderSoundState.IDLE -> cs.onSurfaceVariant
-            }
-            val layout = LocalLinkpointLayout.current
-            val soundShape = look.buttonShape
-            val soundInteractionSource = remember { MutableInteractionSource() }
-            val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-            val soundBevelPolarity = rememberRetroBevelPolarity(
-                look = look,
-                interactionSource = soundInteractionSource,
-                selectedOrChecked = soundIndicator.isActiveSunken,
-            )
-            val isSkeuomorphPressed = if (isSkeuomorphBevel) {
-                soundInteractionSource.collectIsPressedAsState().value
-            } else {
-                false
-            }
-            CompositionLocalProvider(LocalFocusRingShape provides soundShape) {
-                Box(
-                    modifier =
-                    Modifier
-                        .padding(end = 2.dp)
-                        .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
-                        .minimumInteractiveComponentSize()
-                        .themedAudioClickable(
-                            interactionSource = soundInteractionSource,
-                            indication = LocalIndication.current,
-                            role = Role.Button,
-                            sound = null, // ui-audio-quiet: opening sound sheet emits modal transition audio
-                            onClick = { setShowSoundSheet(true) },
-                        ).semantics(mergeDescendants = true) {
-                            contentDescription = soundCd
-                            stateDescription = soundStateLabel
-                        }.testTag("topbar_sound_button")
-                        .then(
-                            if (soundButtonVerticalInset > 0.dp) {
-                                Modifier.padding(vertical = soundButtonVerticalInset)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clip(soundShape)
-                        .background(soundContainerColor, soundShape)
-                        .then(
-                            when {
-                                isRetroBevel -> Modifier.retroBevelChrome(
-                                    look = look,
-                                    polarity = soundBevelPolarity,
-                                )
-
-                                isSkeuomorphBevel -> Modifier.roundedTactileBevel(
-                                    cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                                    raised = !(soundIndicator.isActiveSunken || isSkeuomorphPressed),
-                                    drawRim = true,
-                                    rimColor = if (soundIndicator.state == HeaderSoundState.IDLE) null else soundBorderColor,
-                                )
-
-                                else -> Modifier.themedBorder(
-                                    border = look.borderStroke(soundBorderColor),
-                                    shape = soundShape,
-                                )
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = soundIndicator.icon,
-                        contentDescription = null,
-                        tint = soundIconTint,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
         }
 
         // Slot 2: Notification Center Bell with unread badge across all shells and widths
@@ -610,378 +411,30 @@ internal fun HeaderActionIcons(
     }
 
     if (showAccountHub) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
-        val gridLabel =
-            if (host != null) {
-                val customGrids by host.customGrids.collectAsStateWithLifecycle()
-                Grid.byKey(host.prefs.gridKey, customGrids).label
-            } else {
-                "—"
-            }
-        ThemedBottomSheet(
-            onDismissRequest = { setShowAccountHub(false) },
-            title = residentName,
-            subtitle = if (activeAccountRoleBadge != null) {
-                "$activeAccountRoleBadge · $gridLabel · $presenceStatusLabel · $balance"
-            } else {
-                "$gridLabel · $presenceStatusLabel · $balance"
-            },
-            leadingHeaderContent = {
-                val sheetAccentColor = activeAccountAccentPreset?.let { preset ->
-                    rememberResolvedAccountAccentColor(accent = preset, surfaceColor = cs.surfaceContainerLow)
-                }
-                AccountAvatarWithPresenceDot(
-                    accentColor = sheetAccentColor,
-                    defaultIconTint = cs.primary,
-                    presenceDotColor = presenceDotColor,
-                    presenceDotBorderColor = cs.surfaceContainerLow,
-                    presenceDotSize = 11.dp,
-                    iconSize = 38.dp,
-                    contentDescription = null,
-                )
-            },
-            headerActions = {
-                ThemedButton(
-                    onClick = {
-                        setShowAccountHub(false)
-                        onOpenMyProfile()
-                    },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("topbar_my_profile_button"),
-                    variant = ThemedButtonVariant.TONAL,
-                ) {
-                    Text(stringResource(R.string.shell_root_my_profile))
-                }
-            },
-            sheetState = sheetState,
-            paneTitleText = residentName,
-            scrollableBody = true,
-            compactHeightScrollAdaptive = false,
-            modifier = Modifier.testTag("account_hub_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Column(
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                // Consolidated Global Actions: L$ Balance & Appearance
-                if (showBalance || showAppearance) {
-                    ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
-                        containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            if (showBalance) {
-                                SafeListItem(
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = LinkpointIcons.System.Wallet,
-                                            contentDescription = null,
-                                            tint = contentCs.primary,
-                                        )
-                                    },
-                                    headlineContent = { Text(balance) },
-                                    supportingContent = {
-                                        Text(stringResource(R.string.dest_transactions_subtitle))
-                                    },
-                                    modifier = Modifier.testTag("account_hub_balance_button"),
-                                    role = Role.Button,
-                                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                                    playInteractionSound = false, // ui-audio-quiet: opening balance dialog emits modal transition audio
-                                    onClick = {
-                                        setShowAccountHub(false)
-                                        onOpenBalance()
-                                    },
-                                )
-                            }
-                            if (showBalance && showAppearance) {
-                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                            }
-                            if (showAppearance) {
-                                SafeListItem(
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = LinkpointIcons.System.ThemeStudio,
-                                            contentDescription = null,
-                                            tint = contentCs.primary,
-                                        )
-                                    },
-                                    headlineContent = { Text(stringResource(R.string.shell_root_theme_and_layout)) },
-                                    supportingContent = {
-                                        Text(stringResource(R.string.more_settings_label))
-                                    },
-                                    modifier = Modifier.testTag("account_hub_appearance_button"),
-                                    role = Role.Button,
-                                    playInteractionSound = false, // ui-audio-quiet: opening appearance sheet emits modal transition audio
-                                    onClick = {
-                                        setShowAccountHub(false)
-                                        onOpenAppearance()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Presence Quick-Switch Strip
-                if (host != null) {
-                    AdaptiveCompactEntityHeader(
-                        title = {
-                            ThemedSectionTitle(stringResource(R.string.automation_step_presence))
-                        },
-                        trailing = {
-                            ThemedButton(
-                                onClick = {
-                                    setShowAccountHub(false)
-                                    showPresenceDialog = true
-                                },
-                                modifier = Modifier.testTag("account_hub_autoreply_button"),
-                                variant = ThemedButtonVariant.TEXT,
-                            ) {
-                                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                Text(stringResource(R.string.shell_root_auto_reply))
-                            }
-                        },
-                    )
-                    FlowRow(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        PresenceStatus.entries.forEach { st ->
-                            ThemedChip(
-                                label = st.localizedShortLabel(),
-                                icon = st.icon(),
-                                selected = presenceStatus == st,
-                                role = Role.RadioButton,
-                                onClick = { host.setPresenceStatus(st) },
-                                modifier = Modifier.testTag("account_hub_presence_${st.name.lowercase()}"),
-                            )
-                        }
-                    }
-
-                    // Pocket 3D-Off quick toggle (<= 2 taps from any foreground tab)
-                    val accountHubPocketMode by host.pocketModeEnabled.collectAsStateWithLifecycle()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.pocket_mode_quick_prefs_title),
-                        summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
-                        checked = accountHubPocketMode,
-                        onCheckedChange = host::setPocketModeEnabled,
-                        modifier = Modifier.testTag("account_hub_pocket_mode_switch"),
-                    )
-
-                    // Guest Handoff Mode quick entry (<= 2 taps from any foreground tab)
-                    val guestUnavailableNotice = stringResource(R.string.guest_handoff_unavailable_notice)
-                    ThemedButton(
-                        onClick = {
-                            val currentCapability = BiometricGate.capability(rootContext)
-                            setShowAccountHub(false)
-                            when (host.enterGuestHandoffMode(currentCapability)) {
-                                GuestHandoffEntryResult.Entered -> Unit
-
-                                is GuestHandoffEntryResult.BlockedUnavailable -> {
-                                    val _ = coroutineScope.launch {
-                                        val _ = resolvedSnack?.showSnackbar(guestUnavailableNotice)
-                                    }
-                                }
-                            }
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("account_hub_guest_handoff_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.Locked,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(
-                            text = stringResource(R.string.guest_handoff_start_button),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    // Teleport History (only shown when Back/Forward is available)
-                    val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
-                    if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
-                        ThemedSectionTitle(stringResource(R.string.shell_root_teleport_history))
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = 8.dp,
-                            verticalSpacing = 8.dp,
-                        ) {
-                            ThemedButton(
-                                onClick = {
-                                    setShowAccountHub(false)
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = reportDisconnected,
-                                    ) {
-                                        val _ = host.session.teleportBack()
-                                    }
-                                },
-                                enabled = isConnected && teleportHistory.canGoBack,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("topbar_teleport_back_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Nav.Back,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.shell_root_tp_back))
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    setShowAccountHub(false)
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = reportDisconnected,
-                                    ) {
-                                        val _ = host.session.teleportForward()
-                                    }
-                                },
-                                enabled = isConnected && teleportHistory.canGoForward,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("topbar_teleport_forward_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.shell_root_tp_forward))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Icon(
-                                    LinkpointIcons.Nav.Forward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    // Switch Alt & Quick Actions
-                    ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
-                        containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            SafeListItem(
-                                leadingContent = {
-                                    Icon(
-                                        LinkpointIcons.Avatar.AccountCircle,
-                                        contentDescription = null,
-                                        tint = contentCs.primary,
-                                    )
-                                },
-                                headlineContent = { Text(stringResource(R.string.shell_root_switch_alt_account)) },
-                                supportingContent = {
-                                    Text(
-                                        if (savedAccounts.size > 1) {
-                                            pluralStringResource(
-                                                R.plurals.shell_root_saved_accounts_ready,
-                                                savedAccounts.size,
-                                                savedAccounts.size,
-                                            )
-                                        } else {
-                                            stringResource(R.string.shell_root_manage_saved_accounts)
-                                        },
-                                    )
-                                },
-                                modifier = Modifier.testTag("topbar_alt_switcher_button"),
-                                role = Role.Button,
-                                onClick = {
-                                    setShowAccountHub(false)
-                                    showAltSwitcher = true
-                                },
-                            )
-                            if (companionAlts.isNotEmpty()) {
-                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                SafeListItem(
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.FriendsGroups,
-                                            contentDescription = null,
-                                            tint = contentCs.primary,
-                                        )
-                                    },
-                                    headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
-                                    supportingContent = {
-                                        Text(
-                                            stringResource(R.string.alt_monitor_topbar_badge_cd),
-                                        )
-                                    },
-                                    trailingContent = {
-                                        CompanionAltAccentDotsRow(
-                                            companionAlts = companionAlts,
-                                            savedAccounts = savedAccounts,
-                                            surfaceColor = contentCs.surfaceContainerLow,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("account_hub_alt_monitor_button"),
-                                    role = Role.Button,
-                                    onClick = {
-                                        setShowAccountHub(false)
-                                        host.openAltMonitorSheet()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (effectiveOnOpenSettings != null) {
-                    AccountHubSettingsRecoveryCard(
-                        onClick = {
-                            setShowAccountHub(false)
-                            effectiveOnOpenSettings()
-                        },
-                    )
-                }
-
-                ThemedHorizontalDivider()
-
-                // Separated safe Log Out footer (never accidentally tapped next to Theme)
-                ThemedButton(
-                    onClick = {
-                        setShowAccountHub(false)
-                        showLogoutConfirm = true
-                    },
-                    border = LocalLinkpointLook.current.borderStroke(contentCs.error),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("topbar_logout_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.System.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                    Text(stringResource(R.string.shell_root_log_out))
-                }
-            }
-        }
+        HeaderAccountHubSheet(
+            host = host,
+            balance = balance,
+            showBalance = showBalance,
+            showAppearance = showAppearance,
+            headerIdentity = headerIdentity,
+            presenceStatus = presenceStatus,
+            presenceStatusLabel = presenceStatusLabel,
+            presenceDotColor = presenceDotColor,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            reportDisconnected = reportDisconnected,
+            rootContext = rootContext,
+            coroutineScope = coroutineScope,
+            resolvedSnack = resolvedSnack,
+            effectiveOnOpenSettings = effectiveOnOpenSettings,
+            onOpenBalance = onOpenBalance,
+            onOpenMyProfile = onOpenMyProfile,
+            onOpenAppearance = onOpenAppearance,
+            onDismiss = { setShowAccountHub(false) },
+            onShowPresenceDialog = { showPresenceDialog = true },
+            onShowAltSwitcher = { showAltSwitcher = true },
+            onShowLogoutConfirm = { showLogoutConfirm = true },
+        )
     }
 
     if (showLogoutConfirm) {
@@ -1006,83 +459,10 @@ internal fun HeaderActionIcons(
         )
     }
     if (host != null && showAltMonitor) {
-        val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
-        AltMonitorBottomSheet(
+        HeaderAltMonitorHost(
             host = host,
+            rootContext = rootContext,
             onManageAlts = { showAltSwitcher = true },
-            onPromoteAlt = { profile ->
-                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
-                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
-                    enabled = biometricUnlockEnabled,
-                    hasSavedCredential = hasSavedPwd,
-                    capability = BiometricGate.capability(rootContext),
-                )
-                when (decision) {
-                    GateDecision.AllowDirectly,
-                    is GateDecision.FallbackUnavailable,
-                    -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
-
-                    GateDecision.BlockedByGuestHandoff -> Unit
-
-                    GateDecision.RequirePrompt -> {
-                        BiometricGate.authenticate(
-                            context = rootContext,
-                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
-                            subtitle = rootContext.getString(
-                                R.string.social_alt_switch_biometric_subtitle,
-                                profile.residentName,
-                            ),
-                        ) { authResult ->
-                            when (authResult) {
-                                BiometricAuthResult.Succeeded,
-                                is BiometricAuthResult.NotAvailable,
-                                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
-
-                                BiometricAuthResult.Cancelled,
-                                is BiometricAuthResult.Failed,
-                                -> Unit
-                            }
-                        }
-                    }
-                }
-            },
-            onReconnectAlt = { profile, onResult ->
-                val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
-                val decision = BiometricGatePolicy.evaluateSavedAccountGate(
-                    enabled = biometricUnlockEnabled,
-                    hasSavedCredential = hasSavedPwd,
-                    capability = BiometricGate.capability(rootContext),
-                )
-                when (decision) {
-                    GateDecision.AllowDirectly,
-                    is GateDecision.FallbackUnavailable,
-                    -> onResult(host.reconnectCompanionAccount(profile))
-
-                    GateDecision.BlockedByGuestHandoff -> Unit
-
-                    GateDecision.RequirePrompt -> {
-                        BiometricGate.authenticate(
-                            context = rootContext,
-                            title = rootContext.getString(R.string.social_alt_switch_biometric_title),
-                            subtitle = rootContext.getString(
-                                R.string.social_alt_switch_biometric_subtitle,
-                                profile.residentName,
-                            ),
-                        ) { authResult ->
-                            when (authResult) {
-                                BiometricAuthResult.Succeeded,
-                                is BiometricAuthResult.NotAvailable,
-                                -> onResult(host.reconnectCompanionAccount(profile))
-
-                                BiometricAuthResult.Cancelled,
-                                is BiometricAuthResult.Failed,
-                                -> Unit
-                            }
-                        }
-                    }
-                }
-            },
-            onDismiss = host::closeAltMonitorSheet,
         )
     }
     if (host != null && showPresenceDialog) {
@@ -1097,6 +477,743 @@ internal fun HeaderActionIcons(
             onDismiss = { setShowSoundSheet(false) },
         )
     }
+}
+
+@Composable
+private fun HeaderSafetyStatusPills(
+    host: ViewerHost,
+    guestHandoffActive: Boolean,
+    slotVisibility: HeaderActionSlotVisibility,
+    compactStatusPills: Boolean,
+    rootContext: android.content.Context,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    resolvedSnack: SnackbarHostState?,
+) {
+    if (guestHandoffActive && slotVisibility.showGuestHandoffPill) {
+        val unlockPromptTitle = stringResource(R.string.guest_handoff_unlock_prompt_title)
+        val unlockPromptSubtitle = stringResource(R.string.guest_handoff_unlock_prompt_subtitle)
+        val unlockCancelledMessage = stringResource(R.string.guest_handoff_unlock_cancelled)
+        val unlockFailedMessage = stringResource(R.string.guest_handoff_unlock_failed)
+        val unavailableMessage = stringResource(R.string.guest_handoff_unavailable_notice)
+        GuestHandoffHeaderPill(
+            compact = compactStatusPills,
+            onClick = {
+                val currentCapability = BiometricGate.capability(rootContext)
+                BiometricGatePolicy.dispatchGuestHandoffExit(
+                    guestHandoffActive = true,
+                    capability = currentCapability,
+                    prompt = { onResult ->
+                        BiometricGate.authenticate(
+                            context = rootContext,
+                            title = unlockPromptTitle,
+                            subtitle = unlockPromptSubtitle,
+                            onResult = onResult,
+                        )
+                    },
+                    onUnlocked = {
+                        host.exitGuestHandoffModeVerified()
+                    },
+                    onDenied = { reason ->
+                        val message = when (reason) {
+                            BiometricAuthResult.Cancelled -> unlockCancelledMessage
+                            is BiometricAuthResult.NotAvailable -> unavailableMessage
+                            is BiometricAuthResult.Failed -> unlockFailedMessage
+                            BiometricAuthResult.Succeeded -> null
+                        }
+                        if (!message.isNullOrBlank()) {
+                            val _ = coroutineScope.launch {
+                                val _ = resolvedSnack?.showSnackbar(message)
+                            }
+                        }
+                    },
+                )
+            },
+            modifier = Modifier.padding(end = 2.dp),
+        )
+    }
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    if (!guestHandoffActive && pocketModeEnabled && slotVisibility.showPocketModePill) {
+        PocketModeHeaderPill(
+            compact = compactStatusPills,
+            onClick = {
+                host.setPocketModeEnabled(false)
+            },
+            modifier = Modifier.padding(end = 2.dp),
+        )
+    }
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    if (privacyShield.isActive && slotVisibility.showPrivacyShieldPill) {
+        val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
+        val guestHandoffLockedMessage = stringResource(R.string.guest_handoff_privacy_shield_locked_snackbar)
+        PrivacyShieldHeaderPill(
+            privacyShield = privacyShield,
+            compact = compactStatusPills,
+            onClick = {
+                when (
+                    PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
+                        host.setPrivacyShieldManualEnabled(false)
+                    }
+                ) {
+                    PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
+                        val _ = coroutineScope.launch {
+                            val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
+                        }
+                    }
+
+                    PrivacyShieldPolicy.HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE -> {
+                        val _ = coroutineScope.launch {
+                            val _ = resolvedSnack?.showSnackbar(guestHandoffLockedMessage)
+                        }
+                    }
+
+                    PrivacyShieldPolicy.HeaderTapOutcome.DISABLED_MANUAL,
+                    PrivacyShieldPolicy.HeaderTapOutcome.NO_OP,
+                    -> Unit
+                }
+            },
+            modifier = Modifier.padding(end = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun HeaderSoundButtonSlot(
+    host: ViewerHost,
+    actionMinSize: Dp,
+    soundButtonVerticalInset: Dp,
+    onOpenSoundSheet: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voice = host.session.voice
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val activeSpeakers by voice.activeSpeakerCount.collectAsStateWithLifecycle()
+    val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+
+    val soundIndicator = resolveHeaderSoundIndicator(
+        audioSettings = audioSettings,
+        parcelAudioState = parcelAudioState,
+        voiceState = voiceState,
+        voiceMicMuted = voiceMicMuted,
+        voiceListenOnly = voiceListenOnly,
+        voiceModeratorMuted = voiceModeratorMuted,
+        voicePttEnabled = voicePttEnabled,
+        voicePttActive = voicePttActive,
+        activeCallLabel = activeCallLabel,
+    )
+    val soundStateLabel = when (soundIndicator.state) {
+        HeaderSoundState.ERROR -> stringResource(R.string.social_voice_pill_error)
+
+        HeaderSoundState.MASTER_MUTED -> stringResource(R.string.world_sound_world_audio_muted)
+
+        HeaderSoundState.VOICE_LIVE -> when {
+            voiceState == VoiceSessionState.CONNECTING -> stringResource(R.string.social_voice_pill_joining)
+            !activeCallLabel.isNullOrBlank() -> activeCallLabel.orEmpty()
+            voiceModeratorMuted -> stringResource(R.string.social_voice_pill_mod_muted)
+            voiceListenOnly -> stringResource(R.string.social_voice_pill_listen_only)
+            voicePttEnabled && !voicePttActive -> stringResource(R.string.social_voice_pill_ptt)
+            activeSpeakers > 0 -> stringResource(R.string.social_voice_pill_live_count, activeSpeakers)
+            voiceMicMuted -> stringResource(R.string.social_voice_pill_muted)
+            else -> stringResource(R.string.social_voice_pill_live)
+        }
+
+        HeaderSoundState.MUSIC_ACTIVE -> stringResource(R.string.parcel_audio_bar_badge_live)
+
+        HeaderSoundState.IDLE -> stringResource(R.string.social_voice_pill_idle)
+    }
+    val soundCd = stringResource(R.string.shell_login_sound)
+    val soundContainerColor = resolveHeaderSoundContainerColor(
+        state = soundIndicator.state,
+        look = look,
+        colorScheme = cs,
+    )
+    val soundBorderColor = when (soundIndicator.state) {
+        HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
+        HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.primary
+        HeaderSoundState.IDLE -> cs.outlineVariant
+    }
+    val soundIconTint = when (soundIndicator.state) {
+        HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.onErrorContainer
+        HeaderSoundState.VOICE_LIVE, HeaderSoundState.MUSIC_ACTIVE -> cs.onPrimaryContainer
+        HeaderSoundState.IDLE -> cs.onSurfaceVariant
+    }
+    val layout = LocalLinkpointLayout.current
+    val soundShape = look.buttonShape
+    val soundInteractionSource = remember { MutableInteractionSource() }
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val soundBevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = soundInteractionSource,
+        selectedOrChecked = soundIndicator.isActiveSunken,
+    )
+    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+        soundInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    CompositionLocalProvider(LocalFocusRingShape provides soundShape) {
+        Box(
+            modifier =
+            Modifier
+                .padding(end = 2.dp)
+                .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
+                .minimumInteractiveComponentSize()
+                .themedAudioClickable(
+                    interactionSource = soundInteractionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    sound = null, // ui-audio-quiet: opening sound sheet emits modal transition audio
+                    onClick = onOpenSoundSheet,
+                ).semantics(mergeDescendants = true) {
+                    contentDescription = soundCd
+                    stateDescription = soundStateLabel
+                }.testTag("topbar_sound_button")
+                .then(
+                    if (soundButtonVerticalInset > 0.dp) {
+                        Modifier.padding(vertical = soundButtonVerticalInset)
+                    } else {
+                        Modifier
+                    },
+                )
+                .clip(soundShape)
+                .background(soundContainerColor, soundShape)
+                .then(
+                    when {
+                        isRetroBevel -> Modifier.retroBevelChrome(
+                            look = look,
+                            polarity = soundBevelPolarity,
+                        )
+
+                        isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                            cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                            raised = !(soundIndicator.isActiveSunken || isSkeuomorphPressed),
+                            drawRim = true,
+                            rimColor = if (soundIndicator.state == HeaderSoundState.IDLE) null else soundBorderColor,
+                        )
+
+                        else -> Modifier.themedBorder(
+                            border = look.borderStroke(soundBorderColor),
+                            shape = soundShape,
+                        )
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = soundIndicator.icon,
+                contentDescription = null,
+                tint = soundIconTint,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HeaderAccountHubSheet(
+    host: ViewerHost?,
+    balance: String,
+    showBalance: Boolean,
+    showAppearance: Boolean,
+    headerIdentity: HeaderAccountIdentity,
+    presenceStatus: PresenceStatus,
+    presenceStatusLabel: String,
+    presenceDotColor: Color,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    reportDisconnected: (String) -> Unit,
+    rootContext: android.content.Context,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    resolvedSnack: SnackbarHostState?,
+    effectiveOnOpenSettings: (() -> Unit)?,
+    onOpenBalance: () -> Unit,
+    onOpenMyProfile: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    onDismiss: () -> Unit,
+    onShowPresenceDialog: () -> Unit,
+    onShowAltSwitcher: () -> Unit,
+    onShowLogoutConfirm: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val residentName = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident)
+    val gridLabel =
+        if (host != null) {
+            val customGrids by host.customGrids.collectAsStateWithLifecycle()
+            Grid.byKey(host.prefs.gridKey, customGrids).label
+        } else {
+            "—"
+        }
+    val companionAlts = if (host != null) {
+        host.companionAlts.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    val savedAccounts = if (host != null) {
+        host.savedAccounts.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    val activeAccountRoleBadge = headerIdentity.roleBadge
+    val activeAccountAccentPreset = headerIdentity.accentPreset
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = residentName,
+        subtitle = if (activeAccountRoleBadge != null) {
+            "$activeAccountRoleBadge · $gridLabel · $presenceStatusLabel · $balance"
+        } else {
+            "$gridLabel · $presenceStatusLabel · $balance"
+        },
+        leadingHeaderContent = {
+            val sheetAccentColor = activeAccountAccentPreset?.let { preset ->
+                rememberResolvedAccountAccentColor(accent = preset, surfaceColor = cs.surfaceContainerLow)
+            }
+            AccountAvatarWithPresenceDot(
+                accentColor = sheetAccentColor,
+                defaultIconTint = cs.primary,
+                presenceDotColor = presenceDotColor,
+                presenceDotBorderColor = cs.surfaceContainerLow,
+                presenceDotSize = 11.dp,
+                iconSize = 38.dp,
+                contentDescription = null,
+            )
+        },
+        headerActions = {
+            ThemedButton(
+                onClick = {
+                    onDismiss()
+                    onOpenMyProfile()
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("topbar_my_profile_button"),
+                variant = ThemedButtonVariant.TONAL,
+            ) {
+                Text(stringResource(R.string.shell_root_my_profile))
+            }
+        },
+        sheetState = sheetState,
+        paneTitleText = residentName,
+        scrollableBody = true,
+        compactHeightScrollAdaptive = false,
+        modifier = Modifier.testTag("account_hub_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            // Consolidated Global Actions: L$ Balance & Appearance
+            if (showBalance || showAppearance) {
+                ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
+                    containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (showBalance) {
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.System.Wallet,
+                                        contentDescription = null,
+                                        tint = contentCs.primary,
+                                    )
+                                },
+                                headlineContent = { Text(balance) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.dest_transactions_subtitle))
+                                },
+                                modifier = Modifier.testTag("account_hub_balance_button"),
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                                playInteractionSound = false, // ui-audio-quiet: opening balance dialog emits modal transition audio
+                                onClick = {
+                                    onDismiss()
+                                    onOpenBalance()
+                                },
+                            )
+                        }
+                        if (showBalance && showAppearance) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                        }
+                        if (showAppearance) {
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.System.ThemeStudio,
+                                        contentDescription = null,
+                                        tint = contentCs.primary,
+                                    )
+                                },
+                                headlineContent = { Text(stringResource(R.string.shell_root_theme_and_layout)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.more_settings_label))
+                                },
+                                modifier = Modifier.testTag("account_hub_appearance_button"),
+                                role = Role.Button,
+                                playInteractionSound = false, // ui-audio-quiet: opening appearance sheet emits modal transition audio
+                                onClick = {
+                                    onDismiss()
+                                    onOpenAppearance()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Presence Quick-Switch Strip
+            if (host != null) {
+                AdaptiveCompactEntityHeader(
+                    title = {
+                        ThemedSectionTitle(stringResource(R.string.automation_step_presence))
+                    },
+                    trailing = {
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                onShowPresenceDialog()
+                            },
+                            modifier = Modifier.testTag("account_hub_autoreply_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                            Text(stringResource(R.string.shell_root_auto_reply))
+                        }
+                    },
+                )
+                FlowRow(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    PresenceStatus.entries.forEach { st ->
+                        ThemedChip(
+                            label = st.localizedShortLabel(),
+                            icon = st.icon(),
+                            selected = presenceStatus == st,
+                            role = Role.RadioButton,
+                            onClick = { host.setPresenceStatus(st) },
+                            modifier = Modifier.testTag("account_hub_presence_${st.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                // Pocket 3D-Off quick toggle (<= 2 taps from any foreground tab)
+                val accountHubPocketMode by host.pocketModeEnabled.collectAsStateWithLifecycle()
+                ThemedSwitchRow(
+                    title = stringResource(R.string.pocket_mode_quick_prefs_title),
+                    summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                    checked = accountHubPocketMode,
+                    onCheckedChange = host::setPocketModeEnabled,
+                    modifier = Modifier.testTag("account_hub_pocket_mode_switch"),
+                )
+
+                // Guest Handoff Mode quick entry (<= 2 taps from any foreground tab)
+                val guestUnavailableNotice = stringResource(R.string.guest_handoff_unavailable_notice)
+                ThemedButton(
+                    onClick = {
+                        val currentCapability = BiometricGate.capability(rootContext)
+                        onDismiss()
+                        when (host.enterGuestHandoffMode(currentCapability)) {
+                            GuestHandoffEntryResult.Entered -> Unit
+
+                            is GuestHandoffEntryResult.BlockedUnavailable -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack?.showSnackbar(guestUnavailableNotice)
+                                }
+                            }
+                        }
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("account_hub_guest_handoff_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(
+                        text = stringResource(R.string.guest_handoff_start_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Teleport History (only shown when Back/Forward is available)
+                val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
+                if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
+                    ThemedSectionTitle(stringResource(R.string.shell_root_teleport_history))
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = reportDisconnected,
+                                ) {
+                                    val _ = host.session.teleportBack()
+                                }
+                            },
+                            enabled = isConnected && teleportHistory.canGoBack,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("topbar_teleport_back_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Icon(
+                                LinkpointIcons.Nav.Back,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                            Text(stringResource(R.string.shell_root_tp_back))
+                        }
+                        ThemedButton(
+                            onClick = {
+                                onDismiss()
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = reportDisconnected,
+                                ) {
+                                    val _ = host.session.teleportForward()
+                                }
+                            },
+                            enabled = isConnected && teleportHistory.canGoForward,
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("topbar_teleport_forward_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.shell_root_tp_forward))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                            Icon(
+                                LinkpointIcons.Nav.Forward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Switch Alt & Quick Actions
+                ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
+                    containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SafeListItem(
+                            leadingContent = {
+                                Icon(
+                                    LinkpointIcons.Avatar.AccountCircle,
+                                    contentDescription = null,
+                                    tint = contentCs.primary,
+                                )
+                            },
+                            headlineContent = { Text(stringResource(R.string.shell_root_switch_alt_account)) },
+                            supportingContent = {
+                                Text(
+                                    if (savedAccounts.size > 1) {
+                                        pluralStringResource(
+                                            R.plurals.shell_root_saved_accounts_ready,
+                                            savedAccounts.size,
+                                            savedAccounts.size,
+                                        )
+                                    } else {
+                                        stringResource(R.string.shell_root_manage_saved_accounts)
+                                    },
+                                )
+                            },
+                            modifier = Modifier.testTag("topbar_alt_switcher_button"),
+                            role = Role.Button,
+                            onClick = {
+                                onDismiss()
+                                onShowAltSwitcher()
+                            },
+                        )
+                        if (companionAlts.isNotEmpty()) {
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            SafeListItem(
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Nav.FriendsGroups,
+                                        contentDescription = null,
+                                        tint = contentCs.primary,
+                                    )
+                                },
+                                headlineContent = { Text(stringResource(R.string.alt_monitor_title)) },
+                                supportingContent = {
+                                    Text(
+                                        stringResource(R.string.alt_monitor_topbar_badge_cd),
+                                    )
+                                },
+                                trailingContent = {
+                                    CompanionAltAccentDotsRow(
+                                        companionAlts = companionAlts,
+                                        savedAccounts = savedAccounts,
+                                        surfaceColor = contentCs.surfaceContainerLow,
+                                    )
+                                },
+                                modifier = Modifier.testTag("account_hub_alt_monitor_button"),
+                                role = Role.Button,
+                                onClick = {
+                                    onDismiss()
+                                    host.openAltMonitorSheet()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (effectiveOnOpenSettings != null) {
+                AccountHubSettingsRecoveryCard(
+                    onClick = {
+                        onDismiss()
+                        effectiveOnOpenSettings()
+                    },
+                )
+            }
+
+            ThemedHorizontalDivider()
+
+            // Separated safe Log Out footer (never accidentally tapped next to Theme)
+            ThemedButton(
+                onClick = {
+                    onDismiss()
+                    onShowLogoutConfirm()
+                },
+                border = LocalLinkpointLook.current.borderStroke(contentCs.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("topbar_logout_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.System.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(stringResource(R.string.shell_root_log_out))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderAltMonitorHost(
+    host: ViewerHost,
+    rootContext: android.content.Context,
+    onManageAlts: () -> Unit,
+) {
+    val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsStateWithLifecycle()
+    AltMonitorBottomSheet(
+        host = host,
+        onManageAlts = onManageAlts,
+        onPromoteAlt = { profile ->
+            val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+            val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                enabled = biometricUnlockEnabled,
+                hasSavedCredential = hasSavedPwd,
+                capability = BiometricGate.capability(rootContext),
+            )
+            when (decision) {
+                GateDecision.AllowDirectly,
+                is GateDecision.FallbackUnavailable,
+                -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
+
+                GateDecision.BlockedByGuestHandoff -> Unit
+
+                GateDecision.RequirePrompt -> {
+                    BiometricGate.authenticate(
+                        context = rootContext,
+                        title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                        subtitle = rootContext.getString(
+                            R.string.social_alt_switch_biometric_subtitle,
+                            profile.residentName,
+                        ),
+                    ) { authResult ->
+                        when (authResult) {
+                            BiometricAuthResult.Succeeded,
+                            is BiometricAuthResult.NotAvailable,
+                            -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
+
+                            BiometricAuthResult.Cancelled,
+                            is BiometricAuthResult.Failed,
+                            -> Unit
+                        }
+                    }
+                }
+            }
+        },
+        onReconnectAlt = { profile, onResult ->
+            val hasSavedPwd = host.prefs.hasSavedPassword(profile.gridKey, profile.residentName)
+            val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                enabled = biometricUnlockEnabled,
+                hasSavedCredential = hasSavedPwd,
+                capability = BiometricGate.capability(rootContext),
+            )
+            when (decision) {
+                GateDecision.AllowDirectly,
+                is GateDecision.FallbackUnavailable,
+                -> onResult(host.reconnectCompanionAccount(profile))
+
+                GateDecision.BlockedByGuestHandoff -> Unit
+
+                GateDecision.RequirePrompt -> {
+                    BiometricGate.authenticate(
+                        context = rootContext,
+                        title = rootContext.getString(R.string.social_alt_switch_biometric_title),
+                        subtitle = rootContext.getString(
+                            R.string.social_alt_switch_biometric_subtitle,
+                            profile.residentName,
+                        ),
+                    ) { authResult ->
+                        when (authResult) {
+                            BiometricAuthResult.Succeeded,
+                            is BiometricAuthResult.NotAvailable,
+                            -> onResult(host.reconnectCompanionAccount(profile))
+
+                            BiometricAuthResult.Cancelled,
+                            is BiometricAuthResult.Failed,
+                            -> Unit
+                        }
+                    }
+                }
+            }
+        },
+        onDismiss = host::closeAltMonitorSheet,
+    )
 }
 
 internal fun resolveHeaderSoundContainerColor(
