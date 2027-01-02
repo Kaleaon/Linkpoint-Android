@@ -2,6 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -33,7 +35,13 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownSelectorBorder
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -471,5 +479,152 @@ class RegionRestartEvacuationComposeRobolectricTest {
             },
         )
         val _ = composeRule.onNodeWithTag("notif_region_restart_countdown").assertIsDisplayed()
+    }
+
+    @Test
+    fun swissGridLandmarkPickerKeepsNeutralFillAndFourSidedOutlineWithoutTopOnlyRule() {
+        val landmarks = listOf(
+            RegionRestartLandmarkOption(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Bay City Harbor",
+                isFavorite = true,
+            ),
+            RegionRestartLandmarkOption(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Ahern Courtyard",
+                isFavorite = false,
+            ),
+        )
+        lateinit var capturedLook: ResolvedLook
+        lateinit var capturedCs: ColorScheme
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.SWISS) {
+                capturedLook = LocalLinkpointLook.current
+                capturedCs = MaterialTheme.colorScheme
+                RegionRestartEvacuationSheet(
+                    record = sampleRestartRecord("alert:restart:swiss"),
+                    restartState = RegionRestartState(
+                        regionName = "Caledon Oxbridge",
+                        restartAtMs = 1_000_000L + 180_000L,
+                        rawMessage = "This region will restart for rolling maintenance.",
+                        notificationId = "alert:restart:swiss",
+                        updatedAtMs = 1_000_000L,
+                    ),
+                    landmarks = landmarks,
+                    onTeleportToLandmark = {},
+                    onTeleportHome = {},
+                    onStay = {},
+                    onDismiss = {},
+                    nowMsProvider = { 1_000_000L },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val selectorNode = composeRule.onNodeWithTag("region_restart_landmark_selector")
+        val _ = selectorNode.performScrollTo().assertIsDisplayed()
+
+        // Collapsed state: neutral fill + 4-sided unfocused outline, no top-only rule.
+        val collapsedSemantics = selectorNode.fetchSemanticsNode()
+        assertTrue(
+            "Swiss Grid landmark picker collapsed must keep surfaceContainerLowest fill",
+            collapsedSemantics.observedBackgroundColors().contains(capturedCs.surfaceContainerLowest),
+        )
+        val collapsedBorder = requireNotNull(resolveThemedDropdownSelectorBorder(look = capturedLook, expanded = false))
+        assertEquals(
+            "Swiss Grid landmark picker collapsed must draw 4-sided unfocused border",
+            listOf(ObservedBorder(width = collapsedBorder.width, color = capturedLook.inputUnfocusedBorder, shape = capturedLook.inputShape)),
+            collapsedSemantics.observedBorders(),
+        )
+
+        val (collapsedStyle, collapsedPolicy) = resolveThemedSurfacePolicy(
+            look = capturedLook,
+            colorScheme = capturedCs,
+            glassEnabled = false,
+            role = ThemedSurfaceRole.TILE,
+            shape = capturedLook.inputShape,
+            containerColor = capturedCs.surfaceContainerLowest,
+            border = collapsedBorder,
+            allowRuleBorderRouting = false,
+            allowNeutralCardFillNormalization = false,
+        )
+        val collapsedRule = resolveThemedSurfaceRuleStyle(
+            look = capturedLook,
+            role = ThemedSurfaceRole.TILE,
+            useDefaultBorder = true,
+            border = collapsedBorder,
+            borderColor = null,
+            containerColor = capturedCs.surfaceContainerLowest,
+            colorScheme = capturedCs,
+            allowRuleBorderRouting = false,
+        )
+        assertEquals(capturedCs.surfaceContainerLowest, collapsedStyle.containerColor)
+        assertEquals(collapsedBorder, collapsedPolicy.surfaceBorder)
+        assertEquals(0.dp, collapsedRule.topRuleWidth)
+        assertEquals(0.dp, collapsedRule.bottomRuleWidth)
+
+        // Expanded state: neutral fill + 4-sided focused outline.
+        val _ = selectorNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val expandedSemantics = selectorNode.fetchSemanticsNode()
+        val expandedBorder = requireNotNull(resolveThemedDropdownSelectorBorder(look = capturedLook, expanded = true))
+        assertTrue(
+            "Swiss Grid landmark picker expanded must keep surfaceContainerLowest fill",
+            expandedSemantics.observedBackgroundColors().contains(capturedCs.surfaceContainerLowest),
+        )
+        assertEquals(
+            "Swiss Grid landmark picker expanded must draw 4-sided focused border",
+            listOf(ObservedBorder(width = expandedBorder.width, color = capturedLook.inputFocusedBorder, shape = capturedLook.inputShape)),
+            expandedSemantics.observedBorders(),
+        )
+    }
+
+    @Test
+    fun tonalLandmarkPickerStaysBorderlessWhenNotHighContrast() {
+        val landmarks = listOf(
+            RegionRestartLandmarkOption(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Bay City Harbor",
+                isFavorite = true,
+            ),
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                RegionRestartEvacuationSheet(
+                    record = sampleRestartRecord("alert:restart:tonal"),
+                    restartState = RegionRestartState(
+                        regionName = "Caledon Oxbridge",
+                        restartAtMs = 1_000_000L + 180_000L,
+                        rawMessage = "This region will restart for rolling maintenance.",
+                        notificationId = "alert:restart:tonal",
+                        updatedAtMs = 1_000_000L,
+                    ),
+                    landmarks = landmarks,
+                    onTeleportToLandmark = {},
+                    onTeleportHome = {},
+                    onStay = {},
+                    onDismiss = {},
+                    nowMsProvider = { 1_000_000L },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val selectorNode = composeRule.onNodeWithTag("region_restart_landmark_selector")
+        val _ = selectorNode.performScrollTo().assertIsDisplayed()
+        assertTrue(
+            "Material tonal landmark picker must stay borderless when collapsed",
+            selectorNode.fetchSemanticsNode().observedBorders().isEmpty(),
+        )
+        val _ = selectorNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(
+            "Material tonal landmark picker must stay borderless when expanded",
+            selectorNode.fetchSemanticsNode().observedBorders().isEmpty(),
+        )
     }
 }
