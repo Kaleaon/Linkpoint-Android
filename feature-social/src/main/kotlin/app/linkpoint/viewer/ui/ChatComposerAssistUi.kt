@@ -26,7 +26,10 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
@@ -531,6 +534,7 @@ fun rememberChatComposerAssistController(
             focusManager = focusManager,
             canRecallPrevious = canRecallPrevious,
             canRecallNext = canRecallNext,
+            onSelectMention = onSelectMention,
             onSelectEmoji = onSelectEmoji,
             onSelectGestureTrigger = onSelectGestureTrigger,
             onSelectSlashCommand = onSelectSlashCommand,
@@ -589,6 +593,7 @@ private fun dispatchChatComposerPreviewKeyEvent(
     focusManager: FocusManager,
     canRecallPrevious: Boolean,
     canRecallNext: Boolean,
+    onSelectMention: (MentionCandidate) -> Unit,
     onSelectEmoji: (EmojiEntry) -> Unit,
     onSelectGestureTrigger: (GestureTriggerSuggestion) -> Unit,
     onSelectSlashCommand: (ChatSlashCommandSuggestion) -> Unit,
@@ -596,6 +601,18 @@ private fun dispatchChatComposerPreviewKeyEvent(
     onRecallNext: () -> Unit,
 ): Boolean = if (keyEvent.type != KeyEventType.KeyDown) {
     false
+} else if (
+    mentionSuggestions.isNotEmpty() &&
+    fieldValue.composition == null &&
+    !keyEvent.isShiftPressed &&
+    !keyEvent.isCtrlPressed &&
+    !keyEvent.isAltPressed &&
+    !keyEvent.isMetaPressed &&
+    (keyEvent.key == Key.Tab || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
+) {
+    dispatchAudio(UiInteractionSound.SELECTION_TICK)
+    onSelectMention(mentionSuggestions.first())
+    true
 } else if (
     mentionSuggestions.isEmpty() &&
     emojiSuggestions.isNotEmpty() &&
