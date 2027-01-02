@@ -250,6 +250,9 @@
     <string name="world_build_floorplan_auto_partition">大きな間取り図を複数のリンクセットに自動分割</string>
     <string name="world_build_floorplan_budget_summary">プリム: %1$d · 土地インパクト: ~%2$d · リンクセット: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D間取り図描画キャンバス</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="other">%1$sツール、壁%2$d枚、グリッド%3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">天井スラブを含める</string>
     <string name="world_build_floorplan_clear">クリア</string>
     <string name="world_build_floorplan_dimensions_summary">面積: %1$sm × %2$sm · 最大スパン: %3$sm (上限 %4$dm)</string>
@@ -293,7 +296,13 @@
     <string name="world_build_floorplan_tool_window">窓</string>
     <string name="world_build_floorplan_undo">元に戻す</string>
     <string name="world_build_floorplan_wall_height">高さ %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">壁の高さを低くする</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">壁の高さを高くする</string>
     <string name="world_build_floorplan_wall_thickness">厚さ %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">壁の厚さを薄くする</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">壁の厚さを厚くする</string>
+    <string name="world_build_floorplan_zoom_in_cd">間取り図を拡大</string>
+    <string name="world_build_floorplan_zoom_out_cd">間取り図を縮小</string>
     <string name="world_build_foliage_grass">草</string>
     <string name="world_build_foliage_grass_catalog_hint">6 種類の草またはランダム</string>
     <string name="world_build_foliage_rez_grass">草をレズ (%1$s)</string>

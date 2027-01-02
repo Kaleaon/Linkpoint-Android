@@ -1551,6 +1551,7 @@
     <string name="im_merchant_templates_new_heading">New reply template</string>
     <string name="im_merchant_templates_toggle_cd">Toggle merchant reply templates</string>
     <string name="im_merchant_templates_update_action">Save changes</string>
+    <string name="im_offline_recipient_banner">%1$s is offline. Messages will be stored for later delivery (up to 25 offline messages).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Skipped %1$d image larger than %2$d MB.</item>
         <item quantity="other">Skipped %1$d images larger than %2$d MB.</item>
@@ -4328,6 +4329,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Updated parcel auto-return timer (confirmed by simulator).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Enter 0 or a positive number of minutes.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar Privacy</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Everyone on the parcel can play gesture and attachment sounds.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Only group members can play gesture and attachment sounds.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar gesture and attachment sounds are muted on this parcel.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Everyone</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Group</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Off</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">This region does not support parcel avatar sound limits.</string>
     <string name="settings_parcel_admin_ban_duration_always">Always</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Permanent ban until manually removed</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expired</string>

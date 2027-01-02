@@ -1545,6 +1545,7 @@
     <string name="im_merchant_templates_new_heading">Neue Antwortvorlage</string>
     <string name="im_merchant_templates_toggle_cd">Händler-Antwortvorlagen umschalten</string>
     <string name="im_merchant_templates_update_action">Änderungen speichern</string>
+    <string name="im_offline_recipient_banner">%1$s ist offline. Nachrichten werden für die spätere Zustellung gespeichert (bis zu 25 Offline-Nachrichten).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">%1$d Bild über %2$d MB wurde übersprungen.</item>
         <item quantity="other">%1$d Bilder über %2$d MB wurden übersprungen.</item>
@@ -4312,6 +4313,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Alle auf der Parzelle können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Nur Gruppenmitglieder können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar-Gesten- und Anhänge-Sounds sind auf dieser Parzelle stummgeschaltet.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Alle</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Gruppe</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Aus</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar-Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Diese Region unterstützt keine Avatar-Sound-Beschränkungen für Parzellen.</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
