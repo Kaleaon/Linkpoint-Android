@@ -86,6 +86,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
@@ -824,7 +825,7 @@ fun TransactionsScreen(
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(
-                                    ctx.getString(R.string.picker_file_unavailable),
+                                    ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable),
                                     isError = true,
                                 )
                             }
@@ -878,7 +879,7 @@ fun TransactionsScreen(
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(
-                                    ctx.getString(R.string.picker_file_unavailable),
+                                    ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable),
                                     isError = true,
                                 )
                             }
