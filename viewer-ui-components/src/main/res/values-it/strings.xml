@@ -3343,6 +3343,8 @@
     <string name="social_profile_display_name_empty_error">Il nome visualizzato non può essere vuoto.</string>
     <string name="social_profile_display_name_input_label">Nome visualizzato (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Il nome visualizzato non può contenere interruzioni di riga o caratteri di controllo.</string>
+    <string name="social_profile_display_name_reset">Ripristina</string>
+    <string name="social_profile_display_name_resetting">Ripristino…</string>
     <string name="social_profile_display_name_save">Aggiorna nome</string>
     <string name="social_profile_display_name_saving">Aggiornamento…</string>
     <string name="social_profile_display_name_too_long_error">Il nome visualizzato deve avere al massimo 31 caratteri.</string>

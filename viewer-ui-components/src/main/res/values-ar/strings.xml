@@ -3724,6 +3724,8 @@
     <string name="social_profile_display_name_empty_error">لا يمكن أن يكون اسم التلاعب فارغاً</string>
     <string name="social_profile_display_name_input_label">الاسم المصور (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">لا يمكن أن يحتوي اسم التلاعب على كسر خط أو شخصيات السيطرة.</string>
+    <string name="social_profile_display_name_reset">إعادة تعيين</string>
+    <string name="social_profile_display_name_resetting">جارٍ إعادة التعيين…</string>
     <string name="social_profile_display_name_save">آخر اسم</string>
     <string name="social_profile_display_name_saving">جارٍ التحديث…</string>
     <string name="social_profile_display_name_too_long_error">يجب أن يكون اسم التلاعب 31 شخصية أو أقل.</string>

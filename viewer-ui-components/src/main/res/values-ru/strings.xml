@@ -3470,6 +3470,8 @@
     <string name="social_profile_display_name_empty_error">Отображаемое имя не может быть пустым.</string>
     <string name="social_profile_display_name_input_label">Отображаемое имя (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Отображаемое имя не может содержать переносы строк или управляющие символы.</string>
+    <string name="social_profile_display_name_reset">Сбросить</string>
+    <string name="social_profile_display_name_resetting">Сброс…</string>
     <string name="social_profile_display_name_save">Обновить имя</string>
     <string name="social_profile_display_name_saving">Обновление…</string>
     <string name="social_profile_display_name_too_long_error">Отображаемое имя должно содержать не более 31 символа.</string>
