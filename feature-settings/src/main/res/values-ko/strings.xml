@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">높음-최고</string>
     <string name="settings_graphics_preset_low_mid">낮음-보통</string>
     <string name="settings_graphics_preset_mid_high">보통-높음</string>
+    <string name="settings_graphics_preset_scope_all">전체</string>
+    <string name="settings_graphics_preset_scope_avatar_only">아바타만</string>
+    <string name="settings_graphics_preset_scope_summary_all">프리셋 슬라이더와 칩이 월드, 부하 우선순위, 아바타 설정을 모두 함께 적용합니다.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">프리셋 슬라이더와 칩이 아바타 설정만 업데이트하고 월드 품질과 부하 우선순위는 유지합니다.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">프리셋 슬라이더와 칩이 월드 품질과 부하 우선순위만 업데이트하고 사용자 지정 아바타 설정은 유지합니다.</string>
+    <string name="settings_graphics_preset_scope_title">프리셋 적용 범위</string>
+    <string name="settings_graphics_preset_scope_world_only">월드만</string>
     <string name="settings_graphics_preset_texture_cap_notice">이 기기에서는 텍스처가 %1$dpx로 계속 제한됩니다.</string>
     <string name="settings_graphics_preset_ultra">최고</string>
     <string name="settings_graphics_progressive_avatar_summary">월드 배경보다 내 아바타, 주변 주민 및 착용 부착물을 먼저 스트리밍합니다</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">텔레메트리 표시 수준</string>
     <string name="settings_graphics_vram_budget_label">GPU 텍스처 메모리 (VRAM 한도)</string>
     <string name="settings_graphics_vram_budget_summary">디코딩된 GPU 텍스처 메모리를 LRU 방식으로 관리해 부드러운 모바일 성능을 유지합니다</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">월드 설정이 %1$s 프리셋과 다릅니다.</string>
+    <string name="settings_graphics_world_differs_from_tier">월드 설정이 %1$s 단계와 다릅니다.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Android 화면 고정 없이 Linkpoint를 게스트 모드로 잠급니다.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">게스트 모드 활성화 시 Android 화면 고정을 시작하고 인증 해제 시 종료합니다.</string>
     <string name="settings_guest_handoff_screen_pinning_title">게스트 모드 중 화면 고정</string>
@@ -1241,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_accessibility">화면 접근성 밀도 컴팩트 큰 글꼴 플로팅 창 데스크톱 동작 줄이기 글자 크기</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 계정 이메일 로그인</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리 아바타 복잡도 임포스터 프리셋 발열 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">오버레이 레이아웃 크기 여백 안전 영역</string>
     <string name="settings_search_keywords_keyword_alerts">키워드 알림 채팅 강조 멘션 소리 감시</string>

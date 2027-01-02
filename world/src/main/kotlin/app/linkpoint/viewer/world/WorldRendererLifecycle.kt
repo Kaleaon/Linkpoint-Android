@@ -414,13 +414,33 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
         // A positive resize can follow a failed native creation or deferred hot-unplug.
         // It must not resurrect readiness when this target has no active/queued SwapChain.
         if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
+            val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+                previousWidth = externalViewportWidth,
+                previousHeight = externalViewportHeight,
+                nextWidth = 0,
+                nextHeight = 0,
+            )
             externalViewportWidth = 0
             externalViewportHeight = 0
+            if (sizeChanged) {
+                sunShadowsDirty = true
+                lastEnv = 0L
+            }
             onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
             return
         }
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = width,
+            nextHeight = height,
+        )
         externalViewportWidth = width
         externalViewportHeight = height
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         if (externalDisplayOnlyMode) {
             syncMonoOffscreenTargetSize(width, height)
             displayPowerMonitor.updateDisplay(externalDisplay ?: externalSurfaceView?.display)
@@ -432,8 +452,18 @@ internal fun WorldRenderer.createExternalSurfaceCallback(): SurfaceHolder.Callba
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+        val sizeChanged = shouldInvalidateViewportEnvironmentAndShadows(
+            previousWidth = externalViewportWidth,
+            previousHeight = externalViewportHeight,
+            nextWidth = 0,
+            nextHeight = 0,
+        )
         externalViewportWidth = 0
         externalViewportHeight = 0
+        if (sizeChanged) {
+            sunShadowsDirty = true
+            lastEnv = 0L
+        }
         val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
         secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
         externalDisplayMirrorPacer.reset()

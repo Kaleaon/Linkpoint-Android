@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,8 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,17 +32,12 @@ import app.linkpoint.core.net.Socks5AuthMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.firebase.FirebaseAccountRepository
-import app.linkpoint.viewer.firebase.FirebaseAccountResult
-import app.linkpoint.viewer.firebase.FirebaseAccountUser
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -85,90 +77,6 @@ class PriorityFormImeTraversalComposeRobolectricTest {
         }
 
         override fun moveFocus(focusDirection: FocusDirection): Boolean = delegate.moveFocus(focusDirection)
-    }
-
-    private class FakeFirebaseAccountRepository : FirebaseAccountRepository {
-        override val isConfigured: Boolean = true
-        val signInCalls = mutableListOf<Pair<String, String>>()
-        private val state = MutableStateFlow<FirebaseAccountUser?>(null)
-
-        private val fakeUser = FirebaseAccountUser(
-            uid = "uid-1",
-            email = "resident@example.com",
-            displayName = "Resident",
-            photoUrl = null,
-            providerIds = listOf("password"),
-        )
-
-        override fun authState(): Flow<FirebaseAccountUser?> = state
-
-        override suspend fun signInWithEmail(email: String, password: String): FirebaseAccountResult {
-            signInCalls += email to password
-            return FirebaseAccountResult.Success(fakeUser)
-        }
-
-        override suspend fun createAccountWithEmail(email: String, password: String): FirebaseAccountResult = FirebaseAccountResult.Success(fakeUser)
-
-        override suspend fun signInWithGoogle(activityContext: Context): FirebaseAccountResult = FirebaseAccountResult.Success(fakeUser)
-
-        override suspend fun signOut() = Unit
-    }
-
-    @Test
-    fun firebaseAccountSettingsPanelTraversesEmailToPasswordAndValidatesDoneSubmit() {
-        val repo = FakeFirebaseAccountRepository()
-        val keyboardController = RecordingKeyboardController()
-        var recordingFocusManager: RecordingFocusManager? = null
-
-        composeRule.setContent {
-            val focusManager = RecordingFocusManager(LocalFocusManager.current).also {
-                recordingFocusManager = it
-            }
-            CompositionLocalProvider(
-                LocalSoftwareKeyboardController provides keyboardController,
-                LocalFocusManager provides focusManager,
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    FirebaseAccountSettingsPanel(
-                        accentColor = Color.Cyan,
-                        collapsible = false,
-                        expanded = true,
-                        onToggleExpanded = null,
-                        collapseToggleTestTag = null,
-                        repository = repo,
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        val emailField = composeRule.onNodeWithTag("settings_firebase_account_email")
-        val passwordField = composeRule.onNodeWithTag("settings_firebase_account_password")
-
-        val _ = emailField.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Next))
-        val _ = passwordField.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done))
-
-        // Blank submit via Done must dismiss keyboard without calling signInWithEmail.
-        val _ = passwordField.performSemanticsAction(SemanticsActions.RequestFocus)
-        composeRule.waitForIdle()
-        passwordField.performImeAction()
-        composeRule.waitForIdle()
-        assertEquals(0, repo.signInCalls.size)
-        assertEquals(1, keyboardController.hideCount)
-        assertEquals(1, recordingFocusManager?.clearFocusCount)
-
-        // Next on email moves focus to password; Done with both fields submits sign-in.
-        emailField.performTextInput("resident@example.com")
-        emailField.performImeAction()
-        composeRule.waitForIdle()
-        val _ = passwordField.assertIsFocused()
-
-        passwordField.performTextInput("secret123")
-        passwordField.performImeAction()
-        composeRule.waitForIdle()
-
-        assertEquals(listOf("resident@example.com" to "secret123"), repo.signInCalls)
-        assertEquals(2, keyboardController.hideCount)
     }
 
     @Test

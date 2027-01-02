@@ -2455,6 +2455,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5倍–4.0倍</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">ワールドのプリムや地形とは独立してアバター装着品の glTF 2.0 PBR マテリアルを制御します。ベースカラーでは法線・ORM・発光マップを省略します。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">低スペック端末では無効化されています — アバターのアタッチメントには従来の Blinn-Phong マテリアルが使用されます。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">リグ付きアバターとAnimeshをFilamentの基本マテリアルでGPUスキニング処理</string>
@@ -2478,6 +2479,7 @@
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
     <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
     <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
+    <string name="settings_graphics_badge_low_battery">電池低下</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
@@ -2525,6 +2527,7 @@
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">制約デバイスではテクスチャメモリ保護のため %1$dpx に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">GPU ハードウェア制限により %1$dpx に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">低スペック端末では無効 — 標準の非PBRマテリアルと地形を使用中</string>
     <string name="settings_graphics_pbr_materials_summary_off">オフ — 標準の従来ディフューズマテリアルと地形を使用します</string>
     <string name="settings_graphics_pbr_materials_summary_on">有効 — glTF 2.0 PBRマテリアルとPBR地形レイヤーを描画します</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">%1$s で自動無効化（Vulkan 1.2以降が必要）— 標準の非PBRマテリアルと地形を使用中</string>

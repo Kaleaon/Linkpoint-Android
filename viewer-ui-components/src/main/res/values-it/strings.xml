@@ -2647,6 +2647,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controlla i materiali glTF 2.0 PBR sugli allegati avatar indipendentemente da prim e terreno del mondo. Colore base salta le mappe normale, ORM ed emissiva.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno disattivando le mappe PBR secondarie sugli avatar.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Disattivato sui dispositivi con risorse limitate — gli allegati dell’avatar usano materiali Blinn-Phong legacy.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La scalatura dinamica della risoluzione richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’illuminazione dinamica del cielo basata su immagini (IBL) richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatar con rig e Animesh calcolati su GPU tramite i materiali principali Filament</string>
@@ -2670,6 +2671,7 @@
     <string name="settings_graphics_badge_governor_conserve">Regolatore: Risparmio</string>
     <string name="settings_graphics_badge_hardware_limit">Limite hardware</string>
     <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
+    <string name="settings_graphics_badge_low_battery">Batteria scarica</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestito dalla modalità Gioco di Android (Batteria)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestito dal risparmio energetico di sistema</string>
@@ -2721,6 +2723,7 @@
     <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Limitato a %1$dpx sui dispositivi limitati per proteggere la memoria delle texture. La preferenza salvata viene mantenuta.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Limitato a %1$dpx dai limiti hardware della GPU. La preferenza salvata viene mantenuta.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Disattivato sui dispositivi con risorse limitate — usa materiali e terreno standard non-PBR</string>
     <string name="settings_graphics_pbr_materials_summary_off">Disattivato — usa materiali diffusi e terreno legacy standard</string>
     <string name="settings_graphics_pbr_materials_summary_on">Attivo — renderizza materiali glTF 2.0 PBR e livelli di terreno PBR</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Disattivato automaticamente su %1$s (richiede Vulkan 1.2+) — usa materiali e terreno standard non-PBR</string>

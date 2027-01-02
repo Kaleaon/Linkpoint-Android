@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
@@ -11,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -69,6 +69,11 @@ fun ClearcoatIridescencePackKey.referencesSourceTexture(sourceId: UUID): Boolean
     iridescenceTextureId == sourceId ||
     iridescenceThicknessTextureId == sourceId
 
+/** True when any non-null source texture in this key is a synthetic Local Texture UUID. */
+fun ClearcoatIridescencePackKey.referencesLocalTexture(): Boolean = (clearcoatTextureId != null && LocalTextureRegistry.isLocalTextureId(clearcoatTextureId)) ||
+    (iridescenceTextureId != null && LocalTextureRegistry.isLocalTextureId(iridescenceTextureId)) ||
+    (iridescenceThicknessTextureId != null && LocalTextureRegistry.isLocalTextureId(iridescenceThicknessTextureId))
+
 /**
  * Returns `true` when the active clearcoat / iridescence / iridescence-thickness UV transforms can
  * be represented by a single repeating packed tile (either all identical, or all axis-aligned
@@ -93,7 +98,7 @@ fun canPackClearcoatIridescenceTransforms(
         } else if (transform != first) {
             allEqual = false
         }
-        if (!isUnitPeriodicIridescenceTransform(transform)) {
+        if (!isUnitPeriodicTransform(transform)) {
             allPeriodic = false
         }
     }
@@ -103,14 +108,6 @@ fun canPackClearcoatIridescenceTransforms(
     inspect(iridescenceThicknessId, iridescenceThicknessTransform)
     return allEqual || allPeriodic
 }
-
-private fun isUnitPeriodicIridescenceTransform(transform: TextureTransform): Boolean = transform.rotation == 0f &&
-    transform.offsetU.isFinite() &&
-    transform.offsetV.isFinite() &&
-    transform.scaleU.isFinite() &&
-    transform.scaleV.isFinite() &&
-    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
 
 internal fun ClearcoatIridescencePackKey.hasUnsupportedTransforms(): Boolean = !canPackClearcoatIridescenceTransforms(
     clearcoatId = clearcoatTextureId,
@@ -369,7 +366,7 @@ fun packClearcoatIridescence(
         } else if (xform != firstTransform) {
             allEqual = false
         }
-        if (!isUnitPeriodicIridescenceTransform(xform)) {
+        if (!isUnitPeriodicTransform(xform)) {
             allPeriodic = false
         }
     }
@@ -468,12 +465,30 @@ fun packClearcoatIridescence(
                     outBytes[dst] = if (iridExact) {
                         irid.bytes[(y * outW + x) * irid.stride]
                     } else {
-                        sampleLinearBilinearChannel(irid, channelOffset = 0, u = iu, v = iv)
+                        sampleSplitPackBilinearChannel(
+                            src = irid.bytes,
+                            width = irid.width,
+                            height = irid.height,
+                            stride = irid.stride,
+                            channelOffset = 0,
+                            isTopDown = irid.isTopDown,
+                            u = iu,
+                            v = iv,
+                        )
                     }
                     outBytes[dst + 1] = if (thickExact) {
                         thick.bytes[(y * outW + x) * thick.stride + thickChannel]
                     } else {
-                        sampleLinearBilinearChannel(thick, channelOffset = thickChannel, u = tu, v = tv)
+                        sampleSplitPackBilinearChannel(
+                            src = thick.bytes,
+                            width = thick.width,
+                            height = thick.height,
+                            stride = thick.stride,
+                            channelOffset = thickChannel,
+                            isTopDown = thick.isTopDown,
+                            u = tu,
+                            v = tv,
+                        )
                     }
                 }
             }
@@ -550,18 +565,58 @@ fun packClearcoatIridescence(
                         outBytes[dst] = cc.bytes[idx]
                         outBytes[dst + 1] = cc.bytes[idx + ccGChannel]
                     } else {
-                        outBytes[dst] = sampleLinearBilinearChannel(cc, channelOffset = 0, u = cu, v = cv)
-                        outBytes[dst + 1] = sampleLinearBilinearChannel(cc, channelOffset = ccGChannel, u = cu, v = cv)
+                        outBytes[dst] = sampleSplitPackBilinearChannel(
+                            src = cc.bytes,
+                            width = cc.width,
+                            height = cc.height,
+                            stride = cc.stride,
+                            channelOffset = 0,
+                            isTopDown = cc.isTopDown,
+                            u = cu,
+                            v = cv,
+                        )
+                        outBytes[dst + 1] = sampleSplitPackBilinearChannel(
+                            src = cc.bytes,
+                            width = cc.width,
+                            height = cc.height,
+                            stride = cc.stride,
+                            channelOffset = ccGChannel,
+                            isTopDown = cc.isTopDown,
+                            u = cu,
+                            v = cv,
+                        )
                     }
                     outBytes[dst + 2] = when {
                         iridSource == null -> 0xFF.toByte()
+
                         iridExact -> iridSource.bytes[(y * outW + x) * iridSource.stride]
-                        else -> sampleLinearBilinearChannel(iridSource, channelOffset = 0, u = iu, v = iv)
+
+                        else -> sampleSplitPackBilinearChannel(
+                            src = iridSource.bytes,
+                            width = iridSource.width,
+                            height = iridSource.height,
+                            stride = iridSource.stride,
+                            channelOffset = 0,
+                            isTopDown = iridSource.isTopDown,
+                            u = iu,
+                            v = iv,
+                        )
                     }
                     outBytes[dst + 3] = when {
                         thickSource == null -> 0xFF.toByte()
+
                         thickExact -> thickSource.bytes[(y * outW + x) * thickSource.stride + thickGChannel]
-                        else -> sampleLinearBilinearChannel(thickSource, channelOffset = thickGChannel, u = tu, v = tv)
+
+                        else -> sampleSplitPackBilinearChannel(
+                            src = thickSource.bytes,
+                            width = thickSource.width,
+                            height = thickSource.height,
+                            stride = thickSource.stride,
+                            channelOffset = thickGChannel,
+                            isTopDown = thickSource.isTopDown,
+                            u = tu,
+                            v = tv,
+                        )
                     }
                 }
             }
@@ -650,40 +705,6 @@ private fun validateLinearSource(data: TextureData): LinearSourceImage? {
     )
 }
 
-private fun sampleLinearBilinearChannel(
-    src: LinearSourceImage,
-    channelOffset: Int,
-    u: Float,
-    v: Float,
-): Byte {
-    val wu = wrapUnitCoord(u)
-    val wv = wrapUnitCoord(v)
-    val vOriented = if (src.isTopDown) 1f - wv else wv
-    val fx = wu * src.width - 0.5f
-    val fy = vOriented * src.height - 0.5f
-    val x0i = floor(fx.toDouble()).toInt()
-    val y0i = floor(fy.toDouble()).toInt()
-    val tx = fx - x0i
-    val ty = fy - y0i
-    val x0 = Math.floorMod(x0i, src.width)
-    val x1 = Math.floorMod(x0i + 1, src.width)
-    val y0 = Math.floorMod(y0i, src.height)
-    val y1 = Math.floorMod(y0i + 1, src.height)
-
-    val c00 = src.bytes[(y0 * src.width + x0) * src.stride + channelOffset].toInt() and 0xFF
-    val c10 = src.bytes[(y0 * src.width + x1) * src.stride + channelOffset].toInt() and 0xFF
-    val c01 = src.bytes[(y1 * src.width + x0) * src.stride + channelOffset].toInt() and 0xFF
-    val c11 = src.bytes[(y1 * src.width + x1) * src.stride + channelOffset].toInt() and 0xFF
-
-    val w00 = (1f - tx) * (1f - ty)
-    val w10 = tx * (1f - ty)
-    val w01 = (1f - tx) * ty
-    val w11 = tx * ty
-
-    val blended = c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11
-    return blended.roundToInt().coerceIn(0, 255).toByte()
-}
-
 private fun buildLinearBoxMipChain(
     base: ByteArray,
     width: Int,
@@ -742,41 +763,25 @@ class ClearcoatIridescencePackCache(
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
     targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
     blockCompressor: TextureBlockCompressor? = null,
+) : PbrPackCacheBase<ClearcoatIridescencePackKey, PackedClearcoatIridescenceResult>(
+    maxEntries = maxEntries,
+    maxBytes = maxBytes,
+    workerScope = workerScope,
+    ownsScope = ownsScope,
+    workerPermitLimiter = workerPermitLimiter,
+    targetPixelFormat = targetPixelFormat,
+    blockCompressor = blockCompressor,
+    fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+    isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
+    referencesSourceTexture = { key, sourceId -> key.referencesSourceTexture(sourceId) },
+    referencesLocalTexture = { it.referencesLocalTexture() },
+    estimatedBytesOf = { it.estimatedBytes },
 ) {
-    private val compressionLock = Any()
-    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
-    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
-
-    private val delegate = AsyncSplitPackCache<ClearcoatIridescencePackKey, PackedClearcoatIridescenceResult>(
-        maxEntries = maxEntries,
-        maxBytes = maxBytes,
-        workerScope = workerScope,
-        ownsScope = ownsScope,
-        workerPermitLimiter = workerPermitLimiter,
-        isDisallowedKey = { it.hasDisallowedTextureId() || it.hasUnsupportedTransforms() },
-        estimatedBytesOf = { it.estimatedBytes },
-    )
-
-    val maxEntries: Int get() = delegate.maxEntries
-    val maxBytes: Long get() = delegate.maxBytes
-    val maxConcurrentWorkers: Int get() = delegate.maxConcurrentWorkers
-    val readyGeneration: Long get() = delegate.readyGeneration
-    val size: Int get() = delegate.size
-    val totalBytes: Long get() = delegate.totalBytes
-    internal val pendingJobCount: Int get() = delegate.pendingJobCount
-
-    fun get(key: ClearcoatIridescencePackKey): PackedClearcoatIridescenceResult? = delegate.get(key)
-
-    fun put(
-        key: ClearcoatIridescencePackKey,
-        result: PackedClearcoatIridescenceResult,
-    ): List<ClearcoatIridescencePackKey> = delegate.put(key, result)
-
-    fun getOrEnqueue(
+    override fun getOrEnqueue(
         key: ClearcoatIridescencePackKey,
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
-        onReady: ((ClearcoatIridescencePackKey) -> Unit)? = null,
-    ): PackedClearcoatIridescenceResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
+        onReady: ((ClearcoatIridescencePackKey) -> Unit)?,
+    ): PackedClearcoatIridescenceResult? = enqueueOrGet(key = key, onReady = onReady) { k ->
         val fetched = HashMap<UUID, TextureData>(3)
         suspend fun fetchCached(id: UUID?): TextureData? {
             if (id == null) return null
@@ -787,23 +792,21 @@ class ClearcoatIridescencePackCache(
         }
 
         val ccData = if (k.clearcoatTextureId != null) {
-            fetchCached(k.clearcoatTextureId) ?: return@getOrEnqueue null
+            fetchCached(k.clearcoatTextureId) ?: return@enqueueOrGet null
         } else {
             null
         }
         val iridData = if (k.iridescenceTextureId != null) {
-            fetchCached(k.iridescenceTextureId) ?: return@getOrEnqueue null
+            fetchCached(k.iridescenceTextureId) ?: return@enqueueOrGet null
         } else {
             null
         }
         val thickData = if (k.iridescenceThicknessTextureId != null) {
-            fetchCached(k.iridescenceThicknessTextureId) ?: return@getOrEnqueue null
+            fetchCached(k.iridescenceThicknessTextureId) ?: return@enqueueOrGet null
         } else {
             null
         }
-        val (targetFormat, compressor) = synchronized(compressionLock) {
-            activeTargetPixelFormat to activeBlockCompressor
-        }
+        val (targetFormat, compressor) = activeCompression()
         packClearcoatIridescence(
             clearcoatData = ccData,
             clearcoatTransform = k.clearcoatTransform,
@@ -815,63 +818,6 @@ class ClearcoatIridescencePackCache(
             targetPixelFormat = targetFormat,
             blockCompressor = compressor,
         )
-    }
-
-    /**
-     * Configures background block compression for newly packed clearcoat+iridescence textures.
-     * Clears cached entries and cancels stale in-flight jobs whenever the effective output pixel
-     * format changes (e.g. across Filament <-> OpenGL ES backend swaps).
-     */
-    fun configureCompression(
-        targetPixelFormat: TexturePixelFormat,
-        blockCompressor: TextureBlockCompressor?,
-    ) {
-        val shouldClear = synchronized(compressionLock) {
-            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = activeTargetPixelFormat,
-                blockCompressor = activeBlockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
-                targetFormat = targetPixelFormat,
-                blockCompressor = blockCompressor,
-                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
-            )
-            activeTargetPixelFormat = targetPixelFormat
-            activeBlockCompressor = blockCompressor
-            previousEffective != nextEffective
-        }
-        if (shouldClear) {
-            clear()
-        }
-    }
-
-    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
-
-    fun resize(newMaxEntries: Int, newMaxBytes: Long) {
-        delegate.resize(newMaxEntries, newMaxBytes)
-    }
-
-    fun trimMemory(aggressive: Boolean) {
-        delegate.trimMemory(aggressive)
-    }
-
-    fun updateWorkerConcurrency(
-        deviceTier: DeviceTier,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-    ) {
-        delegate.updateWorkerConcurrency(
-            deviceTier = deviceTier,
-            availableProcessors = availableProcessors,
-        )
-    }
-
-    fun clear() {
-        delegate.clear()
-    }
-
-    fun close() {
-        delegate.close()
     }
 
     companion object {

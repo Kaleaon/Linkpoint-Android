@@ -1,9 +1,11 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MAX_MATERIAL_UPDATES
 import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.applyMaterialIdUpdates
 import kotlinx.coroutines.*
@@ -111,6 +113,56 @@ internal suspend fun ViewerSession.commitFacesMaterialEditImpl(objectId: UUID, s
         }
         if (!queuedAny) return false
         return flushMaterialUpdates()
+    } finally {
+        materialEditInFlight = false
+    }
+}
+
+/**
+ * Commit one live PBR material edit across multiple `(objectId, side)` targets spanning one or
+ * more prims by chunking deduplicated valid targets into sequential `ModifyMaterialParams` POSTs
+ * of up to [MAX_MATERIAL_UPDATES] (255) entries each.
+ *
+ * Mirrors [commitFacesMaterialEditImpl] and [commitLegacyFaceMaterialsBatchImpl]: rejects
+ * synthetic local texture UUIDs, verifies connection state, checks RLVa edit permissions for all
+ * distinct target object IDs, and enforces the single-flight [ViewerSession.materialEditInFlight]
+ * guard. Returns the total count of faces applied across succeeded chunks.
+ */
+internal suspend fun ViewerSession.commitFacesMaterialEditBatchImpl(
+    targets: Collection<Pair<UUID, Int>>,
+    material: GltfMaterial,
+): Int {
+    if (LocalTextureRegistry.containsSyntheticUuid(material)) {
+        return 0
+    }
+    requireConnected()
+    val validTargets = targets.asSequence()
+        .filter { (objectId, side) -> objectId != Llsd.NIL_UUID && side >= 0 }
+        .distinct()
+        .toList()
+    if (validTargets.isEmpty()) return 0
+    val distinctObjectIds = validTargets.asSequence().map { it.first }.distinct().toList()
+    for (objectId in distinctObjectIds) {
+        if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return 0
+    }
+    if (materialEditInFlight) return 0
+    materialEditInFlight = true
+    try {
+        val gltfJson = material.toGltfJson()
+        var appliedCount = 0
+        for (chunk in validTargets.chunked(MAX_MATERIAL_UPDATES)) {
+            var queuedInChunk = 0
+            for ((objectId, side) in chunk) {
+                if (materialWriter.queueModify(objectId, side, gltfJson)) {
+                    queuedInChunk++
+                }
+            }
+            if (queuedInChunk == 0) continue
+            if (flushMaterialUpdates()) {
+                appliedCount += queuedInChunk
+            }
+        }
+        return appliedCount
     } finally {
         materialEditInFlight = false
     }

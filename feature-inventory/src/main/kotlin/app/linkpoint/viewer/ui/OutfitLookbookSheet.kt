@@ -1412,17 +1412,12 @@ private fun OutfitLookbookHygieneDrawerHost(
             onIsHygieneCleaningChange(true)
             scope.launch {
                 try {
-                    var deletedCount = 0
-                    var failedCount = 0
-                    for (emptyFolder in folders) {
-                        val res = host.session.deleteInventoryFolderResult(emptyFolder.id)
-                        if (res.isSuccess) {
-                            host.deleteOutfitLookbookEntry(emptyFolder.id)
-                            deletedCount++
-                        } else {
-                            failedCount++
-                        }
+                    val folderRes = host.session.deleteInventoryFoldersResult(folders.map { it.id })
+                    if (folderRes.succeededIds.isNotEmpty()) {
+                        host.deleteOutfitLookbookEntriesAsync(folderRes.succeededIds)
                     }
+                    val deletedCount = folderRes.succeeded
+                    val failedCount = folderRes.failed
                     onStatus(
                         if (failedCount == 0) {
                             OutfitStatusMessage(ctx.resources.getQuantityString(UiComponentsR.plurals.outfits_hygiene_cleaned_empty, deletedCount, deletedCount), isError = false)
@@ -1453,14 +1448,13 @@ private fun OutfitLookbookHygieneDrawerHost(
                         failed += linkRes.failedCount
                     }
                     var emptyDeleted = 0
-                    for (emptyFolder in folders) {
-                        val folderRes = host.session.deleteInventoryFolderResult(emptyFolder.id)
-                        if (folderRes.isSuccess) {
-                            host.deleteOutfitLookbookEntry(emptyFolder.id)
-                            emptyDeleted++
-                        } else {
-                            failed++
+                    if (folders.isNotEmpty()) {
+                        val folderRes = host.session.deleteInventoryFoldersResult(folders.map { it.id })
+                        if (folderRes.succeededIds.isNotEmpty()) {
+                            host.deleteOutfitLookbookEntriesAsync(folderRes.succeededIds)
                         }
+                        emptyDeleted = folderRes.succeeded
+                        failed += folderRes.failed
                     }
                     onStatus(
                         if (failed == 0) {
