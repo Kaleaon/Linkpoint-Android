@@ -8349,6 +8349,99 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
 
+    def test_lcars_resolver_dp_scaling_coverage_rejects_omitted_and_unscaled_dp_tokens(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_lcars_resolver_dp_scaling_coverage_violations,
+        )
+
+        models_source = (
+            "package app.linkpoint.viewer.theme\n"
+            "data class LcarsChromeTokens(\n"
+            "    val elbowOuterRadius: Dp = 26.dp,\n"
+            "    val dragHandleGap: Dp = 4.dp,\n"
+            "    val progressCircularStrokeWidth: Dp = 4.dp,\n"
+            "    val activeTabIndicatorHeight: Dp = 3.dp,\n"
+            "    val hudChipInactiveAlpha: Float = 0.85f,\n"
+            "    val labelLetterSpacing: TextUnit = 0.8.sp,\n"
+            ")\n"
+        )
+        resolver_display = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookLcarsTokenResolver.kt"
+
+        valid_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        progressCircularStrokeWidth = 4.dp * scale,\n"
+            "        activeTabIndicatorHeight = 3.dp * scale,\n"
+            "        labelLetterSpacing = 0.8.sp,\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_lcars_resolver_dp_scaling_coverage_violations(
+                models_source, valid_resolver, resolver_display
+            ),
+            [],
+        )
+
+        broken_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        activeTabIndicatorHeight = 3.dp,\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_lcars_resolver_dp_scaling_coverage_violations(
+            models_source, broken_resolver, resolver_display
+        )
+        self.assertEqual(len(violations), 2, violations)
+        self.assertTrue(
+            any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in violations),
+            msg=f"Expected omitted Dp violation, got: {violations}",
+        )
+        self.assertTrue(
+            any(
+                f"{resolver_display}:8:" in v
+                and "unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v
+                for v in violations
+            ),
+            msg=f"Expected unscaled Dp violation at line 8, got: {violations}",
+        )
+
+        # End-to-end check via check_ui_semantic_token_invariants.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            (theme_dir / "LookTokenModels.kt").write_text(models_source, encoding="utf-8")
+            (theme_dir / "LookLcarsTokenResolver.kt").write_text(broken_resolver, encoding="utf-8")
+
+            e2e_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end omitted Dp violation, got: {e2e_violations}",
+            )
+            self.assertTrue(
+                any("unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end unscaled Dp violation, got: {e2e_violations}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

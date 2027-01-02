@@ -1092,6 +1092,11 @@ _PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
 _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
 _LCARS_TOKENS_FOR_DECL_RE = re.compile(r"\bfun\s+(?:lcarsTokensFor|resolveLcarsTokens)\s*\(")
+_RESOLVE_LCARS_TOKENS_DECL_RE = re.compile(r"\bfun\s+resolveLcarsTokens\s*\(")
+_LCARS_CHROME_TOKENS_CALL_RE = re.compile(r"\bLcarsChromeTokens\s*\(")
+_LCARS_DP_PARAM_RE = re.compile(r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*Dp\b")
+_LCARS_NAMED_ARG_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", re.DOTALL)
+_LCARS_DP_SCALING_REF_RE = re.compile(r"\bscale\b|\bdensity\.")
 _UNSCALED_LCARS_CHROME_TOKENS_RE = re.compile(r"\bLcarsChromeTokens(?:\s*\.\s*Default|\s*\(\s*\))")
 _VIEWER_THEME_LCARS_CONST_DP_RE = re.compile(
     r"\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*\b[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2689,6 +2694,143 @@ def find_unscaled_lcars_chrome_tokens_violations(
                 f"LocalLinkpointLook.current.lcars): {raw_line.strip()}"
             )
     return hits
+
+
+def _split_top_level_args_with_offsets(text: str, base_offset: int) -> list[tuple[int, str]]:
+    """Split a Kotlin argument/parameter list on top-level commas, returning (abs_offset, segment)."""
+    parts: list[tuple[int, str]] = []
+    paren_depth = 0
+    brace_depth = 0
+    bracket_depth = 0
+    seg_start = 0
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}" and brace_depth > 0:
+            brace_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]" and bracket_depth > 0:
+            bracket_depth -= 1
+        elif ch == "," and paren_depth == 0 and brace_depth == 0 and bracket_depth == 0:
+            seg = text[seg_start:idx]
+            stripped = seg.strip()
+            if stripped:
+                leading = len(seg) - len(seg.lstrip())
+                parts.append((base_offset + seg_start + leading, stripped))
+            seg_start = idx + 1
+    tail = text[seg_start:]
+    stripped_tail = tail.strip()
+    if stripped_tail:
+        leading = len(tail) - len(tail.lstrip())
+        parts.append((base_offset + seg_start + leading, stripped_tail))
+    return parts
+
+
+def _extract_lcars_chrome_tokens_dp_params(models_source: str) -> list[str]:
+    """Return ordered list of `Dp` constructor parameter names on `data class LcarsChromeTokens`."""
+    if not models_source or "LcarsChromeTokens" not in models_source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(models_source)
+    match = _LCARS_CHROME_TOKENS_DECL_RE.search(masked)
+    if match is None:
+        return []
+    open_idx = match.end() - 1
+    close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+    if close_idx <= open_idx:
+        return []
+    params_text = masked[open_idx + 1 : close_idx]
+    dp_params: list[str] = []
+    for _, seg in _split_top_level_args_with_offsets(params_text, open_idx + 1):
+        param_match = _LCARS_DP_PARAM_RE.search(seg)
+        if param_match is not None:
+            dp_params.append(param_match.group(1))
+    return dp_params
+
+
+def find_lcars_resolver_dp_scaling_coverage_violations(
+    models_source: str,
+    resolver_source: str,
+    resolver_display: str,
+) -> list[str]:
+    """Verify `resolveLcarsTokens` assigns every `LcarsChromeTokens` Dp field using `scale` or `density.`."""
+    dp_params = _extract_lcars_chrome_tokens_dp_params(models_source)
+    if not dp_params:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(resolver_source)
+    raw_lines = _get_raw_lines(resolver_source)
+    line_starts = _get_line_starts(resolver_source)
+
+    fn_match = _RESOLVE_LCARS_TOKENS_DECL_RE.search(masked)
+    if fn_match is None:
+        return [
+            f"{resolver_display}:1: missing resolveLcarsTokens(...) function to scale "
+            f"LcarsChromeTokens Dp tokens"
+        ]
+    fn_open_paren = fn_match.end() - 1
+    fn_close_paren = _find_matching_delimiter(masked, fn_open_paren, "(", ")")
+    if fn_close_paren <= fn_open_paren:
+        return [
+            f"{resolver_display}:1: malformed resolveLcarsTokens(...) parameter list"
+        ]
+    body_open = masked.find("{", fn_close_paren + 1)
+    if body_open < 0:
+        return [
+            f"{resolver_display}:1: missing resolveLcarsTokens(...) function body"
+        ]
+    body_close = _find_matching_delimiter(masked, body_open, "{", "}")
+    if body_close <= body_open:
+        return [
+            f"{resolver_display}:1: malformed resolveLcarsTokens(...) function body"
+        ]
+
+    call_match = _LCARS_CHROME_TOKENS_CALL_RE.search(masked, body_open, body_close)
+    if call_match is None:
+        fn_line = _line_index_for_offset(line_starts, fn_match.start()) + 1
+        return [
+            f"{resolver_display}:{fn_line}: resolveLcarsTokens(...) does not construct "
+            f"LcarsChromeTokens(...)"
+        ]
+    call_open = call_match.end() - 1
+    call_close = _find_matching_delimiter(masked, call_open, "(", ")")
+    if call_close <= call_open or call_close > body_close:
+        call_line = _line_index_for_offset(line_starts, call_match.start()) + 1
+        return [
+            f"{resolver_display}:{call_line}: malformed LcarsChromeTokens(...) call in resolveLcarsTokens"
+        ]
+
+    call_line = _line_index_for_offset(line_starts, call_match.start()) + 1
+    args_text = masked[call_open + 1 : call_close]
+    assigned: dict[str, tuple[int, str]] = {}
+    for abs_offset, seg in _split_top_level_args_with_offsets(args_text, call_open + 1):
+        arg_match = _LCARS_NAMED_ARG_RE.match(seg)
+        if arg_match is None:
+            continue
+        arg_name = arg_match.group(1)
+        arg_expr = arg_match.group(2).strip()
+        arg_line = _line_index_for_offset(line_starts, abs_offset) + 1
+        assigned[arg_name] = (arg_line, arg_expr)
+
+    violations: list[str] = []
+    for param_name in dp_params:
+        if param_name not in assigned:
+            violations.append(
+                f"{resolver_display}:{call_line}: resolveLcarsTokens omits LcarsChromeTokens Dp token "
+                f"'{param_name}' (must assign a DensityProfile-scaled value using scale or density.*)"
+            )
+            continue
+        arg_line, arg_expr = assigned[param_name]
+        if _LCARS_DP_SCALING_REF_RE.search(arg_expr) is None:
+            raw_line = raw_lines[arg_line - 1].strip() if 0 <= arg_line - 1 < len(raw_lines) else arg_expr
+            violations.append(
+                f"{resolver_display}:{arg_line}: resolveLcarsTokens assigns unscaled LcarsChromeTokens "
+                f"Dp token '{param_name}' without scale or density.*: {raw_line}"
+            )
+    return violations
 
 
 def collect_lcars_branch_lines(
@@ -5017,12 +5159,20 @@ def check_ui_semantic_token_invariants(
         theme_prefix = theme_rel_path.as_posix() + "/"
         if not theme_dir.is_dir():
             continue
+        look_token_models_source: str | None = None
+        look_lcars_resolver_source: str | None = None
+        look_lcars_resolver_display: str | None = None
         for kt_file in sorted(theme_dir.rglob("*.kt")):
             if not kt_file.is_file():
                 continue
             rel_theme = kt_file.relative_to(theme_dir).as_posix()
             display = theme_prefix + rel_theme
             source = kt_file.read_text(encoding="utf-8")
+            if rel_theme == "LookTokenModels.kt":
+                look_token_models_source = source
+            elif rel_theme == "LookLcarsTokenResolver.kt":
+                look_lcars_resolver_source = source
+                look_lcars_resolver_display = display
             raw_lines = source.splitlines()
             masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
 
@@ -5113,6 +5263,19 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
             violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
+
+        if (
+            look_token_models_source is not None
+            and look_lcars_resolver_source is not None
+            and look_lcars_resolver_display is not None
+        ):
+            violations.extend(
+                find_lcars_resolver_dp_scaling_coverage_violations(
+                    look_token_models_source,
+                    look_lcars_resolver_source,
+                    look_lcars_resolver_display,
+                )
+            )
 
     # --- Non-UI modules: zero LCARS references (except explicit UI contract descriptor files) ---
     matched_non_ui_lcars_contracts: set[str] = set()
