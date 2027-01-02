@@ -3,23 +3,31 @@ package app.linkpoint.viewer.world
 import android.opengl.GLES20
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshSkinner
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.DefaultGlesGeometryGlOps
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesGeometryGlOps
+import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProfile
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 class GlesPackedSkinningAndTangentTest {
@@ -390,14 +398,21 @@ class GlesPackedSkinningAndTangentTest {
             }
 
             assertTrue("${id.name} ES3 FS must declare in vec4 vTangent", es3.fragmentSource.contains("in vec4 vTangent;"))
-            assertTrue("${id.name} ES3 FS must define tangentFrame", es3.fragmentSource.contains("mat3 tangentFrame(vec3 N, vec4 tangent, vec2 uvRot)"))
-            assertTrue("${id.name} ES3 FS must rotate normal TBN by uKhrNormalRot", es3.fragmentSource.contains("tangentFrame(geomN, geomT, normTbnRot)"))
+            assertTrue("${id.name} ES3 FS must declare uniform highp vec4 uUvTransform", es3.fragmentSource.contains("uniform highp vec4 uUvTransform;"))
+            assertTrue("${id.name} ES3 FS must declare uniform highp vec2 uUvRot", es3.fragmentSource.contains("uniform highp vec2 uUvRot;"))
+            assertTrue(
+                "${id.name} ES3 FS must define tangentFrame with 2x2 UV Jacobian",
+                es3.fragmentSource.contains("mat3 tangentFrame(vec3 N, vec4 tangent, highp mat2 uvJacobian)"),
+            )
+            assertTrue("${id.name} ES3 FS must compose normal TBN UV Jacobian", es3.fragmentSource.contains("tangentFrame(geomN, geomT, normUvJ)"))
+            assertTrue("${id.name} ES3 FS must include teUvJacobian", es3.fragmentSource.contains("teUvJacobian(uKhrNormalXform.zw, uKhrNormalRot)"))
+            assertTrue("${id.name} ES3 FS must include khrUvJacobian", es3.fragmentSource.contains("khrUvJacobian(uKhrNormalXform.zw, uKhrNormalRot)"))
             assertFalse("${id.name} ES3 FS must not call cotangentFrame", es3.fragmentSource.contains("cotangentFrame"))
             assertFalse("${id.name} ES3 FS must not use dFdx", es3.fragmentSource.contains("dFdx("))
             assertFalse("${id.name} ES3 FS must not use dFdy", es3.fragmentSource.contains("dFdy("))
         }
 
-        // Instanced lit & extended shaders also propagate aTangent -> vTangent.
+        // Instanced lit & extended shaders also propagate aTangent -> vTangent with mirrored handedness guard.
         for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_LIT_EXT)) {
             val instanced = GlesShaderCatalog.instancedShaderPair(id, profile = GlesShaderProfile.STANDARD)
             assertNotNull(instanced)
@@ -405,15 +420,346 @@ class GlesPackedSkinningAndTangentTest {
             assertTrue(instanced.vertexSource.contains("in vec4 aTangent;"))
             assertTrue(instanced.vertexSource.contains("out vec4 vTangent;"))
             assertTrue(instanced.vertexSource.contains("vec3 worldTan = mat3(model) * aTangent.xyz;"))
+            assertTrue(instanced.vertexSource.contains("float tanSign = determinant(mat3(model)) < 0.0 ? -1.0 : 1.0;"))
+            assertTrue(instanced.vertexSource.contains("aTangent.w * tanSign"))
             assertTrue(instanced.fragmentSource.contains("in vec4 vTangent;"))
+            assertTrue(instanced.fragmentSource.contains("uniform highp vec4 uUvTransform;"))
+            assertTrue(instanced.fragmentSource.contains("uniform highp vec2 uUvRot;"))
             assertFalse(instanced.fragmentSource.contains("cotangentFrame"))
         }
 
-        // Extended PBR shaders rotate clearcoat normal TBN by uKhrClearcoatNormalRot and anisotropy by uKhrBaseRot.
+        // Extended PBR shaders compose UV Jacobians for clearcoat normal and anisotropy TBN frames.
         for (id in listOf(GlesShaderProgramId.PRIM_LIT_EXT, GlesShaderProgramId.RIGGED_MESH_EXT)) {
             val extFs = GlesShaderCatalog.shaderPair(id, useEs3 = true, profile = GlesShaderProfile.STANDARD).fragmentSource
-            assertTrue(extFs.contains("tangentFrame(geomN, geomT, uKhrClearcoatNormalRot)"))
-            assertTrue(extFs.contains("tangentFrame(n, geomT, uKhrBaseRot)"))
+            assertTrue(extFs.contains("khrUvJacobian(uKhrClearcoatNormalXform.zw, uKhrClearcoatNormalRot) * faceUvJ"))
+            assertTrue(extFs.contains("tangentFrame(geomN, geomT, ccNormUvJ)"))
+            assertTrue(extFs.contains("khrUvJacobian(uKhrBaseXform.zw, uKhrBaseRot) * faceUvJ"))
+            assertTrue(extFs.contains("tangentFrame(n, geomT, baseUvJ)"))
         }
+    }
+
+    @Test
+    fun `ES3 vertex shaders flip vTangent handedness when model or skin matrix determinant is negative`() {
+        val primVs = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.PRIM_LIT,
+            useEs3 = true,
+            profile = GlesShaderProfile.STANDARD,
+        ).vertexSource
+        assertTrue(primVs.contains("float tanSign = determinant(mat3(uModel)) < 0.0 ? -1.0 : 1.0;"))
+        assertTrue(primVs.contains("aTangent.w * tanSign"))
+
+        val instancedVs = GlesShaderCatalog.instancedShaderPair(
+            GlesShaderProgramId.PRIM_LIT,
+            profile = GlesShaderProfile.STANDARD,
+        )!!.vertexSource
+        assertTrue(instancedVs.contains("float tanSign = determinant(mat3(model)) < 0.0 ? -1.0 : 1.0;"))
+        assertTrue(instancedVs.contains("aTangent.w * tanSign"))
+
+        val riggedVs = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.RIGGED_MESH,
+            useEs3 = true,
+            profile = GlesShaderProfile.STANDARD,
+        ).vertexSource
+        assertTrue(riggedVs.contains("float tanSign = (determinant(mat3(skinMat)) * determinant(mat3(uModel))) < 0.0 ? -1.0 : 1.0;"))
+        assertTrue(riggedVs.contains("aTangent.w * tanSign"))
+
+        // ES 2.0 lit shaders do not evaluate normal maps and remain free of determinant/vTangent.
+        val es2Prim = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = false)
+        assertFalse(es2Prim.vertexSource.contains("vTangent"))
+        assertFalse(es2Prim.vertexSource.contains("determinant("))
+    }
+
+    @Test
+    fun `composed 2x2 UV Jacobian tangentFrame aligns rotated, mirrored, legacy, and degenerate UVs`() {
+        // Pure-Kotlin mirror of GLSL teUvJacobian, khrUvJacobian, and tangentFrame(N, tangent, uvJacobian)
+        // verifying that T and B match numerical surface derivatives dP/dq_u and dP/dq_v across
+        // rotated face UVs, rotated KHR UVs, negative repeat signs, legacy teUv, and zero-determinant fallback.
+        data class Mat2(val m00: Float, val m01: Float, val m10: Float, val m11: Float) {
+            operator fun times(rhs: Mat2): Mat2 = Mat2(
+                m00 = m00 * rhs.m00 + m10 * rhs.m01,
+                m01 = m01 * rhs.m00 + m11 * rhs.m01,
+                m10 = m00 * rhs.m10 + m10 * rhs.m11,
+                m11 = m01 * rhs.m10 + m11 * rhs.m11,
+            )
+        }
+
+        fun teUvJacobian(repU: Float, repV: Float, cosR: Float, sinR: Float): Mat2 = Mat2(
+            m00 = repU * cosR,
+            m01 = repV * sinR,
+            m10 = -repU * sinR,
+            m11 = repV * cosR,
+        )
+
+        fun khrUvJacobian(scaleU: Float, scaleV: Float, cosR: Float, sinR: Float): Mat2 = Mat2(
+            m00 = scaleU * cosR,
+            m01 = -scaleU * sinR,
+            m10 = scaleV * sinR,
+            m11 = scaleV * cosR,
+        )
+
+        fun evalTangentFrame(
+            nx: Float,
+            ny: Float,
+            nz: Float,
+            txIn: Float,
+            tyIn: Float,
+            tzIn: Float,
+            twIn: Float,
+            j: Mat2,
+        ): Pair<FloatArray, FloatArray> {
+            val dotTN = txIn * nx + tyIn * ny + tzIn * nz
+            var tx = txIn - nx * dotTN
+            var ty = tyIn - ny * dotTN
+            var tz = tzIn - nz * dotTN
+            val tLen = sqrt(tx * tx + ty * ty + tz * tz)
+            tx /= tLen
+            ty /= tLen
+            tz /= tLen
+            val hand = if (twIn < 0f) -1f else 1f
+            var bx = (ny * tz - nz * ty) * hand
+            var by = (nz * tx - nx * tz) * hand
+            var bz = (nx * ty - ny * tx) * hand
+
+            val det = j.m00 * j.m11 - j.m10 * j.m01
+            if (abs(det) > 1e-8f) {
+                val invDet = 1f / det
+                val inv0x = j.m11 * invDet
+                val inv0y = -j.m01 * invDet
+                val inv1x = -j.m10 * invDet
+                val inv1y = j.m00 * invDet
+                val mtx = tx * inv0x + bx * inv0y
+                val mty = ty * inv0x + by * inv0y
+                val mtz = tz * inv0x + bz * inv0y
+                val mbx = tx * inv1x + bx * inv1y
+                val mby = ty * inv1x + by * inv1y
+                val mbz = tz * inv1x + bz * inv1y
+                val mtLen = sqrt(mtx * mtx + mty * mty + mtz * mtz)
+                val mbLen = sqrt(mbx * mbx + mby * mby + mbz * mbz)
+                if (mtLen > 1e-6f && mbLen > 1e-6f) {
+                    tx = mtx / mtLen
+                    ty = mty / mtLen
+                    tz = mtz / mtLen
+                    bx = mbx / mbLen
+                    by = mby / mbLen
+                    bz = mbz / mbLen
+                }
+            }
+            return floatArrayOf(tx, ty, tz) to floatArrayOf(bx, by, bz)
+        }
+
+        // 1. Face UV rotated +90 deg (cos=0, sin=1): vUv.x = -(aUv.y - 0.5) + 0.5, vUv.y = (aUv.x - 0.5) + 0.5.
+        // Increasing vUv.x moves in -aUv.y (-Y); increasing vUv.y moves in +aUv.x (+X).
+        val (rotT, rotB) = evalTangentFrame(
+            nx = 0f,
+            ny = 0f,
+            nz = 1f,
+            txIn = 1f,
+            tyIn = 0f,
+            tzIn = 0f,
+            twIn = 1f,
+            j = khrUvJacobian(1f, 1f, 1f, 0f) * teUvJacobian(1f, 1f, 0f, 1f),
+        )
+        assertEquals(0f, rotT[0], 1e-5f)
+        assertEquals(-1f, rotT[1], 1e-5f)
+        assertEquals(1f, rotB[0], 1e-5f)
+        assertEquals(0f, rotB[1], 1e-5f)
+
+        // 2. Negative face repeatU (-2, 1) with identity KHR mirrors tangent T -> -X while keeping B -> +Y.
+        val (mirT, mirB) = evalTangentFrame(
+            nx = 0f,
+            ny = 0f,
+            nz = 1f,
+            txIn = 1f,
+            tyIn = 0f,
+            tzIn = 0f,
+            twIn = 1f,
+            j = khrUvJacobian(1f, 1f, 1f, 0f) * teUvJacobian(-2f, 1f, 1f, 0f),
+        )
+        assertEquals(-1f, mirT[0], 1e-5f)
+        assertEquals(0f, mirT[1], 1e-5f)
+        assertEquals(0f, mirB[0], 1e-5f)
+        assertEquals(1f, mirB[1], 1e-5f)
+
+        // 3. Legacy teUv with negative repeatV (1, -1) and 45-degree rotation.
+        val angle = (PI / 4.0).toFloat()
+        val c = cos(angle)
+        val s = sin(angle)
+        val (legT, legB) = evalTangentFrame(
+            nx = 0f,
+            ny = 0f,
+            nz = 1f,
+            txIn = 1f,
+            tyIn = 0f,
+            tzIn = 0f,
+            twIn = 1f,
+            j = teUvJacobian(1f, -1f, c, s),
+        )
+        assertEquals(c, legT[0], 1e-5f)
+        assertEquals(-s, legT[1], 1e-5f)
+        assertEquals(-s, legB[0], 1e-5f)
+        assertEquals(-c, legB[1], 1e-5f)
+
+        // 4. Zero-determinant UV Jacobian (zero repeat scale) falls back cleanly to unrotated orthonormal (T, B) without NaN.
+        val (degT, degB) = evalTangentFrame(
+            nx = 0f,
+            ny = 0f,
+            nz = 1f,
+            txIn = 1f,
+            tyIn = 0f,
+            tzIn = 0f,
+            twIn = 1f,
+            j = teUvJacobian(0f, 1f, 1f, 0f),
+        )
+        assertTrue(degT.all { it.isFinite() })
+        assertTrue(degB.all { it.isFinite() })
+        assertEquals(1f, degT[0], 1e-5f)
+        assertEquals(0f, degT[1], 1e-5f)
+        assertEquals(0f, degB[0], 1e-5f)
+        assertEquals(1f, degB[1], 1e-5f)
+    }
+
+    @Test
+    fun `indexed dynamic updateStaticVertices computes UV-derived tangents and reuses scratch buffers`() {
+        // Quad on XY plane whose UVs are rotated 90 degrees (+U along +Y, +V along -X).
+        // Unindexed fallback tangent for N=(0,0,1) would be (0,1,0) or (-1,0,0), whereas UV-derived tangent
+        // must align strictly with +Y = (0, 1, 0) and handedness = +1 (cross((0,0,1),(0,1,0)) = (-1,0,0) = +V).
+        val positions = floatArrayOf(
+            0f, 0f, 0f,
+            1f, 0f, 0f,
+            1f, 1f, 0f,
+            0f, 1f, 0f,
+        )
+        val normals = floatArrayOf(
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+            0f, 0f, 1f,
+        )
+        val uvs = floatArrayOf(
+            0f,
+            1f,
+            0f,
+            0f,
+            1f,
+            0f,
+            1f,
+            1f,
+        )
+        val indices = intArrayOf(0, 1, 2, 0, 2, 3)
+
+        var lastUploadedBytes: ByteArray? = null
+        val capturingOps = object : GlesGeometryGlOps {
+            override fun glGenBuffer(): Int = 1
+            override fun glDeleteBuffer(bufferId: Int) = Unit
+            override fun glBindBuffer(target: Int, buffer: Int) = Unit
+            override fun glBufferData(target: Int, size: Int, data: ByteBuffer?, usage: Int) = Unit
+            override fun glBufferSubData(target: Int, offset: Int, size: Int, data: ByteBuffer) {
+                val copy = ByteArray(size)
+                val dup = data.duplicate()
+                dup.get(copy)
+                lastUploadedBytes = copy
+            }
+            override fun glGenVertexArray(): Int = 0
+            override fun glDeleteVertexArray(vaoId: Int) = Unit
+            override fun glBindVertexArray(vao: Int) = Unit
+            override fun glEnableVertexAttribArray(index: Int) = Unit
+            override fun glVertexAttribPointer(index: Int, size: Int, type: Int, normalized: Boolean, stride: Int, offset: Int) = Unit
+            override fun glGetError(): Int = GLES20.GL_NO_ERROR
+        }
+        GlesGeometryBuilder.glOps = capturingOps
+
+        val buffer = GlesMeshBuffer(
+            vbo = 42,
+            ibo = 43,
+            vao = 0,
+            indexCount = indices.size,
+            vertexCount = 4,
+            faceIndex = 0,
+            boundsCenter = Vec3(0.5f, 0.5f, 0f),
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 1e-4f),
+            isRigged = false,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+        )
+        val pool = NativeBufferPool()
+        val flexiScratch = FlexiScratchBuffers().apply { ensureCapacity(4) }
+        val cpuSkinScratch = MeshSkinner.CpuSkinScratch().apply { ensureVertexCapacity(4) }
+        val tangentsRef = cpuSkinScratch.tangents
+        val bitangentsRef = cpuSkinScratch.bitangents
+        assertEquals(12, tangentsRef.size)
+        assertEquals(12, bitangentsRef.size)
+
+        // Upload with indices + CpuSkinScratch tangent buffers.
+        assertTrue(
+            GlesGeometryBuilder.updateStaticVertices(
+                buffer = buffer,
+                vertexCount = 4,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                outBoundsMinMax = cpuSkinScratch.boundsMinMax,
+                scratchPool = pool,
+                indices = indices,
+                tangentsScratch = cpuSkinScratch.tangents,
+                bitangentsScratch = cpuSkinScratch.bitangents,
+            ),
+        )
+        val indexedBytes = requireNotNull(lastUploadedBytes)
+        val indexedBuf = ByteBuffer.wrap(indexedBytes).order(ByteOrder.nativeOrder())
+        for (v in 0 until 4) {
+            val base = v * GlesGeometryBuilder.STATIC_STRIDE
+            val tx = indexedBuf.getFloat(base + 32)
+            val ty = indexedBuf.getFloat(base + 36)
+            val tz = indexedBuf.getFloat(base + 40)
+            val tw = indexedBuf.getFloat(base + 44)
+            assertEquals("Indexed dynamic upload must compute UV tangent.x = 0", 0f, tx, 1e-5f)
+            assertEquals("Indexed dynamic upload must compute UV tangent.y = +1", 1f, ty, 1e-5f)
+            assertEquals("Indexed dynamic upload must compute UV tangent.z = 0", 0f, tz, 1e-5f)
+            assertEquals("Indexed dynamic upload must preserve UV handedness = +1", 1f, tw, 1e-5f)
+        }
+
+        // Subsequent ensureVertexCapacity for same/smaller mesh reuses the exact tangent/bitangent scratch arrays.
+        cpuSkinScratch.ensureVertexCapacity(4)
+        assertSame(tangentsRef, cpuSkinScratch.tangents)
+        assertSame(bitangentsRef, cpuSkinScratch.bitangents)
+
+        // Upload with FlexiScratchBuffers produces identical UV-derived tangents.
+        assertTrue(
+            GlesGeometryBuilder.updateStaticVertices(
+                buffer = buffer,
+                vertexCount = 4,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                outBoundsMinMax = flexiScratch.boundsMinMax,
+                scratchPool = pool,
+                indices = indices,
+                tangentsScratch = flexiScratch.tangents,
+                bitangentsScratch = flexiScratch.bitangents,
+            ),
+        )
+        val flexiBytes = requireNotNull(lastUploadedBytes)
+        assertTrue(indexedBytes.contentEquals(flexiBytes))
+
+        // Contrast with unindexed fallback (indices = null), which falls back to normal-orthogonal tangent (-1,0,0)/(0,-1,0) != (0,1,0).
+        assertTrue(
+            GlesGeometryBuilder.updateStaticVertices(
+                buffer = buffer,
+                vertexCount = 4,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                outBoundsMinMax = flexiScratch.boundsMinMax,
+                scratchPool = pool,
+                indices = null,
+            ),
+        )
+        val unindexedBuf = ByteBuffer.wrap(requireNotNull(lastUploadedBytes)).order(ByteOrder.nativeOrder())
+        val fallbackTy = unindexedBuf.getFloat(36)
+        assertFalse("Unindexed fallback tangent should differ from UV-derived +Y tangent", abs(fallbackTy - 1f) < 1e-3f)
+
+        // clear() releases tangent/bitangent high-water-mark arrays.
+        cpuSkinScratch.clear()
+        assertEquals(0, cpuSkinScratch.tangents.size)
+        assertEquals(0, cpuSkinScratch.bitangents.size)
     }
 }

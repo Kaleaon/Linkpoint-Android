@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 class WebViewTextInputFocusLeaseComposeRobolectricTest {
@@ -282,5 +284,131 @@ class WebViewTextInputFocusLeaseComposeRobolectricTest {
         composeRule.waitForIdle()
         assertFalse(host.worldInput.textInputFocused)
         assertEquals(0, host.worldInput.activeTextInputFocusCount)
+    }
+
+    @Test
+    fun joinAccountSheetRebindsFocusLeaseWhenControllerChangesAndReleasesOnCrashAndDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val firstController = WorldInputController().apply {
+            worldActive = true
+            viewportFocused = true
+            overlayOpen = false
+        }
+        val secondController = WorldInputController().apply {
+            worldActive = true
+            viewportFocused = true
+            overlayOpen = false
+        }
+
+        var activeController by mutableStateOf<WorldInputController?>(firstController)
+        var registerUrl by mutableStateOf(Grid.AGNI.registerUrl)
+        var showSheet by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides activeController) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showSheet) {
+                        JoinAccountSheet(
+                            host = host,
+                            grid = Grid.AGNI,
+                            registerUrl = registerUrl,
+                            onDismiss = { showSheet = false },
+                            onJoinComplete = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstWebView = requireNotNull(findWebViewInShownDialogs())
+        assertFalse(firstController.textInputFocused)
+        assertEquals(0, firstController.activeTextInputFocusCount)
+        assertEquals(0, secondController.activeTextInputFocusCount)
+
+        // Focus WebView -> acquires lease on firstController.
+        composeRule.runOnUiThread {
+            firstWebView.isFocusable = true
+            firstWebView.isFocusableInTouchMode = true
+            val _ = firstWebView.requestFocus()
+            if (!firstWebView.hasFocus()) {
+                firstWebView.onFocusChangeListener?.onFocusChange(firstWebView, true)
+            }
+        }
+        assertTrue(firstController.textInputFocused)
+        assertEquals(1, firstController.activeTextInputFocusCount)
+        assertEquals(0, secondController.activeTextInputFocusCount)
+
+        // Swap LocalWorldInputController -> releases lease on firstController and binds secondController.
+        composeRule.runOnUiThread { activeController = secondController }
+        composeRule.waitForIdle()
+        assertFalse(firstController.textInputFocused)
+        assertEquals(0, firstController.activeTextInputFocusCount)
+        if (!firstWebView.hasFocus()) {
+            composeRule.runOnUiThread {
+                firstWebView.onFocusChangeListener?.onFocusChange(firstWebView, true)
+            }
+        }
+        assertTrue(secondController.textInputFocused)
+        assertEquals(1, secondController.activeTextInputFocusCount)
+
+        // Swapping LocalWorldInputController to null releases the active lease without crashing.
+        composeRule.runOnUiThread { activeController = null }
+        composeRule.waitForIdle()
+        assertFalse(secondController.textInputFocused)
+        assertEquals(0, secondController.activeTextInputFocusCount)
+
+        // Swapping back to firstController rebinds cleanly, and renderer crash releases the lease.
+        composeRule.runOnUiThread { activeController = firstController }
+        composeRule.waitForIdle()
+        if (!firstController.textInputFocused) {
+            composeRule.runOnUiThread {
+                firstWebView.onFocusChangeListener?.onFocusChange(firstWebView, true)
+            }
+        }
+        assertEquals(1, firstController.activeTextInputFocusCount)
+        composeRule.runOnUiThread {
+            val client = shadowOf(firstWebView).webViewClient
+            assertNotNull(client)
+            val _ = client.onRenderProcessGone(firstWebView, null)
+        }
+        composeRule.waitForIdle()
+        assertFalse(firstController.textInputFocused)
+        assertEquals(0, firstController.activeTextInputFocusCount)
+
+        // Recovering with a new URL creates a fresh WebView whose lease releases cleanly on disposal.
+        composeRule.runOnUiThread { registerUrl = "${Grid.AGNI.registerUrl}?retry=1" }
+        composeRule.waitForIdle()
+        val recoveredWebView = requireNotNull(findWebViewInShownDialogs())
+        composeRule.runOnUiThread {
+            recoveredWebView.onFocusChangeListener?.onFocusChange(recoveredWebView, true)
+        }
+        assertEquals(1, firstController.activeTextInputFocusCount)
+
+        composeRule.runOnUiThread { showSheet = false }
+        composeRule.waitForIdle()
+        assertFalse(firstController.textInputFocused)
+        assertEquals(0, firstController.activeTextInputFocusCount)
+    }
+
+    private fun findWebViewInShownDialogs(): WebView? {
+        for (dialog in ShadowDialog.getShownDialogs().asReversed()) {
+            val found = findFirstWebView(dialog.window?.decorView)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun findFirstWebView(view: View?): WebView? {
+        if (view == null) return null
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val found = findFirstWebView(view.getChildAt(index))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 }

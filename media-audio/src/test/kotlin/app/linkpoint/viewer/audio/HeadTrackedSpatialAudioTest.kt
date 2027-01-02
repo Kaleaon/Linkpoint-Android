@@ -355,6 +355,9 @@ class HeadTrackedSpatialAudioTest {
             listOf(
                 File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
                 File("app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+                File("../app/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+                File("feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
+                File("../feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
             ).first { it.exists() }.readText()
         }
         assertTrue(src.contains("sound_head_tracked_spatial_switch"))

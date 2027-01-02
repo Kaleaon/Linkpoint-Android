@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import android.webkit.WebView
 import app.linkpoint.viewer.input.WorldInputController
 
 /**
@@ -14,7 +15,7 @@ fun dispatchSoftKeyIfEligible(
     currentFocus: View?,
     isImeVisible: Boolean = false,
 ): Boolean {
-    val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true
+    val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true || currentFocus is WebView
     // Per-action allowDuringTextInput is enforced by softKeyHost.dispatchKeyEvent so opted-in
     // dismiss/cancel/back right-soft-key actions still dispatch when text input is focused.
     val eligible = shouldInterceptSoftKeyEvent(
