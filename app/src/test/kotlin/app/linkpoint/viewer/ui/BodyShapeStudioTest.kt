@@ -3578,6 +3578,106 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun composeCopySaveCapOverflowShowsErrorWithoutSelectingUnwornCopy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val shapeItemId = UUID.fromString("ffffffff-1111-4111-8111-111111111201")
+        val shirtLayer0Id = UUID.fromString("ffffffff-1111-4111-8111-111111111202")
+        val shirtTexId = UUID.fromString("ffffffff-1111-4111-8111-111111111204")
+        val initialWornMap = mapOf(
+            WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shapeItemId, UUID.randomUUID(), "My Shape")),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirtLayer0Id, UUID.randomUUID(), "Base Tee")),
+        )
+
+        val previousState = host.session.state.value
+        val previousWorn = host.session.wornWearables.value
+        val previousSync = host.session.appearanceSyncState.value
+        try {
+            setSessionStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionStateFlow(host.session, "_wornWearables", initialWornMap)
+            setSessionStateFlow<AppearanceSyncState>(host.session, "_appearanceSyncState", AppearanceSyncState.Idle)
+
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+            val baseShirt0 = LLWearable.createDefault(WearableType.SHIRT, "Base Tee")
+            host.appearanceDraft.onWearableLoaded(WearableType.SHIRT, baseShirt0, shirtLayer0Id)
+            val editedShirt0 = baseShirt0.withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTexId)
+            val _ = host.appearanceDraft.onWearableEdited(
+                WearableType.SHIRT,
+                editedShirt0,
+                host.appearanceDraft.state.value.params,
+                shirtLayer0Id,
+            )
+
+            var copySaveCalls = 0
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AppearanceEditorTab(
+                        host = host,
+                        saveWearableAsCopyAction = { _, _, _, _, _ ->
+                            copySaveCalls += 1
+                            // Mirror ViewerSession.saveWearableAsCopyImpl on CopyWearableCommitOutcome.MaxWearablesExceeded.
+                            setSessionStateFlow<AppearanceSyncState>(
+                                host.session,
+                                "_appearanceSyncState",
+                                AppearanceSyncState.Failed(
+                                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                                        isCopy = true,
+                                        detail = "Maximum 60 worn wearables reached",
+                                    ),
+                                    retryable = false,
+                                    persisted = true,
+                                ),
+                            )
+                            throw IllegalStateException("Maximum 60 worn wearables reached")
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("appearance_slot_shirt").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_save_as_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_confirm_save_copy").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+
+            val afterCopy = host.appearanceDraft.state.value
+            assertEquals(
+                "Cap overflow must keep the original worn SHIRT layer active",
+                "Base Tee",
+                afterCopy.activeWearableFor(WearableType.SHIRT, shirtLayer0Id)?.name,
+            )
+            assertTrue(
+                "Original SHIRT layer must remain dirty when unworn copy is not selected",
+                afterCopy.isSlotDirty(WearableType.SHIRT, shirtLayer0Id),
+            )
+            val _ = composeRule.onNodeWithTag("shape_sync_error_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shape_sync_retry_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Retry must not upload a duplicate copy when persisted = true",
+                1,
+                copySaveCalls,
+            )
+        } finally {
+            setSessionStateFlow(host.session, "_state", previousState)
+            setSessionStateFlow(host.session, "_wornWearables", previousWorn)
+            setSessionStateFlow(host.session, "_appearanceSyncState", previousSync)
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
     fun composeCopySaveAndTexturePickRespectOfflineAndBusyGuards() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
