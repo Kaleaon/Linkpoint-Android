@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "releaseTag": "v1.0.0",
+  "sourceRepository": "Kaleaon/linkpoint-design",
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "generatedAt": "2027-01-02T08:16:05.660Z",
+  "bundles": {
+    "canonical-tokens.json": {
+      "file": "canonical-tokens.json",
+      "schemaVersion": 7,
+      "contentHash": "sha256:1b08ddd4ec04723c4dbd753f1d752779010934e959ea881de5a9f8019cd27d64",
+      "sha256": "02616977f5b9eb69a071b1d25e82c7dfdcbac90db71c59d81a2fda0e89ec7663",
+      "bytes": 348990
+    },
+    "icon-registry.v1.json": {
+      "file": "icon-registry.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:728a2e33cf8561413510ca0fb4379925da11240d64eac8af2630014e8c166fe7",
+      "sha256": "470e6c468158bc4b3a6e602129a55fb2f8ac5e1b12c8eae920e760c7ed492adc",
+      "bytes": 258930
+    },
+    "skin-contracts.v1.json": {
+      "file": "skin-contracts.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:7d8c54dab5ee6e26c41045fadf8684aaa51ee27bb7d03604545e9cf9429eda24",
+      "sha256": "ae9bb98279db009c1df8b0ef56947c27a24f446e72923224cc8985e86139b23f",
+      "bytes": 36727
+    },
+    "skin-contracts.v2.json": {
+      "file": "skin-contracts.v2.json",
+      "schemaVersion": 2,
+      "contentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
+      "sha256": "effc88c4880e21ddd303b53ecbccfc74863b8b25fff10cd8ad0441b05c15c1a2",
+      "bytes": 47453
+    },
+    "navigation-taxonomy.v1.json": {
+      "file": "navigation-taxonomy.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
+      "sha256": "e8d447873a8ac30e8578d010483b32cd6f710b6de9097fda79a4a60f867ec5a0",
+      "bytes": 8868
+    },
+    "screen-catalog.json": {
+      "file": "screen-catalog.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
+      "sha256": "7eeac4bfdd530fbc6ace9b10bf5d5cf7e6755f4a8db003cc8a0335ccb6aafc77",
+      "bytes": 99345
+    },
+    "declutter-contracts.v1.json": {
+      "file": "declutter-contracts.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
+      "sha256": "9229dfc93d44189a8290c3d6e7d1534e204b7e6d1d8cedf698ce99c8b62967e5",
+      "bytes": 21503
+    },
+    "form-factor-tokens.v1.json": {
+      "file": "form-factor-tokens.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
+      "sha256": "d0cb36939c0f4abf513c4ff264ebb81360192b918578a54a52286df916fbc05a",
+      "bytes": 6042
+    },
+    "guardrail-contracts.v1.json": {
+      "file": "guardrail-contracts.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:86c0a9a163b2b5ebe37e4aec4cf98fdc495f99d92f144af23570a4a93adbcf21",
+      "sha256": "64194602889553358aa9afea823d5f6c40da09544a5e8f4a2d1820cd3c14251f",
+      "bytes": 6072
+    },
+    "wear-companion-tokens.v1.json": {
+      "file": "wear-companion-tokens.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
+      "sha256": "e5db906e7a2df66e0fa32093596b643325ce9d6a9aa4b11c55fe5ef9bcd8fdaa",
+      "bytes": 23236
+    },
+    "wearable-component-states.v1.json": {
+      "file": "wearable-component-states.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:c6c1fd540f90ffea4262df7daad7305d37b68e914c0f1ade915745b6f83710ec",
+      "sha256": "b2068e402e0fdd47fda2d032904de9114d10b814fa306f7401fc4ee14c171e16",
+      "bytes": 9951
+    },
+    "wearable-ergonomics.v1.json": {
+      "file": "wearable-ergonomics.v1.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
+      "sha256": "050d520d464c46ba3d0313731021ae38eff83f7cb814de998e963744a7e4e69b",
+      "bytes": 5506
+    }
+  }
+}

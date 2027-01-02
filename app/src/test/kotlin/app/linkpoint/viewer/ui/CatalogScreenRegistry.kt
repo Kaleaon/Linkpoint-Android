@@ -643,6 +643,29 @@ object CatalogScreenRegistry {
             },
         ),
         CatalogScreenEntry(
+            id = "evidence_locker",
+            displayName = "Evidence Locker",
+            tier = "android_only",
+            composableName = "IncidentEvidenceLockerSheet",
+            primaryRootTag = "incident_evidence_locker_sheet",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host ->
+                IncidentEvidenceLockerSheetBody(
+                    store = host.incidentEvidenceLockerStore,
+                    accountScope = "catalog_fixture",
+                    initialSelectedId = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = {},
+                    onClose = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            },
+        ),
+        CatalogScreenEntry(
             id = "report_abuse",
             displayName = "Report Abuse",
             tier = "android_only",

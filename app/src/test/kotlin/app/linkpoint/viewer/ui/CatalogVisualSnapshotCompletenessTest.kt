@@ -421,13 +421,13 @@ class CatalogVisualSnapshotCompletenessTest {
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
-            "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens (23 canonical + 24 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             registeredIds.size,
         )
         assertEquals(
-            "Expected 1344 catalog screen golden PNGs (48 screens x 28 buckets)",
-            1344,
+            "Expected 1372 catalog screen golden PNGs (49 screens x 28 buckets)",
+            1372,
             CatalogVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -451,8 +451,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
-            "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens (23 canonical + 24 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             registeredIds.size,
         )
         assertTrue(
@@ -479,8 +479,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val allScreenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 48 registered screens in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             allScreenIds.size,
         )
 
@@ -720,8 +720,8 @@ class CatalogVisualSnapshotCompletenessTest {
         CatalogVisualSnapshotSpec.assertRegistryContract()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
-            46,
+            "Expected 47 catalog screens (23 canonical + 24 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
+            47,
             registeredIds.size,
         )
 

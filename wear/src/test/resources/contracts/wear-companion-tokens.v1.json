@@ -1,0 +1,656 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/wear-companion-tokens-schema.v1.json",
+  "schemaVersion": 1,
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
+  "sourceContentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
+  "id": "linkpoint-wear-companion-tokens-v1",
+  "description": "Canonical Wear OS companion design tokens, OLED-safe 27-property palette resolution, WCAG 2.1 AA contrast rules, spacing/tile geometry tokens, accessibility primitives, and glanceable companion patterns imported from Kaleaon/Linkpoint-Android.",
+  "sourceProvenance": {
+    "repository": "Kaleaon/Linkpoint-Android",
+    "modulePath": "wear/src/main/kotlin/app/linkpoint/wear/ui/",
+    "sourceCommits": [
+      "51662e01",
+      "ca7ad5ec"
+    ],
+    "sourceFiles": [
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearTheme.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearSpacingTokens.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearAccessibilityPrimitives.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearCompanionScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearRadarScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearImReplyScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOutfitsScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearRoutinesScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearCameraScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOffersScreen.kt",
+      "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt"
+    ]
+  },
+  "paletteResolution": {
+    "defaultPaletteKey": "cobalt",
+    "oledConstants": {
+      "oledBackground": "#000000",
+      "onLight": "#000000",
+      "onDark": "#F9FAFB",
+      "binarySearchIterations": 14
+    },
+    "luminanceCaps": {
+      "maxCardLuminance": 0.035,
+      "maxChipLuminance": 0.065,
+      "maxMutedLuminance": 0.12
+    },
+    "contrastRules": {
+      "standard": "WCAG 2.1 AA",
+      "minAaContrast": 4.6,
+      "wcagAaVerificationFloor": 4.5,
+      "linearizationThreshold": 0.03928
+    },
+    "awayBusyDistinction": {
+      "metric": "rgbManhattanDelta",
+      "minRgbManhattanDelta": 48,
+      "candidateOrder": [
+        "error",
+        "info",
+        "secondary"
+      ],
+      "monochromeFallbackShift": {
+        "redDelta": 48,
+        "greenDelta": -72,
+        "greenMin": 40,
+        "blueDelta": 96
+      }
+    },
+    "lightToDarkFallback": {
+      "retro_os": "cobalt",
+      "cassette": "cobalt",
+      "bauhaus": "cobalt",
+      "midcentury": "cobalt",
+      "aero": "aero_aurora",
+      "paper": "cobalt",
+      "nouveau": "cobalt",
+      "calm": "cobalt",
+      "solarpunk": "cobalt",
+      "material_design": "material_design_dark",
+      "liquid_glass": "liquid_glass_dark",
+      "frost": "cobalt",
+      "parchment": "cobalt",
+      "pipboy_manual": "pipboy_green",
+      "liquid_sky": "aurora",
+      "win95_classic": "cobalt",
+      "aqua_pinstripe": "cobalt"
+    },
+    "resolvedPaletteModel": {
+      "totalProperties": 27,
+      "metadataFields": [
+        "paletteKey"
+      ],
+      "colorRoles": [
+        {
+          "name": "tileBackground",
+          "argbField": "tileBackgroundArgb",
+          "sourceToken": "OLED_BACKGROUND_ARGB",
+          "resolutionRule": "Always pure OLED black (#000000) to minimize watch display power and preserve bezel blend.",
+          "category": "surface"
+        },
+        {
+          "name": "cardSurface",
+          "argbField": "cardSurfaceArgb",
+          "sourceToken": "surf",
+          "resolutionRule": "ensureDarkSurfaceArgb(surf, MAX_CARD_LUMINANCE=0.035)",
+          "category": "surface"
+        },
+        {
+          "name": "chipSurface",
+          "argbField": "chipSurfaceArgb",
+          "sourceToken": "surf2",
+          "resolutionRule": "ensureDarkSurfaceArgb(surf2, MAX_CHIP_LUMINANCE=0.065)",
+          "category": "surface"
+        },
+        {
+          "name": "chipDisabled",
+          "argbField": "chipDisabledArgb",
+          "sourceToken": "surf",
+          "resolutionRule": "ensureDarkSurfaceArgb(surf, MAX_CARD_LUMINANCE=0.035)",
+          "category": "surface"
+        },
+        {
+          "name": "outline",
+          "argbField": "outlineArgb",
+          "sourceToken": "outv",
+          "resolutionRule": "Direct canonical outline token for structural borders and hairlines.",
+          "category": "chrome"
+        },
+        {
+          "name": "primary",
+          "argbField": "primaryArgb",
+          "sourceToken": "pri",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(pri, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "brand"
+        },
+        {
+          "name": "onPrimary",
+          "argbField": "onPrimaryArgb",
+          "sourceToken": "onpri",
+          "resolutionRule": "pickAccessibleOnColorArgb(primary, onpri, MIN_AA_CONTRAST=4.6)",
+          "category": "brand"
+        },
+        {
+          "name": "primaryContainer",
+          "argbField": "primaryContainerArgb",
+          "sourceToken": "priC",
+          "resolutionRule": "ensureDarkSurfaceArgb(priC, MAX_MUTED_LUMINANCE=0.12)",
+          "category": "brand"
+        },
+        {
+          "name": "onPrimaryContainer",
+          "argbField": "onPrimaryContainerArgb",
+          "sourceToken": "onpriC",
+          "resolutionRule": "pickAccessibleOnColorArgb(primaryContainer, onpriC, MIN_AA_CONTRAST=4.6)",
+          "category": "brand"
+        },
+        {
+          "name": "secondary",
+          "argbField": "secondaryArgb",
+          "sourceToken": "sec",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(sec, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "brand"
+        },
+        {
+          "name": "onSecondary",
+          "argbField": "onSecondaryArgb",
+          "sourceToken": "onsec",
+          "resolutionRule": "pickAccessibleOnColorArgb(secondary, onsec, MIN_AA_CONTRAST=4.6)",
+          "category": "brand"
+        },
+        {
+          "name": "online",
+          "argbField": "onlineArgb",
+          "sourceToken": "ok",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(ok, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "presence"
+        },
+        {
+          "name": "away",
+          "argbField": "awayArgb",
+          "sourceToken": "warn",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(warn, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "presence"
+        },
+        {
+          "name": "onAway",
+          "argbField": "onAwayArgb",
+          "sourceToken": "onwarn",
+          "resolutionRule": "pickAccessibleOnColorArgb(away, onwarn, MIN_AA_CONTRAST=4.6)",
+          "category": "presence"
+        },
+        {
+          "name": "busy",
+          "argbField": "busyArgb",
+          "sourceToken": "err|info|sec",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(pickDistinctBusyCandidate(err, info, sec, away), cardSurface) with RGB Manhattan delta >= 48 from away",
+          "category": "presence"
+        },
+        {
+          "name": "onBusy",
+          "argbField": "onBusyArgb",
+          "sourceToken": "onerr",
+          "resolutionRule": "pickAccessibleOnColorArgb(busy, onerr, MIN_AA_CONTRAST=4.6)",
+          "category": "presence"
+        },
+        {
+          "name": "offline",
+          "argbField": "offlineArgb",
+          "sourceToken": "ink2",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(ink2, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "presence"
+        },
+        {
+          "name": "error",
+          "argbField": "errorArgb",
+          "sourceToken": "err",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(err, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "danger"
+        },
+        {
+          "name": "textPrimary",
+          "argbField": "textPrimaryArgb",
+          "sourceToken": "ink",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(ink, chipSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "text"
+        },
+        {
+          "name": "textSecondary",
+          "argbField": "textSecondaryArgb",
+          "sourceToken": "ink2",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(ink2, chipSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "text"
+        },
+        {
+          "name": "voiceLive",
+          "argbField": "voiceLiveArgb",
+          "sourceToken": "ok",
+          "resolutionRule": "ensureMinContrastOnDarkArgb(ok, cardSurface, MIN_AA_CONTRAST=4.6)",
+          "category": "voice"
+        },
+        {
+          "name": "onVoiceLive",
+          "argbField": "onVoiceLiveArgb",
+          "sourceToken": "onok",
+          "resolutionRule": "pickAccessibleOnColorArgb(voiceLive, onok, MIN_AA_CONTRAST=4.6)",
+          "category": "voice"
+        },
+        {
+          "name": "voiceMuted",
+          "argbField": "voiceMutedArgb",
+          "sourceToken": "surf2",
+          "resolutionRule": "ensureDarkSurfaceArgb(surf2, MAX_MUTED_LUMINANCE=0.12)",
+          "category": "voice"
+        },
+        {
+          "name": "onVoiceMuted",
+          "argbField": "onVoiceMutedArgb",
+          "sourceToken": "textPrimary",
+          "resolutionRule": "pickAccessibleOnColorArgb(voiceMuted, textPrimary, MIN_AA_CONTRAST=4.6)",
+          "category": "voice"
+        },
+        {
+          "name": "danger",
+          "argbField": "dangerArgb",
+          "sourceToken": "err",
+          "resolutionRule": "Direct canonical error fill for destructive action buttons and assertive retry chips.",
+          "category": "danger"
+        },
+        {
+          "name": "onDanger",
+          "argbField": "onDangerArgb",
+          "sourceToken": "onerr",
+          "resolutionRule": "pickAccessibleOnColorArgb(danger, onerr, MIN_AA_CONTRAST=4.6)",
+          "category": "danger"
+        }
+      ]
+    },
+    "defaultResolvedPalette": {
+      "paletteKey": "cobalt",
+      "tileBackground": "#000000",
+      "cardSurface": "#111827",
+      "chipSurface": "#1F2937",
+      "chipDisabled": "#111827",
+      "outline": "#374961",
+      "primary": "#38BDF8",
+      "onPrimary": "#030712",
+      "primaryContainer": "#03669D",
+      "onPrimaryContainer": "#E0F2FE",
+      "secondary": "#818CF8",
+      "onSecondary": "#030712",
+      "online": "#38BDF8",
+      "away": "#F59E0B",
+      "onAway": "#000000",
+      "busy": "#F16060",
+      "onBusy": "#1F1F1F",
+      "offline": "#9CA3AF",
+      "error": "#F16060",
+      "textPrimary": "#F9FAFB",
+      "textSecondary": "#9CA3AF",
+      "voiceLive": "#38BDF8",
+      "onVoiceLive": "#1F1F1F",
+      "voiceMuted": "#1F2937",
+      "onVoiceMuted": "#F9FAFB",
+      "danger": "#F16060",
+      "onDanger": "#1F1F1F"
+    },
+    "contrastAuditMatrix": {
+      "foregroundRoles": [
+        "online",
+        "away",
+        "busy",
+        "offline",
+        "error",
+        "textPrimary",
+        "textSecondary"
+      ],
+      "surfaceBackgroundRoles": [
+        "cardSurface",
+        "tileBackground"
+      ],
+      "interactivePairs": [
+        {
+          "label": "VoiceLive button",
+          "foreground": "onVoiceLive",
+          "background": "voiceLive"
+        },
+        {
+          "label": "VoiceMuted button",
+          "foreground": "onVoiceMuted",
+          "background": "voiceMuted"
+        },
+        {
+          "label": "Away button",
+          "foreground": "onAway",
+          "background": "away"
+        },
+        {
+          "label": "Busy button",
+          "foreground": "onBusy",
+          "background": "busy"
+        },
+        {
+          "label": "Danger button",
+          "foreground": "onDanger",
+          "background": "danger"
+        },
+        {
+          "label": "Primary button",
+          "foreground": "onPrimary",
+          "background": "primary"
+        },
+        {
+          "label": "PrimaryContainer button",
+          "foreground": "onPrimaryContainer",
+          "background": "primaryContainer"
+        },
+        {
+          "label": "Secondary button",
+          "foreground": "onSecondary",
+          "background": "secondary"
+        },
+        {
+          "label": "Chip surface",
+          "foreground": "textPrimary",
+          "background": "chipSurface"
+        },
+        {
+          "label": "Disabled chip",
+          "foreground": "textSecondary",
+          "background": "chipDisabled"
+        }
+      ]
+    },
+    "colorSchemeMappings": {
+      "wearComposeM3": {
+        "primary": "primary",
+        "primaryDim": "primaryContainer",
+        "primaryContainer": "primaryContainer",
+        "onPrimary": "onPrimary",
+        "onPrimaryContainer": "onPrimaryContainer",
+        "secondary": "secondary",
+        "secondaryDim": "chipSurface",
+        "secondaryContainer": "chipSurface",
+        "onSecondary": "onSecondary",
+        "onSecondaryContainer": "textPrimary",
+        "tertiary": "away",
+        "tertiaryDim": "chipDisabled",
+        "tertiaryContainer": "chipSurface",
+        "onTertiary": "onAway",
+        "onTertiaryContainer": "textPrimary",
+        "surfaceContainerLow": "cardSurface",
+        "surfaceContainer": "chipSurface",
+        "surfaceContainerHigh": "chipSurface",
+        "onSurface": "textPrimary",
+        "onSurfaceVariant": "textSecondary",
+        "outline": "outline",
+        "outlineVariant": "outline",
+        "background": "tileBackground",
+        "onBackground": "textPrimary",
+        "error": "error",
+        "errorDim": "danger",
+        "errorContainer": "danger",
+        "onError": "onDanger",
+        "onErrorContainer": "onDanger"
+      },
+      "wearProtoLayoutM3": {
+        "primary": "primary",
+        "primaryDim": "primaryContainer",
+        "primaryContainer": "primaryContainer",
+        "onPrimary": "onPrimary",
+        "onPrimaryContainer": "onPrimaryContainer",
+        "secondary": "secondary",
+        "secondaryDim": "chipSurface",
+        "secondaryContainer": "chipSurface",
+        "onSecondary": "onSecondary",
+        "onSecondaryContainer": "textPrimary",
+        "tertiary": "away",
+        "tertiaryDim": "chipDisabled",
+        "tertiaryContainer": "chipSurface",
+        "onTertiary": "onAway",
+        "onTertiaryContainer": "textPrimary",
+        "surfaceContainerLow": "cardSurface",
+        "surfaceContainer": "chipSurface",
+        "surfaceContainerHigh": "chipSurface",
+        "onSurface": "textPrimary",
+        "onSurfaceVariant": "textSecondary",
+        "outline": "outline",
+        "outlineVariant": "outline",
+        "background": "tileBackground",
+        "onBackground": "textPrimary",
+        "error": "error",
+        "errorDim": "danger",
+        "errorContainer": "danger",
+        "onError": "onDanger",
+        "onErrorContainer": "onDanger"
+      }
+    }
+  },
+  "spacingTokens": {
+    "unit": "dp",
+    "tokens": [
+      {
+        "name": "ScreenHorizontalPadding",
+        "generatedConstant": "SCREEN_HORIZONTAL_PADDING_DP",
+        "valueDp": 10,
+        "target": "wearCompose",
+        "usage": "Horizontal inset for TransformingLazyColumn contentPadding on round and square watch viewports."
+      },
+      {
+        "name": "ScreenVerticalPadding",
+        "generatedConstant": "SCREEN_VERTICAL_PADDING_DP",
+        "valueDp": 24,
+        "target": "wearCompose",
+        "usage": "Top and bottom scroll clearance for TransformingLazyColumn contentPadding so edge items clear circular watch bezels."
+      },
+      {
+        "name": "ListItemSpacing",
+        "generatedConstant": "LIST_ITEM_SPACING_DP",
+        "valueDp": 6,
+        "target": "wearCompose",
+        "usage": "Vertical gap between stacked cards, chips, and rows in TransformingLazyColumn."
+      },
+      {
+        "name": "ActionRowSpacing",
+        "generatedConstant": "ACTION_ROW_SPACING_DP",
+        "valueDp": 4,
+        "target": "wearCompose",
+        "usage": "Tight gap between paired action buttons (e.g., offer Accept/Decline) and label/secondaryLabel stack inside WearReadOnlyRow."
+      },
+      {
+        "name": "TilePillCornerRadius",
+        "generatedConstant": "TILE_PILL_CORNER_RADIUS_DP",
+        "valueDp": 20,
+        "target": "wearProtoLayout",
+        "usage": "Corner radius for ProtoLayout quick-action pills in LinkpointTileService."
+      },
+      {
+        "name": "TilePillHorizontalPadding",
+        "generatedConstant": "TILE_PILL_HORIZONTAL_PADDING_DP",
+        "valueDp": 12,
+        "target": "wearProtoLayout",
+        "usage": "Start/end padding inside ProtoLayout quick-action pills."
+      },
+      {
+        "name": "TilePillVerticalPadding",
+        "generatedConstant": "TILE_PILL_VERTICAL_PADDING_DP",
+        "valueDp": 8,
+        "target": "wearProtoLayout",
+        "usage": "Top/bottom padding inside ProtoLayout quick-action pills."
+      },
+      {
+        "name": "TileSpacer",
+        "generatedConstant": "TILE_SPACER_DP",
+        "valueDp": 6,
+        "target": "wearProtoLayout",
+        "usage": "Horizontal and vertical spacer between ProtoLayout tile elements and action pills."
+      }
+    ],
+    "composites": {
+      "ScreenContentPadding": {
+        "horizontalToken": "ScreenHorizontalPadding",
+        "verticalToken": "ScreenVerticalPadding"
+      }
+    }
+  },
+  "accessibilityPrimitives": {
+    "autoDismissTimeout": {
+      "resolverFunction": "resolveWearAccessibleTimeoutMs",
+      "effectComposable": "WearAccessibleAutoDismissEffect",
+      "wcagCriterion": "WCAG 2.2 SC 2.2.1",
+      "wcagTechniques": [
+        "G180",
+        "G198"
+      ],
+      "sentFeedbackDurationMs": 2500,
+      "clampMinMs": 0,
+      "preserveInfiniteTimeout": true
+    },
+    "nonInteractiveContainers": [
+      {
+        "name": "WearInfoCard",
+        "replaces": "TitleCard(onClick = {}, enabled = false)",
+        "mergeDescendants": true,
+        "preservesSurfaceTransformation": true,
+        "supportsLiveRegion": true,
+        "defaultContainerRole": "cardSurface",
+        "defaultPrimaryTextRole": "textPrimary",
+        "defaultSecondaryTextRole": "textSecondary"
+      },
+      {
+        "name": "WearReadOnlyRow",
+        "replaces": "WearAudioButton(onClick = {}, enabled = false)",
+        "mergeDescendants": true,
+        "preservesSurfaceTransformation": true,
+        "supportsLiveRegion": true,
+        "defaultContainerRole": "chipSurface",
+        "defaultPrimaryTextRole": "textPrimary",
+        "defaultSecondaryTextRole": "textSecondary"
+      }
+    ],
+    "liveRegionSemantics": {
+      "polite": [
+        "WearCommandFeedback.Sending status banner",
+        "WearCommandFeedback.Sent confirmation banner",
+        "WearRoutinesScreen running and completed routine status card",
+        "WearCameraScreen saved snapshot status card"
+      ],
+      "assertive": [
+        "WearCommandFeedback.Failed retry chip (including NoConnectedPhone)",
+        "WearRoutinesScreen failed routine status card",
+        "WearCameraScreen capture error status card",
+        "WearImReplyScreen dictation unavailable notice"
+      ]
+    }
+  },
+  "glanceablePatterns": {
+    "screens": [
+      {
+        "destination": "OVERVIEW",
+        "screenName": "WearOverviewScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearAudioTitleCard",
+          "WearCommandFeedbackBanner",
+          "WearAudioButton",
+          "WearAccessibleAutoDismissEffect"
+        ],
+        "summary": "Primary watch home showing region/presence TitleCard (tap to sync), command feedback banner, voice mute toggle, distinct Away/Busy toggles, Teleport Home confirmation dialog, local UI audio mute, and navigation chips to companion sub-screens."
+      },
+      {
+        "destination": "RADAR",
+        "screenName": "WearRadarScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearReadOnlyRow"
+        ],
+        "summary": "Glanceable nearby avatar list rendered with non-interactive WearReadOnlyRow entries so TalkBack reads avatar name and distance without a disabled button role."
+      },
+      {
+        "destination": "IM",
+        "screenName": "WearImReplyScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearInfoCard",
+          "WearAudioButton",
+          "RemoteInput"
+        ],
+        "summary": "Unread IM thread list and thread detail preview card (WearInfoCard) with RemoteInput voice/keyboard dictation (assertive live-region fallback if unavailable) and one-tap canned replies."
+      },
+      {
+        "destination": "OUTFITS",
+        "screenName": "WearOutfitsScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearInfoCard",
+          "WearAudioButton"
+        ],
+        "summary": "Active outfit readout in WearInfoCard followed by saved outfits list for one-tap outfit switching, with explicit offline and empty states."
+      },
+      {
+        "destination": "ROUTINES",
+        "screenName": "WearRoutinesScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearInfoCard",
+          "WearAudioButton"
+        ],
+        "summary": "Quick Routines trigger list with a live-region WearInfoCard (Polite for running/completed, Assertive for failed) and an immediate stop control when a routine is active."
+      },
+      {
+        "destination": "CAMERA",
+        "screenName": "WearCameraScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearInfoCard",
+          "WearAudioButton"
+        ],
+        "summary": "Remote 3D camera shutter and timer controls paired with a live-region WearInfoCard announcing capture saved (Polite) or capture error (Assertive)."
+      },
+      {
+        "destination": "OFFERS",
+        "screenName": "WearOffersScreen",
+        "primaryPrimitives": [
+          "TransformingLazyColumn",
+          "WearInfoCard",
+          "WearAudioButton",
+          "ConfirmDialog"
+        ],
+        "summary": "Pending inventory and teleport offers presented in WearInfoCard with side-by-side Accept/Decline actions spaced by ActionRowSpacing and a confirmation dialog before committing."
+      }
+    ],
+    "tile": {
+      "serviceName": "LinkpointTileService",
+      "backgroundRole": "tileBackground",
+      "spacingTokens": [
+        "TilePillCornerRadius",
+        "TilePillHorizontalPadding",
+        "TilePillVerticalPadding",
+        "TileSpacer"
+      ],
+      "quickActions": [
+        "linkpoint_tile_toggle_voice_mute",
+        "linkpoint_tile_toggle_away",
+        "linkpoint_tile_request_sync",
+        "linkpoint_tile_capture_snapshot",
+        "linkpoint_tile_open_companion"
+      ]
+    },
+    "pairingStatus": {
+      "disconnectedStatusRole": "offline",
+      "noConnectedPhoneFeedback": "WearCommandResult.NoConnectedPhone",
+      "noConnectedPhoneLiveRegion": "Assertive",
+      "retryContainerRole": "danger",
+      "retryContentRole": "onDanger",
+      "bidiIsolationHelper": "isolateWearDynamicName"
+    }
+  }
+}

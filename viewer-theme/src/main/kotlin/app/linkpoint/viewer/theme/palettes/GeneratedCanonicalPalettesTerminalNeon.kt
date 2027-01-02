@@ -1442,16 +1442,10 @@ internal fun paletteWinampClassic(): PaletteDef =
                 titleBarHeight = 28.dp,
                 headerStyle = DesktopHeaderStyle.STANDARD,
                 cornerStyle = DesktopCornerStyle.SHARP,
-                panelRadius = 0.dp,
-                controlRadius = 0.dp,
-                borderWidth = 2.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = true,
-                    offsetX = 3.dp,
-                    offsetY = 3.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x73000000),
-                ),
+                panelRadius = 2.dp,
+                controlRadius = 2.dp,
+                borderWidth = 1.5.dp,
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -1459,13 +1453,7 @@ internal fun paletteWinampClassic(): PaletteDef =
                 letterSpacingEm = 0.06f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = true,
-                    offsetX = 2.dp,
-                    offsetY = 2.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x66000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -1476,13 +1464,7 @@ internal fun paletteWinampClassic(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = true,
-                    offsetX = 2.dp,
-                    offsetY = 2.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x66000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,

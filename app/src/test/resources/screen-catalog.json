@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "7a0fdb05924e1dd635cb783a8eebf8e997f3fb7d",
-  "contentHash": "sha256:6638bd1b086ceb7a72496e0686e2ecf180720d2edc0d6a2bd65403847e5e0c0f",
-  "sourceContentHash": "sha256:6638bd1b086ceb7a72496e0686e2ecf180720d2edc0d6a2bd65403847e5e0c0f",
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
+  "sourceContentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
   "screens": [
     {
       "id": "Chat",
@@ -1320,6 +1320,21 @@
       "status": "android-only",
       "subViews": [],
       "summary": "Inspect allowed, blocked, and admin-owned Second Life experiences and permissions."
+    },
+    {
+      "id": "EVIDENCE_LOCKER",
+      "label": "Evidence Locker",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.EVIDENCE_LOCKER",
+      "androidSource": "IncidentEvidenceLockerSheet.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Review saved grief panic snapshots and draft abuse reports from captured incident evidence."
     },
     {
       "id": "DEBUG_SETTINGS",

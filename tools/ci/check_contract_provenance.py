@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify provenance and hash integrity of all seven mirrored design contracts.
+"""Verify provenance and hash integrity of all twelve mirrored design contracts.
 
 Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/canonical-tokens.json
@@ -9,6 +9,14 @@ Checks every mirrored contract in Linkpoint-Android:
   - app/src/test/resources/screen-catalog.json
   - app/src/test/resources/navigation/navigation-taxonomy.v1.json
   - app/src/test/resources/navigation/declutter-contracts.v1.json
+  - tools/ci/contracts/form-factor-tokens.v1.json
+  - tools/ci/contracts/guardrail-contracts.v1.json
+  - wear/src/test/resources/contracts/wear-companion-tokens.v1.json
+  - wear/src/test/resources/contracts/wearable-component-states.v1.json
+  - wear/src/test/resources/contracts/wearable-ergonomics.v1.json
+
+And verifies the pinned release manifest:
+  - app/src/main/design-tokens/release-manifest.json
 
 Offline (default):
   1. Every contract exists and parses as a JSON object.
@@ -16,10 +24,14 @@ Offline (default):
   3. `contentHash` (and `sourceContentHash` when present) matches the canonical
      SHA-256 of the payload excluding provenance keys (`sourceCommit`,
      `contentHash`, `sourceContentHash`).
+  4. `app/src/main/design-tokens/release-manifest.json` exists, parses as a JSON
+     object, declares a valid `sourceCommit` matching every contract, and lists
+     all 12 contracts with matching SHA-256 file digests.
+  5. All 12 contracts and `release-manifest.json` share one `sourceCommit`.
 
 Online / Cross-repo (`--design-repo <dir>` or `--verify-remote`, or env vars
 `LINKPOINT_DESIGN_REPO_DIR` / `LINKPOINT_VERIFY_UPSTREAM_CONTRACT_PROVENANCE=1`):
-  4. Every mirrored contract's `sourceCommit` resolves as an ancestor of
+  6. Every mirrored contract's `sourceCommit` resolves as an ancestor of
      `Kaleaon/linkpoint-design` `main` (via `git merge-base --is-ancestor`
      against a local checkout or GitHub's `/compare/<sha>...main` API).
 """
@@ -43,6 +55,7 @@ CONTENT_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PROVENANCE_KEYS = frozenset({"sourceCommit", "contentHash", "sourceContentHash"})
 DEFAULT_UPSTREAM_REPO = "Kaleaon/linkpoint-design"
 DEFAULT_UPSTREAM_BRANCH = "main"
+RELEASE_MANIFEST_REL_PATH = "app/src/main/design-tokens/release-manifest.json"
 
 # (repo_rel_path, require_source_content_hash, hash_mode)
 # hash_mode:
@@ -56,6 +69,11 @@ CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/navigation-taxonomy.v1.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/declutter-contracts.v1.json", True, "compact_sorted"),
+    ("tools/ci/contracts/form-factor-tokens.v1.json", True, "compact_sorted"),
+    ("tools/ci/contracts/guardrail-contracts.v1.json", True, "compact_sorted"),
+    ("wear/src/test/resources/contracts/wear-companion-tokens.v1.json", True, "compact_sorted"),
+    ("wear/src/test/resources/contracts/wearable-component-states.v1.json", True, "compact_sorted"),
+    ("wear/src/test/resources/contracts/wearable-ergonomics.v1.json", True, "compact_sorted"),
 )
 
 
@@ -225,9 +243,11 @@ def verify_contracts(
     github_token: str | None = None,
     remote_opener: Callable[[urllib.request.Request], Any] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
-    """Validate all seven mirrored contracts. Returns (errors, rel_path -> sourceCommit)."""
+    """Validate all twelve mirrored contracts and release-manifest.json. Returns (errors, rel_path -> sourceCommit)."""
     errors: list[str] = []
     commits_by_contract: dict[str, str] = {}
+    file_sha256_by_name: dict[str, str] = {}
+    content_hash_by_name: dict[str, str] = {}
 
     for rel_path, require_source_content_hash, hash_mode in CONTRACT_SPECS:
         contract_path = repo_root / rel_path
@@ -236,15 +256,18 @@ def verify_contracts(
             continue
 
         try:
-            raw_text = contract_path.read_text(encoding="utf-8")
+            raw_bytes = contract_path.read_bytes()
+            raw_text = raw_bytes.decode("utf-8")
             parsed = json.loads(raw_text)
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             errors.append(f"{rel_path}: failed to parse JSON: {exc}")
             continue
 
         if not isinstance(parsed, dict):
             errors.append(f"{rel_path}: root JSON value must be an object")
             continue
+
+        file_sha256_by_name[contract_path.name] = hashlib.sha256(raw_bytes).hexdigest()
 
         source_commit = parsed.get("sourceCommit")
         if not isinstance(source_commit, str) or not GIT_SHA_RE.match(source_commit):
@@ -265,6 +288,8 @@ def verify_contracts(
                 f"{rel_path}: contentHash mismatch (declared {declared_hash}, computed {computed_hash}). "
                 "Update linkpoint-design first and re-sync."
             )
+        else:
+            content_hash_by_name[contract_path.name] = declared_hash
 
         declared_source_hash = parsed.get("sourceContentHash")
         if require_source_content_hash or declared_source_hash is not None:
@@ -278,19 +303,98 @@ def verify_contracts(
                     "Update linkpoint-design first and re-sync."
                 )
 
+    manifest_source_commit: str | None = None
+    manifest_path = repo_root / RELEASE_MANIFEST_REL_PATH
+    if not manifest_path.is_file():
+        errors.append(f"{RELEASE_MANIFEST_REL_PATH}: missing required release-manifest.json")
+    else:
+        try:
+            manifest_parsed = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"{RELEASE_MANIFEST_REL_PATH}: failed to parse JSON: {exc}")
+            manifest_parsed = None
+
+        if manifest_parsed is not None:
+            if not isinstance(manifest_parsed, dict):
+                errors.append(f"{RELEASE_MANIFEST_REL_PATH}: root JSON value must be an object")
+            else:
+                raw_manifest_commit = manifest_parsed.get("sourceCommit")
+                if not isinstance(raw_manifest_commit, str) or not GIT_SHA_RE.match(raw_manifest_commit):
+                    errors.append(
+                        f"{RELEASE_MANIFEST_REL_PATH}: sourceCommit must be a 40-character lowercase hex Git SHA "
+                        f"(found {raw_manifest_commit!r})"
+                    )
+                else:
+                    manifest_source_commit = raw_manifest_commit
+
+                bundles = manifest_parsed.get("bundles")
+                if not isinstance(bundles, dict):
+                    errors.append(f"{RELEASE_MANIFEST_REL_PATH}: missing required 'bundles' object")
+                else:
+                    for rel_path, _, _ in CONTRACT_SPECS:
+                        bundle_name = Path(rel_path).name
+                        bundle_entry = bundles.get(bundle_name)
+                        if not isinstance(bundle_entry, dict):
+                            errors.append(
+                                f"{RELEASE_MANIFEST_REL_PATH}: missing required bundle entry '{bundle_name}'"
+                            )
+                            continue
+                        expected_sha = bundle_entry.get("sha256")
+                        actual_sha = file_sha256_by_name.get(bundle_name)
+                        if actual_sha is not None and expected_sha != actual_sha:
+                            errors.append(
+                                f"{RELEASE_MANIFEST_REL_PATH}: sha256 mismatch for '{bundle_name}' "
+                                f"(manifest {expected_sha!r}, actual {actual_sha!r})"
+                            )
+                        expected_content_hash = bundle_entry.get("contentHash")
+                        actual_content_hash = content_hash_by_name.get(bundle_name)
+                        if (
+                            expected_content_hash is not None
+                            and actual_content_hash is not None
+                            and expected_content_hash != actual_content_hash
+                        ):
+                            errors.append(
+                                f"{RELEASE_MANIFEST_REL_PATH}: contentHash mismatch for '{bundle_name}' "
+                                f"(manifest {expected_content_hash!r}, contract {actual_content_hash!r})"
+                            )
+
     unique_commits = sorted(set(commits_by_contract.values()))
+    if len(unique_commits) > 1:
+        by_sha = ", ".join(
+            f"{sha[:12]} ({sum(1 for s in commits_by_contract.values() if s == sha)} files)"
+            for sha in unique_commits
+        )
+        errors.append(
+            "Mirrored design contracts have split sourceCommit values; all 12 contracts must share one "
+            f"sourceCommit from a unified linkpoint-design release ({by_sha})."
+        )
+    if manifest_source_commit is not None:
+        for rel_path, sha in commits_by_contract.items():
+            if sha != manifest_source_commit:
+                errors.append(
+                    f"{rel_path}: sourceCommit {sha} does not match {RELEASE_MANIFEST_REL_PATH} "
+                    f"sourceCommit {manifest_source_commit}"
+                )
+
+    all_commits_to_verify = sorted(
+        set(unique_commits) | ({manifest_source_commit} if manifest_source_commit is not None else set())
+    )
     if design_repo is not None:
         resolved_ref = _resolve_local_target_ref(design_repo, target_ref)
         commit_status: dict[str, tuple[bool, str]] = {}
-        for sha in unique_commits:
+        for sha in all_commits_to_verify:
             commit_status[sha] = verify_commit_in_local_repo(design_repo, sha, resolved_ref)
         for rel_path, sha in commits_by_contract.items():
             ok, detail = commit_status[sha]
             if not ok:
                 errors.append(f"{rel_path}: upstream provenance failure: {detail}")
+        if manifest_source_commit is not None:
+            ok, detail = commit_status[manifest_source_commit]
+            if not ok:
+                errors.append(f"{RELEASE_MANIFEST_REL_PATH}: upstream provenance failure: {detail}")
     elif verify_remote:
         commit_status = {}
-        for sha in unique_commits:
+        for sha in all_commits_to_verify:
             commit_status[sha] = verify_commit_via_github_api(
                 commit_sha=sha,
                 upstream_repo=upstream_repo,
@@ -302,6 +406,10 @@ def verify_contracts(
             ok, detail = commit_status[sha]
             if not ok:
                 errors.append(f"{rel_path}: upstream provenance failure: {detail}")
+        if manifest_source_commit is not None:
+            ok, detail = commit_status[manifest_source_commit]
+            if not ok:
+                errors.append(f"{RELEASE_MANIFEST_REL_PATH}: upstream provenance failure: {detail}")
 
     return errors, commits_by_contract
 

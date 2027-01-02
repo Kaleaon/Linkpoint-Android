@@ -111,15 +111,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
     ):
         bundles = {}
         overrides = overrides or {}
-        for name in (
-            "canonical-tokens.json",
-            "icon-registry.v1.json",
-            "skin-contracts.v1.json",
-            "skin-contracts.v2.json",
-            "navigation-taxonomy.v1.json",
-            "declutter-contracts.v1.json",
-            "screen-catalog.json",
-        ):
+        for name in sync_design_release.BUNDLE_RELATIVE_DESTINATIONS:
             doc = overrides.get(name, {"schemaVersion": 1, "sourceCommit": commit, "name": name})
             payload = json.dumps(doc) + "\n"
             path = bundle_dir / name
@@ -151,18 +143,10 @@ class SyncDesignReleaseTest(unittest.TestCase):
 
             manifest = sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
             self.assertEqual(manifest["releaseTag"], "v1.2.0")
-            self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
-            self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
-            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
-            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
+            self.assertEqual(len(sync_design_release.BUNDLE_DESTINATIONS), 12)
+            for rel_path in sync_design_release.BUNDLE_RELATIVE_DESTINATIONS.values():
+                self.assertTrue((repo_dir / rel_path).is_file(), f"Missing synced bundle {rel_path}")
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
-            self.assertTrue(
-                (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
-            )
-            self.assertTrue(
-                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
-            )
-            self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
     def test_verify_and_apply_rejects_checksum_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:

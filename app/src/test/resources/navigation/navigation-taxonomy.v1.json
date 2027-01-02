@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 32 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 4 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
-  "sourceCommit": "18a08c57129e402ef369f872c1219d0186a544cb",
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
   "contentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
   "sourceContentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
+  "id": "linkpoint-navigation-taxonomy-v1",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 32 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 4 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
   "wideRailIds": [
     "Chat",
     "Friends",

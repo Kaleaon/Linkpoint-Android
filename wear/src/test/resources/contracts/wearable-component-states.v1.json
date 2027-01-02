@@ -1,0 +1,338 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/wearable-component-states-schema.v1.json",
+  "schemaVersion": 1,
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:c6c1fd540f90ffea4262df7daad7305d37b68e914c0f1ade915745b6f83710ec",
+  "sourceContentHash": "sha256:c6c1fd540f90ffea4262df7daad7305d37b68e914c0f1ade915745b6f83710ec",
+  "id": "linkpoint-wearable-component-states-v1",
+  "description": "Canonical phone-paired wearable companion state contract governing uniform offline banners and mutation gating across all 10 companion screens, Overview and Tile empty-state and updatedAtMs snapshot freshness tiers, mandatory Unicode BiDi isolation for dynamic user/world name slots, and dedicated positive, confirm, and active semantic action tokens separated from voiceLive.",
+  "semanticActionTokens": {
+    "minTextContrastRatio": 4.5,
+    "forbiddenNonVoiceTokens": [
+      "voiceLive",
+      "onVoiceLive"
+    ],
+    "roles": {
+      "positive": {
+        "containerToken": "ok",
+        "contentToken": "onok",
+        "onRoleName": "onPositive",
+        "voiceOnly": false,
+        "usage": "Affirmative non-voice status badges and positive outcome indicators across companion surfaces."
+      },
+      "confirm": {
+        "containerToken": "ok",
+        "contentToken": "onok",
+        "onRoleName": "onConfirm",
+        "voiceOnly": false,
+        "usage": "Explicit confirmation buttons for non-voice actions such as Accept offer or Run routine."
+      },
+      "active": {
+        "containerToken": "ok",
+        "contentToken": "onok",
+        "onRoleName": "onActive",
+        "voiceOnly": false,
+        "usage": "Currently active non-voice selection states such as the worn outfit chip or active routine indicator."
+      },
+      "voiceLive": {
+        "containerToken": "ok",
+        "contentToken": "onok",
+        "onRoleName": "onVoiceLive",
+        "voiceOnly": true,
+        "usage": "Live voice channel transmission and microphone controls only; forbidden for non-voice actions."
+      }
+    },
+    "actionBindings": [
+      {
+        "surface": "Offers",
+        "actionId": "acceptOffer",
+        "tokenRole": "confirm",
+        "isVoiceAction": false
+      },
+      {
+        "surface": "Offers",
+        "actionId": "offerAcceptedBadge",
+        "tokenRole": "positive",
+        "isVoiceAction": false
+      },
+      {
+        "surface": "Outfits",
+        "actionId": "activeOutfitButton",
+        "tokenRole": "active",
+        "isVoiceAction": false
+      },
+      {
+        "surface": "Routines",
+        "actionId": "activeRoutineIndicator",
+        "tokenRole": "active",
+        "isVoiceAction": false
+      },
+      {
+        "surface": "Routines",
+        "actionId": "confirmRunRoutine",
+        "tokenRole": "confirm",
+        "isVoiceAction": false
+      },
+      {
+        "surface": "Overview",
+        "actionId": "voiceLiveToggle",
+        "tokenRole": "voiceLive",
+        "isVoiceAction": true
+      }
+    ]
+  },
+  "connectionStates": {
+    "companionModel": "phone-paired",
+    "disconnectedHintKey": "wear_status_disconnected_hint",
+    "disconnectedBannerCopy": "Phone disconnected — controls paused until link resumes",
+    "screens": [
+      {
+        "screen": "Overview",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "voiceLiveToggle",
+          "statusQuickSwitch",
+          "syncNow"
+        ]
+      },
+      {
+        "screen": "IM Reply",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "sendQuickReply",
+          "voiceDictateReply"
+        ]
+      },
+      {
+        "screen": "IM Thread",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "replyInThread",
+          "markThreadRead"
+        ]
+      },
+      {
+        "screen": "Radar",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "offerTeleport",
+          "openAvatarIm"
+        ]
+      },
+      {
+        "screen": "Offers",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "acceptOffer",
+          "declineOffer"
+        ]
+      },
+      {
+        "screen": "Outfits",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "wearOutfit"
+        ]
+      },
+      {
+        "screen": "Routines",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "runRoutine",
+          "stopRoutine"
+        ]
+      },
+      {
+        "screen": "Camera",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "captureSnapshot",
+          "cycleCameraPreset"
+        ]
+      },
+      {
+        "screen": "Local Chat",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "dictateLocalChat",
+          "switchChatMode",
+          "sendQuickReply"
+        ]
+      },
+      {
+        "screen": "Emotes",
+        "receivesIsConnected": true,
+        "supportsMutations": true,
+        "showDisconnectedHintWhenOffline": true,
+        "disableMutationsWhenOffline": true,
+        "offlineBannerToken": "warn",
+        "offlineBannerOnToken": "onwarn",
+        "mutatingControls": [
+          "triggerGesture",
+          "triggerBuiltInEmote"
+        ]
+      }
+    ]
+  },
+  "snapshotFreshness": {
+    "timestampField": "updatedAtMs",
+    "surfaces": [
+      "Overview",
+      "Tile"
+    ],
+    "tiers": [
+      {
+        "tier": "fresh",
+        "minAgeMs": 0,
+        "maxAgeMs": 60000,
+        "cueLabel": "Updated just now",
+        "statusToken": "ok",
+        "onStatusToken": "onok",
+        "showStaleBadge": false
+      },
+      {
+        "tier": "aging",
+        "minAgeMs": 60000,
+        "maxAgeMs": 300000,
+        "cueLabel": "Updated {age} ago",
+        "statusToken": "warn",
+        "onStatusToken": "onwarn",
+        "showStaleBadge": false
+      },
+      {
+        "tier": "stale",
+        "minAgeMs": 300000,
+        "maxAgeMs": null,
+        "cueLabel": "Stale · Updated {age} ago",
+        "statusToken": "err",
+        "onStatusToken": "onerr",
+        "showStaleBadge": true
+      }
+    ],
+    "emptyStates": {
+      "Overview": {
+        "headline": "No world snapshot yet",
+        "body": "Connect your phone to sync region, presence, and quick actions.",
+        "showUpdatedTimestamp": false,
+        "primaryAction": "Sync with phone"
+      },
+      "Tile": {
+        "headline": "Sync pending",
+        "body": "Open Linkpoint on phone",
+        "showUpdatedTimestamp": false,
+        "primaryAction": "Open companion"
+      }
+    }
+  },
+  "bidiIsolation": {
+    "requiredStrategy": "unicode-isolate",
+    "helperReference": "isolateWearDynamicName",
+    "slots": [
+      {
+        "slot": "peerName",
+        "surfaces": [
+          "IM Reply",
+          "IM Thread"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "سارة (Sarah)"
+      },
+      {
+        "slot": "avatar.displayName",
+        "surfaces": [
+          "Radar"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "דוד · Builder"
+      },
+      {
+        "slot": "activeRoutineName",
+        "surfaces": [
+          "Overview",
+          "Routines"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "صباح · Morning"
+      },
+      {
+        "slot": "routine.name",
+        "surfaces": [
+          "Routines"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "ليلي Night"
+      },
+      {
+        "slot": "regionName",
+        "surfaces": [
+          "Overview",
+          "Tile"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "سوق Bazaar"
+      },
+      {
+        "slot": "senderName",
+        "surfaces": [
+          "Offers",
+          "IM Thread"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "يوسف / Youssef"
+      },
+      {
+        "slot": "outfitName",
+        "surfaces": [
+          "Outfits"
+        ],
+        "requireIsolation": true,
+        "sampleMixedScript": "أنيق · Formal"
+      }
+    ]
+  }
+}

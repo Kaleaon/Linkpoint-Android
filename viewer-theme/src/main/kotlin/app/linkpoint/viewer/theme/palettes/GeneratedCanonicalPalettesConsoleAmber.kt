@@ -205,7 +205,7 @@ internal fun paletteLcars(): PaletteDef =
                 cornerStyle = DesktopCornerStyle.PILL,
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
-                borderWidth = 0.dp,
+                borderWidth = 1.dp,
                 shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
@@ -307,7 +307,7 @@ internal fun paletteLcarsBlue(): PaletteDef =
                 cornerStyle = DesktopCornerStyle.PILL,
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
-                borderWidth = 0.dp,
+                borderWidth = 1.dp,
                 shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
@@ -409,7 +409,7 @@ internal fun paletteLcarsTng(): PaletteDef =
                 cornerStyle = DesktopCornerStyle.PILL,
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
-                borderWidth = 0.dp,
+                borderWidth = 1.dp,
                 shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
@@ -881,7 +881,7 @@ internal fun paletteLcarsPicard(): PaletteDef =
                 cornerStyle = DesktopCornerStyle.PILL,
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
-                borderWidth = 0.dp,
+                borderWidth = 1.dp,
                 shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(

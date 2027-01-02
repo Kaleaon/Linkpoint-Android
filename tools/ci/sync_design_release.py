@@ -24,18 +24,25 @@ DESIGN_TOKENS_DIR = REPO_ROOT / "app" / "src" / "main" / "design-tokens"
 DEFAULT_MANIFEST_PATH = DESIGN_TOKENS_DIR / "release-manifest.json"
 DEFAULT_CANONICAL_TOKENS_PATH = DESIGN_TOKENS_DIR / "canonical-tokens.json"
 
+BUNDLE_RELATIVE_DESTINATIONS: dict[str, Path] = {
+    "canonical-tokens.json": Path("app/src/main/design-tokens/canonical-tokens.json"),
+    "icon-registry.v1.json": Path("app/src/main/design-tokens/icon-registry.v1.json"),
+    "skin-contracts.v1.json": Path("app/src/main/design-tokens/skin-contracts.v1.json"),
+    "skin-contracts.v2.json": Path("app/src/main/design-tokens/skin-contracts.v2.json"),
+    "navigation-taxonomy.v1.json": Path("app/src/test/resources/navigation/navigation-taxonomy.v1.json"),
+    "declutter-contracts.v1.json": Path("app/src/test/resources/navigation/declutter-contracts.v1.json"),
+    "screen-catalog.json": Path("app/src/test/resources/screen-catalog.json"),
+    "form-factor-tokens.v1.json": Path("tools/ci/contracts/form-factor-tokens.v1.json"),
+    "guardrail-contracts.v1.json": Path("tools/ci/contracts/guardrail-contracts.v1.json"),
+    "wear-companion-tokens.v1.json": Path("wear/src/test/resources/contracts/wear-companion-tokens.v1.json"),
+    "wearable-component-states.v1.json": Path(
+        "wear/src/test/resources/contracts/wearable-component-states.v1.json"
+    ),
+    "wearable-ergonomics.v1.json": Path("wear/src/test/resources/contracts/wearable-ergonomics.v1.json"),
+}
+
 BUNDLE_DESTINATIONS: dict[str, Path] = {
-    "canonical-tokens.json": DESIGN_TOKENS_DIR / "canonical-tokens.json",
-    "icon-registry.v1.json": DESIGN_TOKENS_DIR / "icon-registry.v1.json",
-    "skin-contracts.v1.json": DESIGN_TOKENS_DIR / "skin-contracts.v1.json",
-    "skin-contracts.v2.json": DESIGN_TOKENS_DIR / "skin-contracts.v2.json",
-    "navigation-taxonomy.v1.json": (
-        REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
-    ),
-    "declutter-contracts.v1.json": (
-        REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
-    ),
-    "screen-catalog.json": REPO_ROOT / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+    filename: REPO_ROOT / rel_path for filename, rel_path in BUNDLE_RELATIVE_DESTINATIONS.items()
 }
 
 BOT_AUTHORS = {
@@ -104,17 +111,7 @@ def verify_and_apply(
         raise ValueError("manifest.json is missing a 'bundles' object")
 
     destinations = {
-        "canonical-tokens.json": repo_root / "app" / "src" / "main" / "design-tokens" / "canonical-tokens.json",
-        "icon-registry.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "icon-registry.v1.json",
-        "skin-contracts.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v1.json",
-        "skin-contracts.v2.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v2.json",
-        "navigation-taxonomy.v1.json": (
-            repo_root / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
-        ),
-        "declutter-contracts.v1.json": (
-            repo_root / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
-        ),
-        "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
+        filename: repo_root / rel_path for filename, rel_path in BUNDLE_RELATIVE_DESTINATIONS.items()
     }
 
     verified_pairs: list[tuple[Path, Path]] = []

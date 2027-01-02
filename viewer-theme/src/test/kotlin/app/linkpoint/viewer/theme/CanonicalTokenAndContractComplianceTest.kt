@@ -200,17 +200,12 @@ class CanonicalTokenAndContractComplianceTest {
             val jsonBorderWidthDp = paletteJson.getValue("desktopAdaptation").jsonObject
                 .getValue("windowChrome").jsonObject
                 .getValue("borderWidthDp").jsonPrimitive.int
-            assertEquals(
-                "Palette $paletteKey in canonical-tokens.json must align desktopAdaptation.windowChrome.borderWidthDp to 0",
-                0,
-                jsonBorderWidthDp,
-            )
             val paletteDesktopAdaptation = requireNotNull(Palettes.byKey(paletteKey).desktopAdaptation) {
                 "Generated palette $paletteKey must declare desktopAdaptation"
             }
             assertEquals(
-                "Generated palette $paletteKey must align desktopAdaptation.windowChrome.borderWidth to 0.dp",
-                0.dp,
+                "Generated palette $paletteKey must match canonical-tokens.json desktopAdaptation.windowChrome.borderWidthDp",
+                jsonBorderWidthDp.dp,
                 paletteDesktopAdaptation.windowChrome.borderWidth,
             )
         }

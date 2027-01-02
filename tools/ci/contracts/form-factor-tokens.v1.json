@@ -1,6 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/form-factor-tokens-schema.v1.json",
   "schemaVersion": 1,
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
+  "sourceContentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
   "id": "linkpoint-form-factor-tokens-v1",
   "description": "Canonical secondary form-factor tokens for Wear OS dark-OLED companion/tile surfaces and macOS/visionOS desktop and spatial chrome.",
   "wearOs": {
@@ -16,7 +19,10 @@
         "argb": "0xFF4CAF50",
         "hex": "#4CAF50",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "away",
@@ -24,7 +30,10 @@
         "argb": "0xFFCC7A00",
         "hex": "#CC7A00",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "busy",
@@ -32,7 +41,10 @@
         "argb": "0xFFCC7A00",
         "hex": "#CC7A00",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "offline",
@@ -40,7 +52,10 @@
         "argb": "0xFF8C97A8",
         "hex": "#8C97A8",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "error",
@@ -48,7 +63,10 @@
         "argb": "0xFFFF8A80",
         "hex": "#FF8A80",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "cardSurface",
@@ -72,7 +90,10 @@
         "argb": "0xFFF3F6FA",
         "hex": "#F3F6FA",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "textSecondary",
@@ -80,7 +101,10 @@
         "argb": "0xFFB6C0D0",
         "hex": "#B6C0D0",
         "role": "foreground",
-        "contrastTargets": ["cardSurface", "tileBackground"]
+        "contrastTargets": [
+          "cardSurface",
+          "tileBackground"
+        ]
       },
       {
         "name": "textOnAmber",
@@ -88,7 +112,10 @@
         "argb": "0xFF000000",
         "hex": "#000000",
         "role": "onContainer",
-        "contrastTargets": ["away", "busy"]
+        "contrastTargets": [
+          "away",
+          "busy"
+        ]
       },
       {
         "name": "voiceLive",
@@ -163,7 +190,13 @@
       "paneTestTag": "adaptive_split_cockpit_pane",
       "collapseTestTag": "split_cockpit_collapse",
       "toggleIdentifier": "non_world_side_pane_toggle",
-      "panes": ["chat", "radar", "search", "outfits", "voice"]
+      "panes": [
+        "chat",
+        "radar",
+        "search",
+        "outfits",
+        "voice"
+      ]
     },
     "macOs": {
       "defaultViewportPx": {

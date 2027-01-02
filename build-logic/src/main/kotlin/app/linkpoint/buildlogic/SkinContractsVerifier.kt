@@ -266,7 +266,6 @@ object SkinContractsVerifier {
                     "DOUBLE_EDITORIAL",
                     "ART_DECO_RULE",
                     "STARGATE_TACTICAL_RULE",
-                    "PIP_BOY_TELEMETRY_RULE",
                 ),
         )
     private const val UPSTREAM_DESIGN_RAW_BASE_URL =

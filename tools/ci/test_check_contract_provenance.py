@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -44,6 +45,7 @@ def _run_git(cwd: Path, *args: str) -> str:
 
 
 def _write_synthetic_contracts(repo_root: Path, source_commit: str) -> None:
+    bundles: dict[str, dict[str, object]] = {}
     for rel_path, require_source_hash, hash_mode in provenance.CONTRACT_SPECS:
         target = repo_root / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -56,7 +58,25 @@ def _write_synthetic_contracts(repo_root: Path, source_commit: str) -> None:
         payload["contentHash"] = digest
         if require_source_hash:
             payload["sourceContentHash"] = digest
-        target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        serialized = json.dumps(payload, indent=2) + "\n"
+        target.write_text(serialized, encoding="utf-8")
+        bundles[target.name] = {
+            "file": target.name,
+            "schemaVersion": 1,
+            "contentHash": digest,
+            "sha256": hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+            "bytes": len(serialized.encode("utf-8")),
+        }
+    manifest_path = repo_root / provenance.RELEASE_MANIFEST_REL_PATH
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "schemaVersion": 1,
+        "releaseTag": "v1.0.0",
+        "sourceRepository": provenance.DEFAULT_UPSTREAM_REPO,
+        "sourceCommit": source_commit,
+        "bundles": bundles,
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 class CheckContractProvenanceTest(unittest.TestCase):
@@ -64,7 +84,49 @@ class CheckContractProvenanceTest(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         errors, commits = provenance.verify_contracts(repo_root=repo_root)
         self.assertEqual(errors, [])
+        self.assertEqual(len(provenance.CONTRACT_SPECS), 12)
         self.assertEqual(len(commits), len(provenance.CONTRACT_SPECS))
+        self.assertEqual(len(set(commits.values())), 1)
+
+    def test_rejects_missing_release_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_synthetic_contracts(root, "a" * 40)
+            (root / provenance.RELEASE_MANIFEST_REL_PATH).unlink()
+
+            errors, _ = provenance.verify_contracts(repo_root=root)
+            self.assertTrue(
+                any("missing required release-manifest.json" in e for e in errors),
+                errors,
+            )
+
+    def test_rejects_split_source_commits_and_manifest_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sha_a = "a" * 40
+            sha_b = "b" * 40
+            _write_synthetic_contracts(root, sha_a)
+
+            ff_path = root / "tools/ci/contracts/form-factor-tokens.v1.json"
+            doc = json.loads(ff_path.read_text(encoding="utf-8"))
+            doc["sourceCommit"] = sha_b
+            serialized = json.dumps(doc, indent=2) + "\n"
+            ff_path.write_text(serialized, encoding="utf-8")
+
+            # Also update manifest sha256 so only sourceCommit split/mismatch triggers.
+            manifest_path = root / provenance.RELEASE_MANIFEST_REL_PATH
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["bundles"]["form-factor-tokens.v1.json"]["sha256"] = hashlib.sha256(
+                serialized.encode("utf-8")
+            ).hexdigest()
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+            errors, _ = provenance.verify_contracts(repo_root=root)
+            self.assertTrue(any("split sourceCommit values" in e for e in errors), errors)
+            self.assertTrue(
+                any("form-factor-tokens.v1.json: sourceCommit" in e and "does not match" in e for e in errors),
+                errors,
+            )
 
     def test_detects_tampered_content_hash_and_invalid_source_commit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,7 +202,7 @@ class CheckContractProvenanceTest(unittest.TestCase):
                 design_repo=design_repo,
                 target_ref="main",
             )
-            self.assertEqual(len(errors_feature), len(provenance.CONTRACT_SPECS))
+            self.assertEqual(len(errors_feature), len(provenance.CONTRACT_SPECS) + 1)
             self.assertTrue(all("not an ancestor of main" in e for e in errors_feature), errors_feature)
 
     def test_remote_github_compare_api_accepts_ahead_and_rejects_diverged_or_404(self) -> None:
@@ -161,7 +223,7 @@ class CheckContractProvenanceTest(unittest.TestCase):
                 verify_remote=True,
                 remote_opener=lambda _req: _FakeResponse({"status": "diverged"}),
             )
-            self.assertEqual(len(errors_diverged), len(provenance.CONTRACT_SPECS))
+            self.assertEqual(len(errors_diverged), len(provenance.CONTRACT_SPECS) + 1)
             self.assertTrue(all("status='diverged'" in e for e in errors_diverged), errors_diverged)
 
             def _raise_404(req: object) -> None:
@@ -178,7 +240,7 @@ class CheckContractProvenanceTest(unittest.TestCase):
                 verify_remote=True,
                 remote_opener=_raise_404,
             )
-            self.assertEqual(len(errors_404), len(provenance.CONTRACT_SPECS))
+            self.assertEqual(len(errors_404), len(provenance.CONTRACT_SPECS) + 1)
             self.assertTrue(all("HTTP 404" in e for e in errors_404), errors_404)
 
 

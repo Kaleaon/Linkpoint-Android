@@ -1,17 +1,33 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/guardrail-contracts-schema.v1.json",
   "schemaVersion": 1,
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:86c0a9a163b2b5ebe37e4aec4cf98fdc495f99d92f144af23570a4a93adbcf21",
+  "sourceContentHash": "sha256:86c0a9a163b2b5ebe37e4aec4cf98fdc495f99d92f144af23570a4a93adbcf21",
   "id": "linkpoint-guardrail-contracts-v1",
   "description": "Canonical cross-platform static UI guardrail rules shared by linkpoint-design, Linkpoint-Android, and Linkpoint-Apple CI adapters.",
   "rawColors": {
     "android": {
-      "bannedLiterals": ["Color.Black", "Color.White"],
+      "bannedLiterals": [
+        "Color.Black",
+        "Color.White"
+      ],
       "bannedHexConstructor": "Color(0x...)",
       "replacementGuidance": "Use MaterialTheme.colorScheme.*, LocalLinkpointTheme.current.*, or semantic status tokens."
     },
     "apple": {
-      "bannedColorLiterals": ["red", "green", "orange", "black", "white"],
-      "bannedShorthandStatusColors": ["red", "green", "orange"],
+      "bannedColorLiterals": [
+        "red",
+        "green",
+        "orange",
+        "black",
+        "white"
+      ],
+      "bannedShorthandStatusColors": [
+        "red",
+        "green",
+        "orange"
+      ],
       "bannedSystemBackgrounds": [
         "systemBackground",
         "secondarySystemBackground",
@@ -57,7 +73,9 @@
         "caption2",
         "caption"
       ],
-      "exemptFiles": ["UiFontScale.swift"],
+      "exemptFiles": [
+        "UiFontScale.swift"
+      ],
       "replacementGuidance": "Use .linkpointFont(_:) or .linkpointMonospacedFont(_:)."
     }
   },
@@ -83,7 +101,10 @@
       ]
     },
     "apple": {
-      "bannedRawControls": ["Toggle", "Slider"],
+      "bannedRawControls": [
+        "Toggle",
+        "Slider"
+      ],
       "requiredWrappers": [
         "AccessibleSwitchRow",
         "AccessibleInlineToggle",
@@ -102,7 +123,12 @@
     }
   },
   "focusRingPairing": {
-    "wcagCriteria": ["SC 2.4.7", "SC 1.4.11", "SC 2.4.13", "Failure F78"],
+    "wcagCriteria": [
+      "SC 2.4.7",
+      "SC 1.4.11",
+      "SC 2.4.13",
+      "Failure F78"
+    ],
     "apple": {
       "allowedPolicyFile": "Linkpoint/FocusRingPolicy.swift",
       "windowRadiusLines": 12,
@@ -140,7 +166,10 @@
         "arrow.up.right.square",
         "phone.arrow.down.left.fill"
       ],
-      "allowlistedFiles": ["DirectionalIcon.swift", "WorldMovementPad.swift"],
+      "allowlistedFiles": [
+        "DirectionalIcon.swift",
+        "WorldMovementPad.swift"
+      ],
       "banLiteralPromptText": true,
       "requiredLocales": [
         "ar",

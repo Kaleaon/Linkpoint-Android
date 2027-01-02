@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
-  "contentHash": "sha256:f116c18422e84a13d267ccfecc4466aab0565cac94613413763c0ca0ba6bb067",
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:1b08ddd4ec04723c4dbd753f1d752779010934e959ea881de5a9f8019cd27d64",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -2128,7 +2128,7 @@
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
       "navChrome": "WINAMP_CLASSIC",
-      "sliderTrackStyle": "TACTILE_GROOVE",
+      "sliderTrackStyle": "SHARP",
       "loginHeaderStyle": "WINAMP_DECK",
       "previewCardChrome": "BEVEL_3D",
       "cornerSmallDp": 0,
@@ -3069,7 +3069,7 @@
         "onpri": "#FFFFFF",
         "priC": "#000080",
         "onpriC": "#FFFFFF",
-        "sec": "#2B5785",
+        "sec": "#1A3450",
         "onsec": "#FFFFFF",
         "sec2": "#333333",
         "bdg": "#000080",
@@ -3230,7 +3230,7 @@
         "onpri": "#FFF4E0",
         "priC": "#7A4A21",
         "onpriC": "#FFEFD5",
-        "sec": "#635D4C",
+        "sec": "#5D5747",
         "onsec": "#F5F2E4",
         "sec2": "#6E5234",
         "bdg": "#9A3700",
@@ -3927,7 +3927,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 0,
+          "borderWidthDp": 1,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -4068,7 +4068,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 0,
+          "borderWidthDp": 1,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -8418,7 +8418,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 0,
+          "borderWidthDp": 1,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -11114,7 +11114,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 0,
+          "borderWidthDp": 1,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -11695,15 +11695,15 @@
           "titleBarHeightDp": 28,
           "headerStyle": "STANDARD",
           "cornerStyle": "SHARP",
-          "panelRadiusDp": 0,
-          "controlRadiusDp": 0,
-          "borderWidthDp": 2,
+          "panelRadiusDp": 2,
+          "controlRadiusDp": 2,
+          "borderWidthDp": 1.5,
           "shadow": {
-            "enabled": true,
-            "offsetXDp": 3,
-            "offsetYDp": 3,
+            "enabled": false,
+            "offsetXDp": 0,
+            "offsetYDp": 0,
             "blurRadiusDp": 0,
-            "color": "#00000073"
+            "color": "#00000000"
           }
         },
         "menuBar": {
@@ -11713,11 +11713,11 @@
           "textTransform": "UPPERCASE",
           "dropdownRadiusDp": 0,
           "dropdownShadow": {
-            "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
+            "enabled": false,
+            "offsetXDp": 0,
+            "offsetYDp": 0,
             "blurRadiusDp": 0,
-            "color": "#00000066"
+            "color": "#00000000"
           }
         },
         "taskbar": {
@@ -11730,11 +11730,11 @@
           "panelRadiusDp": 0,
           "buttonRadiusDp": 0,
           "shadow": {
-            "enabled": true,
-            "offsetXDp": 2,
-            "offsetYDp": 2,
+            "enabled": false,
+            "offsetXDp": 0,
+            "offsetYDp": 0,
             "blurRadiusDp": 0,
-            "color": "#00000066"
+            "color": "#00000000"
           }
         },
         "sweep": {

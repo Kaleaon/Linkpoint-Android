@@ -1,0 +1,192 @@
+{
+  "$schema": "https://kaleaon.github.io/linkpoint-design/wearable-ergonomics-schema.v1.json",
+  "schemaVersion": 1,
+  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "contentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
+  "sourceContentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
+  "id": "linkpoint-wearable-ergonomics-v1",
+  "description": "Canonical cross-platform wearable ergonomics contract for paired-phone smartwatch companions (Wear OS and watchOS), governing percentage-based round safe insets, leading-icon chip requirements, grouped Overview section headers, 192dp stacked vs. compact binary actions, swipe-to-dismiss navigation without redundant Back buttons, monochrome complication icon slots with IM deep-link route targets, and dedicated Tile preview asset specs.",
+  "companionModel": "paired_phone",
+  "roundSafeInsets": {
+    "mode": "percentage",
+    "referenceViewportDp": 192,
+    "compactViewportMaxDp": 210,
+    "horizontalInsetPercent": 5.2,
+    "topInsetPercent": 12.5,
+    "bottomInsetPercent": 16,
+    "itemGapDp": 4,
+    "sectionGapDp": 8,
+    "minTouchTargetDp": 48
+  },
+  "leadingIconChips": {
+    "requiredOnPrimaryChips": true,
+    "iconSizeDp": 18,
+    "iconLabelGapDp": 8,
+    "maxLabelLines": 2,
+    "maxSecondaryLabelLines": 2,
+    "monochromeIconsOnly": true,
+    "minContrastRatioText": 4.5,
+    "minContrastRatioIcon": 3
+  },
+  "overviewGroups": {
+    "requireSectionHeaders": true,
+    "maxUngroupedItems": 1,
+    "sections": [
+      {
+        "id": "presence_voice",
+        "title": "Presence & Voice",
+        "items": [
+          {
+            "actionId": "voice_mute",
+            "label": "Voice",
+            "iconKey": "media.voice_mic"
+          },
+          {
+            "actionId": "presence_away",
+            "label": "Away",
+            "iconKey": "status.presence_away"
+          },
+          {
+            "actionId": "presence_busy",
+            "label": "Busy",
+            "iconKey": "action.block_ban"
+          }
+        ]
+      },
+      {
+        "id": "companion_tools",
+        "title": "Companion",
+        "items": [
+          {
+            "actionId": "nav_im",
+            "label": "IM Reply",
+            "iconKey": "comms.chat"
+          },
+          {
+            "actionId": "nav_radar",
+            "label": "Nearby Radar",
+            "iconKey": "nav.radar"
+          },
+          {
+            "actionId": "nav_offers",
+            "label": "Pending Offers",
+            "iconKey": "comms.inbox"
+          },
+          {
+            "actionId": "nav_routines",
+            "label": "Routines",
+            "iconKey": "system.effects_sparkle"
+          },
+          {
+            "actionId": "nav_outfits",
+            "label": "Outfits",
+            "iconKey": "avatar.outfit"
+          },
+          {
+            "actionId": "nav_camera",
+            "label": "Camera",
+            "iconKey": "media.camera"
+          },
+          {
+            "actionId": "nav_local_chat",
+            "label": "Local Chat",
+            "iconKey": "comms.chat"
+          },
+          {
+            "actionId": "nav_emotes",
+            "label": "Emotes",
+            "iconKey": "system.effects_sparkle"
+          }
+        ]
+      },
+      {
+        "id": "safety_device",
+        "title": "Safety & Watch",
+        "items": [
+          {
+            "actionId": "teleport_home",
+            "label": "Teleport Home",
+            "iconKey": "nav.home"
+          },
+          {
+            "actionId": "sync_phone",
+            "label": "Sync Phone",
+            "iconKey": "action.refresh"
+          },
+          {
+            "actionId": "watch_audio",
+            "label": "Watch Sounds",
+            "iconKey": "media.volume_on"
+          }
+        ]
+      }
+    ]
+  },
+  "binaryActions": {
+    "stackBelowViewportDp": 210,
+    "narrowViewportLayout": "vertical_stacked",
+    "wideViewportLayout": "compact_horizontal",
+    "minButtonHeightDp": 48,
+    "actionGapDp": 6,
+    "acceptIconKey": "status.confirm",
+    "declineIconKey": "action.close"
+  },
+  "navigation": {
+    "backGesture": "swipe_to_dismiss",
+    "allowRedundantBackButton": false,
+    "appliesToSubScreens": [
+      "IM",
+      "RADAR",
+      "ROUTINES",
+      "CAMERA",
+      "OFFERS",
+      "OUTFITS",
+      "LOCAL_CHAT",
+      "EMOTES"
+    ]
+  },
+  "complications": {
+    "requireMonochromeIcon": true,
+    "iconSizeDp": 16,
+    "supportedTypes": [
+      "SHORT_TEXT",
+      "LONG_TEXT",
+      "RANGED_VALUE"
+    ],
+    "deepLinkRouteExtraKey": "linkpoint_wear_route",
+    "states": [
+      {
+        "state": "unread_im",
+        "iconKey": "comms.chat",
+        "drawableResource": "ic_wear_complication_im",
+        "deepLinkRoute": "IM"
+      },
+      {
+        "state": "online_friends",
+        "iconKey": "nav.friends_groups",
+        "drawableResource": "ic_wear_complication_presence",
+        "deepLinkRoute": "OVERVIEW"
+      },
+      {
+        "state": "offline",
+        "iconKey": "status.offline_disconnected",
+        "drawableResource": "ic_wear_complication_offline",
+        "deepLinkRoute": "OVERVIEW"
+      }
+    ]
+  },
+  "tilePreview": {
+    "disallowLauncherIconReuse": true,
+    "previewDrawableResource": "ic_wear_tile_preview",
+    "widthDp": 192,
+    "heightDp": 192,
+    "shape": "round",
+    "iconSizeDp": 20,
+    "quickActionIconKeys": [
+      "media.voice_mic",
+      "status.presence_away",
+      "media.camera",
+      "action.refresh"
+    ]
+  }
+}
