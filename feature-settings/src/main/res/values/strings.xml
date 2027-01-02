@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority.</string>
     <string name="friend_presence_alerts_desc">Control how friend login and logout alerts appear. Contact Set rules still override muted or highlighted friends.</string>
     <string name="friend_presence_alerts_title">Friend Presence Alerts</string>
+    <string name="friend_presence_clear_history_action">Clear presence history</string>
+    <string name="friend_presence_clear_history_done">Stored presence history cleared.</string>
+    <string name="friend_presence_history_desc">Store friend online hours strictly on this device for the meetup heatmap. Turning this off clears stored history.</string>
+    <string name="friend_presence_history_title">Local presence history</string>
     <string name="friend_presence_local_chat_desc">Post friend online and offline notices to Local Chat</string>
     <string name="friend_presence_local_chat_preview">System: Aria Linden is now online</string>
     <string name="friend_presence_local_chat_title">Local chat notices</string>
