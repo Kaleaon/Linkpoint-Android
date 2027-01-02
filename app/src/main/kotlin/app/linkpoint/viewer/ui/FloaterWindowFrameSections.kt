@@ -21,8 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
@@ -237,8 +239,14 @@ internal fun FloaterTitleBarCaptionActions(
     onToggleShade: () -> Unit,
     onMinimise: () -> Unit,
     onClose: () -> Unit,
+    onPopOutToWindow: (() -> Unit)? = null,
     standardCaptionButtons: @Composable () -> Unit,
 ) {
+    val popOutCd = if (onPopOutToWindow != null) {
+        stringResource(R.string.companion_window_pop_out_cd, title)
+    } else {
+        ""
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -312,6 +320,26 @@ internal fun FloaterTitleBarCaptionActions(
                             .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
                             .testTag("floater_overflow_shade_$panelId"),
                     )
+                    if (onPopOutToWindow != null) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(text = popOutCd) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Layout.BringToFront,
+                                    contentDescription = null,
+                                )
+                            },
+                            sound = UiInteractionSound.DRAWER_OPEN,
+                            onClick = {
+                                onOverflowMenuOpenChange(false)
+                                onRestoreOverflowFocusChange(false)
+                                onPopOutToWindow()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+                                .testTag("floater_overflow_pop_out_$panelId"),
+                        )
+                    }
                     if (canMinimise) {
                         ThemedDropdownMenuItem(
                             text = { Text(text = minimiseCd) },
@@ -401,6 +429,20 @@ internal fun FloaterTitleBarCaptionActions(
                         headerHeightDp = shadedHeaderHeightDp,
                     )
                 }
+            }
+            if (onPopOutToWindow != null) {
+                FloaterCaptionButton(
+                    chrome = chrome,
+                    icon = LinkpointIcons.Layout.BringToFront,
+                    contentDescription = popOutCd,
+                    chromeTestTag = "floater_pop_out_chrome_$panelId",
+                    sound = UiInteractionSound.DRAWER_OPEN,
+                    onClick = {
+                        onFocus()
+                        onPopOutToWindow()
+                    },
+                    modifier = Modifier.testTag("floater_pop_out_$panelId"),
+                )
             }
             if (!useTrafficLightControls) {
                 standardCaptionButtons()

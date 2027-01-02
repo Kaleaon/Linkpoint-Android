@@ -164,6 +164,7 @@ fun EstateCovenantTabContent(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("estate_admin_covenant_choose_btn"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Notecard,
