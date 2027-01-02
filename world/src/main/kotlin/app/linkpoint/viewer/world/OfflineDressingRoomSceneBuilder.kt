@@ -233,8 +233,10 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                 fallbackScaleZ = placement.fallbackScaleZ,
             ).orEmpty()
         } else {
-            resolveOfflineStaticAttachmentFaces(obj = obj, loaded = loaded)
-                .map { Geometry.upload(engine, it) }
+            uploadOfflineStaticAttachmentFaces(
+                faces = resolveOfflineStaticAttachmentFaces(obj = obj, loaded = loaded),
+                uploadConsolidated = { faces -> Geometry.uploadConsolidatedStatic(engine, faces) },
+            )
         }
         if (gpuFaces.isEmpty()) continue
 
