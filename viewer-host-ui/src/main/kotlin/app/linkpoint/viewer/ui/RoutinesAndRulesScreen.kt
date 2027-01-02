@@ -316,6 +316,8 @@ fun RoutinesAndRulesDialog(
             onUndoBanner = host::undoLastAutomationExecution,
             onDismissBanner = host::dismissAutomationBanner,
             onResetKillSwitch = host::resetMcpKillSwitch,
+            onSimulateRoutine = { routine -> host.simulateQuickRoutine(routine) },
+            onSimulateRule = { rule, prev, sample -> host.simulateAutomationRule(rule, prev, sample) },
             showTopBar = false,
             host = host,
         )
@@ -357,6 +359,9 @@ fun RoutinesAndRulesContent(
     availableHudMacros: List<HudTapMacro> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
+    onSimulateRoutine: ((QuickRoutine) -> app.linkpoint.core.mcp.RoutineSimulationReport)? = null,
+    onSimulateRule: ((AutomationRule, app.linkpoint.core.mcp.AutomationContextSnapshot, app.linkpoint.core.mcp.AutomationContextSnapshot) -> app.linkpoint.core.mcp.AutomationRuleSimulationReport)? = null,
+    initialImportRecipePayload: String? = null,
     host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -392,6 +397,11 @@ fun RoutinesAndRulesContent(
     var showRuleEditor by remember { mutableStateOf(false) }
     var pendingDeleteRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
     var pendingDeleteRule by remember { mutableStateOf<AutomationRule?>(null) }
+    var sharingRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
+    var showImportRecipeSheet by remember(initialImportRecipePayload) {
+        mutableStateOf(!initialImportRecipePayload.isNullOrBlank())
+    }
+    var simulatingRule by remember { mutableStateOf<AutomationRule?>(null) }
     var nfcWriteTargetRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
     var nfcStatusMessage by remember { mutableStateOf<String?>(null) }
     var nfcStatusIsError by remember { mutableStateOf(false) }
@@ -591,6 +601,7 @@ fun RoutinesAndRulesContent(
                                     showRuleEditor = true
                                 },
                                 onDelete = { pendingDeleteRule = rule },
+                                onSimulate = { simulatingRule = rule },
                             )
                         }
                     }
@@ -607,6 +618,18 @@ fun RoutinesAndRulesContent(
                             liveRegionMode = LiveRegionMode.Polite,
                             modifier = Modifier.testTag("automation_routine_action_notice"),
                         )
+                    }
+                    // Import Recipe action bar
+                    ThemedButton(
+                        onClick = { showImportRecipeSheet = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_import_recipe_button"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(UiComponentsR.string.automation_import_recipe_button))
                     }
                     // Custom routines first (editable, reorderable, deletable)
                     if (customRoutines.isNotEmpty()) {
@@ -637,6 +660,7 @@ fun RoutinesAndRulesContent(
                                 onMoveUp = { onMoveCustomRoutine(routine.id, -1) },
                                 onMoveDown = { onMoveCustomRoutine(routine.id, 1) },
                                 onDelete = { pendingDeleteRoutine = routine },
+                                onShare = { sharingRoutine = routine },
                             )
                         }
                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -679,6 +703,7 @@ fun RoutinesAndRulesContent(
                             onMoveUp = {},
                             onMoveDown = {},
                             onDelete = null,
+                            onShare = { sharingRoutine = routine },
                         )
                     }
                 }
@@ -779,6 +804,100 @@ fun RoutinesAndRulesContent(
         }
     }
 
+    RoutinesAndRulesOverlayHosts(
+        showRoutineBuilder = showRoutineBuilder,
+        editingRoutine = editingRoutine,
+        availableAoSetNames = availableAoSetNames,
+        availableOutfits = availableOutfits,
+        availableLandmarks = availableLandmarks,
+        inventoryLockedByRlva = inventoryLockedByRlva,
+        availableHudMacros = availableHudMacros,
+        onSimulateRoutine = onSimulateRoutine,
+        onDismissRoutineBuilder = {
+            showRoutineBuilder = false
+            editingRoutine = null
+        },
+        onSaveRoutine = { routine ->
+            onSaveRoutine(routine)
+            showRoutineBuilder = false
+            editingRoutine = null
+        },
+        sharingRoutine = sharingRoutine,
+        onDismissShare = { sharingRoutine = null },
+        showImportRecipeSheet = showImportRecipeSheet,
+        initialImportRecipePayload = initialImportRecipePayload,
+        onConfirmImportRecipe = { imported ->
+            onSaveRoutine(imported)
+            showImportRecipeSheet = false
+        },
+        onDismissImportRecipe = { showImportRecipeSheet = false },
+        simulatingRule = simulatingRule,
+        onSimulateRule = onSimulateRule,
+        onDismissSimulateRule = { simulatingRule = null },
+        showRuleEditor = showRuleEditor,
+        editingRule = editingRule,
+        allRoutines = allRoutines,
+        availableContactSets = availableContactSets,
+        onDismissRuleEditor = {
+            showRuleEditor = false
+            editingRule = null
+        },
+        onSaveRule = { rule ->
+            onSaveRule(rule)
+            showRuleEditor = false
+            editingRule = null
+        },
+        pendingDeleteRoutine = pendingDeleteRoutine,
+        onConfirmDeleteRoutine = { id ->
+            onDeleteRoutine(id)
+            pendingDeleteRoutine = null
+        },
+        onDismissDeleteRoutine = { pendingDeleteRoutine = null },
+        pendingDeleteRule = pendingDeleteRule,
+        onConfirmDeleteRule = { id ->
+            onDeleteRule(id)
+            pendingDeleteRule = null
+        },
+        onDismissDeleteRule = { pendingDeleteRule = null },
+    )
+}
+
+@Composable
+private fun RoutinesAndRulesOverlayHosts(
+    showRoutineBuilder: Boolean,
+    editingRoutine: QuickRoutine?,
+    availableAoSetNames: List<String>,
+    availableOutfits: List<RoutineOutfitOption>,
+    availableLandmarks: List<RoutineLandmarkOption>,
+    inventoryLockedByRlva: Boolean,
+    availableHudMacros: List<HudTapMacro>,
+    onSimulateRoutine: ((QuickRoutine) -> app.linkpoint.core.mcp.RoutineSimulationReport)?,
+    onDismissRoutineBuilder: () -> Unit,
+    onSaveRoutine: (QuickRoutine) -> Unit,
+    sharingRoutine: QuickRoutine?,
+    onDismissShare: () -> Unit,
+    showImportRecipeSheet: Boolean,
+    initialImportRecipePayload: String?,
+    onConfirmImportRecipe: (QuickRoutine) -> Unit,
+    onDismissImportRecipe: () -> Unit,
+    simulatingRule: AutomationRule?,
+    onSimulateRule: ((AutomationRule, app.linkpoint.core.mcp.AutomationContextSnapshot, app.linkpoint.core.mcp.AutomationContextSnapshot) -> app.linkpoint.core.mcp.AutomationRuleSimulationReport)?,
+    onDismissSimulateRule: () -> Unit,
+    showRuleEditor: Boolean,
+    editingRule: AutomationRule?,
+    allRoutines: List<QuickRoutine>,
+    availableContactSets: List<ContactSet>,
+    onDismissRuleEditor: () -> Unit,
+    onSaveRule: (AutomationRule) -> Unit,
+    pendingDeleteRoutine: QuickRoutine?,
+    onConfirmDeleteRoutine: (String) -> Unit,
+    onDismissDeleteRoutine: () -> Unit,
+    pendingDeleteRule: AutomationRule?,
+    onConfirmDeleteRule: (String) -> Unit,
+    onDismissDeleteRule: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+
     if (showRoutineBuilder) {
         RoutineBuilderSheet(
             initialRoutine = editingRoutine,
@@ -787,15 +906,66 @@ fun RoutinesAndRulesContent(
             availableLandmarks = availableLandmarks,
             inventoryLockedByRlva = inventoryLockedByRlva,
             availableHudMacros = availableHudMacros,
-            onDismiss = {
-                showRoutineBuilder = false
-                editingRoutine = null
-            },
-            onSave = { routine ->
-                onSaveRoutine(routine)
-                showRoutineBuilder = false
-                editingRoutine = null
-            },
+            onSimulateRoutine = onSimulateRoutine,
+            onDismiss = onDismissRoutineBuilder,
+            onSave = onSaveRoutine,
+        )
+    }
+
+    sharingRoutine?.let { target ->
+        RoutineRecipeShareSheet(
+            routine = target,
+            onDismiss = onDismissShare,
+        )
+    }
+
+    if (showImportRecipeSheet) {
+        RoutineRecipeImportSheet(
+            initialPayload = initialImportRecipePayload.orEmpty(),
+            availableOutfits = availableOutfits.map { it.name },
+            availableAoSets = availableAoSetNames,
+            onSimulateRoutine = onSimulateRoutine,
+            onConfirmImport = onConfirmImportRecipe,
+            onDismiss = onDismissImportRecipe,
+        )
+    }
+
+    if (simulatingRule != null) {
+        val effectiveSimulateRule = onSimulateRule ?: { rule, _, _ ->
+            val boundRoutine = allRoutines.firstOrNull { it.id == rule.routineId }
+            app.linkpoint.core.mcp.AutomationRuleSimulationReport(
+                rule = rule,
+                outcome = if (boundRoutine != null) {
+                    app.linkpoint.core.mcp.AutomationRuleSimulationOutcome.WOULD_FIRE
+                } else {
+                    app.linkpoint.core.mcp.AutomationRuleSimulationOutcome.BLOCKED
+                },
+                triggerMatched = true,
+                triggerSummary = rule.triggerType.name,
+                gridScopeMatched = true,
+                guardConditionsMatched = true,
+                conditionResults = emptyList(),
+                hysteresisLatched = false,
+                cooldownActive = false,
+                cooldownRemainingMs = 0L,
+                teleportLoopBlocked = false,
+                disallowedToolName = null,
+                killSwitchEngaged = false,
+                routineMissing = boundRoutine == null,
+                routineReport = null,
+                blockingReasons = if (boundRoutine == null) listOf("Bound routine not found") else emptyList(),
+                summary = if (boundRoutine != null) {
+                    "Offline dry-run ready · Zero live actions"
+                } else {
+                    "Bound routine not found"
+                },
+            )
+        }
+        AutomationRuleDryRunSheet(
+            rule = simulatingRule,
+            activeGridScope = simulatingRule.gridScope,
+            onSimulateRule = effectiveSimulateRule,
+            onDismiss = onDismissSimulateRule,
         )
     }
 
@@ -804,31 +974,21 @@ fun RoutinesAndRulesContent(
             initialRule = editingRule,
             allRoutines = allRoutines,
             availableContactSets = availableContactSets,
-            onDismiss = {
-                showRuleEditor = false
-                editingRule = null
-            },
-            onSave = { rule ->
-                onSaveRule(rule)
-                showRuleEditor = false
-                editingRule = null
-            },
+            onDismiss = onDismissRuleEditor,
+            onSave = onSaveRule,
         )
     }
 
     pendingDeleteRoutine?.let { target ->
         ThemedAlertDialog(
-            onDismissRequest = { pendingDeleteRoutine = null },
+            onDismissRequest = onDismissDeleteRoutine,
             title = stringResource(UiComponentsR.string.automation_delete_routine_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
             },
             confirmButton = {
                 ThemedButton(
-                    onClick = {
-                        onDeleteRoutine(target.id)
-                        pendingDeleteRoutine = null
-                    },
+                    onClick = { onConfirmDeleteRoutine(target.id) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
@@ -840,7 +1000,7 @@ fun RoutinesAndRulesContent(
             },
             dismissButton = {
                 ThemedButton(
-                    onClick = { pendingDeleteRoutine = null },
+                    onClick = onDismissDeleteRoutine,
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
@@ -851,17 +1011,14 @@ fun RoutinesAndRulesContent(
 
     pendingDeleteRule?.let { target ->
         ThemedAlertDialog(
-            onDismissRequest = { pendingDeleteRule = null },
+            onDismissRequest = onDismissDeleteRule,
             title = stringResource(UiComponentsR.string.automation_delete_rule_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
             },
             confirmButton = {
                 ThemedButton(
-                    onClick = {
-                        onDeleteRule(target.id)
-                        pendingDeleteRule = null
-                    },
+                    onClick = { onConfirmDeleteRule(target.id) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = cs.errorContainer,
                         contentColor = cs.onErrorContainer,
@@ -873,7 +1030,7 @@ fun RoutinesAndRulesContent(
             },
             dismissButton = {
                 ThemedButton(
-                    onClick = { pendingDeleteRule = null },
+                    onClick = onDismissDeleteRule,
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))

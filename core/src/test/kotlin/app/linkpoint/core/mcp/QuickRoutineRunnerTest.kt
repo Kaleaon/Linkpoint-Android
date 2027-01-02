@@ -390,4 +390,63 @@ class QuickRoutineRunnerTest {
         assertTrue("Expected Failed status for manage_session routine, got $result", result is QuickRoutineStatus.Failed)
         assertTrue("Bridge must never execute manage_session from a Quick Routine", bridge.calls.isEmpty())
     }
+
+    @Test
+    fun `simulate evaluates schema and policy without invoking bridge or mutating audit log`() {
+        val policy = McpPolicyController()
+        policy.applyPermissionProfile(McpPermissionProfile.INTERACTIVE_ASK)
+        policy.setPermission("sit_or_stand", McpToolPermission.ASK)
+        policy.setPermission("set_graphics_preset", McpToolPermission.OFF)
+        val baselineAuditSize = policy.auditLog.value.size
+
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+        val routine = QuickRoutine(
+            id = "sim_mixed",
+            name = "Mixed Dry-Run",
+            summary = "Covers ready, ask, deny, invalid schema, and disallowed tool",
+            icon = QuickRoutineIcon.AUTO_AWESOME,
+            steps = listOf(
+                QuickRoutineStep("Nearby", "get_nearby_avatars", buildJsonObject { put("radius", 32) }),
+                QuickRoutineStep("Stand", "sit_or_stand", buildJsonObject { put("action", "stand") }),
+                QuickRoutineStep("Graphics", "set_graphics_preset", buildJsonObject { put("preset", "medium") }),
+                QuickRoutineStep("Bad Voice", "voice_media_control", buildJsonObject { }),
+                QuickRoutineStep("Forbidden Rez", "rez_prim", buildJsonObject { put("shape", "box") }),
+            ),
+            isBuiltIn = false,
+        )
+
+        val report = runner.simulate(routine, userInitiated = false)
+        assertEquals(5, report.steps.size)
+        assertEquals(RoutineSimulationStepOutcome.READY, report.steps[0].outcome)
+        assertEquals(RoutineSimulationStepOutcome.NEEDS_APPROVAL, report.steps[1].outcome)
+        assertEquals(RoutineSimulationStepOutcome.BLOCKED, report.steps[2].outcome)
+        assertEquals(RoutineSimulationStepOutcome.BLOCKED, report.steps[3].outcome)
+        assertTrue(report.steps[3].validationIssues.isNotEmpty())
+        assertEquals(RoutineSimulationStepOutcome.BLOCKED, report.steps[4].outcome)
+
+        assertEquals(1, report.readyCount)
+        assertEquals(1, report.approvalCount)
+        assertEquals(3, report.blockedCount)
+        assertFalse(report.killSwitchEngaged)
+
+        // Strict zero side-effect guarantee.
+        assertTrue("Dry-run must never invoke bridge.executeTool", bridge.calls.isEmpty())
+        assertEquals("Dry-run must never mutate mcpAuditLog", baselineAuditSize, policy.auditLog.value.size)
+        assertEquals(QuickRoutineStatus.Idle, runner.status.value)
+    }
+
+    @Test
+    fun `simulate marks all steps BLOCKED when emergency kill switch is engaged`() {
+        val policy = McpPolicyController()
+        policy.triggerKillSwitch(McpKillSwitchSource.WORLD_HUD)
+        val bridge = RecordingBridge()
+        val runner = QuickRoutineRunner(policy = policy, bridge = bridge)
+
+        val report = runner.simulate(BuiltInRoutines.PHOTO_STUDIO, userInitiated = true)
+        assertTrue(report.killSwitchEngaged)
+        assertEquals(BuiltInRoutines.PHOTO_STUDIO.steps.size, report.blockedCount)
+        assertEquals(0, report.readyCount)
+        assertTrue(bridge.calls.isEmpty())
+    }
 }

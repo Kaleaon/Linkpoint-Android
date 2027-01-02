@@ -830,7 +830,9 @@ fun ColumnScope.LoginStartLocationSection(
                     qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_mcp_hint)
                 }
 
-                is PairingPayload.RoutineTrigger -> {
+                is PairingPayload.RoutineTrigger,
+                is PairingPayload.RoutineRecipe,
+                -> {
                     qrScanNotice = qrContext.getString(FeatureSettingsR.string.shell_login_qr_routine_hint)
                 }
 

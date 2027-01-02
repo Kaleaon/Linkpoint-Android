@@ -267,6 +267,15 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun saveAutomationRule(rule: app.linkpoint.core.mcp.AutomationRule)
     fun setAutomationRuleEnabled(ruleId: String, enabled: Boolean)
     fun deleteAutomationRule(ruleId: String)
+    fun simulateQuickRoutine(
+        routine: QuickRoutine,
+        userInitiated: Boolean = true,
+    ): app.linkpoint.core.mcp.RoutineSimulationReport
+    fun simulateAutomationRule(
+        rule: app.linkpoint.core.mcp.AutomationRule,
+        previousContext: app.linkpoint.core.mcp.AutomationContextSnapshot,
+        sampleContext: app.linkpoint.core.mcp.AutomationContextSnapshot,
+    ): app.linkpoint.core.mcp.AutomationRuleSimulationReport
     fun undoLastAutomationExecution()
     fun dismissAutomationBanner()
     fun resetMcpKillSwitch()
@@ -1282,6 +1291,21 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun deleteAutomationRule(ruleId: String) = with(host) {
         mcpController.deleteAutomationRule(ruleId)
+    }
+
+    override fun simulateQuickRoutine(
+        routine: QuickRoutine,
+        userInitiated: Boolean,
+    ): app.linkpoint.core.mcp.RoutineSimulationReport = with(host) {
+        mcpController.simulateQuickRoutine(routine, userInitiated)
+    }
+
+    override fun simulateAutomationRule(
+        rule: app.linkpoint.core.mcp.AutomationRule,
+        previousContext: app.linkpoint.core.mcp.AutomationContextSnapshot,
+        sampleContext: app.linkpoint.core.mcp.AutomationContextSnapshot,
+    ): app.linkpoint.core.mcp.AutomationRuleSimulationReport = with(host) {
+        mcpController.simulateAutomationRule(rule, previousContext, sampleContext)
     }
 
     override fun undoLastAutomationExecution() = with(host) {
