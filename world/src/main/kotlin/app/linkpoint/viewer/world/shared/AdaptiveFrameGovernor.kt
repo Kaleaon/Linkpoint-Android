@@ -387,6 +387,10 @@ class AdaptiveFrameGovernor(
             BudgetTier.BALANCED -> {
                 val allowPredictivePreloads =
                     deviceTier != DeviceTier.CONSTRAINED && thermalPressure == ThermalPressure.NONE
+                val useProtectWorldBalancedCeilings =
+                    degradationPriority == GovernorDegradationPriority.PROTECT_WORLD &&
+                        deviceTier != DeviceTier.CONSTRAINED &&
+                        thermalPressure == ThermalPressure.NONE
                 val drawDistanceScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.80f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.65f
@@ -438,7 +442,7 @@ class AdaptiveFrameGovernor(
                     maxCreatePerSync = 14,
                     lodScaleMultiplier = lodScaleMultiplier,
                     avatarLodScaleMultiplier = avatarLodScaleMultiplier,
-                    maxParticles = 768,
+                    maxParticles = if (useProtectWorldBalancedCeilings) 1152 else 768,
                     particleStepDivisor = 2,
                     distantDiscardBoost = 1,
                     preferCompactOpaqueRgb565 = deviceTier == DeviceTier.CONSTRAINED,
@@ -447,12 +451,12 @@ class AdaptiveFrameGovernor(
                     dynamicResMinScale = 0.60f,
                     drawDistanceScale = drawDistanceScale,
                     avatarDrawDistanceScale = avatarDrawDistanceScale,
-                    sunCascadeReduction = 1,
+                    sunCascadeReduction = if (useProtectWorldBalancedCeilings) 0 else 1,
                     allowSpotShadows = false,
-                    allowWaterRefraction = false,
+                    allowWaterRefraction = useProtectWorldBalancedCeilings,
                     allowLocalProbeCapture = false,
                     allowPlanarMirrors = false,
-                    localLightScale = 0.5f,
+                    localLightScale = if (useProtectWorldBalancedCeilings) 0.75f else 0.5f,
                     allowProjectorPrefetch = true,
                     weatherDropScale = 0.5f,
                     weatherShelterCheckIntervalScale = 2.0f,
@@ -526,12 +530,14 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.40f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.75f
                 }
-                val minWorldGeometryShareFloor = when (degradationPriority) {
-                    GovernorDegradationPriority.PROTECT_AVATARS -> RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
+                val minWorldGeometryShareFloor = when {
+                    degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS ->
+                        RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
 
-                    GovernorDegradationPriority.BALANCED,
-                    GovernorDegradationPriority.PROTECT_WORLD,
-                    -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
+                    useProtectWorldConserveCeilings ->
+                        RenderTierPolicy.PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE
+
+                    else -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
                 }
                 val maxNonImpostorAvatarsCeiling = if (useProtectAvatarsConserveCeilings) {
                     RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS
@@ -579,8 +585,8 @@ class AdaptiveFrameGovernor(
                     maxCreatePerSync = 8,
                     lodScaleMultiplier = lodScaleMultiplier,
                     avatarLodScaleMultiplier = avatarLodScaleMultiplier,
-                    maxParticles = 384,
-                    particleStepDivisor = 3,
+                    maxParticles = if (useProtectWorldConserveCeilings) 768 else 384,
+                    particleStepDivisor = if (useProtectWorldConserveCeilings) 2 else 3,
                     distantDiscardBoost = 2,
                     preferCompactOpaqueRgb565 = true,
                     predictivePreloadsAllowed = false,
@@ -588,19 +594,19 @@ class AdaptiveFrameGovernor(
                     dynamicResMinScale = 0.50f,
                     drawDistanceScale = drawDistanceScale,
                     avatarDrawDistanceScale = avatarDrawDistanceScale,
-                    sunCascadeReduction = 2,
+                    sunCascadeReduction = if (useProtectWorldConserveCeilings) 1 else 2,
                     allowSpotShadows = false,
                     allowWaterRefraction = false,
                     allowLocalProbeCapture = false,
                     allowPlanarMirrors = false,
-                    localLightScale = 0.25f,
+                    localLightScale = if (useProtectWorldConserveCeilings) 0.50f else 0.25f,
                     allowProjectorPrefetch = false,
                     weatherDropScale = 0.0f,
                     weatherShelterCheckIntervalScale = 4.0f,
                     allowOptionalPostFx = false,
                     allowDynamicIblRebuilds = false,
                     flexiStepDivisor = SharedFlexiblePrimPolicy.CONSERVE_STEP_DIVISOR,
-                    allowSecondaryMaterialMaps = false,
+                    allowSecondaryMaterialMaps = useProtectWorldConserveCeilings,
                     allowAvatarSecondaryMaterialMaps = useProtectAvatarsConserveCeilings,
                     safetyConserveActive = safetyConserveActive,
                     secondaryMapDimensionDivisor = RenderTierPolicy.CONSTRAINED_SECONDARY_MAP_DIMENSION_DIVISOR,

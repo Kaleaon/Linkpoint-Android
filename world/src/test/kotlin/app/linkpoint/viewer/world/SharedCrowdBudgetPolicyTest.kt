@@ -492,7 +492,7 @@ class SharedCrowdBudgetPolicyTest {
     }
 
     @Test
-    fun `STANDARD and HIGH_END under frame-time CONSERVE grant PROTECT_WORLD higher world Animesh ceiling while safety conserve enforces strict cap`() {
+    fun `STANDARD and HIGH_END under frame-time CONSERVE grant PROTECT_WORLD higher world animesh and geometry share while safety conserve enforces strict caps`() {
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val policy = RenderTierPolicy.forTier(tier)
             val protectWorldSnap = AdaptiveFrameGovernor.previewBudgetSnapshot(
@@ -532,6 +532,11 @@ class SharedCrowdBudgetPolicyTest {
                 protectWorldResolved.maxActiveWorldAnimesh,
             )
             assertEquals(
+                RenderTierPolicy.PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE,
+                protectWorldResolved.minWorldGeometryShare,
+                1e-6f,
+            )
+            assertEquals(
                 RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
                 balancedResolved.maxActiveWorldAnimesh,
             )
@@ -542,13 +547,24 @@ class SharedCrowdBudgetPolicyTest {
             assertTrue(protectWorldResolved.maxActiveWorldAnimesh >= balancedResolved.maxActiveWorldAnimesh)
             assertTrue(balancedResolved.maxActiveWorldAnimesh >= protectAvatarsResolved.maxActiveWorldAnimesh)
 
+            for (other in listOf(balancedResolved, protectAvatarsResolved)) {
+                assertTrue(protectWorldResolved.maxActiveWorldAnimesh > other.maxActiveWorldAnimesh)
+                assertTrue(protectWorldResolved.minWorldGeometryShare > other.minWorldGeometryShare)
+            }
+
             for (safetySnap in listOf(batterySafetySnap, thermalSafetySnap)) {
                 val safetyResolved = SharedCrowdBudgetPolicy.resolve(policy, safetySnap)
-                assertEquals(
-                    RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
-                    safetyResolved.maxActiveWorldAnimesh,
-                )
+                assertEquals(RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH, safetyResolved.maxActiveWorldAnimesh)
             }
         }
+
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedFrameConserve = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        val constrainedResolved = SharedCrowdBudgetPolicy.resolve(constrainedPolicy, constrainedFrameConserve)
+        assertTrue(constrainedResolved.maxActiveWorldAnimesh <= RenderTierPolicy.CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH)
     }
 }
