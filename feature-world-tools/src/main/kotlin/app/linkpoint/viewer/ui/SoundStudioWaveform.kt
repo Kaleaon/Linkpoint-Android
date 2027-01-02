@@ -47,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.SoundChunkPlan
-import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -74,7 +74,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
  */
 data class SoundStudioMultiChunkExport(
     val baseName: String,
-    val chunks: List<SplitSoundChunk>,
+    val chunks: List<StagedWavSoundChunk>,
     val includeLslScript: Boolean,
     val lslScriptSource: String,
     val lslScriptName: String,

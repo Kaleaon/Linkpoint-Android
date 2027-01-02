@@ -7,16 +7,19 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundChunkSplicer
 import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -182,13 +186,20 @@ class SoundStudioComposeRobolectricTest {
         assertTrue(lsl.contains("llPlaySound("))
         assertTrue(lsl.contains("llSetTimerEvent("))
 
+        val expectedDir = File(app.cacheDir, SOUND_STUDIO_CHUNKS_DIR)
         result.chunks.forEach { chunk ->
             assertTrue(
                 "Chunk ${chunk.plan.suggestedName} exceeded 29.9s: ${chunk.plan.durationSec}",
                 chunk.plan.durationSec <= SoundChunkSplicer.MAX_CHUNK_DURATION_SEC + 0.01f,
             )
-            val parsed = WavPcmParser.parseAndNormalizeForSecondLife(chunk.wavBytes)
-            assertEquals(chunk.pcm16Mono.size, parsed.pcm16Mono44100.size)
+            val stagedFile = File(chunk.filePath)
+            assertTrue("Expected staged WAV file to exist: ${chunk.filePath}", stagedFile.exists())
+            assertEquals(expectedDir.canonicalPath, stagedFile.parentFile?.canonicalPath)
+            val wavBytes = stagedFile.readBytes()
+            assertEquals(wavBytes.size.toLong(), chunk.fileSizeBytes)
+            val parsed = WavPcmParser.parseAndNormalizeForSecondLife(wavBytes)
+            assertEquals(chunk.plan.sampleCount, parsed.pcm16Mono44100.size)
+            val _ = stagedFile.delete()
         }
     }
 
@@ -226,6 +237,41 @@ class SoundStudioComposeRobolectricTest {
         assertEquals(3, exported.chunks.size)
         assertFalse(exported.includeLslScript)
         assertTrue(exported.lslScriptSource.isEmpty())
+        exported.chunks.forEach { chunk ->
+            val file = File(chunk.filePath)
+            assertTrue(file.exists())
+            val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun constrainedTier_capsSoundStudioRecordingDurationAt60sViaCaptureHosts() {
+        val testApp = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prevTier = testApp.host.deviceTierState.value
+        testApp.host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        try {
+            composeRule.setContent {
+                AssetUploadCaptureDialogs(
+                    host = testApp.host,
+                    showCameraCaptureDialog = false,
+                    showMicRecordDialog = true,
+                    onCameraCaptured = { _, _ -> },
+                    onDismissCamera = {},
+                    onMicRecorded = { _, _ -> },
+                    onMicMultiChunkExport = {},
+                    onDismissMic = {},
+                )
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("mic_record_elapsed")
+                .assertIsDisplayed()
+                .assertTextContains("0.0s / 60s", substring = true)
+            val _ = composeRule.onNodeWithTag("mic_record_countdown")
+                .assertIsDisplayed()
+                .assertTextContains("60.0s", substring = true)
+        } finally {
+            testApp.host.applyRuntimeDeviceTierReclassification(prevTier)
+        }
     }
 
     @Test
