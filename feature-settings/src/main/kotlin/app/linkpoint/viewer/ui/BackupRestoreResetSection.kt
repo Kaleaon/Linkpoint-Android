@@ -621,8 +621,9 @@ fun BackupRestoreResetSection(
                             statusIsError = false
                             val settingsImport = outcome.settingsImport
                             val msg = if (settingsImport != null && outcome.restoredFileCount > 0) {
-                                ctx.getString(
-                                    FeatureSettingsR.string.settings_backup_vault_restore_success,
+                                ctx.resources.getQuantityString(
+                                    FeatureSettingsR.plurals.settings_backup_vault_restore_success,
+                                    settingsImport.appliedEntryCount,
                                     settingsImport.appliedEntryCount,
                                     outcome.restoredFileCount,
                                 )
@@ -633,10 +634,9 @@ fun BackupRestoreResetSection(
                                     settingsImport.appliedEntryCount,
                                 )
                             } else {
-                                ctx.getString(
-                                    FeatureSettingsR.string.settings_backup_vault_restore_stores_only_success,
-                                )
+                                ctx.getString(FeatureSettingsR.string.settings_backup_vault_restore_stores_only_success)
                             }
+
                             statusBanner = msg
                             if (settingsImport != null) {
                                 val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))

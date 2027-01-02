@@ -270,6 +270,7 @@ internal object GlesTextureCompressionPolicy {
     const val GL_COMPRESSED_SRGB8_ETC2: Int = 0x9275
     const val GL_COMPRESSED_RGBA8_ETC2_EAC: Int = 0x9278
     const val GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC: Int = 0x9279
+    const val GL_COMPRESSED_RG11_EAC: Int = 0x9272
 
     fun selectCompressionProfile(
         glMajorVersion: Int,
@@ -445,6 +446,9 @@ internal object GlesTextureCompressionPolicy {
             TexturePixelFormat.ETC2_EAC_RGBA8 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC else GL_COMPRESSED_RGBA8_ETC2_EAC
 
+            TexturePixelFormat.EAC_RG11 ->
+                if (isEs3) GL_COMPRESSED_RG11_EAC else null
+
             TexturePixelFormat.RGBA8, TexturePixelFormat.RG8 -> null
         }
     }
@@ -467,6 +471,7 @@ internal object GlesTextureCompressionPolicy {
             TexturePixelFormat.ASTC_8X8,
             TexturePixelFormat.ETC2_RGB8,
             TexturePixelFormat.ETC2_EAC_RGBA8,
+            TexturePixelFormat.EAC_RG11,
             -> glCompressedInternalFormat(format, colorSpace, isEs3, isSrgbSupported)
 
             TexturePixelFormat.RGBA8 -> when {
@@ -619,7 +624,9 @@ data class GlesCompressedSrgbCaps(
         TexturePixelFormat.RGBA8,
         -> true
 
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8,
+        TexturePixelFormat.EAC_RG11,
+        -> false
     }
 
     companion object {

@@ -566,7 +566,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Около лимита</string>
     <string name="world_action_arc_triage_over_limit">Выше лимита</string>
-    <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Экспорт объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
@@ -611,7 +610,6 @@
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
     <string name="world_action_standing_up">Встаём</string>
     <string name="world_action_status_beacon_set">3D-маяк установлен</string>
-    <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_take_copy_sent">Запрос на взятие копии отправлен</string>
     <string name="world_action_status_take_sent">Запрос на взятие отправлен</string>
@@ -2558,6 +2556,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
     <string name="world_phototools_quality_es2_note">Для SSAO, SSR и FXAA требуется OpenGL ES 3.0+; 4x MSAA остается доступным в OpenGL ES 2.0.</string>
     <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO и SSR активны в OpenGL ES 3.0; для TAA требуется Filament PBR.</string>
+    <string name="world_phototools_quality_governor_conserve_note">SSAO, TAA и SSR приостановлены в экономном режиме регулятора кадров.</string>
     <string name="world_phototools_quality_overrides">Настройки качества снимков</string>
     <string name="world_phototools_quality_ssao_label">Фоновое затенение (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Усиливает отражения на снимках (требуется динамический Sky IBL)</string>
@@ -3039,8 +3038,16 @@
     <string name="world_radial_pie_state_rlva_blocked">Заблокировано RLVa</string>
     <string name="world_radial_pie_state_unavailable">Недоступно</string>
     <string name="world_radial_resident_fallback_id">Резидент #%1$d</string>
+    <string name="world_render_metadata_lod">Детализация %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (выс.)</string>
+    <string name="world_render_metadata_lod_low">1 (низк.)</string>
+    <string name="world_render_metadata_lod_med">2 (сред.)</string>
+    <string name="world_render_metadata_lod_min">0 (мин.)</string>
     <string name="world_render_metadata_range_label">Дальность метаданных</string>
     <string name="world_render_metadata_section_title">Метаданные рендера</string>
+    <string name="world_render_metadata_texture_density">%1$d пикс/м</string>
+    <string name="world_render_metadata_tris">%1$d треуг.</string>
+    <string name="world_render_metadata_tris_k">%1$s тыс. треуг.</string>
     <string name="world_rlva_inventory_locked_message">Доступ к инвентарю сейчас ограничен активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_message">Сведения о местоположении региона сейчас скрыты активным сеансом RLVa.</string>
     <string name="world_rlva_location_locked_title">Местоположение скрыто</string>

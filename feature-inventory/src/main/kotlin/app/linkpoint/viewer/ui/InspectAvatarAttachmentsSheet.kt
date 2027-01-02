@@ -54,7 +54,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -686,10 +685,8 @@ private fun InspectAttachmentsSeverityBadge(severity: AvatarComplexitySeverity) 
         colorScheme = cs,
         lpColors = lp,
         severity = severity,
+        look = look,
         containerSurface = cs.surfaceContainerLow,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
     )
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,

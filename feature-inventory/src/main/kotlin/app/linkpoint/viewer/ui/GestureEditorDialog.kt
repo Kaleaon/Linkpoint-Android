@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,6 +71,8 @@ import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -119,6 +123,10 @@ fun GestureEditorLoaderDialog(
     host: ViewerHost,
     target: GestureEditorTarget,
     onDismiss: () -> Unit,
+    inlineInToolPanel: Boolean = false,
+    onUnsavedEditsChanged: (Boolean) -> Unit = {},
+    onSavingChanged: (Boolean) -> Unit = {},
+    externalDismissRequestNonce: Int = 0,
 ) {
     if (rememberRlvaInventoryLocked(host)) {
         RlvaInventoryLockedModalDialog(
@@ -148,12 +156,17 @@ fun GestureEditorLoaderDialog(
             host.session.fetchGestureAsset(assetId)
         },
         onDismiss = onDismiss,
+        inlineInToolPanel = inlineInToolPanel,
         editorContent = { mode ->
             GestureEditorDialog(
                 host = host,
                 mode = mode,
                 onSaved = { onDismiss() },
                 onDismiss = onDismiss,
+                inlineInToolPanel = inlineInToolPanel,
+                onUnsavedEditsChanged = onUnsavedEditsChanged,
+                onSavingChanged = onSavingChanged,
+                externalDismissRequestNonce = externalDismissRequestNonce,
             )
         },
     )
@@ -168,6 +181,7 @@ fun GestureEditorLoaderDialogContent(
     onFetchGestureAsset: suspend (UUID) -> GestureAsset?,
     onDismiss: () -> Unit,
     editorContent: @Composable (GestureEditMode.Edit) -> Unit,
+    inlineInToolPanel: Boolean = false,
 ) {
     val ctx = LocalContext.current
     var loading by remember(target.itemId) { mutableStateOf(true) }
@@ -272,34 +286,31 @@ fun GestureEditorLoaderDialogContent(
             ),
         )
     } else {
-        ThemedDialog(
-            title = (resolved?.name ?: target.displayName).ifBlank {
-                stringResource(FeatureInventoryR.string.world_gesture_editor_gesture_fallback_title)
-            },
-            onDismissRequest = onDismiss,
-            modifier = Modifier.testTag("gesture_editor_load_dialog"),
-            confirmButton = {
-                if (loadError != null && !loading) {
-                    ThemedButton(
-                        onClick = { reloadNonce++ },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("gesture_editor_load_retry"),
-                    ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
-                    }
-                }
-            },
-            dismissButton = {
+        val loaderTitle = (resolved?.name ?: target.displayName).ifBlank {
+            stringResource(FeatureInventoryR.string.world_gesture_editor_gesture_fallback_title)
+        }
+        val retryButton: @Composable () -> Unit = {
+            if (loadError != null && !loading) {
                 ThemedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
+                    onClick = { reloadNonce++ },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_load_retry"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("social_info_close", "Close")))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
                 }
-            },
-        ) {
+            }
+        }
+        val closeButton: @Composable () -> Unit = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("social_info_close", "Close")))
+            }
+        }
+        val loaderBody: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -335,6 +346,47 @@ fun GestureEditorLoaderDialogContent(
                 }
             }
         }
+        if (inlineInToolPanel) {
+            ResponsiveScreenContainer(
+                modifier = Modifier.fillMaxSize(),
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ) {
+                ThemedToolPanel(
+                    title = loaderTitle,
+                    widthPolicy = PanelContentWidthPolicy.READING,
+                    fillHeight = true,
+                    weightBody = true,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("gesture_editor_load_dialog"),
+                    footer = {
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shellOverlayBottomPadding(),
+                            horizontalArrangement = Arrangement.End,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        ) {
+                            closeButton()
+                            retryButton()
+                        }
+                    },
+                ) {
+                    loaderBody()
+                }
+            }
+        } else {
+            ThemedDialog(
+                title = loaderTitle,
+                onDismissRequest = onDismiss,
+                modifier = Modifier.testTag("gesture_editor_load_dialog"),
+                confirmButton = { retryButton() },
+                dismissButton = { closeButton() },
+            ) {
+                loaderBody()
+            }
+        }
     }
 }
 
@@ -351,6 +403,10 @@ fun GestureEditorDialog(
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
+    inlineInToolPanel: Boolean = false,
+    onUnsavedEditsChanged: (Boolean) -> Unit = {},
+    onSavingChanged: (Boolean) -> Unit = {},
+    externalDismissRequestNonce: Int = 0,
 ) {
     if (rememberRlvaInventoryLocked(host)) {
         val lockedTitle = when (mode) {
@@ -538,6 +594,10 @@ fun GestureEditorDialog(
             onSaved()
         },
         onDismiss = onDismiss,
+        inlineInToolPanel = inlineInToolPanel,
+        onUnsavedEditsChanged = onUnsavedEditsChanged,
+        onSavingChanged = onSavingChanged,
+        externalDismissRequestNonce = externalDismissRequestNonce,
     )
 }
 
@@ -582,6 +642,10 @@ fun GestureEditorDialogContent(
     // dispatcher. Production keeps the Dispatchers.Default default; tests can inject a
     // dedicated dispatcher so filtering does not starve on the shared pool under CI load.
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    inlineInToolPanel: Boolean = false,
+    onUnsavedEditsChanged: (Boolean) -> Unit = {},
+    onSavingChanged: (Boolean) -> Unit = {},
+    externalDismissRequestNonce: Int = 0,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -717,6 +781,22 @@ fun GestureEditorDialogContent(
         }
     }
 
+    LaunchedEffect(hasUnsavedEdits) { onUnsavedEditsChanged(hasUnsavedEdits) }
+    LaunchedEffect(saving) { onSavingChanged(saving) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onUnsavedEditsChanged(false)
+            onSavingChanged(false)
+        }
+    }
+    var lastHandledExternalDismissNonce by remember { mutableIntStateOf(externalDismissRequestNonce) }
+    LaunchedEffect(externalDismissRequestNonce) {
+        if (externalDismissRequestNonce > lastHandledExternalDismissNonce) {
+            lastHandledExternalDismissNonce = externalDismissRequestNonce
+            requestDismiss()
+        }
+    }
+
     val dialogTitle = when (mode) {
         is GestureEditMode.Create -> defaultNewGestureName
 
@@ -727,28 +807,65 @@ fun GestureEditorDialogContent(
         }
     }
 
-    ThemedDialog(
-        title = dialogTitle,
-        onDismissRequest = requestDismiss,
-        canDismiss = dismissAction == GestureEditorDismissAction.DISMISS,
-        onDismissBlocked = {
-            if (dismissAction == GestureEditorDismissAction.CONFIRM_DISCARD) {
-                showDiscardConfirm = true
-            }
-        },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
-        scrollableBody = false,
-        modifier = Modifier.testTag("gesture_editor_dialog"),
-        confirmButton = {
-            ThemedButton(
-                enabled = canSave,
-                onClick = {
-                    scope.launch {
-                        saving = true
+    val saveButtonContent: @Composable () -> Unit = {
+        GestureEditorSaveButton(
+            canSave = canSave,
+            saving = saving,
+            isCreate = isCreate,
+            onClick = {
+                scope.launch {
+                    saving = true
+                    error = null
+                    deletedStepUndo = null
+                    try {
+                        val built = GestureEditorLogic.buildAsset(
+                            mode = mode,
+                            trigger = trigger,
+                            replaceWith = replaceWith,
+                            steps = steps,
+                            key = shortcutKey,
+                            mask = shortcutMask,
+                        )
+                        onSave(name, description, built, active)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = if (e is GestureAuthoringFailure) {
+                            e.formatLocalized(ctx)
+                        } else {
+                            e.toUserFacingError(
+                                ctx,
+                                fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_save_failed,
+                                logTag = "GestureEditorDialog",
+                            )
+                        }
+                    } finally {
+                        saving = false
+                    }
+                }
+            },
+        )
+    }
+
+    val dismissButtonContent: @Composable () -> Unit = {
+        GestureEditorSecondaryActions(
+            saving = saving,
+            previewing = previewing,
+            hasSteps = steps.isNotEmpty(),
+            isReadOnly = isReadOnly,
+            onTogglePreview = {
+                if (previewing) {
+                    previewJob?.cancel()
+                    previewJob = null
+                    onStopPreview()
+                    previewing = false
+                } else {
+                    localPreviewLines = emptyList()
+                    previewJob = scope.launch {
+                        previewing = true
                         error = null
-                        deletedStepUndo = null
                         try {
-                            val built = GestureEditorLogic.buildAsset(
+                            val draft = GestureEditorLogic.buildAsset(
                                 mode = mode,
                                 trigger = trigger,
                                 replaceWith = replaceWith,
@@ -756,143 +873,42 @@ fun GestureEditorDialogContent(
                                 key = shortcutKey,
                                 mask = shortcutMask,
                             )
-                            onSave(name, description, built, active)
+                            val displayName = name.ifBlank {
+                                ctx.getString(FeatureInventoryR.string.world_gesture_editor_preview_fallback_name)
+                            }
+                            if (onPreviewGesture != null) {
+                                onPreviewGesture(
+                                    draft,
+                                    displayName,
+                                    !broadcastLivePreview,
+                                ) { line ->
+                                    localPreviewLines = localPreviewLines + line
+                                }
+                            } else {
+                                onPreview(draft, displayName)
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = if (e is GestureAuthoringFailure) {
-                                e.formatLocalized(ctx)
-                            } else {
-                                e.toUserFacingError(
-                                    ctx,
-                                    fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_save_failed,
-                                    logTag = "GestureEditorDialog",
-                                )
-                            }
+                            error = e.toUserFacingError(
+                                ctx,
+                                fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_preview_failed,
+                                logTag = "GestureEditorDialog",
+                            )
                         } finally {
-                            saving = false
+                            previewing = false
+                            previewJob = null
                         }
                     }
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("gesture_editor_save_button"),
-            ) {
-                if (saving) {
-                    LinkpointLoadingState(
-                        layout = LinkpointLoadingLayout.Inline,
-                        size = 16.dp,
-                        label = stringResource(FeatureInventoryR.string.world_gesture_editor_saving),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_saving))
-                } else {
-                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(
-                        if (isCreate) {
-                            stringResource(FeatureInventoryR.string.world_gesture_editor_action_create)
-                        } else {
-                            stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save"))
-                        },
-                    )
                 }
-            }
-        },
-        dismissButton = {
-            ThemedFlowActionRow(
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                fillMaxWidth = false,
-            ) {
-                ThemedButton(
-                    enabled = !saving && (previewing || steps.isNotEmpty()),
-                    onClick = {
-                        if (previewing) {
-                            previewJob?.cancel()
-                            previewJob = null
-                            onStopPreview()
-                            previewing = false
-                        } else {
-                            localPreviewLines = emptyList()
-                            previewJob = scope.launch {
-                                previewing = true
-                                error = null
-                                try {
-                                    val draft = GestureEditorLogic.buildAsset(
-                                        mode = mode,
-                                        trigger = trigger,
-                                        replaceWith = replaceWith,
-                                        steps = steps,
-                                        key = shortcutKey,
-                                        mask = shortcutMask,
-                                    )
-                                    val displayName = name.ifBlank {
-                                        ctx.getString(FeatureInventoryR.string.world_gesture_editor_preview_fallback_name)
-                                    }
-                                    if (onPreviewGesture != null) {
-                                        onPreviewGesture(
-                                            draft,
-                                            displayName,
-                                            !broadcastLivePreview,
-                                        ) { line ->
-                                            localPreviewLines = localPreviewLines + line
-                                        }
-                                    } else {
-                                        onPreview(draft, displayName)
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    error = e.toUserFacingError(
-                                        ctx,
-                                        fallbackResId = FeatureInventoryR.string.world_gesture_editor_error_preview_failed,
-                                        logTag = "GestureEditorDialog",
-                                    )
-                                } finally {
-                                    previewing = false
-                                    previewJob = null
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("gesture_editor_preview_button"),
-                    variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                    selected = previewing,
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = if (previewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(
-                        if (previewing) {
-                            stringResource(FeatureInventoryR.string.world_gesture_editor_action_stop)
-                        } else {
-                            stringResource(FeatureInventoryR.string.world_gesture_editor_action_preview)
-                        },
-                    )
-                }
-                ThemedButton(
-                    enabled = !saving,
-                    onClick = requestDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("gesture_editor_cancel_button"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(if (isReadOnly) stringResource(ViewerResourceBridge.stringResByName("social_info_close", "Close")) else stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_cancel", "Cancel")))
-                }
-            }
-        },
-    ) {
-        val contentCs = MaterialTheme.colorScheme
+            },
+            onCancel = requestDismiss,
+        )
+    }
+
+    val editorBodyContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = if (inlineInToolPanel) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             error?.let { err ->
@@ -920,7 +936,7 @@ fun GestureEditorDialogContent(
                     testTag = "gesture_editor_undo_banner",
                 )
             }
-            val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+            val twoColumn = !inlineInToolPanel && LocalAdaptiveDialogSpec.current.twoColumn
             val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val metadataScrollState = rememberScrollState()
@@ -937,7 +953,7 @@ fun GestureEditorDialogContent(
                 } else {
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .weight(1f, fill = inlineInToolPanel)
                         .verticalScroll(singleColumnScrollState)
                 },
                 primaryTwoPaneModifier = {
@@ -1007,140 +1023,87 @@ fun GestureEditorDialogContent(
                     }
                 },
                 secondaryContent = { paneModifier ->
-                    Column(
-                        modifier = paneModifier.testTag("gesture_editor_steps_pane"),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        if (!twoColumn) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-
-                        ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedSectionTitle(
-                                title = stringResource(
-                                    FeatureInventoryR.string.world_gesture_editor_steps_header,
-                                    steps.size,
-                                    GestureEditorLogic.MAX_STEPS,
-                                ),
-                                modifier = Modifier.testTag("gesture_editor_steps_header"),
+                    GestureEditorStepsPane(
+                        paneModifier = paneModifier,
+                        twoColumn = twoColumn,
+                        isCreate = isCreate,
+                        isReadOnly = isReadOnly,
+                        fieldsEnabled = fieldsEnabled,
+                        hasUnsavedEdits = hasUnsavedEdits,
+                        steps = steps,
+                        onAddStepKind = { kind -> stepEditorRequest = GestureStepEditorRequest(kind) },
+                        onEditStep = { index, step ->
+                            val kind = when (step) {
+                                is GestureStep.Animation -> GestureStepKind.ANIMATION
+                                is GestureStep.Sound -> GestureStepKind.SOUND
+                                is GestureStep.Chat -> GestureStepKind.CHAT
+                                is GestureStep.Wait -> GestureStepKind.WAIT
+                            }
+                            stepEditorRequest = GestureStepEditorRequest(
+                                kind = kind,
+                                editIndex = index,
+                                initialStep = step,
                             )
-                            if (hasUnsavedEdits && !isReadOnly) {
-                                Text(
-                                    text = if (isCreate) {
-                                        stringResource(FeatureInventoryR.string.world_gesture_editor_status_draft)
-                                    } else {
-                                        stringResource(FeatureInventoryR.string.world_gesture_editor_status_unsaved)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.primary,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-
-                        if (!isReadOnly) {
-                            val canAddStep = fieldsEnabled && steps.size < GestureEditorLogic.MAX_STEPS
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                            ) {
-                                ThemedButton(
-                                    enabled = canAddStep,
-                                    onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.ANIMATION) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("gesture_editor_add_animation"),
-                                ) {
-                                    Icon(LinkpointIcons.Avatar.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_add_animation", "Animation")))
-                                }
-                                ThemedButton(
-                                    enabled = canAddStep,
-                                    onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.SOUND) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("gesture_editor_add_sound"),
-                                ) {
-                                    Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_sound", "Sound")))
-                                }
-                                ThemedButton(
-                                    enabled = canAddStep,
-                                    onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.CHAT) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("gesture_editor_add_chat"),
-                                ) {
-                                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_chat", "Chat")))
-                                }
-                                ThemedButton(
-                                    enabled = canAddStep,
-                                    onClick = { stepEditorRequest = GestureStepEditorRequest(GestureStepKind.WAIT) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("gesture_editor_add_wait"),
-                                ) {
-                                    Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_wait", "Wait")))
-                                }
-                            }
-                        }
-
-                        if (steps.isEmpty()) {
-                            Text(
-                                text = stringResource(FeatureInventoryR.string.world_gesture_editor_empty_steps),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                                modifier = Modifier.testTag("gesture_editor_empty_steps"),
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing)) {
-                                steps.forEachIndexed { index, step ->
-                                    GestureStepRow(
-                                        index = index,
-                                        totalCount = steps.size,
-                                        step = step,
-                                        enabled = fieldsEnabled,
-                                        readOnly = isReadOnly,
-                                        onEdit = {
-                                            val kind = when (step) {
-                                                is GestureStep.Animation -> GestureStepKind.ANIMATION
-                                                is GestureStep.Sound -> GestureStepKind.SOUND
-                                                is GestureStep.Chat -> GestureStepKind.CHAT
-                                                is GestureStep.Wait -> GestureStepKind.WAIT
-                                            }
-                                            stepEditorRequest = GestureStepEditorRequest(
-                                                kind = kind,
-                                                editIndex = index,
-                                                initialStep = step,
-                                            )
-                                        },
-                                        onMoveUp = { steps = GestureEditorLogic.moveStep(steps, index, index - 1) },
-                                        onMoveDown = { steps = GestureEditorLogic.moveStep(steps, index, index + 1) },
-                                        onDelete = {
-                                            deletedStepUndo = DeletedGestureStep(step = step, index = index)
-                                            steps = GestureEditorLogic.removeStep(steps, index)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        },
+                        onMoveUp = { index -> steps = GestureEditorLogic.moveStep(steps, index, index - 1) },
+                        onMoveDown = { index -> steps = GestureEditorLogic.moveStep(steps, index, index + 1) },
+                        onDeleteStep = { index, step ->
+                            deletedStepUndo = DeletedGestureStep(step = step, index = index)
+                            steps = GestureEditorLogic.removeStep(steps, index)
+                        },
+                    )
                 },
             )
+        }
+    }
+
+    if (inlineInToolPanel) {
+        ResponsiveScreenContainer(
+            modifier = Modifier.fillMaxSize(),
+            widthPolicy = PanelContentWidthPolicy.READING,
+        ) {
+            ThemedToolPanel(
+                title = dialogTitle,
+                widthPolicy = PanelContentWidthPolicy.READING,
+                fillHeight = true,
+                weightBody = true,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("gesture_editor_dialog"),
+                footer = {
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shellOverlayBottomPadding(),
+                        horizontalArrangement = Arrangement.End,
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ) {
+                        dismissButtonContent()
+                        saveButtonContent()
+                    }
+                },
+            ) {
+                editorBodyContent()
+            }
+        }
+    } else {
+        ThemedDialog(
+            title = dialogTitle,
+            onDismissRequest = requestDismiss,
+            canDismiss = dismissAction == GestureEditorDismissAction.DISMISS,
+            onDismissBlocked = {
+                if (dismissAction == GestureEditorDismissAction.CONFIRM_DISCARD) {
+                    showDiscardConfirm = true
+                }
+            },
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            scrollableBody = false,
+            modifier = Modifier.testTag("gesture_editor_dialog"),
+            confirmButton = { saveButtonContent() },
+            dismissButton = { dismissButtonContent() },
+        ) {
+            editorBodyContent()
         }
     }
 
@@ -1188,6 +1151,235 @@ fun GestureEditorDialogContent(
             confirmTestTag = "gesture_discard_confirm",
             dismissTestTag = "gesture_discard_cancel",
         )
+    }
+}
+
+@Composable
+private fun GestureEditorSaveButton(
+    canSave: Boolean,
+    saving: Boolean,
+    isCreate: Boolean,
+    onClick: () -> Unit,
+) {
+    ThemedButton(
+        enabled = canSave,
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("gesture_editor_save_button"),
+    ) {
+        if (saving) {
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                size = 16.dp,
+                label = stringResource(FeatureInventoryR.string.world_gesture_editor_saving),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_saving))
+        } else {
+            Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+            Text(
+                if (isCreate) {
+                    stringResource(FeatureInventoryR.string.world_gesture_editor_action_create)
+                } else {
+                    stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save"))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GestureEditorSecondaryActions(
+    saving: Boolean,
+    previewing: Boolean,
+    hasSteps: Boolean,
+    isReadOnly: Boolean,
+    onTogglePreview: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    ThemedFlowActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        fillMaxWidth = false,
+    ) {
+        ThemedButton(
+            enabled = !saving && (previewing || hasSteps),
+            onClick = onTogglePreview,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("gesture_editor_preview_button"),
+            variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+            selected = previewing,
+            playInteractionSound = false,
+        ) {
+            Icon(
+                imageVector = if (previewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+            Text(
+                if (previewing) {
+                    stringResource(FeatureInventoryR.string.world_gesture_editor_action_stop)
+                } else {
+                    stringResource(FeatureInventoryR.string.world_gesture_editor_action_preview)
+                },
+            )
+        }
+        ThemedButton(
+            enabled = !saving,
+            onClick = onCancel,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("gesture_editor_cancel_button"),
+            variant = ThemedButtonVariant.TEXT,
+        ) {
+            Text(
+                if (isReadOnly) {
+                    stringResource(ViewerResourceBridge.stringResByName("social_info_close", "Close"))
+                } else {
+                    stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_cancel", "Cancel"))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GestureEditorStepsPane(
+    paneModifier: Modifier,
+    twoColumn: Boolean,
+    isCreate: Boolean,
+    isReadOnly: Boolean,
+    fieldsEnabled: Boolean,
+    hasUnsavedEdits: Boolean,
+    steps: List<GestureStep>,
+    onAddStepKind: (GestureStepKind) -> Unit,
+    onEditStep: (Int, GestureStep) -> Unit,
+    onMoveUp: (Int) -> Unit,
+    onMoveDown: (Int) -> Unit,
+    onDeleteStep: (Int, GestureStep) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = paneModifier.testTag("gesture_editor_steps_pane"),
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        if (!twoColumn) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+
+        ThemedFlowActionRow(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(
+                    FeatureInventoryR.string.world_gesture_editor_steps_header,
+                    steps.size,
+                    GestureEditorLogic.MAX_STEPS,
+                ),
+                modifier = Modifier.testTag("gesture_editor_steps_header"),
+            )
+            if (hasUnsavedEdits && !isReadOnly) {
+                Text(
+                    text = if (isCreate) {
+                        stringResource(FeatureInventoryR.string.world_gesture_editor_status_draft)
+                    } else {
+                        stringResource(FeatureInventoryR.string.world_gesture_editor_status_unsaved)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        if (!isReadOnly) {
+            val canAddStep = fieldsEnabled && steps.size < GestureEditorLogic.MAX_STEPS
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+            ) {
+                ThemedButton(
+                    enabled = canAddStep,
+                    onClick = { onAddStepKind(GestureStepKind.ANIMATION) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_add_animation"),
+                ) {
+                    Icon(LinkpointIcons.Avatar.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_add_animation", "Animation")))
+                }
+                ThemedButton(
+                    enabled = canAddStep,
+                    onClick = { onAddStepKind(GestureStepKind.SOUND) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_add_sound"),
+                ) {
+                    Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_sound", "Sound")))
+                }
+                ThemedButton(
+                    enabled = canAddStep,
+                    onClick = { onAddStepKind(GestureStepKind.CHAT) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_add_chat"),
+                ) {
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_chat", "Chat")))
+                }
+                ThemedButton(
+                    enabled = canAddStep,
+                    onClick = { onAddStepKind(GestureStepKind.WAIT) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gesture_editor_add_wait"),
+                ) {
+                    Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_wait", "Wait")))
+                }
+            }
+        }
+
+        if (steps.isEmpty()) {
+            Text(
+                text = stringResource(FeatureInventoryR.string.world_gesture_editor_empty_steps),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+                modifier = Modifier.testTag("gesture_editor_empty_steps"),
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing)) {
+                steps.forEachIndexed { index, step ->
+                    GestureStepRow(
+                        index = index,
+                        totalCount = steps.size,
+                        step = step,
+                        enabled = fieldsEnabled,
+                        readOnly = isReadOnly,
+                        onEdit = { onEditStep(index, step) },
+                        onMoveUp = { onMoveUp(index) },
+                        onMoveDown = { onMoveDown(index) },
+                        onDelete = { onDeleteStep(index, step) },
+                    )
+                }
+            }
+        }
     }
 }
 

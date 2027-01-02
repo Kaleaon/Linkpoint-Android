@@ -509,10 +509,10 @@ fun resolveDesktopInlineChatInputBorder(
  * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
  * Borderless [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`, where [ResolvedLook.panelBorder] is
  * `null`) return `0.dp` so taskbar controls stay borderless and rely on tonal container fills,
- * focus dots, check indicators, and keyboard focus rings. Sharp [CardStyle.BOX] and
- * [CardStyle.FLAT] layouts (such as Brutalist, Terminal, and Metro) keep their canonical
- * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
- * layouts emphasize active controls with a thicker `2.dp` border.
+ * focus dots, check indicators, and keyboard focus rings. Sharp [CardStyle.BOX],
+ * [CardStyle.FLAT], and [CardStyle.RULE] layouts (such as Brutalist, Terminal, Metro, Art Deco,
+ * and Swiss) keep their canonical [ResolvedLook.controlBorderWidth] (`1.dp`) across both active
+ * and inactive states, while other layouts emphasize active controls with a thicker `2.dp` border.
  */
 fun resolveDesktopTaskbarControlBorderWidth(
     look: ResolvedLook,
@@ -521,10 +521,14 @@ fun resolveDesktopTaskbarControlBorderWidth(
     if (look.look.card == CardStyle.TONAL && look.panelBorder == null) {
         return 0.dp
     }
-    val isSharpFlatOrBox = (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT) &&
+    val isSharpHairlinePack = (
+        look.look.card == CardStyle.BOX ||
+            look.look.card == CardStyle.FLAT ||
+            look.look.card == CardStyle.RULE
+        ) &&
         look.cornerProfile == CornerProfile.SHARP
     return when {
-        isSharpFlatOrBox -> look.controlBorderWidth
+        isSharpHairlinePack -> look.controlBorderWidth
         isActive -> maxOf(2.dp, look.controlBorderWidth)
         else -> look.controlBorderWidth
     }

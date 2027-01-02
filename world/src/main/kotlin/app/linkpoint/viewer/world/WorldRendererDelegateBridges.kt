@@ -549,6 +549,7 @@ internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     prioTier: Int,
     distMeters: Float,
     targetDim: Int,
+    usage: TextureUsage = defaultTextureUsage(colorSpace),
 ): GpuTexture? = materialTextureDelegate.fetchResolvedBaseFaceTexture(
     effectiveId,
     isBaseMedia,
@@ -557,6 +558,7 @@ internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     prioTier,
     distMeters,
     targetDim,
+    usage,
 )
 
 internal fun WorldRenderer.fetchLinearSecondaryTexture(
@@ -696,6 +698,8 @@ internal fun WorldRenderer.drainPendingGpuCacheFlush() = diagnosticsDelegate.dra
 internal fun WorldRenderer.evictInactiveCachesOnRegionChange() = diagnosticsDelegate.evictInactiveCachesOnRegionChange()
 
 internal fun WorldRenderer.collectActiveTextureIds(): Set<UUID> = diagnosticsDelegate.collectActiveTextureIds()
+
+internal fun WorldRenderer.collectActiveTextureIdsInto(active: MutableSet<UUID>) = diagnosticsDelegate.collectActiveTextureIdsInto(active)
 
 internal fun WorldRenderer.reclaimRetiredGeometry() = diagnosticsDelegate.reclaimRetiredGeometry()
 

@@ -2534,10 +2534,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES unterstützt FXAA und 4x MSAA (ES 2.0 unterstützt 4x MSAA); TAA erfordert Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA und MSAA werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, solange optionale Nachbearbeitungseffekte gesperrt sind</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Erfordert OpenGL ES 3.0+ (nicht verfügbar unter OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Aus — hält die Kamerabelichtung fest auf der aktuellen Umgebung</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Passt die Kamerabelichtung sanft zwischen hellen Außenbereichen und schattigen Innenräumen an</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Pausiert bei aktivem Überhitzungsschutz, um die GPU-Wärme zu senken</string>
@@ -2551,6 +2553,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Auf eingeschränkten Geräten deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Geriggte Avatare &amp; Animesh werden per GPU über Filaments Prim-Kernmaterialien berechnet</string>
@@ -2584,14 +2587,33 @@
     <string name="settings_graphics_dynamic_res_summary_off">Aus — rendert immer in nativer Bildschirmauflösung</string>
     <string name="settings_graphics_dynamic_res_summary_on">Passt die GPU-Renderskalierung in anspruchsvollen Szenen automatisch für flüssige FPS an</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Auf eingeschränkten Geräten auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokale Lichter. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Bei aktivem Energiesparmodus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Bei aktivem Energiesparmodus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Auf eingeschränkten Geräten auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Auf eingeschränkten Geräten auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokales Licht. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">OpenGL ES begrenzt %1$s-Effekte auf %2$d lokale Lichter. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Im ausgewogenen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Im sparsamen Bildraten-Modus auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokales Licht) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+        <item quantity="other">Bei aktivem Überhitzungsschutz auf %1$s (%2$d lokale Lichter) begrenzt. Gespeicherte Einstellung bleibt erhalten.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_glow_summary_constrained">Auf eingeschränkten Geräten deaktiviert, um die GPU-Füllrate im Rahmen zu halten</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_glow_summary_off">Aus — deaktiviert den Bloom-Nachbearbeitungsschritt</string>
     <string name="settings_graphics_glow_summary_on">Leuchtende Flächen erhalten Bloom — helle Emissionen strahlen weich in die Szene</string>
     <string name="settings_graphics_glow_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren</string>
@@ -2624,6 +2646,7 @@
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Durch GPU-Hardwarelimits auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Auf eingeschränkten Geräten deaktiviert — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_off">Aus — verwendet klassische diffuse Standardmaterialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Aktiv — rendert glTF-2.0-PBR-Materialien und PBR-Terrainschichten</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Automatisch deaktiviert auf %1$s (erfordert Vulkan 1.2+) — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
@@ -2639,6 +2662,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Angehalten, während Battery Saver aktiv ist, um das Frame Pacing zu schützen</string>
     <string name="settings_graphics_ssao_summary_constrained">Auf eingeschränkten Geräten deaktiviert, um die GPU-Framezeiten im Rahmen zu halten</string>
     <string name="settings_graphics_ssao_summary_gles">Screen-Space Ambient Occlusion erfordert OpenGL ES 3.0+ (unter OpenGL ES 2.0 nicht verfügbar)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um die Bildstabilität zu schützen</string>
     <string name="settings_graphics_ssao_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um die Gerätetemperatur sicher zu halten</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Aktivieren Sie Atmospheric / Dynamic Sky Lighting oben, um SSR zu aktivieren</string>
     <string name="settings_graphics_ssr_summary_off">Ausgeschaltet — verwendet nur Sky IBL-Reflexionen (schneller bei mobilen GPUs)</string>

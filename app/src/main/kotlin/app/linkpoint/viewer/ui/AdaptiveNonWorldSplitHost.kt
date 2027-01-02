@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -577,10 +576,11 @@ internal fun NonWorldSplitHost(
         trailingHorizontalRail =
         if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) null else sidePaneToggleRail,
         trailingTabletopBar = if (useHeaderCollapse && sidePaneVisible) null else sidePaneToggleBar,
+        onPrimaryFocusChanged = { primaryPaneHasFocus = it },
+        onSecondaryFocusChanged = { secondaryPaneHasFocus = it },
         primaryContent = { paneModifier ->
             Box(
                 modifier = paneModifier
-                    .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
                     .testTag("non_world_split_primary_pane"),
             ) {
                 wrappedPrimaryContent()
@@ -593,7 +593,6 @@ internal fun NonWorldSplitHost(
             ) {
                 Box(
                     modifier = paneModifier
-                        .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
                         .testTag("non_world_split_secondary_pane")
                         .safeAreaChromePadding(secondarySafeAreaEdges),
                 ) {

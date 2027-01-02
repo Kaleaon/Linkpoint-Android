@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.RenderMetadataOverlayCollector
 import app.linkpoint.viewer.world.shared.RenderMetadataOverlayFramePlan
+import app.linkpoint.viewer.world.shared.RenderMetadataOverlayStrings
 import app.linkpoint.viewer.world.shared.RenderMetadataRaycastSample
 import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
@@ -28,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 
 class RenderMetadataOverlayCollectorAndLifecycleTest {
@@ -354,5 +356,81 @@ class RenderMetadataOverlayCollectorAndLifecycleTest {
         assertEquals(684L, breakdown.geometryBytes)
         assertEquals(684L, breakdown.totalBytes)
         assertEquals(64f, RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS, 0.001f)
+    }
+
+    @Test
+    fun formatTriangleCountAndProjectedMetadataRespectLocaleAndTemplates() {
+        val arLocale = Locale.forLanguageTag("ar")
+        val obj = SimObject(
+            localId = 88L,
+            fullId = UUID(0L, 88L),
+            position = Vec3(8f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+        )
+
+        // Default fallback strings across locales
+        assertEquals("0 tris", RenderMetadataOverlayCollector.formatTriangleCount(-10, locale = Locale.US))
+        assertEquals("256 tris", RenderMetadataOverlayCollector.formatTriangleCount(256, locale = Locale.US))
+        assertEquals("1.5k tris", RenderMetadataOverlayCollector.formatTriangleCount(1_500, locale = Locale.US))
+        assertEquals("1,5k tris", RenderMetadataOverlayCollector.formatTriangleCount(1_500, locale = Locale.GERMANY))
+        assertEquals(
+            String.format(arLocale, "%1\$sk tris", String.format(arLocale, "%.1f", 1.5f)),
+            RenderMetadataOverlayCollector.formatTriangleCount(1_500, locale = arLocale),
+        )
+
+        // Localized German templates
+        val deStrings = RenderMetadataOverlayStrings(
+            lodTemplate = "Detailstufe %1\$s",
+            lodHigh = "3 (Hoch)",
+            lodMed = "2 (Mittel)",
+            lodLow = "1 (Niedrig)",
+            lodMin = "0 (Minimum)",
+            trianglesTemplate = "%1\$d Dreiecke",
+            trianglesThousandsTemplate = "%1\$sk Dreiecke",
+            textureDensityTemplate = "%1\$d px/m",
+        )
+        assertEquals(
+            "1,5k Dreiecke",
+            RenderMetadataOverlayCollector.formatTriangleCount(1_500, strings = deStrings, locale = Locale.GERMANY),
+        )
+        val formattedDe = RenderMetadataOverlayCollector.formatProjectedMetadataText(
+            obj = obj,
+            effectiveMask = RenderMetadataOverlay.PROJECTED_LABEL_MASK,
+            distanceMeters = 8f,
+            triangleCount = 1_500,
+            texturePixelsPerMeter = 256f,
+            strings = deStrings,
+            locale = Locale.GERMANY,
+        )
+        assertEquals("Detailstufe 3 (Hoch) · 1,5k Dreiecke · 256 px/m", formattedDe)
+
+        // Localized Arabic templates
+        val arStrings = RenderMetadataOverlayStrings(
+            lodTemplate = "مستوى التفاصيل %1\$s",
+            lodHigh = "3 (عالي)",
+            lodMed = "2 (متوسط)",
+            lodLow = "1 (منخفض)",
+            lodMin = "0 (أدنى)",
+            trianglesTemplate = "%1\$d مثلث",
+            trianglesThousandsTemplate = "%1\$s ألف مثلث",
+            textureDensityTemplate = "%1\$d بكسل/م",
+        )
+        val expectedArTris = String.format(arLocale, "%1\$s ألف مثلث", String.format(arLocale, "%.1f", 1.5f))
+        assertEquals(
+            expectedArTris,
+            RenderMetadataOverlayCollector.formatTriangleCount(1_500, strings = arStrings, locale = arLocale),
+        )
+        val formattedAr = RenderMetadataOverlayCollector.formatProjectedMetadataText(
+            obj = obj,
+            effectiveMask = RenderMetadataOverlay.PROJECTED_LABEL_MASK,
+            distanceMeters = 8f,
+            triangleCount = 1_500,
+            texturePixelsPerMeter = 256f,
+            strings = arStrings,
+            locale = arLocale,
+        )
+        val expectedArDensity = String.format(arLocale, "%1\$d بكسل/م", 256)
+        assertEquals("مستوى التفاصيل 3 (عالي) · $expectedArTris · $expectedArDensity", formattedAr)
     }
 }
