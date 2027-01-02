@@ -467,7 +467,7 @@ class SharedFlexiblePrimPolicyTest {
             flexiStepDivisor = 1,
             maxFlexiDistance = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
             flexiScratch = glesScratch,
-            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+            updateStaticVerticesRaw = { buf, _, _, _, _, _, _, _, _ ->
                 glesUploadedFaceBuffers += buf
             },
         )
@@ -837,7 +837,7 @@ class SharedFlexiblePrimPolicyTest {
             frameIndex = 0L,
             flexiStepDivisor = 1,
             flexiScratch = glesScratch,
-            updateStaticVerticesRaw = { _, _, pos, _, _, _ ->
+            updateStaticVerticesRaw = { _, _, pos, _, _, _, _, _, _ ->
                 glesFastTipX = pos[3]
                 glesFastTipZ = pos[5]
             },
@@ -1145,7 +1145,7 @@ class SharedFlexiblePrimPolicyTest {
             maxFlexiDistance = 48f,
             maxFlexiUpdatesPerFrame = 2,
             flexiScratch = glesScratch,
-            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+            updateStaticVerticesRaw = { buf, _, _, _, _, _, _, _, _ ->
                 glesUploadedIds += bufferToObjectId.getValue(buf)
             },
         )
@@ -1173,7 +1173,7 @@ class SharedFlexiblePrimPolicyTest {
             maxFlexiDistance = 48f,
             maxFlexiUpdatesPerFrame = 2,
             flexiScratch = glesScratch,
-            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+            updateStaticVerticesRaw = { buf, _, _, _, _, _, _, _, _ ->
                 glesUploadedIds += bufferToObjectId.getValue(buf)
             },
         )
@@ -1201,7 +1201,7 @@ class SharedFlexiblePrimPolicyTest {
             maxFlexiDistance = 48f,
             maxFlexiUpdatesPerFrame = 0,
             flexiScratch = glesScratch,
-            updateStaticVerticesRaw = { buf, _, _, _, _, _ ->
+            updateStaticVerticesRaw = { buf, _, _, _, _, _, _, _, _ ->
                 glesUploadedIds += bufferToObjectId.getValue(buf)
             },
         )

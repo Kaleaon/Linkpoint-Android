@@ -364,6 +364,8 @@ internal fun LocalChat(
                 },
                 onOpenProfile = { id, name -> host.openProfile(id, name) },
                 onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
+                onQuoteReply = { appendQuoteReplyToDraft(host.chatDrafts, ChatDraftKey.Local, it) },
+                onMentionSender = { appendMentionSenderToDraft(host.chatDrafts, ChatDraftKey.Local, it) },
                 onClipToEvidenceLocker = { target ->
                     val _ = host.clipChatMessageToEvidenceLocker(
                         messageId = target.messageId,
