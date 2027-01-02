@@ -67,6 +67,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun OfflineGridIarPanel(
@@ -200,7 +201,7 @@ internal fun OfflineGridIarPanel(
             val _ = inspectIarLauncher.safeLaunch(
                 arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*"),
             ) {
-                iarNotice = ctx.getString(R.string.picker_file_unavailable)
+                iarNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                 iarNoticeIsError = true
             }
         },
