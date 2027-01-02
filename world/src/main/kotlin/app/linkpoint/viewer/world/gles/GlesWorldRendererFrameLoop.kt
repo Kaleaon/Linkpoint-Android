@@ -508,6 +508,9 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
         maxBackgroundWorkers = syncResult.maxBackgroundWorkers,
         powerConstrained = syncResult.workerConcurrencyConstrained,
         sharedPool = sharedPool,
+        textureFetcher = textureFetcher,
+        thermalTier = syncResult.thermalTier,
+        effectiveBatterySaver = syncResult.effectiveBatterySaver,
     )
     lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
         previousEffectiveCeiling = previousEffectiveArc,
