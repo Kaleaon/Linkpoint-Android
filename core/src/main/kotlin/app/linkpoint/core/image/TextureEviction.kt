@@ -263,6 +263,9 @@ open class KeyedTextureLruTracker<K : Any> {
     /** Return `true` if [id] is currently tracked. */
     operator fun contains(id: K): Boolean = nodes.containsKey(id)
 
+    /** Return `true` if [id] was inserted or touched during the current frame. */
+    fun isUsedThisFrame(id: K): Boolean = id in usedThisFrame
+
     /** Remove [id] from tracking and subtract its bytes in O(1). */
     fun remove(id: K) {
         val node = nodes.remove(id) ?: return
