@@ -73,7 +73,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.tools.SlurlDestination
@@ -4844,6 +4847,10 @@ class DesktopFloatersHostTest {
             "ResetSkeleton must not trigger while disconnected",
             host.pendingSkeletonReset.value,
         )
+        val rebakeRequestsBeforeDisconnected = host.session.chat.value.count {
+            it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
+        }
+        assertEquals(AppearanceSyncState.Idle, host.session.appearanceSyncState.value)
         executeDesktopMenuAction(
             action = DesktopMenuAction.ForceAppearanceRebake,
             host = host,
@@ -4851,6 +4858,18 @@ class DesktopFloatersHostTest {
             onOpenAppearance = {},
             onSelectDestination = {},
             onToggleFloater = {},
+        )
+        assertEquals(
+            "ForceAppearanceRebake must not invoke rebakeAvatarTextures() while disconnected",
+            AppearanceSyncState.Idle,
+            host.session.appearanceSyncState.value,
+        )
+        assertEquals(
+            "ForceAppearanceRebake must not emit a rebake system chat entry while disconnected",
+            rebakeRequestsBeforeDisconnected,
+            host.session.chat.value.count {
+                it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
+            },
         )
 
         val dir = java.nio.file.Files.createTempDirectory("desktop-avatar-recovery-test").toFile()
@@ -4900,6 +4919,10 @@ class DesktopFloatersHostTest {
                             host.pendingSkeletonReset.value,
                         )
 
+                        val rebakeRequestsBeforeConnected = localSession.chat.value.count {
+                            it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
+                        }
+                        val connectedRebakeFeedback = mutableListOf<String>()
                         executeDesktopMenuAction(
                             action = DesktopMenuAction.ForceAppearanceRebake,
                             host = host,
@@ -4907,6 +4930,18 @@ class DesktopFloatersHostTest {
                             onOpenAppearance = {},
                             onSelectDestination = {},
                             onToggleFloater = {},
+                            onActionFeedback = { connectedRebakeFeedback += it },
+                        )
+                        assertTrue(
+                            "ForceAppearanceRebake must not report an unexpected error while connected: $connectedRebakeFeedback",
+                            connectedRebakeFeedback.isEmpty(),
+                        )
+                        assertEquals(
+                            "ForceAppearanceRebake must dispatch rebakeAvatarTextures() and emit a rebake system chat entry when connected",
+                            rebakeRequestsBeforeConnected + 1,
+                            localSession.chat.value.count {
+                                it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
+                            },
                         )
                     } finally {
                         localSession.logout()
