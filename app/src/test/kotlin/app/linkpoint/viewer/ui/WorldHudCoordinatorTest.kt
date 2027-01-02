@@ -935,6 +935,7 @@ class WorldHudCoordinatorTest {
             ActiveWorldTool.BODY_SHAPE,
             ActiveWorldTool.EEP_EDITOR,
             ActiveWorldTool.OUTFITS,
+            ActiveWorldTool.PLACES,
         )
         for (tool in creativeTools) {
             assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, tool.presentationMode)
@@ -944,15 +945,19 @@ class WorldHudCoordinatorTest {
                 tool.dockedWidthTier,
             )
         }
+        assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, ActiveWorldTool.SCRIPT_DEBUG.presentationMode)
+        assertEquals(
+            "SCRIPT_DEBUG must use CONTENT_READER_DRAWER width tier",
+            DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+            ActiveWorldTool.SCRIPT_DEBUG.dockedWidthTier,
+        )
         val standardHudDrawers = listOf(
             ActiveWorldTool.QUICK_PREFS,
             ActiveWorldTool.AO,
             ActiveWorldTool.PHOTOTOOLS,
             ActiveWorldTool.POSER,
-            ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.TERRAIN_SCULPT,
-            ActiveWorldTool.SCRIPT_DEBUG,
         )
         for (tool in standardHudDrawers) {
             assertEquals(

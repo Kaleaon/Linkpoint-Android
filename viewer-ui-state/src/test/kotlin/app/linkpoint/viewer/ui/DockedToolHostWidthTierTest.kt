@@ -26,6 +26,12 @@ class DockedToolHostWidthTierTest {
                 tool.dockedWidthTier,
             )
         }
+        assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, ActiveWorldTool.SCRIPT_DEBUG.presentationMode)
+        assertEquals(
+            "SCRIPT_DEBUG must use CONTENT_READER_DRAWER width tier",
+            DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+            ActiveWorldTool.SCRIPT_DEBUG.dockedWidthTier,
+        )
         val standardHudDrawers = listOf(
             ActiveWorldTool.QUICK_PREFS,
             ActiveWorldTool.AO,
@@ -33,7 +39,6 @@ class DockedToolHostWidthTierTest {
             ActiveWorldTool.POSER,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.TERRAIN_SCULPT,
-            ActiveWorldTool.SCRIPT_DEBUG,
         )
         for (tool in standardHudDrawers) {
             assertEquals(
@@ -268,5 +273,154 @@ class DockedToolHostWidthTierTest {
             trailingDrawerClearance = studio1280.trailingReservedWidthDp,
         )
         assertTrue(macroBounds.right <= 1280f - studio1280.trailingReservedWidthDp.value + 0.5f)
+    }
+
+    @Test
+    fun contentReaderDrawerTargets480DpOnTabletsWithLiveViewportFloorAndPhoneFallback() {
+        val phone = computeDockedToolHostLayout(
+            viewportWidthDp = 412.dp,
+            viewportHeightDp = 915.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+        )
+        assertEquals(DockedToolHostPlacement.BOTTOM_SHEET, phone.placement)
+        assertEquals(0.dp, phone.trailingReservedWidthDp)
+        assertEquals(DockedToolHostWidthTier.CONTENT_READER_DRAWER, phone.widthTier)
+
+        val shortLandscapePhone = computeDockedToolHostLayout(
+            viewportWidthDp = 640.dp,
+            viewportHeightDp = 360.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+        )
+        assertEquals(DockedToolHostPlacement.BOTTOM_SHEET, shortLandscapePhone.placement)
+        assertEquals(0.dp, shortLandscapePhone.trailingReservedWidthDp)
+
+        for (vw in listOf(600.dp, 700.dp, 768.dp, 839.dp, 840.dp, 960.dp, 1024.dp, 1280.dp, 1440.dp)) {
+            val layout = computeDockedToolHostLayout(
+                viewportWidthDp = vw,
+                viewportHeightDp = 800.dp,
+                hudTopClearance = 66.dp,
+                widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+            )
+            assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, layout.placement)
+            assertEquals(DockedToolHostWidthTier.CONTENT_READER_DRAWER, layout.widthTier)
+            assertTrue("Width (${layout.widthDp}) must exceed 340.dp at $vw", layout.widthDp > HUD_DOCKED_SIDE_DRAWER_WIDTH)
+            assertTrue(
+                "Width (${layout.widthDp}) must not exceed 480.dp at $vw",
+                layout.widthDp <= HUD_DOCKED_CONTENT_READER_DRAWER_WIDTH,
+            )
+            val liveSpan = vw - layout.trailingReservedWidthDp
+            val expectedFloor = if (vw >= HUD_DESKTOP_MIN_WIDTH) {
+                HUD_DOCKED_CREATIVE_STUDIO_WIDE_LIVE_VIEWPORT_FLOOR
+            } else {
+                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_LIVE_VIEWPORT_FLOOR
+            }
+            assertTrue("Live 3D viewport span ($liveSpan) must stay >= $expectedFloor at $vw", liveSpan >= expectedFloor)
+        }
+
+        val tablet1024 = computeDockedToolHostLayout(
+            viewportWidthDp = 1024.dp,
+            viewportHeightDp = 768.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+        )
+        assertEquals(HUD_DOCKED_CONTENT_READER_DRAWER_WIDTH, tablet1024.widthDp)
+        assertEquals(500.dp, tablet1024.trailingReservedWidthDp)
+
+        val tablet1280 = computeDockedToolHostLayout(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+        )
+        assertEquals(HUD_DOCKED_CONTENT_READER_DRAWER_WIDTH, tablet1280.widthDp)
+        assertEquals(500.dp, tablet1280.trailingReservedWidthDp)
+        assertTrue(
+            "1280.dp live 3D viewport (${1280.dp - tablet1280.trailingReservedWidthDp}) must remain >= 780.dp",
+            1280.dp - tablet1280.trailingReservedWidthDp >= 780.dp,
+        )
+    }
+
+    @Test
+    fun preferCompactWidthShrinksContentReaderDrawerToStandardDrawerWidthForPeek() {
+        val peek = computeDockedToolHostLayout(
+            viewportWidthDp = 1280.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+            preferCompactWidth = true,
+        )
+        assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, peek.placement)
+        assertEquals(HUD_DOCKED_SIDE_DRAWER_WIDTH, peek.widthDp)
+        assertEquals(360.dp, peek.trailingReservedWidthDp)
+    }
+
+    @Test
+    fun contentReaderDrawerClampsCleanlyInsideFoldableBookAndTabletopSafePanes() {
+        val bookCases = listOf(
+            600.dp to HingeBoundsPx(left = 288, top = 0, right = 312, bottom = 900),
+            720.dp to HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            840.dp to HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 900),
+        )
+        for ((widthDp, hinge) in bookCases) {
+            val posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = hinge,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            )
+            for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                val panes = resolveWorldHudFoldableSafePaneMetrics(
+                    posture = posture,
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    layoutDirection = direction,
+                    density = 1f,
+                )
+                val readerDrawer = computeDockedToolHostLayout(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = 900.dp,
+                    hudTopClearance = 66.dp,
+                    widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+                    foldableSafePanes = panes,
+                )
+                val expectedPaneWidth = panes.bottomPaneWidthDp - HUD_DOCKED_SIDE_DRAWER_MARGIN * 2
+                assertEquals(DockedToolHostPlacement.TRAILING_SIDE_DRAWER, readerDrawer.placement)
+                assertEquals(
+                    "CONTENT_READER_DRAWER in BOOK posture ($widthDp $direction) must clamp to bottomPaneWidthDp - horizontalEdge * 2",
+                    expectedPaneWidth,
+                    readerDrawer.widthDp,
+                )
+                assertTrue(
+                    "trailingReservedWidthDp (${readerDrawer.trailingReservedWidthDp}) must stay <= pane width (${panes.bottomPaneWidthDp})",
+                    readerDrawer.trailingReservedWidthDp <= panes.bottomPaneWidthDp,
+                )
+            }
+        }
+
+        val tabletopPanes = resolveWorldHudFoldableSafePaneMetrics(
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 840, bottom = 410),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+            ),
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 800.dp,
+            density = 1f,
+        )
+        val tabletopReader = computeDockedToolHostLayout(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 800.dp,
+            hudTopClearance = 66.dp,
+            widthTier = DockedToolHostWidthTier.CONTENT_READER_DRAWER,
+            foldableSafePanes = tabletopPanes,
+        )
+        assertEquals(460.dp, tabletopReader.widthDp)
+        assertTrue(
+            "TABLETOP content reader drawer height must stay within lower pane",
+            tabletopReader.topClearanceDp + tabletopReader.maxHeightDp + HUD_DOCKED_SIDE_DRAWER_MARGIN <= tabletopPanes.bottomPaneHeightDp,
+        )
     }
 }

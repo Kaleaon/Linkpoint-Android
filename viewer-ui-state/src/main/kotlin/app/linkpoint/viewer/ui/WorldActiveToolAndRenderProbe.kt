@@ -46,6 +46,9 @@ enum class DockedToolHostWidthTier {
     /** Standard `340.dp` trailing side drawer for lightweight HUD drawers. */
     STANDARD_DRAWER,
 
+    /** Content-reader trailing side drawer targeting `480.dp` while preserving a live 3D viewport floor. */
+    CONTENT_READER_DRAWER,
+
     /** Creative-studio trailing panel scaling up to `720.dp` while preserving a live 3D viewport floor. */
     CREATIVE_STUDIO,
 }
@@ -80,7 +83,7 @@ enum class ActiveWorldTool(
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     TERRAIN_SCULPT(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CONTENT_READER_DRAWER),
 }
 
 fun isDockedViewportPanelOpen(

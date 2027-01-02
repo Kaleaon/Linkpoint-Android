@@ -208,7 +208,7 @@ enum class DockedToolHostPlacement {
     /** Compact phone (`< 600.dp`): bottom-center docked sheet with 3 vertical detents. */
     BOTTOM_SHEET,
 
-    /** Tablet / wide viewport (`>= 600.dp`): trailing side drawer (`340.dp` standard or up to `720.dp` creative studio) leaving the 3D center unobstructed. */
+    /** Tablet / wide viewport (`>= 600.dp`): trailing side drawer (`340.dp` standard, up to `480.dp` content reader, or up to `720.dp` creative studio) leaving the 3D center unobstructed. */
     TRAILING_SIDE_DRAWER,
 }
 
@@ -256,8 +256,9 @@ fun shouldUseDockedBottomSheet(
  * - Tablets and wide viewports (`>= 600.dp` with `>= 480.dp` height, or `>= 720.dp` landscape):
  *   trailing side drawer docked cleanly below the top-end HUD control bar, sized at [drawerWidth]
  *   (`340.dp`) for [DockedToolHostWidthTier.STANDARD_DRAWER] (or when [preferCompactWidth] is
- *   active, e.g. peek-collapsed) and scaling smoothly from `384.dp`–`460.dp` on medium tablets
- *   (`600.dp..839.dp`) up to `720.dp` on wide tablets/desktops (`>= 840.dp`) for
+ *   active, e.g. peek-collapsed), targeting [HUD_DOCKED_CONTENT_READER_DRAWER_WIDTH] (`480.dp`)
+ *   for [DockedToolHostWidthTier.CONTENT_READER_DRAWER], and scaling smoothly from `384.dp`–`460.dp`
+ *   on medium tablets (`600.dp..839.dp`) up to `720.dp` on wide tablets/desktops (`>= 840.dp`) for
  *   [DockedToolHostWidthTier.CREATIVE_STUDIO] while preserving a live 3D viewport clearance floor
  *   and foldable hinge-safe pane clamping.
  */
@@ -357,7 +358,7 @@ fun computeDockedToolHostLayout(
         }
     } else if (expandedFullWidth) {
         maxUnclampedWidth.coerceAtLeast(drawerWidth)
-    } else if (widthTier == DockedToolHostWidthTier.CREATIVE_STUDIO && !preferCompactWidth) {
+    } else if (widthTier != DockedToolHostWidthTier.STANDARD_DRAWER && !preferCompactWidth) {
         val liveViewportFloor = if (viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH) {
             HUD_DOCKED_CREATIVE_STUDIO_WIDE_LIVE_VIEWPORT_FLOOR
         } else {
@@ -406,21 +407,27 @@ private fun resolveDockedTrailingDrawerTargetWidthDp(
     preferCompactWidth: Boolean,
     standardDrawerWidth: Dp,
 ): Dp {
-    if (widthTier != DockedToolHostWidthTier.CREATIVE_STUDIO || preferCompactWidth) {
+    if (preferCompactWidth) {
         return standardDrawerWidth
     }
-    return if (viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH) {
-        (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_WIDE_WIDTH_FRACTION)
-            .coerceIn(
-                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
-                HUD_DOCKED_CREATIVE_STUDIO_MAX_WIDTH,
-            )
-    } else {
-        (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_WIDTH_FRACTION)
-            .coerceIn(
-                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MIN_WIDTH,
-                HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
-            )
+    return when (widthTier) {
+        DockedToolHostWidthTier.STANDARD_DRAWER -> standardDrawerWidth
+
+        DockedToolHostWidthTier.CONTENT_READER_DRAWER -> HUD_DOCKED_CONTENT_READER_DRAWER_WIDTH
+
+        DockedToolHostWidthTier.CREATIVE_STUDIO -> if (viewportWidthDp >= HUD_DESKTOP_MIN_WIDTH) {
+            (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_WIDE_WIDTH_FRACTION)
+                .coerceIn(
+                    HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
+                    HUD_DOCKED_CREATIVE_STUDIO_MAX_WIDTH,
+                )
+        } else {
+            (viewportWidthDp * HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_WIDTH_FRACTION)
+                .coerceIn(
+                    HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MIN_WIDTH,
+                    HUD_DOCKED_CREATIVE_STUDIO_MEDIUM_MAX_WIDTH,
+                )
+        }
     }
 }
 

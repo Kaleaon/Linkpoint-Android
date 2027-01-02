@@ -289,6 +289,23 @@ private fun WorldToolMoreLinkPill(
     }
 }
 
+/**
+ * Resolves the [AdaptiveSheetArchetype] for a modal [ActiveWorldTool] hosted in
+ * [WorldModalToolSheet]. Dense multi-card inspectors adopt [AdaptiveSheetArchetype.CONTENT_READER]
+ * (`480.dp` tablet trailing sheet, `560.dp` desktop centered modal / `520.dp` under Press), while
+ * lightweight tools keep the compact `340.dp`–`360.dp` [AdaptiveSheetArchetype.WORLD_HUD_DRAWER].
+ */
+fun ActiveWorldTool.modalSheetArchetype(): AdaptiveSheetArchetype = when (this) {
+    ActiveWorldTool.PARCEL_BUDGET,
+    ActiveWorldTool.RLVA_AUDIT,
+    ActiveWorldTool.GRIEF_GUARD_TRAY,
+    ActiveWorldTool.COMBAT_STATUS,
+    ActiveWorldTool.VENUE_PROFILE,
+    -> AdaptiveSheetArchetype.CONTENT_READER
+
+    else -> AdaptiveSheetArchetype.WORLD_HUD_DRAWER
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldModalToolSheet(
@@ -302,6 +319,7 @@ fun WorldModalToolSheet(
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     childOwnsChrome: Boolean = false,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (isToolsMenu) {
@@ -318,7 +336,7 @@ fun WorldModalToolSheet(
             playHeaderCloseSound = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            archetype = archetype,
             content = content,
         )
     } else if (childOwnsChrome) {
@@ -333,7 +351,7 @@ fun WorldModalToolSheet(
             delegateHeaderFocus = true,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            archetype = archetype,
             content = content,
         )
     } else {
@@ -351,7 +369,7 @@ fun WorldModalToolSheet(
             compactHeightScrollAdaptive = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
-            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            archetype = archetype,
             content = content,
         )
     }

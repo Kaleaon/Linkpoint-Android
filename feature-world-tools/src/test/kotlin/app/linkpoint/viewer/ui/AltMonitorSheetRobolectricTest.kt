@@ -381,23 +381,28 @@ class AltMonitorSheetRobolectricTest {
 
     @Test
     fun rendersEmptyStateWhenNoCompanionsActive() {
-        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<app.linkpoint.viewer.TestLinkpointApp>()
-        var manageClicked = false
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                AltMonitorBottomSheet(
-                    host = app.host,
-                    onManageAlts = { manageClicked = true },
-                    onPromoteAlt = {},
-                    onReconnectAlt = { _, _ -> },
-                    onDismiss = {},
-                )
+        val application = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val host = app.linkpoint.viewer.TestViewerHostFactory.createHost(application)
+        try {
+            var manageClicked = false
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AltMonitorBottomSheet(
+                        host = host,
+                        onManageAlts = { manageClicked = true },
+                        onPromoteAlt = {},
+                        onReconnectAlt = { _, _ -> },
+                        onDismiss = {},
+                    )
+                }
             }
-        }
 
-        composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
-        assertTrue(manageClicked)
+            composeRule.onNodeWithTag("alt_monitor_empty_alts").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("alt_monitor_manage_alts_button").performClick()
+            assertTrue(manageClicked)
+        } finally {
+            host.close()
+        }
     }
 
     @Test
