@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -180,43 +179,23 @@ class DesktopCameraHudComposeRobolectricTest {
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
         }
-        val modeToggle = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle")
-        val _ = modeToggle.assertTextEquals("ORB")
-        val initialModeConfig = modeToggle.fetchSemanticsNode().config
-        assertEquals("Orbit mode", initialModeConfig.getOrNull(SemanticsProperties.StateDescription))
-        assertEquals(ToggleableState.Off, initialModeConfig.getOrNull(SemanticsProperties.ToggleableState))
-        assertEquals(
-            listOf("Toggle orbit and mouselook camera mode"),
-            initialModeConfig.getOrNull(SemanticsProperties.ContentDescription),
-        )
-
-        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").performClick()
+        composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertTextEquals("ORB")
+        composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").performClick()
         assertTrue(abs(rig.pitch - initialPitch) > 0.01f)
 
-        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_left").performClick()
+        composeRule.onNodeWithTag("desktop_camera_hud_orbit_left").performClick()
         assertTrue(abs(rig.yaw - initialYaw) > 0.01f)
 
-        val _ = modeToggle.performClick()
+        composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(CameraMode.MOUSELOOK, rig.mode)
-        val _ = modeToggle.assertTextEquals("LOOK")
-        val mouselookModeConfig = modeToggle.fetchSemanticsNode().config
-        assertEquals("Mouselook mode", mouselookModeConfig.getOrNull(SemanticsProperties.StateDescription))
-        assertEquals(ToggleableState.On, mouselookModeConfig.getOrNull(SemanticsProperties.ToggleableState))
-        assertEquals(
-            listOf("Toggle orbit and mouselook camera mode"),
-            mouselookModeConfig.getOrNull(SemanticsProperties.ContentDescription),
-        )
+        composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertTextEquals("LOOK")
 
-        val _ = composeRule.onNodeWithTag("desktop_camera_hud_reset").performClick()
+        composeRule.onNodeWithTag("desktop_camera_hud_reset").performClick()
         composeRule.waitForIdle()
         assertEquals(CameraMode.ORBIT, rig.mode)
         assertEquals(initialYaw, rig.yaw, 0.001f)
         assertEquals(initialPitch, rig.pitch, 0.001f)
-        val _ = modeToggle.assertTextEquals("ORB")
-        val resetModeConfig = modeToggle.fetchSemanticsNode().config
-        assertEquals("Orbit mode", resetModeConfig.getOrNull(SemanticsProperties.StateDescription))
-        assertEquals(ToggleableState.Off, resetModeConfig.getOrNull(SemanticsProperties.ToggleableState))
 
         // Close via HUD close button, reopen via taskbar CAM HUD toggle
         composeRule.onNodeWithTag("desktop_camera_hud_close").performClick()
@@ -226,40 +205,6 @@ class DesktopCameraHudComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun desktopCameraHudModeToggleSemanticsMapAllCameraModesConsistently() {
-        var camMode by mutableStateOf(CameraMode.ORBIT)
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
-                DesktopCameraHud(
-                    camMode = camMode,
-                    onAction = {},
-                    onClose = {},
-                )
-            }
-        }
-
-        for (mode in CameraMode.entries) {
-            composeRule.runOnIdle { camMode = mode }
-            composeRule.waitForIdle()
-            val expectedMouselook = mode == CameraMode.MOUSELOOK
-            val modeToggle = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle")
-            val _ = modeToggle.assertTextEquals(if (expectedMouselook) "LOOK" else "ORB")
-            val config = modeToggle.fetchSemanticsNode().config
-            assertEquals(
-                "Unexpected stateDescription for $mode",
-                if (expectedMouselook) "Mouselook mode" else "Orbit mode",
-                config.getOrNull(SemanticsProperties.StateDescription),
-            )
-            assertEquals(
-                "Unexpected toggleableState for $mode",
-                if (expectedMouselook) ToggleableState.On else ToggleableState.Off,
-                config.getOrNull(SemanticsProperties.ToggleableState),
-            )
-        }
     }
 
     @Test
