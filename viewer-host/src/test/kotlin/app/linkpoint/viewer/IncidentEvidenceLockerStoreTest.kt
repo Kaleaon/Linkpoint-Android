@@ -6,6 +6,7 @@ import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -79,6 +80,8 @@ class IncidentEvidenceLockerStoreTest {
         // Strict account isolation: another account must see nothing.
         assertTrue(store.loadDossiers("secondlife_bob").isEmpty())
 
+        runBlocking { store.flushPendingWrites() }
+
         // Re-instantiate store against the same app-private directory.
         val reopened = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs + 10_000L })
         val loaded = reopened.loadDossiers("secondlife_alice")
@@ -127,6 +130,7 @@ class IncidentEvidenceLockerStoreTest {
         )
 
         // Advance 5 more days (old dossier is now 15 days old > 14-day retention; fresh is 5 days old).
+        runBlocking { store.flushPendingWrites() }
         nowMs += 5L * 24L * 60L * 60L * 1000L
         val remaining = store.loadDossiers("secondlife_alice")
         assertEquals(1, remaining.size)
@@ -166,6 +170,7 @@ class IncidentEvidenceLockerStoreTest {
             createdJ2kNames += requireNotNull(d.screenshotJ2kFileName)
         }
 
+        runBlocking { store.flushPendingWrites() }
         val loaded = store.loadDossiers("secondlife_alice")
         assertEquals(IncidentEvidenceLockerStore.MAX_DOSSIERS_PER_ACCOUNT, loaded.size)
         // Newest 20 survive; oldest 3 are evicted along with their J2K files.
@@ -203,6 +208,7 @@ class IncidentEvidenceLockerStoreTest {
         )
         assertTrue(store.deleteDossier("secondlife_alice", d1.id))
         assertNull(store.getDossier("secondlife_alice", d1.id))
+        runBlocking { store.flushPendingWrites() }
         val filesAfterDelete = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
         assertFalse(filesAfterDelete.contains(requireNotNull(d1.screenshotJ2kFileName)))
         assertFalse(filesAfterDelete.contains(requireNotNull(d1.screenshotThumbFileName)))
@@ -395,7 +401,7 @@ class IncidentEvidenceLockerStoreTest {
         testScheduler.advanceUntilIdle()
         assertTrue(flowA.value.isEmpty())
 
-        // createDossier populates cache & StateFlow immediately.
+        // createDossier populates cache & StateFlow immediately, persisting asynchronously on IO.
         val d1 = requireNotNull(
             store.createDossier(
                 accountScope = accountA,
@@ -406,6 +412,8 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(1, flowA.value.size)
         assertEquals("Initial summary", flowA.value.single().summary)
         assertEquals(1, store.loadDossiers(accountA).size)
+        testScheduler.advanceUntilIdle()
+        store.flushPendingWrites()
 
         // Warm cache hit does not re-read dossiers.json from disk.
         val indexFileA = root.walkTopDown().first { it.isFile && it.name == IncidentEvidenceLockerStore.INDEX_FILE_NAME }
@@ -498,6 +506,7 @@ class IncidentEvidenceLockerStoreTest {
                 summary = "Seeded on disk",
             ),
         )
+        seedStore.flushPendingWrites()
 
         val ioDispatcher = StandardTestDispatcher(testScheduler)
         val freshStore = IncidentEvidenceLockerStore(
@@ -547,6 +556,7 @@ class IncidentEvidenceLockerStoreTest {
                 j2kBytes = payload,
             ),
         )
+        runBlocking { store.flushPendingWrites() }
 
         val perGrid = store.perGridBytesOnDisk()
         assertTrue((perGrid["agni"] ?: 0L) >= payload.size.toLong())
@@ -569,6 +579,7 @@ class IncidentEvidenceLockerStoreTest {
                 j2kBytes = payload,
             ),
         )
+        runBlocking { store.flushPendingWrites() }
         val oldDir = java.io.File(java.io.File(root, "agni"), "a".repeat(64))
         oldDir.listFiles()?.forEach { val _ = it.setLastModified(1_000L) }
         val activeDir = java.io.File(java.io.File(root, "aditi"), "b".repeat(64))
@@ -631,6 +642,7 @@ class IncidentEvidenceLockerStoreTest {
         assertNotNull(aditiDossier.screenshotJ2kFileName)
         assertNotNull(legacyDossier.screenshotJ2kFileName)
         assertNotNull(legacyDossier.screenshotThumbFileName)
+        runBlocking { store.flushPendingWrites() }
 
         val strayFile = java.io.File(root, "stray_root_file.dat")
         strayFile.writeBytes(ByteArray(64) { 5 })
@@ -697,6 +709,8 @@ class IncidentEvidenceLockerStoreTest {
                 j2kBytes = ByteArray(1024) { 4 },
             ),
         )
+        testScheduler.advanceUntilIdle()
+        store.flushPendingWrites()
 
         // Set deterministic modification times so olderInactiveScope is strictly oldest.
         val olderDir = java.io.File(java.io.File(root, "agni"), "b".repeat(64))
@@ -736,5 +750,169 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(0L, store.totalBytesOnDisk())
         assertTrue(newerFlow.value.isEmpty())
         assertTrue(activeFlow.value.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun createClipAndDeleteDoNotBlockCallingThreadAndPersistCleanlyOnFlushPendingWrites() = runTest {
+        val root = tempFolder.newFolder("locker_async_create_clip_delete")
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { nowMs },
+            ioDispatcher = ioDispatcher,
+        )
+
+        val scope = "agni_${"d".repeat(64)}"
+        val observed = store.observeDossiers(scope)
+        testScheduler.advanceUntilIdle()
+        assertTrue(observed.value.isEmpty())
+
+        val j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20)
+        val thumbBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x42, 0xFF.toByte(), 0xD9.toByte())
+        val revBeforeCreate = store.revision.value
+
+        // 1. createDossier mutates cache/StateFlow/revision immediately without writing to disk yet.
+        val created = requireNotNull(
+            store.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                summary = "Initial async dossier",
+                j2kBytes = j2kBytes,
+                thumbnailJpegBytes = thumbBytes,
+                createdAtMs = nowMs,
+            ),
+        )
+        assertEquals(revBeforeCreate + 1L, store.revision.value)
+        assertEquals(listOf(created.id), observed.value.map { it.id })
+        assertArrayEquals(j2kBytes, store.readScreenshotJ2kBytes(scope, created.id))
+        assertArrayEquals(thumbBytes, store.readScreenshotThumbBytes(scope, created.id))
+        assertTrue(
+            "createDossier must not write index or media files synchronously on calling thread",
+            root.walkTopDown().filter { it.isFile }.toList().isEmpty(),
+        )
+
+        // 2. Interleaved clipTarget, clipGriefGuardIncident, clipChatMessage, and updateDraft all stay in-memory until flush.
+        nowMs += 1_000L
+        val radarTarget = IncidentEvidenceTarget(
+            id = "radar-target-1",
+            abuserId = UUID.randomUUID(),
+            abuserName = "Radar Griefer",
+            isObject = false,
+            distanceMeters = 6f,
+            sourceLabel = "Radar",
+        )
+        val afterTargetClip = requireNotNull(
+            store.clipTarget(
+                accountScope = scope,
+                target = radarTarget,
+                regionName = "Sandcastle Central",
+            ),
+        )
+        assertEquals(created.id, afterTargetClip.id)
+        assertEquals(radarTarget.id, observed.value.single().selectedTargetId)
+
+        nowMs += 1_000L
+        val guardTarget = IncidentEvidenceTarget(
+            id = "guard-obj-1",
+            objectId = UUID.randomUUID(),
+            objectName = "Particle Flooder",
+            isObject = true,
+            sourceLabel = "Grief Guard",
+        )
+        val guardEntry = IncidentEvidenceGriefGuardEntry(
+            incidentId = 9001L,
+            targetId = requireNotNull(guardTarget.objectId),
+            objectId = guardTarget.objectId,
+            objectName = guardTarget.objectName,
+            reason = "PARTICLE_FLOOD",
+            detailSummary = "4096 sprites/sec",
+            timestampMs = nowMs,
+            regionName = "Sandcastle Central",
+        )
+        val afterGuardClip = requireNotNull(
+            store.clipGriefGuardIncident(
+                accountScope = scope,
+                entry = guardEntry,
+                target = guardTarget,
+            ),
+        )
+        assertEquals(created.id, afterGuardClip.id)
+        assertEquals(1, observed.value.single().griefGuardIncidents.size)
+
+        nowMs += 1_000L
+        val afterDraftUpdate = requireNotNull(
+            store.updateDraft(scope, created.id) { it.copy(summary = "Final ordered summary") },
+        )
+        assertEquals("Final ordered summary", afterDraftUpdate.summary)
+        assertEquals("Final ordered summary", observed.value.single().summary)
+
+        // Still zero files written on disk before the IO dispatcher executes.
+        assertTrue(
+            "clipTarget, clipGriefGuardIncident, and updateDraft must not write synchronously",
+            root.walkTopDown().filter { it.isFile }.toList().isEmpty(),
+        )
+
+        // Flush pending writes: media files + final ordered index snapshot must persist cleanly.
+        testScheduler.advanceUntilIdle()
+        store.flushPendingWrites()
+
+        val diskFilesAfterFlush = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertTrue(diskFilesAfterFlush.contains(IncidentEvidenceLockerStore.INDEX_FILE_NAME))
+        assertTrue(diskFilesAfterFlush.contains(requireNotNull(created.screenshotJ2kFileName)))
+        assertTrue(diskFilesAfterFlush.contains(requireNotNull(created.screenshotThumbFileName)))
+
+        val reopenedAfterCreate = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+        val restored = reopenedAfterCreate.loadDossiers(scope).single()
+        assertEquals(created.id, restored.id)
+        assertEquals("Final ordered summary", restored.summary)
+        assertEquals(2, restored.targets.size)
+        assertEquals(listOf(9001L), restored.griefGuardIncidents.map { it.incidentId })
+        assertArrayEquals(j2kBytes, reopenedAfterCreate.readScreenshotJ2kBytes(scope, created.id))
+        assertArrayEquals(thumbBytes, reopenedAfterCreate.readScreenshotThumbBytes(scope, created.id))
+
+        // 3. deleteDossier mutates memory/StateFlow immediately without blocking on disk deletion.
+        nowMs += 1_000L
+        val _ = store.updateDraft(scope, created.id) { it.copy(summary = "Stale edit before delete") }
+        val revBeforeDelete = store.revision.value
+        assertTrue(store.deleteDossier(scope, created.id))
+        assertEquals(revBeforeDelete + 1L, store.revision.value)
+        assertTrue(observed.value.isEmpty())
+        assertNull(store.getDossier(scope, created.id))
+
+        // Media files and index remain on disk until flushPendingWrites() executes the queued delete job.
+        val diskFilesBeforeDeleteFlush = root.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertTrue(diskFilesBeforeDeleteFlush.contains(requireNotNull(created.screenshotJ2kFileName)))
+        assertTrue(diskFilesBeforeDeleteFlush.contains(requireNotNull(created.screenshotThumbFileName)))
+        assertTrue(diskFilesBeforeDeleteFlush.contains(IncidentEvidenceLockerStore.INDEX_FILE_NAME))
+
+        testScheduler.advanceUntilIdle()
+        store.flushPendingWrites()
+
+        assertTrue(
+            "flushPendingWrites() must remove deleted media files and empty account index",
+            root.walkTopDown().filter { it.isFile }.toList().isEmpty(),
+        )
+        assertTrue(IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs }).loadDossiers(scope).isEmpty())
+
+        // 4. Create + immediate delete before flush must skip writing media and leave disk empty.
+        nowMs += 1_000L
+        val ephemeral = requireNotNull(
+            store.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Ephemeral",
+                j2kBytes = j2kBytes,
+                thumbnailJpegBytes = thumbBytes,
+                createdAtMs = nowMs,
+            ),
+        )
+        assertTrue(store.deleteDossier(scope, ephemeral.id))
+        testScheduler.advanceUntilIdle()
+        store.flushPendingWrites()
+        assertTrue(root.walkTopDown().filter { it.isFile }.toList().isEmpty())
+        assertTrue(observed.value.isEmpty())
     }
 }
