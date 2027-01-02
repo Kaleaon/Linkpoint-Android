@@ -237,7 +237,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (core)
         id: restore-build-cache
@@ -489,7 +492,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (android-spotless)
         id: restore-build-cache
@@ -1112,6 +1118,160 @@ jobs:
           path: ~/.cache/ccache
           key: ${{ steps.restore-ccache.outputs.cache-key }}
 
+  app-compile-release:
+    name: Android App Release Compile Warm-Up
+    needs: [detect-changes]
+    if: github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and Kotlin compilation must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (app-release)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-release-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (app-compile-release)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: app-compile-release
+          key-version: v5
+          task-signature: ":viewer-contracts:compileReleaseKotlin :world:compileReleaseKotlin :viewer-data:compileReleaseKotlin :media-audio:compileReleaseKotlin :viewer-host:compileReleaseKotlin :viewer-theme:compileReleaseKotlin :viewer-ui-state:compileReleaseKotlin :viewer-ui-components:compileReleaseKotlin :viewer-host-ui:compileReleaseKotlin :feature-build-studio:compileReleaseKotlin :feature-settings:compileReleaseKotlin :feature-inventory:compileReleaseKotlin :feature-social:compileReleaseKotlin :feature-world-tools:compileReleaseKotlin :app:compileReleaseKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Compile Android library and app release Kotlin module graph
+        id: app-compile-release
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          : > "$BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BEFORE_FILE"
+          fi
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :viewer-contracts:compileReleaseKotlin \
+            :world:compileReleaseKotlin \
+            :viewer-data:compileReleaseKotlin \
+            :media-audio:compileReleaseKotlin \
+            :viewer-host:compileReleaseKotlin \
+            :viewer-theme:compileReleaseKotlin \
+            :viewer-ui-state:compileReleaseKotlin \
+            :viewer-ui-components:compileReleaseKotlin \
+            :viewer-host-ui:compileReleaseKotlin \
+            :feature-build-studio:compileReleaseKotlin \
+            :feature-settings:compileReleaseKotlin \
+            :feature-inventory:compileReleaseKotlin \
+            :feature-social:compileReleaseKotlin \
+            :feature-world-tools:compileReleaseKotlin \
+            :app:compileReleaseKotlin \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            -Plinkpoint.maxConcurrentKotlinCompileModules=2 \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BEFORE_FILE" "$AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-release)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Prune local Gradle build cache (app-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-release.outputs.save_build_cache == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
+
+      - name: Save shared Gradle build cache (app-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-release.outputs.save_build_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-release-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-compile-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-compile-release.outputs.save_config_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
   app-checks:
     name: Android App Checks & Native Host Tests
     needs: [detect-changes, lib-compile-debug, app-compile-debug]
@@ -1289,6 +1449,11 @@ jobs:
             --dependency-verification=strict \
             --no-daemon \
             --stacktrace
+
+      - name: Prune stale Gradle transforms cache (app-checks)
+        id: prune-gradle-transforms-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: python3 tools/ci/prune_gradle_transforms_cache.py --max-age-days 3 --max-size-mb 640
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -2646,8 +2811,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [detect-changes]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, app-compile-release]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.app-compile-release.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2681,8 +2846,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-release-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-lib-debug-
@@ -2847,8 +3013,8 @@ jobs:
 
   lib-lint-release:
     name: Android Library Release Lint
-    needs: [detect-changes]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, app-compile-release]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.app-compile-release.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2882,8 +3048,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-release-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-release-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-lib-debug-
@@ -3115,6 +3282,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-release-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
@@ -4377,7 +4545,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (benchmarks)
         id: restore-build-cache
@@ -4731,7 +4902,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-compile-release, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -4750,6 +4921,8 @@ jobs:
           LIB_COMPILE_DEBUG_RESULT: ${{ needs.lib-compile-debug.result }}
           RUN_APP_COMPILE_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_COMPILE_DEBUG_RESULT: ${{ needs.app-compile-debug.result }}
+          RUN_APP_COMPILE_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+          APP_COMPILE_RELEASE_RESULT: ${{ needs.app-compile-release.result }}
           RUN_APP_CHECKS: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_CHECKS_RESULT: ${{ needs.app-checks.result }}
           RUN_LIB_UNIT_TESTS: ${{ needs.detect-changes.outputs.app == 'true' }}
@@ -4789,6 +4962,7 @@ jobs:
           echo "android-spotless: expected=${RUN_ANDROID_SPOTLESS} result=${ANDROID_SPOTLESS_RESULT}"
           echo "lib-compile-debug: expected=${RUN_LIB_COMPILE_DEBUG} result=${LIB_COMPILE_DEBUG_RESULT}"
           echo "app-compile-debug: expected=${RUN_APP_COMPILE_DEBUG} result=${APP_COMPILE_DEBUG_RESULT}"
+          echo "app-compile-release: expected=${RUN_APP_COMPILE_RELEASE} result=${APP_COMPILE_RELEASE_RESULT}"
           echo "app-checks: expected=${RUN_APP_CHECKS} result=${APP_CHECKS_RESULT}"
           echo "lib-unit-tests: expected=${RUN_LIB_UNIT_TESTS} result=${LIB_UNIT_TESTS_RESULT}"
           echo "app-benchmark-dex-check: expected=${RUN_APP_BENCHMARK_DEX_CHECK} result=${APP_BENCHMARK_DEX_CHECK_RESULT}"
@@ -4839,6 +5013,7 @@ jobs:
           check_job "android-spotless" "${RUN_ANDROID_SPOTLESS}" "${ANDROID_SPOTLESS_RESULT}" || FAILED=1
           check_job "lib-compile-debug" "${RUN_LIB_COMPILE_DEBUG}" "${LIB_COMPILE_DEBUG_RESULT}" || FAILED=1
           check_job "app-compile-debug" "${RUN_APP_COMPILE_DEBUG}" "${APP_COMPILE_DEBUG_RESULT}" || FAILED=1
+          check_job "app-compile-release" "${RUN_APP_COMPILE_RELEASE}" "${APP_COMPILE_RELEASE_RESULT}" || FAILED=1
           check_job "app-checks" "${RUN_APP_CHECKS}" "${APP_CHECKS_RESULT}" || FAILED=1
           check_job "lib-unit-tests" "${RUN_LIB_UNIT_TESTS}" "${LIB_UNIT_TESTS_RESULT}" || FAILED=1
           check_job "app-benchmark-dex-check" "${RUN_APP_BENCHMARK_DEX_CHECK}" "${APP_BENCHMARK_DEX_CHECK_RESULT}" || FAILED=1
