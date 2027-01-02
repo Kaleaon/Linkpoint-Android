@@ -474,12 +474,12 @@ class UiEffectsPolicyTest {
         )
 
         val statePrimitives = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
-        val shimmerStart = statePrimitives.indexOf("fun rememberSkeletonShimmerAlpha(")
+        val shimmerStart = statePrimitives.indexOf("fun rememberSkeletonShimmerState(")
         val shimmerEnd = statePrimitives.indexOf("fun SkeletonBar(")
-        assertTrue("Expected rememberSkeletonShimmerAlpha before SkeletonBar", shimmerStart in 0 until shimmerEnd)
+        assertTrue("Expected rememberSkeletonShimmerState before SkeletonBar", shimmerStart in 0 until shimmerEnd)
         val shimmerBody = statePrimitives.substring(shimmerStart, shimmerEnd)
-        assertTrue("rememberSkeletonShimmerAlpha must check LocalDecorativeMotionAllowed", shimmerBody.contains("LocalDecorativeMotionAllowed.current"))
-        assertTrue("rememberSkeletonShimmerAlpha must use shouldRunDecorativeAnimation", shimmerBody.contains("AccessibleControlsDefaults.shouldRunDecorativeAnimation("))
+        assertTrue("rememberSkeletonShimmerState must check LocalDecorativeMotionAllowed", shimmerBody.contains("LocalDecorativeMotionAllowed.current"))
+        assertTrue("rememberSkeletonShimmerState must use shouldRunDecorativeAnimation", shimmerBody.contains("AccessibleControlsDefaults.shouldRunDecorativeAnimation("))
 
         val sharedPrimitives = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui")
         val crtStart = sharedPrimitives.indexOf("fun CrtScanlineOverlay(")

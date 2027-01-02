@@ -100,8 +100,8 @@ class SettingsThemeStyleTest {
         assertTrue(pickerSrc.contains("testTag(\"preset_group_toggle_\${group.name.lowercase()}\")"))
         assertTrue(pickerSrc.contains("testTag(\"colour_presets_expand_all_toggle\")"))
         assertTrue(pickerSrc.contains("testTag(\"colour_presets_active_summary\")"))
-        assertTrue(styleSrc.contains("Icons.Filled.ExpandLess"))
-        assertTrue(styleSrc.contains("Icons.Filled.ExpandMore"))
+        assertTrue(styleSrc.contains("LinkpointIcons.Nav.ExpandLess"))
+        assertTrue(styleSrc.contains("LinkpointIcons.Nav.ExpandMore"))
     }
 
     @Test

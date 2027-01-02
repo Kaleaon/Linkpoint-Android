@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlinx.coroutines.launch
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -119,7 +120,10 @@ internal fun BouncerDeck(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         contentPadding = PaddingValues(
-            horizontal = density.screenPadding,
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = look,
+                defaultHorizontal = density.screenPadding,
+            ),
             vertical = density.compactSpacing,
         ),
         modifier = modifier

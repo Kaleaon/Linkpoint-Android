@@ -15,7 +15,15 @@ class GridSearchControlsContractTest {
 
     @Test
     fun gridSearchScreenWiresKeyboardSubmitClearFiltersPaginationAndZeroResults() {
-        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "GridSearchScreen")
+        val src = listOf(
+            "GridSearchScreen",
+            "FilterControlsSection",
+            "ResultsAndPaginationSection",
+            "RegionAndPlaceInspectorSheets",
+            "SearchResultCard",
+        ).joinToString("\n") { symbol ->
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = symbol)
+        }
 
         // Keyboard Search IME submit and trailing Clear button
         assertTrue("Search input must configure ImeAction.Search", src.contains("ImeAction.Search"))
@@ -64,8 +72,8 @@ class GridSearchControlsContractTest {
             src.contains("grid_search_result_loading"),
         )
         assertTrue(
-            "Inline spinners must use CrystalLoader",
-            src.contains("CrystalLoader("),
+            "Inline spinners must use ThemedCircularProgressIndicator",
+            src.contains("ThemedCircularProgressIndicator("),
         )
         assertFalse(
             "GridSearchScreen must not use raw CircularProgressIndicator",

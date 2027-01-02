@@ -436,7 +436,7 @@ class ArtDecoMetallicContrastGuardrailTest {
         val resolved = LookResolver.resolve(layout, cs, extra)
         val focusedFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
 
-        assertEquals(cs.primary, focusedFloater.titleBarBackground)
+        assertEquals(cs.surfaceContainerHigh, focusedFloater.titleBarBackground)
         val bodySurface = focusedFloater.windowSurface.copy(alpha = 1f)
         val titleBarSurface = ColorContrast.compositeOver(
             foreground = focusedFloater.titleBarBackground,

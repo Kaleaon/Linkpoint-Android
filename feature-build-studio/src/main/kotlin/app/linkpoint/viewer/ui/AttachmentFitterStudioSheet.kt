@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.Locale
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
@@ -1154,6 +1155,7 @@ private fun AttachmentNudgePad(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLowest,
         borderColor = look.controlBorder,
+        enabled = enabled,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             val gridColor = cs.outlineVariant
@@ -1289,6 +1291,7 @@ private fun AttachmentZDepthRail(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLowest,
         borderColor = look.controlBorder,
+        enabled = enabled,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -1390,6 +1393,7 @@ private fun ManageFitPresetsDialog(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
     var renamingPreset by remember { mutableStateOf<AttachmentFitPreset?>(null) }
     var renameText by remember { mutableStateOf("") }
 
@@ -1425,7 +1429,13 @@ private fun ManageFitPresetsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = look,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.listSpacing,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

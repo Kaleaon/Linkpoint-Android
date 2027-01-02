@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -528,103 +529,130 @@ fun ThemedInlineStatusBanner(
         } else {
             TextOverflow.Clip
         }
-        val bannerBody: @Composable (Boolean) -> Unit = { stackAdaptiveActions ->
-            val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
-                densityTokens = densityTokens,
-                hasTrailingAction = trailingAction != null || (adaptiveActions != null && !stackAdaptiveActions),
-                hasBottomAction = bottomAction != null || (adaptiveActions != null && stackAdaptiveActions),
-            )
-            val actionSpacing = innerLook.densityTokens.listSpacing
-            val actionRowVerticalSpacing = (actionSpacing / 2).coerceAtLeast(4.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = verticalPad),
-                verticalArrangement = Arrangement.spacedBy(actionSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+        val bannerLeadAndCopy: @Composable RowScope.() -> Unit = {
+            if (leadingContent != null) {
+                leadingContent()
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = foreground.iconTint,
+                    modifier = Modifier.size(ThemedInlineStatusBannerDefaults.ICON_SIZE),
+                )
+            }
+            if (title != null) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.microSpacing),
                 ) {
-                    if (leadingContent != null) {
-                        leadingContent()
-                    } else if (icon != null) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = foreground.iconTint,
-                            modifier = Modifier.size(ThemedInlineStatusBannerDefaults.ICON_SIZE),
-                        )
-                    }
-                    if (title != null) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = title,
-                                style = titleStyle,
-                                fontWeight = FontWeight.SemiBold,
-                                color = foreground.contentColor,
-                                modifier = titleModifier.then(
-                                    if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
-                                ),
-                            )
-                            Text(
-                                text = message,
-                                style = textStyle,
-                                color = foreground.contentColor,
-                                maxLines = messageMaxLines,
-                                overflow = messageOverflow,
-                                modifier = messageModifier,
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = message,
-                            style = textStyle,
-                            color = foreground.contentColor,
-                            maxLines = messageMaxLines,
-                            overflow = messageOverflow,
-                            modifier = Modifier.weight(1f).then(messageModifier),
-                        )
-                    }
-                    if (adaptiveActions != null && !stackAdaptiveActions) {
-                        ThemedFlowActionRow(
-                            fillMaxWidth = false,
-                            horizontalSpacing = actionSpacing,
-                            verticalSpacing = actionRowVerticalSpacing,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            content = adaptiveActions,
-                        )
-                    }
-                    trailingAction?.invoke()
-                }
-                if (adaptiveActions != null && stackAdaptiveActions) {
-                    ThemedFlowActionRow(
-                        fillMaxWidth = true,
-                        horizontalSpacing = actionSpacing,
-                        verticalSpacing = actionRowVerticalSpacing,
-                        horizontalArrangement = Arrangement.spacedBy(actionSpacing),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                        content = adaptiveActions,
+                    Text(
+                        text = title,
+                        style = titleStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = foreground.contentColor,
+                        modifier = titleModifier.then(
+                            if (markTitleAsHeading) Modifier.linkpointHeading() else Modifier,
+                        ),
+                    )
+                    Text(
+                        text = message,
+                        style = textStyle,
+                        color = foreground.contentColor,
+                        maxLines = messageMaxLines,
+                        overflow = messageOverflow,
+                        modifier = messageModifier,
                     )
                 }
-                bottomAction?.invoke()
+            } else {
+                Text(
+                    text = message,
+                    style = textStyle,
+                    color = foreground.contentColor,
+                    maxLines = messageMaxLines,
+                    overflow = messageOverflow,
+                    modifier = Modifier.weight(1f).then(messageModifier),
+                )
             }
         }
+        val actionSpacing = innerLook.densityTokens.listSpacing
+        val actionRowVerticalSpacing = (actionSpacing / 2).coerceAtLeast(4.dp)
         CompositionLocalProvider(LocalContentColor provides foreground.contentColor) {
             if (adaptiveActions != null) {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val isCompact = isCompactActionBarSpace(
+                    val stackAdaptiveActions = isCompactActionBarSpace(
                         maxWidth = maxWidth,
                         fontScale = currentEffectiveFontScale(),
                     )
-                    bannerBody(isCompact)
+                    val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
+                        densityTokens = densityTokens,
+                        hasTrailingAction = trailingAction != null || !stackAdaptiveActions,
+                        hasBottomAction = bottomAction != null || stackAdaptiveActions,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPad, vertical = verticalPad),
+                        verticalArrangement = Arrangement.spacedBy(actionSpacing),
+                    ) {
+                        if (!stackAdaptiveActions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                            ) {
+                                bannerLeadAndCopy()
+                                ThemedFlowActionRow(
+                                    fillMaxWidth = false,
+                                    horizontalSpacing = actionSpacing,
+                                    verticalSpacing = actionRowVerticalSpacing,
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                    content = adaptiveActions,
+                                )
+                                trailingAction?.invoke()
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                            ) {
+                                bannerLeadAndCopy()
+                                trailingAction?.invoke()
+                            }
+                            ThemedFlowActionRow(
+                                fillMaxWidth = true,
+                                horizontalSpacing = actionSpacing,
+                                verticalSpacing = actionRowVerticalSpacing,
+                                horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                content = adaptiveActions,
+                            )
+                        }
+                        bottomAction?.invoke()
+                    }
                 }
             } else {
-                bannerBody(false)
+                val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
+                    densityTokens = densityTokens,
+                    hasTrailingAction = trailingAction != null,
+                    hasBottomAction = bottomAction != null,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = verticalPad),
+                    verticalArrangement = Arrangement.spacedBy(actionSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    ) {
+                        bannerLeadAndCopy()
+                        trailingAction?.invoke()
+                    }
+                    bottomAction?.invoke()
+                }
             }
         }
     }

@@ -422,6 +422,8 @@ class MapScreenRecompositionTest {
             "\n" +
             readMapUiDeclarationBlock("WorldMapCanvasPanel") +
             "\n" +
+            readMapUiDeclarationBlock("WorldMapCanvasHudOverlay") +
+            "\n" +
             readMapUiSymbolSource("MapInspectorSheet")
 
         assertFalse(

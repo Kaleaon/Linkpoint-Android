@@ -155,9 +155,11 @@ class LookTokenAndControlContractPart3Test : LookTokenAndControlContractTestBase
                     } else {
                         val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
+                        val callerBorderIsNeutralOutline = scheme.primary.copy(alpha = 1f) == scheme.outline.copy(alpha = 1f) ||
+                            scheme.primary.copy(alpha = 1f) == scheme.outlineVariant.copy(alpha = 1f)
                         val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                            LookResolver.isSharpBevel(look) ||
+                            (LookResolver.isSharpBevel(look) && callerBorderIsNeutralOutline) ||
                             stargateTacticalFrameOwnsBorder
                         if (suppressesSolidSurfaceBorder) {
                             assertNull("$tag ${pack.look.card} ThemedSurface($role) suppresses 4-sided solid caller border", explicitSurfacePolicy.surfaceBorder)
@@ -186,9 +188,11 @@ class LookTokenAndControlContractPart3Test : LookTokenAndControlContractTestBase
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
+                    val fallbackCallerBorderIsNeutralOutline = scheme.primary.copy(alpha = 1f) == scheme.outline.copy(alpha = 1f) ||
+                        scheme.primary.copy(alpha = 1f) == scheme.outlineVariant.copy(alpha = 1f)
                     val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
-                        LookResolver.isSharpBevel(look) ||
+                        (LookResolver.isSharpBevel(look) && fallbackCallerBorderIsNeutralOutline) ||
                         stargateTacticalFrameOwnsBorder
                     if (suppressesSolidFallbackBorder) {
                         assertNull("$tag ${pack.look.card} ThemedSurface($role) glassEnabled=false suppresses 4-sided solid caller border", fallbackSurfacePolicy.surfaceBorder)
@@ -203,8 +207,9 @@ class LookTokenAndControlContractPart3Test : LookTokenAndControlContractTestBase
                     }
                 }
 
-                // Low-alpha tinted ThemedSurface must not activate shader backdrop; Brutalist composites
-                // translucent containers onto opaque surface, while other chrome profiles preserve tint alpha.
+                // Low-alpha tinted ThemedSurface must not activate shader backdrop; wireframe chrome
+                // packs (Brutalist and Terminal) composite translucent containers onto opaque surface,
+                // while other chrome profiles preserve tint alpha.
                 val tintedColor = scheme.primary.copy(alpha = 0.12f)
                 val (tintedStyle, tintedPolicy) = resolveThemedSurfacePolicy(
                     look = look,
@@ -213,7 +218,7 @@ class LookTokenAndControlContractPart3Test : LookTokenAndControlContractTestBase
                     containerColor = tintedColor,
                 )
                 assertFalse("$tag low-alpha ThemedSurface must not activate shader backdrop", tintedPolicy.useShaderBackdrop)
-                if (look.chromeProfile == ChromeProfile.BRUTALIST) {
+                if (look.usesWireframeChromePolicy) {
                     val expectedBackdrop = if (
                         look.cardSurface != Color.Transparent &&
                         look.cardSurface != Color.Unspecified &&
@@ -223,9 +228,9 @@ class LookTokenAndControlContractPart3Test : LookTokenAndControlContractTestBase
                     } else {
                         scheme.surface.copy(alpha = 1f)
                     }
-                    val expectedBrutalist = ColorContrast.compositeOver(tintedColor, expectedBackdrop).copy(alpha = 1f)
-                    assertEquals("$tag brutalist low-alpha ThemedSurface must composite onto opaque surface", expectedBrutalist, tintedStyle.containerColor)
-                    assertEquals("$tag brutalist low-alpha ThemedSurface backdrop must match opaque container", expectedBrutalist, tintedPolicy.surfaceColor)
+                    val expectedWireframe = ColorContrast.compositeOver(tintedColor, expectedBackdrop).copy(alpha = 1f)
+                    assertEquals("$tag wireframe low-alpha ThemedSurface must composite onto opaque surface", expectedWireframe, tintedStyle.containerColor)
+                    assertEquals("$tag wireframe low-alpha ThemedSurface backdrop must match opaque container", expectedWireframe, tintedPolicy.surfaceColor)
                 } else {
                     assertEquals("$tag low-alpha ThemedSurface must preserve tint alpha", tintedColor, tintedPolicy.surfaceColor)
                 }
