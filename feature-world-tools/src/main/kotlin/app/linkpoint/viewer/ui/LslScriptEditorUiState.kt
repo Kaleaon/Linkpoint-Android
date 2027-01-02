@@ -79,7 +79,8 @@ internal class LslScriptEditorUiState(
     val textLayoutResult: TextLayoutResult?,
     val onTextLayoutResultChange: (TextLayoutResult?) -> Unit,
     val showSearchToolbar: Boolean,
-    val onShowSearchToolbarChange: (Boolean) -> Unit,
+    val onOpenSearchToolbar: () -> Unit,
+    val onClearSearch: () -> Unit,
     val showReplaceRow: Boolean,
     val onToggleReplaceRow: () -> Unit,
     val searchQuery: String,
@@ -1084,7 +1085,13 @@ private fun assembleLslScriptEditorUiState(
     textLayoutResult = core.getTextLayoutResult(),
     onTextLayoutResultChange = core.setTextLayoutResult,
     showSearchToolbar = core.getShowSearchToolbar(),
-    onShowSearchToolbarChange = core.setShowSearchToolbar,
+    onOpenSearchToolbar = { core.setShowSearchToolbar(true) },
+    onClearSearch = {
+        core.setShowSearchToolbar(false)
+        core.setShowReplaceRow(false)
+        core.setSearchQuery("")
+        core.setActiveMatchIndex(0)
+    },
     showReplaceRow = core.getShowReplaceRow(),
     onToggleReplaceRow = { core.setShowReplaceRow(!core.getShowReplaceRow()) },
     searchQuery = searchQuery,

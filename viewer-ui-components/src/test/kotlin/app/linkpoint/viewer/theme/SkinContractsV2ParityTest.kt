@@ -166,9 +166,12 @@ class SkinContractsV2ParityTest {
     @Test
     fun sliderTrackStyleAgreesAcrossV1V2AndCanonicalTokensForNonExemptPacks() {
         val legacyExceptions = setOf(
-            NavChrome.MAC_AQUA,
             NavChrome.PSP_XMB,
             NavChrome.WIN95_CLASSIC,
+        )
+        assertTrue(
+            "MAC_AQUA must not be in legacy sliderTrackStyle exception set",
+            NavChrome.MAC_AQUA !in legacyExceptions,
         )
         assertTrue(
             "ORBITAL_HUD must not be in legacy sliderTrackStyle exception set",
