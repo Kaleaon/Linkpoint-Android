@@ -1106,6 +1106,8 @@ private fun ImOpenThreadPane(
                     }
                 },
                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+                onQuoteReply = { appendQuoteReplyToDraft(host.chatDrafts, imDraftKey, it) },
+                onMentionSender = { appendMentionSenderToDraft(host.chatDrafts, imDraftKey, it) },
                 onTeleportLandmark = { dest ->
                     host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
                 },

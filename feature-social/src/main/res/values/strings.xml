@@ -570,7 +570,9 @@
         <item quantity="one">Mention %1$s, %2$d meter away</item>
         <item quantity="other">Mention %1$s, %2$d meters away</item>
     </plurals>
+    <string name="social_chat_mention_sender">Mention Sender</string>
     <string name="social_chat_open_profile">Open Profile</string>
+    <string name="social_chat_quote_reply">Quote Reply</string>
     <string name="social_chat_remove_bookmark">Remove bookmark</string>
     <string name="social_chat_save_bookmark">Save bookmark</string>
     <string name="social_chat_send_im">Send IM</string>
