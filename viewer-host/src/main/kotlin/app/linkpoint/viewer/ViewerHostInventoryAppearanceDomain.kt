@@ -70,6 +70,7 @@ interface ViewerHostInventoryAppearanceDomain {
     val scriptDebugClearOnClose: MutableStateFlow<Boolean>
     fun setScriptDebugClearOnClose(enabled: Boolean)
     val outfitLookbookStore: app.linkpoint.viewer.data.OutfitLookbookStore
+    val attachmentFitPresetStore: app.linkpoint.viewer.data.AttachmentFitPresetStore
     val pinnedOutfitIds: MutableStateFlow<Set<UUID>>
     val outfitTagsByFolder: MutableStateFlow<Map<UUID, List<app.linkpoint.viewer.data.OutfitTag>>>
     val outfitColorsByFolder: MutableStateFlow<Map<UUID, List<Int>>>
@@ -340,6 +341,8 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         maxTotalBytes = prefs.deviceTierDefaults.outfitLookbookMaxBytes,
         maxFilesPerAccount = prefs.deviceTierDefaults.outfitLookbookMaxFilesPerAccount,
     ).also { outfitLookbookStoreRef = it }
+
+    override val attachmentFitPresetStore = AttachmentFitPresetStore(app)
 
     override val pinnedOutfitIds = MutableStateFlow<Set<UUID>>(emptySet())
 

@@ -638,6 +638,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         host.consumeBuildStudioEdit(req.requestId)
     }
 
+    WorldPendingAttachmentFitterEffect()
+
     LaunchedEffect(pendingDesktopBuildCommand) {
         val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
         when (req.command) {
@@ -894,12 +896,23 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             null
         }
     }
-    LaunchedEffect(renderer, hudEditLayoutMode) {
-        renderer.hudEditLayoutMode = hudEditLayoutMode
-    }
-    LaunchedEffect(developerMode) {
-        if (!developerMode) {
-            diagnosticPickMode = false
+    LaunchedEffect(renderer, hudEditLayoutMode) { renderer.hudEditLayoutMode = hudEditLayoutMode }
+    LaunchedEffect(developerMode) { if (!developerMode) diagnosticPickMode = false }
+}
+
+@Composable
+private fun WorldScreenState.WorldPendingAttachmentFitterEffect() {
+    LaunchedEffect(pendingAttachmentFitter) {
+        val req = pendingAttachmentFitter ?: return@LaunchedEffect
+        val liveObj = host.session.scene.get(req.localId)
+        if (liveObj != null) {
+            sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
+            quickBuyTarget = null
+            attachmentFitterLocalId = liveObj.localId
+            dockedDetent = DockedViewportDetent.COMPACT
+            openTool(ActiveWorldTool.ATTACHMENT_FITTER)
         }
+        host.consumeAttachmentFitter(req.requestId)
     }
 }

@@ -611,6 +611,8 @@
     <string name="outfits_worn_attachment_edit">Modifica in Build Studio</string>
     <string name="outfits_worn_attachment_edit_desc">Apri nella vista 3D del mondo per regolare posizione e scala</string>
     <string name="outfits_worn_attachment_find_original_desc">Mostra l\'elemento originale nell\'inventario</string>
+    <string name="outfits_worn_attachment_fit">Adatta accessorio</string>
+    <string name="outfits_worn_attachment_fit_desc">Apri lo studio tattile di adattamento e specchio simmetrico</string>
     <string name="outfits_worn_attachment_scene_unavailable">L\'accessorio non è ancora caricato nella scena corrente.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Indossato su %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Scollega dall\'avatar</string>

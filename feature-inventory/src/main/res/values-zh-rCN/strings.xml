@@ -567,6 +567,8 @@
     <string name="outfits_worn_attachment_edit">在建造工作室中编辑</string>
     <string name="outfits_worn_attachment_edit_desc">在 3D 世界视图中打开以调整位置和缩放</string>
     <string name="outfits_worn_attachment_find_original_desc">在库存中显示原始物品</string>
+    <string name="outfits_worn_attachment_fit">调整佩戴物</string>
+    <string name="outfits_worn_attachment_fit_desc">打开触控微调与对称镜像工作室</string>
     <string name="outfits_worn_attachment_scene_unavailable">附件尚未在当前场景中加载。</string>
     <string name="outfits_worn_attachment_sheet_subtitle">佩戴于 %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">从虚拟形象上取下</string>

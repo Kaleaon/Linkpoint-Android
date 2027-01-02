@@ -567,6 +567,8 @@
     <string name="outfits_worn_attachment_edit">빌드 스튜디오에서 편집</string>
     <string name="outfits_worn_attachment_edit_desc">3D 월드 화면에서 위치와 크기를 조정합니다</string>
     <string name="outfits_worn_attachment_find_original_desc">인벤토리에서 원본 항목 보기</string>
+    <string name="outfits_worn_attachment_fit">부착물 피팅</string>
+    <string name="outfits_worn_attachment_fit_desc">터치 피팅 및 대칭 미러 스튜디오 열기</string>
     <string name="outfits_worn_attachment_scene_unavailable">부착물이 아직 현재 장면에 로드되지 않았습니다.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">%1$s에 착용 중</string>
     <string name="outfits_worn_attachment_take_off_desc">아바타에서 분리합니다</string>
