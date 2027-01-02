@@ -761,8 +761,11 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             )
         }
 
-        // Verify the active tab draws the canonical 2dp bottom accent bar in cs.primary and
-        // the bottom-anchored dock omits a bottom border stroke.
+        // Verify the active tab draws the canonical 2dp bottom accent bar using the contrast-calibrated
+        // rule color and the bottom-anchored dock omits a bottom border stroke.
+        val extra = buildLinkpointExtraColors(palette, polishedPack)
+        val look = LookResolver.resolve(polishedPack, scheme, extra, palette.effects)
+        val expectedRuleColor = resolvePolishedDockActiveTabRuleColor(scheme, look)
         val activeTabBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.MORE.testTagKey}")
         val accentPixel = Color(
             activeTabBitmap.getPixel(
@@ -771,8 +774,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             ),
         )
         assertTrue(
-            "Active tab bottom center pixel ($accentPixel) must match cs.primary (${scheme.primary})",
-            colorDistance(accentPixel, scheme.primary) <= 0.08f,
+            "Active tab bottom center pixel ($accentPixel) must match calibrated rule color ($expectedRuleColor)",
+            colorDistance(accentPixel, expectedRuleColor) <= 0.08f,
         )
         val dockBitmap = captureNodeBitmap(rootView, "shell_polished_dock")
         val dockBottomCenterPixel = Color(
@@ -785,6 +788,66 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "Dock bottom edge pixel ($dockBottomCenterPixel) must match surfaceContainerHigh " +
                 "(${scheme.surfaceContainerHigh}) with no bottom border stroke",
             colorDistance(dockBottomCenterPixel, scheme.surfaceContainerHigh) <= 0.08f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
+    fun compactDockActiveTabAccentRuleCalibratesContrastOnRetroOs() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        val palette = Palettes.byKey("retro_os")
+        val scheme = buildLinkpointColorScheme(palette, polishedPack)
+        val extra = buildLinkpointExtraColors(palette, polishedPack)
+        val look = LookResolver.resolve(polishedPack, scheme, extra, palette.effects)
+        val expectedRuleColor = resolvePolishedDockActiveTabRuleColor(scheme, look)
+        val container = scheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+        val fittingSixItems = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.GROUPS,
+            NavDestination.MORE,
+        )
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(palette = palette, layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.MORE,
+                                compactItems = fittingSixItems,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeTabBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.MORE.testTagKey}")
+        val accentPixel = Color(
+            activeTabBitmap.getPixel(
+                (activeTabBitmap.width / 2).coerceIn(0, activeTabBitmap.width - 1),
+                (activeTabBitmap.height - 1).coerceAtLeast(0),
+            ),
+        )
+        assertTrue(
+            "retro_os active tab bottom center pixel ($accentPixel) must match calibrated rule color ($expectedRuleColor)",
+            colorDistance(accentPixel, expectedRuleColor) <= 0.08f,
+        )
+        val renderedContrast = ColorContrast.contrastRatio(accentPixel, container)
+        assertTrue(
+            "retro_os active tab bottom rule pixel contrast (${"%.2f".format(renderedContrast)}:1) must be >= 3.0:1",
+            renderedContrast >= ColorContrast.WCAG_AA_CHROME - 0.05,
         )
     }
 

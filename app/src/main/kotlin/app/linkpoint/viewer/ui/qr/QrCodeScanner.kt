@@ -28,6 +28,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Remembers a zero-permission QR scanner launcher backed by Google Play Services Code Scanner
@@ -150,7 +151,7 @@ internal fun QrPhotoPickerFallbackDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("qr_fallback_cancel_button"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(FeatureSocialR.string.shell_login_cancel))
             }
         },
     ) {

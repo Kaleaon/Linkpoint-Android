@@ -278,8 +278,8 @@
     "ParcelBoundsSelector.kt": {
       "line_ranges": [
         [
-          387,
-          394
+          388,
+          395
         ]
       ],
       "rationale": "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
