@@ -966,6 +966,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
                 customTheme.value = null
             }
             layoutPackController.updatePalette(resolved)
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
             val _ = WearPresencePublisher.publishPaletteUpdate(app)
         }
     }
@@ -995,6 +996,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.colorVisionModeKey = key
             colorVisionModeKey.value = key
+            ViewerHostBridge.pushPresenceWidgetUpdate(app)
+            val _ = WearPresencePublisher.publishPaletteUpdate(app)
         }
     }
 
