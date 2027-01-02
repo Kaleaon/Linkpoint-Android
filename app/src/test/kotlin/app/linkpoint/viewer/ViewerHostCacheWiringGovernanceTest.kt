@@ -805,6 +805,9 @@ class ViewerHostCacheWiringGovernanceTest {
                 j2kBytes = ByteArray(1_024) { 0x11 },
             ),
         )
+        kotlinx.coroutines.runBlocking {
+            host.incidentEvidenceLockerStore.flushPendingWrites()
+        }
         val _ = host.explorationPassportStore.recordVisit(
             accountScope = inactiveScope,
             gridX = 1000,
@@ -920,6 +923,9 @@ class ViewerHostCacheWiringGovernanceTest {
                 j2kBytes = ByteArray(512) { 3 },
             ),
         )
+        kotlinx.coroutines.runBlocking {
+            host.incidentEvidenceLockerStore.flushPendingWrites()
+        }
 
         val groupRulesSnapshot = GroupTitleRegionRuleReducer.assignRegion(
             GroupTitleRegionRuleReducer.setDefault(

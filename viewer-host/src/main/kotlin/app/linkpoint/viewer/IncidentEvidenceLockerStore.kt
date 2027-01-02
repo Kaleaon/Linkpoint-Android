@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.AccountGridStorageHelper
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -267,14 +268,23 @@ class IncidentEvidenceLockerStore(
         }
     }
 
+    private class PendingMedia(
+        val accountKey: String,
+        val dossierId: String,
+        val j2kBytes: ByteArray?,
+        val thumbBytes: ByteArray?,
+    )
+
     private val dossierCache = HashMap<String, List<IncidentEvidenceDossier>>()
     private val cacheGridKeyByAccount = HashMap<String, String?>()
     private val accountEpochs = HashMap<String, Long>()
+    private val invalidationEpochs = HashMap<String, Long>()
     private val hydratedAccounts = HashSet<String>()
     private val hydratingAccounts = HashSet<String>()
     private val dossierFlows = HashMap<String, MutableStateFlow<List<IncidentEvidenceDossier>>>()
-    private val pendingWriteJobs = HashMap<String, Job>()
+    private val pendingWriteJobs = HashMap<String, MutableList<Job>>()
     private val pendingHydrationJobs = HashMap<String, Job>()
+    private val pendingMediaBytes = HashMap<String, PendingMedia>()
     private val emptyDossiersFlow: StateFlow<List<IncidentEvidenceDossier>> =
         MutableStateFlow<List<IncidentEvidenceDossier>>(emptyList()).asStateFlow()
 
@@ -319,11 +329,25 @@ class IncidentEvidenceLockerStore(
     suspend fun awaitPendingWrites() {
         while (true) {
             val jobs = synchronized(lock) {
-                (pendingWriteJobs.values + pendingHydrationJobs.values).filter { it.isActive }
+                buildList {
+                    pendingWriteJobs.values.forEach { list ->
+                        list.forEach { job ->
+                            if (job.isActive) add(job)
+                        }
+                    }
+                    pendingHydrationJobs.values.forEach { job ->
+                        if (job.isActive) add(job)
+                    }
+                }
             }
             if (jobs.isEmpty()) break
             jobs.forEach { it.join() }
         }
+    }
+
+    /** Alias for [awaitPendingWrites] so callers can flush queued create/clip/update/delete jobs deterministically. */
+    suspend fun flushPendingWrites() {
+        awaitPendingWrites()
     }
 
     /** Loads all non-expired dossiers for [accountScope], newest first, pruning expired/excess entries. */
@@ -335,7 +359,7 @@ class IncidentEvidenceLockerStore(
     /** Returns a single dossier by [dossierId] for [accountScope], or null if missing/expired. */
     fun getDossier(accountScope: String, dossierId: String): IncidentEvidenceDossier? = loadDossiers(accountScope).firstOrNull { it.id == dossierId }
 
-    /** Creates and persists a new dossier, optionally writing its frozen J2K & thumbnail bytes. */
+    /** Creates a new dossier in memory immediately and persists index + media files asynchronously on [persistScope]. */
     fun createDossier(
         accountScope: String,
         source: IncidentEvidenceSource,
@@ -355,13 +379,16 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val dossierId = UUID.randomUUID().toString()
-        val (j2kFileName, thumbFileName, capturedAt) = writeMediaFilesLocked(
-            accountDir = accountKey.dir,
-            dossierId = dossierId,
-            j2kBytes = j2kBytes,
-            thumbnailJpegBytes = thumbnailJpegBytes,
-            capturedAtMs = createdAtMs,
-        )
+        val hasJ2k = j2kBytes != null && j2kBytes.isNotEmpty()
+        val j2kCopy = if (hasJ2k) j2kBytes.copyOf() else null
+        val thumbCopy = if (hasJ2k && thumbnailJpegBytes != null && thumbnailJpegBytes.isNotEmpty()) {
+            thumbnailJpegBytes.copyOf()
+        } else {
+            null
+        }
+        val j2kFileName = if (j2kCopy != null) "${dossierId}$J2K_SUFFIX" else null
+        val thumbFileName = if (thumbCopy != null) "${dossierId}$THUMB_SUFFIX" else null
+        val capturedAt = if (j2kCopy != null) createdAtMs else null
         val normalizedDetails = IncidentEvidenceFormatting.syncDetailsWithEvidence(
             currentDetails = details,
             chatClips = chatClips,
@@ -389,11 +416,34 @@ class IncidentEvidenceLockerStore(
             submission = null,
         )
         val current = getRawOrDiskLocked(accountKey)
-        val updated = enforceRetentionAndCapLocked(accountKey.dir, listOf(dossier) + current)
-        val _ = bumpEpochLocked(accountKey.accountKey)
+        val (updated, removed) = partitionRetentionAndCapLocked(listOf(dossier) + current)
+        val keptNewDossier = updated.any { it.id == dossierId }
+        val mediaToWrite = if (keptNewDossier && j2kCopy != null) {
+            PendingMedia(
+                accountKey = accountKey.accountKey,
+                dossierId = dossierId,
+                j2kBytes = j2kCopy,
+                thumbBytes = thumbCopy,
+            ).also { pending ->
+                val _ = pendingMediaBytes.put(mediaCacheKey(accountKey.accountKey, dossierId), pending)
+            }
+        } else {
+            null
+        }
+        removed.forEach { victim ->
+            val _ = pendingMediaBytes.remove(mediaCacheKey(accountKey.accountKey, victim.id))
+        }
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, updated)
-        writeIndexLocked(accountKey.dir, updated)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = updated,
+            mediaToWrite = mediaToWrite,
+            dossiersToDeleteMedia = removed,
+            pruneOrphanMedia = removed.isNotEmpty(),
+        )
         updated.firstOrNull { it.id == dossierId } ?: dossier
     }
 
@@ -418,6 +468,7 @@ class IncidentEvidenceLockerStore(
             thumbnailJpegBytes = thumbnailJpegBytes,
             capturedAtMs = capturedAtMs,
         )
+        val _ = pendingMediaBytes.remove(mediaCacheKey(accountKey.accountKey, dossierId))
         val updatedDossier = existing.copy(
             screenshotJ2kFileName = j2kFileName ?: existing.screenshotJ2kFileName,
             screenshotThumbFileName = thumbFileName ?: existing.screenshotThumbFileName,
@@ -447,7 +498,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
+        val (current, removed) = loadOrGetCachedForMutationLocked(accountKey)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             val targets = listOfNotNull(senderTarget)
@@ -494,10 +545,16 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
-        val _ = bumpEpochLocked(accountKey.accountKey)
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, next)
-        writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = next,
+            dossiersToDeleteMedia = removed,
+            pruneOrphanMedia = removed.isNotEmpty(),
+        )
         updatedDossier
     }
 
@@ -517,7 +574,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
+        val (current, removed) = loadOrGetCachedForMutationLocked(accountKey)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             var merged = listOf(target)
@@ -545,10 +602,16 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
-        val _ = bumpEpochLocked(accountKey.accountKey)
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, next)
-        writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = next,
+            dossiersToDeleteMedia = removed,
+            pruneOrphanMedia = removed.isNotEmpty(),
+        )
         updatedDossier
     }
 
@@ -562,7 +625,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
+        val (current, removed) = loadOrGetCachedForMutationLocked(accountKey)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             return createDossier(
@@ -600,10 +663,16 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
-        val _ = bumpEpochLocked(accountKey.accountKey)
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, next)
-        writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = next,
+            dossiersToDeleteMedia = removed,
+            pruneOrphanMedia = removed.isNotEmpty(),
+        )
         updatedDossier
     }
 
@@ -618,7 +687,7 @@ class IncidentEvidenceLockerStore(
         transform: (IncidentEvidenceDossier) -> IncidentEvidenceDossier,
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
-        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
+        val (current, removed) = loadOrGetCachedForMutationLocked(accountKey)
         val existing = current.firstOrNull { it.id == dossierId } ?: return null
         val transformed = transform(existing).copy(
             id = existing.id,
@@ -633,7 +702,13 @@ class IncidentEvidenceLockerStore(
         val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, next)
         bumpRevisionLocked()
-        enqueueAsyncPersistLocked(accountKey, targetEpoch, next)
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = next,
+            dossiersToDeleteMedia = removed,
+            pruneOrphanMedia = removed.isNotEmpty(),
+        )
         bounded
     }
 
@@ -654,17 +729,22 @@ class IncidentEvidenceLockerStore(
         )
     }
 
-    /** Deletes a single dossier and removes its private `.j2c` and thumbnail files from disk. */
+    /** Deletes a single dossier in memory immediately and removes its private files + index update on [persistScope]. */
     fun deleteDossier(accountScope: String, dossierId: String): Boolean = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
         val current = getRawOrDiskLocked(accountKey)
         val victim = current.firstOrNull { it.id == dossierId } ?: return false
-        deleteDossierFilesLocked(accountKey.dir, victim)
+        val _ = pendingMediaBytes.remove(mediaCacheKey(accountKey.accountKey, victim.id))
         val remaining = current.filterNot { it.id == dossierId }
-        val _ = bumpEpochLocked(accountKey.accountKey)
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
         putCacheLocked(accountKey, remaining)
-        writeIndexLocked(accountKey.dir, remaining)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(
+            accountKey = accountKey,
+            targetEpoch = targetEpoch,
+            snapshot = remaining,
+            dossiersToDeleteMedia = listOf(victim),
+        )
         true
     }
 
@@ -672,6 +752,9 @@ class IncidentEvidenceLockerStore(
     fun readScreenshotJ2kBytes(accountScope: String, dossierId: String): ByteArray? {
         val file = synchronized(lock) {
             val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
+            pendingMediaBytes[mediaCacheKey(accountKey.accountKey, dossierId)]?.j2kBytes
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it.copyOf() }
             val dossier = getRawOrDiskLocked(accountKey).firstOrNull { it.id == dossierId } ?: return null
             val fileName = dossier.screenshotJ2kFileName ?: return null
             safeChildFile(accountKey.dir, fileName)
@@ -684,6 +767,9 @@ class IncidentEvidenceLockerStore(
     fun readScreenshotThumbBytes(accountScope: String, dossierId: String): ByteArray? {
         val file = synchronized(lock) {
             val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
+            pendingMediaBytes[mediaCacheKey(accountKey.accountKey, dossierId)]?.thumbBytes
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it.copyOf() }
             val dossier = getRawOrDiskLocked(accountKey).firstOrNull { it.id == dossierId } ?: return null
             val fileName = dossier.screenshotThumbFileName ?: return null
             safeChildFile(accountKey.dir, fileName)
@@ -828,6 +914,17 @@ class IncidentEvidenceLockerStore(
         return pruned
     }
 
+    private fun loadOrGetCachedForMutationLocked(
+        accountKey: AccountGridStorageHelper.AccountKey,
+    ): Pair<List<IncidentEvidenceDossier>, List<IncidentEvidenceDossier>> {
+        val raw = getRawOrDiskLocked(accountKey)
+        val (kept, removed) = partitionRetentionAndCapLocked(raw)
+        removed.forEach { victim ->
+            val _ = pendingMediaBytes.remove(mediaCacheKey(accountKey.accountKey, victim.id))
+        }
+        return kept to removed
+    }
+
     private fun getRawOrDiskLocked(
         accountKey: AccountGridStorageHelper.AccountKey,
     ): List<IncidentEvidenceDossier> {
@@ -852,13 +949,30 @@ class IncidentEvidenceLockerStore(
 
     private fun invalidateAccountCacheLocked(key: String) {
         val _ = bumpEpochLocked(key)
-        pendingWriteJobs.remove(key)?.cancel()
+        val nextInv = (invalidationEpochs[key] ?: 0L) + 1L
+        val _ = invalidationEpochs.put(key, nextInv)
+        pendingWriteJobs.remove(key)?.forEach { it.cancel() }
         pendingHydrationJobs.remove(key)?.cancel()
+        val mediaIter = pendingMediaBytes.entries.iterator()
+        while (mediaIter.hasNext()) {
+            if (mediaIter.next().value.accountKey == key) {
+                mediaIter.remove()
+            }
+        }
         val _ = hydratingAccounts.remove(key)
         val _ = hydratedAccounts.remove(key)
         val _ = dossierCache.remove(key)
         val _ = cacheGridKeyByAccount.remove(key)
         dossierFlows[key]?.value = emptyList()
+    }
+
+    private fun mediaCacheKey(accountKey: String, dossierId: String): String = "$accountKey/$dossierId"
+
+    private fun clearPendingMediaLocked(media: PendingMedia) {
+        val cacheKey = mediaCacheKey(media.accountKey, media.dossierId)
+        if (pendingMediaBytes[cacheKey] === media) {
+            val _ = pendingMediaBytes.remove(cacheKey)
+        }
     }
 
     private fun bumpEpochLocked(key: String): Long {
@@ -871,16 +985,63 @@ class IncidentEvidenceLockerStore(
         accountKey: AccountGridStorageHelper.AccountKey,
         targetEpoch: Long,
         snapshot: List<IncidentEvidenceDossier>,
+        mediaToWrite: PendingMedia? = null,
+        dossiersToDeleteMedia: List<IncidentEvidenceDossier> = emptyList(),
+        pruneOrphanMedia: Boolean = false,
     ) {
         val key = accountKey.accountKey
-        val job = persistScope.launch {
+        val startInvalidationEpoch = invalidationEpochs[key] ?: 0L
+        val job = persistScope.launch(start = CoroutineStart.LAZY) {
             synchronized(lock) {
+                if ((invalidationEpochs[key] ?: 0L) != startInvalidationEpoch) {
+                    if (mediaToWrite != null) {
+                        clearPendingMediaLocked(mediaToWrite)
+                    }
+                    return@synchronized
+                }
+                if (mediaToWrite != null) {
+                    val stillCached = dossierCache[key]?.any { it.id == mediaToWrite.dossierId } == true
+                    if (stillCached) {
+                        val _ = writeMediaFilesLocked(
+                            accountDir = accountKey.dir,
+                            dossierId = mediaToWrite.dossierId,
+                            j2kBytes = mediaToWrite.j2kBytes,
+                            thumbnailJpegBytes = mediaToWrite.thumbBytes,
+                            capturedAtMs = 0L,
+                        )
+                    }
+                    clearPendingMediaLocked(mediaToWrite)
+                }
+                if (dossiersToDeleteMedia.isNotEmpty()) {
+                    val cachedIds = dossierCache[key]?.mapTo(HashSet()) { it.id }.orEmpty()
+                    for (victim in dossiersToDeleteMedia) {
+                        if (victim.id !in cachedIds) {
+                            deleteDossierFilesLocked(accountKey.dir, victim)
+                        }
+                    }
+                }
+                if (pruneOrphanMedia) {
+                    val activeDossiers = dossierCache[key] ?: snapshot
+                    pruneOrphanMediaFilesLocked(accountKey.dir, activeDossiers)
+                }
                 if (accountEpochs[key] == targetEpoch) {
                     writeIndexLocked(accountKey.dir, snapshot)
                 }
             }
         }
-        val _ = pendingWriteJobs.put(key, job)
+        val _ = pendingWriteJobs.getOrPut(key) { mutableListOf() }.add(job)
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                val list = pendingWriteJobs[key]
+                if (list != null) {
+                    val _ = list.remove(job)
+                    if (list.isEmpty()) {
+                        val _ = pendingWriteJobs.remove(key)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
     }
 
     private fun bumpRevisionLocked() {
@@ -967,10 +1128,9 @@ class IncidentEvidenceLockerStore(
         return Triple(j2kName, thumbName, capturedAtMs)
     }
 
-    private fun enforceRetentionAndCapLocked(
-        accountDir: File,
+    private fun partitionRetentionAndCapLocked(
         dossiers: List<IncidentEvidenceDossier>,
-    ): List<IncidentEvidenceDossier> {
+    ): Pair<List<IncidentEvidenceDossier>, List<IncidentEvidenceDossier>> {
         val cutoffMs = clockMs() - RETENTION_MS
         val sorted = dossiers.sortedByDescending { it.updatedAtMs }
         val kept = mutableListOf<IncidentEvidenceDossier>()
@@ -982,6 +1142,14 @@ class IncidentEvidenceLockerStore(
                 kept += dossier
             }
         }
+        return kept to removed
+    }
+
+    private fun enforceRetentionAndCapLocked(
+        accountDir: File,
+        dossiers: List<IncidentEvidenceDossier>,
+    ): List<IncidentEvidenceDossier> {
+        val (kept, removed) = partitionRetentionAndCapLocked(dossiers)
         for (victim in removed) {
             deleteDossierFilesLocked(accountDir, victim)
         }
