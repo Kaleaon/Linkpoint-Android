@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -1033,12 +1035,35 @@ fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             ),
         )
     } else {
-        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
+        val motion = rememberEffectiveLinkpointMotion()
+        val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+        val targetContainerColor = if (selected) indicatorColor else Color.Transparent
+        val animatedContainerColor by animateColorAsState(
+            targetValue = targetContainerColor,
+            animationSpec = toggleColorSpec,
+            label = "adaptive_m3_compressed_rail_container",
+        )
+        val resolvedContainerColor = if (motion.isMotionCollapsed) {
+            targetContainerColor
+        } else {
+            animatedContainerColor
+        }
+        val targetContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
+        val animatedContentColor by animateColorAsState(
+            targetValue = targetContentColor,
+            animationSpec = toggleColorSpec,
+            label = "adaptive_m3_compressed_rail_content",
+        )
+        val resolvedContentColor = if (motion.isMotionCollapsed) {
+            targetContentColor
+        } else {
+            animatedContentColor
+        }
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
             shape = indicatorShape,
-            color = if (selected) indicatorColor else Color.Transparent,
+            color = resolvedContainerColor,
             contentColor = resolvedContentColor,
             modifier = modifier
                 .fillMaxWidth()
