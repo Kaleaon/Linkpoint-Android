@@ -181,12 +181,14 @@ fun resolveFrostedSurfaceTreatment(
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
         minTextContrast = effectiveTextContrast,
+        accent = colorScheme.primary,
     )
     val envelope = listOf(opaqueContainer) + ColorContrast.liquidGlassCompositeEnvelope(
         tint = calibratedTint,
         highlight = highlight,
         isLight = isLightBackdrop,
         refractionStrength = refractionStrength,
+        accent = colorScheme.primary,
     )
     return FrostedSurfaceTreatmentSpec(
         tint = calibratedTint,
