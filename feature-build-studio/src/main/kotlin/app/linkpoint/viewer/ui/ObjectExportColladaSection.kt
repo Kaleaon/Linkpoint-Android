@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -43,8 +44,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Format tabs inside the unified Export Object modal dialog. */
@@ -381,9 +380,9 @@ internal fun ObjectExportColladaProgressCard(progress: InWorldColladaExportProgr
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CrystalLoader(
+            ThemedCircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                variant = CrystalLoaderVariant.Inline,
+                contentDescription = null,
             )
             Text(
                 text = phaseText,

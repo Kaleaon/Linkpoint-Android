@@ -73,7 +73,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -369,6 +371,12 @@ private fun Win95StartMenuPopup(
         resolveWin95PrimaryDestinations(state)
     }
 
+    val guestHandoffActive = state.host.guestHandoffState.collectAsStateWithLifecycle().value.active
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = state.host,
+        snackbarHostState = state.snack,
+    )
+
     ThemedPopup(
         onDismissRequest = onDismissRequest,
         alignment = Alignment.BottomStart,
@@ -383,7 +391,7 @@ private fun Win95StartMenuPopup(
         lifecycleKey = Unit,
     ) {
         val popupInputModeManager = LocalInputModeManager.current
-        val totalItemCount = primaryDestinations.size + 5
+        val totalItemCount = primaryDestinations.size + if (guestHandoffActive) 2 else 5
         val itemFocusRequesters = remember(totalItemCount) {
             List(totalItemCount) { FocusRequester() }
         }
@@ -528,63 +536,81 @@ private fun Win95StartMenuPopup(
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    val appearanceItemIndex = primaryDestinations.size + 1
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_desktop_theme_studio),
-                        icon = LinkpointIcons.System.ThemeStudio,
-                        selected = false,
-                        focusRequester = itemFocusRequesters[appearanceItemIndex],
-                        onFocused = { activeItemIndex = appearanceItemIndex },
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenAppearance()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_appearance"),
-                    )
+                    if (guestHandoffActive) {
+                        val unlockItemIndex = primaryDestinations.size + 1
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.guest_handoff_topbar_unlock_action),
+                            icon = LinkpointIcons.System.Locked,
+                            selected = false,
+                            // ui-audio-quiet: biometric unlock prompt handles transition feedback
+                            playInteractionSound = false,
+                            focusRequester = itemFocusRequesters[unlockItemIndex],
+                            onFocused = { activeItemIndex = unlockItemIndex },
+                            onClick = {
+                                onDismissRequest()
+                                onUnlockGuestHandoff()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_unlock_guest_handoff"),
+                        )
+                    } else {
+                        val appearanceItemIndex = primaryDestinations.size + 1
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_desktop_theme_studio),
+                            icon = LinkpointIcons.System.ThemeStudio,
+                            selected = false,
+                            focusRequester = itemFocusRequesters[appearanceItemIndex],
+                            onFocused = { activeItemIndex = appearanceItemIndex },
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenAppearance()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_appearance"),
+                        )
 
-                    val balanceItemIndex = primaryDestinations.size + 2
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_classic_menu_balance),
-                        icon = LinkpointIcons.System.Wallet,
-                        selected = false,
-                        focusRequester = itemFocusRequesters[balanceItemIndex],
-                        onFocused = { activeItemIndex = balanceItemIndex },
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenBalance()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_balance"),
-                    )
+                        val balanceItemIndex = primaryDestinations.size + 2
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_classic_menu_balance),
+                            icon = LinkpointIcons.System.Wallet,
+                            selected = false,
+                            focusRequester = itemFocusRequesters[balanceItemIndex],
+                            onFocused = { activeItemIndex = balanceItemIndex },
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenBalance()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_balance"),
+                        )
 
-                    val profileItemIndex = primaryDestinations.size + 3
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_root_my_profile),
-                        icon = LinkpointIcons.Avatar.Profile,
-                        selected = false,
-                        focusRequester = itemFocusRequesters[profileItemIndex],
-                        onFocused = { activeItemIndex = profileItemIndex },
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenMyProfile()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_profile"),
-                    )
+                        val profileItemIndex = primaryDestinations.size + 3
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_root_my_profile),
+                            icon = LinkpointIcons.Avatar.Profile,
+                            selected = false,
+                            focusRequester = itemFocusRequesters[profileItemIndex],
+                            onFocused = { activeItemIndex = profileItemIndex },
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenMyProfile()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_profile"),
+                        )
 
-                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+                        ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    val logoutItemIndex = primaryDestinations.size + 4
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_root_log_out),
-                        icon = LinkpointIcons.System.Logout,
-                        selected = false,
-                        focusRequester = itemFocusRequesters[logoutItemIndex],
-                        onFocused = { activeItemIndex = logoutItemIndex },
-                        onClick = {
-                            onDismissRequest()
-                            state.onLogout()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_logout"),
-                    )
+                        val logoutItemIndex = primaryDestinations.size + 4
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_root_log_out),
+                            icon = LinkpointIcons.System.Logout,
+                            selected = false,
+                            focusRequester = itemFocusRequesters[logoutItemIndex],
+                            onFocused = { activeItemIndex = logoutItemIndex },
+                            onClick = {
+                                onDismissRequest()
+                                state.onLogout()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_logout"),
+                        )
+                    }
                 }
             }
         }
