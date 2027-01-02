@@ -1530,6 +1530,7 @@
     <string name="world_grief_guard_action_turn_off">Desactivar</string>
     <string name="world_grief_guard_action_unblock_all">Desbloquear todo</string>
     <string name="world_grief_guard_action_undo">Deshacer</string>
+    <string name="world_grief_guard_action_watchlist">Guardar en vigilancia</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="one">%1$s adjunto</item>
         <item quantity="many">%1$s adjuntos</item>
@@ -1618,6 +1619,7 @@
     <string name="world_grief_guard_status_permanent">Bloqueado permanentemente</string>
     <string name="world_grief_guard_status_restored">Restaurado (exento en sesión)</string>
     <string name="world_grief_guard_status_temporary">En cuarentena temporal</string>
+    <string name="world_grief_guard_status_watchlisted">Guardado en vigilancia</string>
     <string name="world_grief_guard_tray_title">GriefGuard y cuarentena</string>
     <string name="world_gyro_recenter_chip">Recentrar giroscopio</string>
     <string name="world_highlight_transparent_summary">Tiñe en rojo translúcido las caras invisibles y semitransparentes de prims y mallas</string>

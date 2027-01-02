@@ -28,7 +28,9 @@ internal object LocalUiSoundSynthesizer {
 
         UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
 
-        UiSoundEffect.RADAR_ALERT -> BackgroundNotificationChannel.RADAR_ALERTS
+        UiSoundEffect.RADAR_ALERT,
+        UiSoundEffect.RADAR_WATCHLIST_ALERT,
+        -> BackgroundNotificationChannel.RADAR_ALERTS
 
         UiSoundEffect.ALERT -> BackgroundNotificationChannel.WORLD_ALERTS
 
@@ -61,6 +63,7 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.FRIEND_ONLINE -> 250L
         UiSoundEffect.FRIEND_OFFLINE -> 250L
         UiSoundEffect.RADAR_ALERT -> 250L
+        UiSoundEffect.RADAR_WATCHLIST_ALERT -> 250L
         UiSoundEffect.ALERT -> 250L
         UiSoundEffect.KEYWORD_ALERT -> 200L
         UiSoundEffect.HEALTH_REDUCTION -> 250L
@@ -83,6 +86,7 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.FRIEND_ONLINE -> 230L
         UiSoundEffect.FRIEND_OFFLINE -> 230L
         UiSoundEffect.RADAR_ALERT -> 160L
+        UiSoundEffect.RADAR_WATCHLIST_ALERT -> 260L
         UiSoundEffect.ALERT -> 160L
         UiSoundEffect.KEYWORD_ALERT -> 240L
         UiSoundEffect.HEALTH_REDUCTION -> 180L
@@ -106,6 +110,7 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.FRIEND_ONLINE -> UiSoundWaveforms.twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
         UiSoundEffect.FRIEND_OFFLINE -> UiSoundWaveforms.twoToneChime(659.25, 440.0, 0.09, 0.14, gain * 0.72f)
         UiSoundEffect.RADAR_ALERT -> UiSoundWaveforms.singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
+        UiSoundEffect.RADAR_WATCHLIST_ALERT -> UiSoundWaveforms.chordSweep(doubleArrayOf(880.0, 659.25, 1046.50), 0.26, gain * 0.92f)
         UiSoundEffect.ALERT -> UiSoundWaveforms.singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
         UiSoundEffect.KEYWORD_ALERT -> UiSoundWaveforms.twoToneChime(880.0, 1318.51, 0.09, 0.15, gain * 0.9f)
         UiSoundEffect.HEALTH_REDUCTION -> UiSoundWaveforms.twoToneChime(330.0, 220.0, 0.08, 0.10, gain * 0.9f)

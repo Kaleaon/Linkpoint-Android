@@ -1290,6 +1290,7 @@
     <string name="world_grief_guard_action_turn_off">オフにする</string>
     <string name="world_grief_guard_action_unblock_all">すべて解除</string>
     <string name="world_grief_guard_action_undo">元に戻す</string>
+    <string name="world_grief_guard_action_watchlist">ウォッチリストに保存</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">アタッチメント %1$s 件</item>
     </plurals>
@@ -1352,6 +1353,7 @@
     <string name="world_grief_guard_status_permanent">永久ブラックリスト登録済み</string>
     <string name="world_grief_guard_status_restored">復元済み (セッション除外)</string>
     <string name="world_grief_guard_status_temporary">一時隔離中</string>
+    <string name="world_grief_guard_status_watchlisted">ウォッチリスト登録済み</string>
     <string name="world_grief_guard_tray_title">GriefGuardと隔離</string>
     <string name="world_gyro_recenter_chip">ジャイロ再中央揃え</string>
     <string name="world_highlight_transparent_summary">不可視および半透明のプリム・メッシュ面を半透明の赤で表示します</string>

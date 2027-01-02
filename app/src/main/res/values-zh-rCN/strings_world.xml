@@ -1290,6 +1290,7 @@
     <string name="world_grief_guard_action_turn_off">关闭</string>
     <string name="world_grief_guard_action_unblock_all">全部解除屏蔽</string>
     <string name="world_grief_guard_action_undo">撤销</string>
+    <string name="world_grief_guard_action_watchlist">保存到关注列表</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="other">%1$s 个附件</item>
     </plurals>
@@ -1352,6 +1353,7 @@
     <string name="world_grief_guard_status_permanent">已永久拉黑</string>
     <string name="world_grief_guard_status_restored">已恢复（本次会话豁免）</string>
     <string name="world_grief_guard_status_temporary">临时隔离中</string>
+    <string name="world_grief_guard_status_watchlisted">已保存到关注列表</string>
     <string name="world_grief_guard_tray_title">GriefGuard 与隔离区</string>
     <string name="world_gyro_recenter_chip">陀螺仪居中</string>
     <string name="world_highlight_transparent_summary">将不可见和半透明的图元及网格面以半透明红色着色显示</string>

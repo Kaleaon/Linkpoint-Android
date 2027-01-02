@@ -1317,6 +1317,7 @@
     <string name="sound_ui_event_offer_received">持ち物の受け渡し</string>
     <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
     <string name="sound_ui_event_radar_alert">レーダーアラート</string>
+    <string name="sound_ui_event_radar_watchlist_alert">ウォッチリスト警告</string>
     <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
     <string name="sound_ui_event_teleport">テレポート</string>
     <string name="sound_ui_event_vip_friend_im">VIPフレンドIM</string>

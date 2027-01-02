@@ -1890,6 +1890,7 @@
     <string name="world_grief_guard_action_turn_off">إيقاف</string>
     <string name="world_grief_guard_action_unblock_all">إلغاء حظر الكل</string>
     <string name="world_grief_guard_action_undo">تراجع</string>
+    <string name="world_grief_guard_action_watchlist">حفظ في المراقبة</string>
     <plurals name="world_grief_guard_detail_attachment_burst">
         <item quantity="zero">%1$s مرفق</item>
         <item quantity="one">مرفق واحد (%1$s)</item>
@@ -2017,6 +2018,7 @@
     <string name="world_grief_guard_status_permanent">محظور دائما</string>
     <string name="world_grief_guard_status_restored">تمت الاستعادة (مستثنى للجلسة)</string>
     <string name="world_grief_guard_status_temporary">محجور مؤقتا</string>
+    <string name="world_grief_guard_status_watchlisted">تم الحفظ في المراقبة</string>
     <string name="world_grief_guard_tray_title">GriefGuard والحجر</string>
     <string name="world_gyro_recenter_chip">إعادة توسيط الجيروسكوب</string>
     <string name="world_highlight_transparent_summary">تلوين أوجه المجسمات والشبكات المخفية وشبه الشفافة بلون أحمر شفاف</string>

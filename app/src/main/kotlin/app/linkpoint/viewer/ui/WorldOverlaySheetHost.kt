@@ -24,6 +24,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.clipGriefGuardIncidentToEvidenceLocker
 import app.linkpoint.viewer.openShoppingWishlist
+import app.linkpoint.viewer.promoteGriefGuardIncidentToWatchlist
 import app.linkpoint.viewer.setVisualComfortAutoQuarantineStrobes
 import app.linkpoint.viewer.setVisualComfortGlareCeiling
 import app.linkpoint.viewer.setVisualComfortMode
@@ -359,6 +360,9 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             },
                                             onPromotePermanent = { incident ->
                                                 val _ = host.promoteGriefGuardIncidentPermanent(incident)
+                                            },
+                                            onPromoteWatchlist = { incident ->
+                                                val _ = host.promoteGriefGuardIncidentToWatchlist(incident)
                                             },
                                             onClipToEvidenceLocker = { incident ->
                                                 val _ = host.clipGriefGuardIncidentToEvidenceLocker(incident)
