@@ -1826,9 +1826,23 @@ class MaterialYouDynamicColorTest {
             ),
         )
 
-        // Editing only pri clears inversePrimary while keeping all 11 other dynamic overrides
+        fun assertTonalSurfacesEqual(label: String, expected: PaletteDef, actual: PaletteDef) {
+            assertEquals("$label surfaceDim", expected.surfaceDim, actual.surfaceDim)
+            assertEquals("$label surfaceContainerLowest", expected.surfaceContainerLowest, actual.surfaceContainerLowest)
+            assertEquals("$label surfaceContainerLow", expected.surfaceContainerLow, actual.surfaceContainerLow)
+            assertEquals("$label surfaceContainer", expected.surfaceContainer, actual.surfaceContainer)
+            assertEquals("$label surfaceContainerHigh", expected.surfaceContainerHigh, actual.surfaceContainerHigh)
+            assertEquals("$label surfaceContainerHighest", expected.surfaceContainerHighest, actual.surfaceContainerHighest)
+            assertEquals("$label surfaceBright", expected.surfaceBright, actual.surfaceBright)
+        }
+
+        // Editing only pri clears inversePrimary while keeping all 11 other dynamic overrides,
+        // all 7 dynamic tonal surfaces, and outv; priC and onpriC are recomputed.
         val priFork = forkWith("pri" to "#102040")
         assertEquals(baseOverrides.copy(inversePrimary = null), priFork.colorScheme)
+        assertTonalSurfacesEqual("priFork", dynamicBase, priFork)
+        assertEquals(dynamicBase.c["outv"], priFork.c["outv"])
+        assertNotEquals(dynamicBase.c["priC"], priFork.c["priC"])
         val priScheme = buildLinkpointColorScheme(palette = priFork, layout = LayoutPacks.M3_EXPRESSIVE)
         assertEquals(dynamicScheme.secondaryContainer, priScheme.secondaryContainer)
         assertEquals(dynamicScheme.onSecondaryContainer, priScheme.onSecondaryContainer)
@@ -1839,15 +1853,30 @@ class MaterialYouDynamicColorTest {
         assertEquals(dynamicScheme.onErrorContainer, priScheme.onErrorContainer)
         assertEquals(dynamicScheme.surfaceVariant, priScheme.surfaceVariant)
         assertEquals(dynamicScheme.outline, priScheme.outline)
+        assertEquals(dynamicScheme.outlineVariant, priScheme.outlineVariant)
         assertEquals(dynamicScheme.inverseSurface, priScheme.inverseSurface)
         assertEquals(dynamicScheme.inverseOnSurface, priScheme.inverseOnSurface)
+        assertEquals(dynamicScheme.surfaceDim, priScheme.surfaceDim)
+        assertEquals(dynamicScheme.surfaceContainerLowest, priScheme.surfaceContainerLowest)
+        assertEquals(dynamicScheme.surfaceContainerLow, priScheme.surfaceContainerLow)
+        assertEquals(dynamicScheme.surfaceContainer, priScheme.surfaceContainer)
+        assertEquals(dynamicScheme.surfaceContainerHigh, priScheme.surfaceContainerHigh)
+        assertEquals(dynamicScheme.surfaceContainerHighest, priScheme.surfaceContainerHighest)
+        assertEquals(dynamicScheme.surfaceBright, priScheme.surfaceBright)
         assertContrast("priFork inversePrimary/inverseSurface", priScheme.inversePrimary, priScheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
 
-        // Selective invalidation per driving token group
+        // Editing only sec preserves all 7 dynamic tonal surfaces plus priC, onpriC, and outv
+        val secFork = forkWith("sec" to "#8899AA")
         assertEquals(
             baseOverrides.copy(secondaryContainer = null, onSecondaryContainer = null),
-            forkWith("sec" to "#8899AA").colorScheme,
+            secFork.colorScheme,
         )
+        assertTonalSurfacesEqual("secFork", dynamicBase, secFork)
+        assertEquals(dynamicBase.c["priC"], secFork.c["priC"])
+        assertEquals(dynamicBase.c["onpriC"], secFork.c["onpriC"])
+        assertEquals(dynamicBase.c["outv"], secFork.c["outv"])
+
+        // Selective invalidation per driving token group
         assertEquals(
             baseOverrides.copy(onTertiary = null, tertiaryContainer = null, onTertiaryContainer = null),
             forkWith("sec2" to "#77AACC").colorScheme,
@@ -1856,34 +1885,162 @@ class MaterialYouDynamicColorTest {
             baseOverrides.copy(errorContainer = null, onErrorContainer = null),
             forkWith("err" to "#FF6B6B").colorScheme,
         )
+
+        val surf2Fork = forkWith("surf2" to "#202A24")
         assertEquals(
             baseOverrides.copy(surfaceVariant = null),
-            forkWith("surf2" to "#202A24").colorScheme,
+            surf2Fork.colorScheme,
         )
+        assertNotEquals(dynamicBase.surfaceContainerHigh, surf2Fork.surfaceContainerHigh)
+        assertEquals(dynamicBase.c["priC"], surf2Fork.c["priC"])
+        assertEquals(dynamicBase.c["onpriC"], surf2Fork.c["onpriC"])
+        assertEquals(dynamicBase.c["outv"], surf2Fork.c["outv"])
+
+        val ink2Fork = forkWith("ink2" to "#B8C4BA")
         assertEquals(
             baseOverrides.copy(outline = null),
-            forkWith("ink2" to "#B8C4BA").colorScheme,
+            ink2Fork.colorScheme,
         )
+        assertTonalSurfacesEqual("ink2Fork", dynamicBase, ink2Fork)
+        assertEquals(dynamicBase.c["priC"], ink2Fork.c["priC"])
+        assertNotEquals(dynamicBase.c["outv"], ink2Fork.c["outv"])
+
+        val bgFork = forkWith("bg" to "#0B110D")
         assertEquals(
             baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
-            forkWith("bg" to "#0B110D").colorScheme,
+            bgFork.colorScheme,
         )
+        assertNotEquals(dynamicBase.surfaceDim, bgFork.surfaceDim)
+        assertNotEquals(dynamicBase.surfaceContainerLowest, bgFork.surfaceContainerLowest)
+        assertEquals(dynamicBase.c["priC"], bgFork.c["priC"])
+        assertEquals(dynamicBase.c["outv"], bgFork.c["outv"])
+
+        val surfFork = forkWith("surf" to "#141C16")
         assertEquals(
             baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
-            forkWith("surf" to "#141C16").colorScheme,
+            surfFork.colorScheme,
         )
+        assertNotEquals(dynamicBase.surfaceContainerLow, surfFork.surfaceContainerLow)
+        assertNotEquals(dynamicBase.c["priC"], surfFork.c["priC"])
+        assertNotEquals(dynamicBase.c["outv"], surfFork.c["outv"])
+
+        val inkFork = forkWith("ink" to "#F2F7F3")
         assertEquals(
             baseOverrides.copy(outline = null, inverseSurface = null, inverseOnSurface = null),
-            forkWith("ink" to "#F2F7F3").colorScheme,
+            inkFork.colorScheme,
         )
+        assertTonalSurfacesEqual("inkFork", dynamicBase, inkFork)
+        assertEquals(dynamicBase.c["priC"], inkFork.c["priC"])
 
-        // Polarity flip (dark -> light) clears all overrides and keeps WCAG AA contrast
-        val polarityFlipped = forkWith("bg" to "#F6FAF7", "surf" to "#FFFFFF", "surf2" to "#EAF2EC", "ink" to "#141C16", "ink2" to "#3D4A40")
+        // Polarity flip (dark -> light) without editing surf2 still invalidates all tonal surfaces and containers
+        val polarityFlipped = forkWith("bg" to "#F6FAF7", "surf" to "#FFFFFF", "ink" to "#141C16", "ink2" to "#3D4A40")
         assertTrue("Expected polarity flip to light", polarityFlipped.light)
         assertNull("Polarity flip must clear all colorScheme overrides", polarityFlipped.colorScheme)
+        assertNotEquals(dynamicBase.surfaceDim, polarityFlipped.surfaceDim)
+        assertNotEquals(dynamicBase.surfaceContainerLowest, polarityFlipped.surfaceContainerLowest)
+        assertNotEquals(dynamicBase.surfaceContainerLow, polarityFlipped.surfaceContainerLow)
+        assertNotEquals(dynamicBase.surfaceContainer, polarityFlipped.surfaceContainer)
+        assertNotEquals(dynamicBase.surfaceContainerHigh, polarityFlipped.surfaceContainerHigh)
+        assertNotEquals(dynamicBase.surfaceContainerHighest, polarityFlipped.surfaceContainerHighest)
+        assertNotEquals(dynamicBase.surfaceBright, polarityFlipped.surfaceBright)
+        assertNotEquals(dynamicBase.c["priC"], polarityFlipped.c["priC"])
+        assertNotEquals(dynamicBase.c["outv"], polarityFlipped.c["outv"])
         val flippedScheme = buildLinkpointColorScheme(palette = polarityFlipped, layout = LayoutPacks.M3_EXPRESSIVE)
         assertContrast("flipped onSurface/surface", flippedScheme.onSurface, flippedScheme.surface, ColorContrast.WCAG_AA_TEXT)
         assertContrast("flipped inverseOnSurface/inverseSurface", flippedScheme.inverseOnSurface, flippedScheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
+
+        // Explicit customTheme.colors overrides for priC, onpriC, and outv are honored even when driving tokens change
+        val explicitOverridesFork = forkWith(
+            "pri" to "#102040",
+            "surf" to "#141C16",
+            "ink2" to "#B8C4BA",
+            "priC" to "#223344",
+            "onpriC" to "#F1F5F9",
+            "outv" to "#556677",
+        )
+        assertEquals(0xFF223344L, explicitOverridesFork.c["priC"])
+        assertEquals(0xFFF1F5F9L, explicitOverridesFork.c["onpriC"])
+        assertEquals(0xFF556677L, explicitOverridesFork.c["outv"])
+
+        // Missing base tonal surfaces or container tokens fall back to deriveCustomSurfaceTokens
+        val sparseBase = PaletteDef(
+            key = dynamicBase.key,
+            name = dynamicBase.name,
+            light = dynamicBase.light,
+            note = dynamicBase.note,
+            c = dynamicBase.c - setOf("priC", "onpriC", "outv"),
+            surfaceDim = null,
+            surfaceContainerLowest = dynamicBase.surfaceContainerLowest,
+            surfaceContainerLow = dynamicBase.surfaceContainerLow,
+            surfaceContainer = dynamicBase.surfaceContainer,
+            surfaceContainerHigh = null,
+            surfaceContainerHighest = dynamicBase.surfaceContainerHighest,
+            surfaceBright = dynamicBase.surfaceBright,
+            effects = dynamicBase.effects,
+            desktopAdaptation = dynamicBase.desktopAdaptation,
+            colorScheme = dynamicBase.colorScheme,
+        )
+        val sparseFork = CustomThemeCodec.mergeWithPalette(
+            base = sparseBase,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "Sparse Fork",
+                colors = baseDraft.toMutableMap().apply { put("sec", "#8899AA") },
+            ),
+        )
+        assertNotNull(sparseFork.surfaceDim)
+        assertNotNull(sparseFork.surfaceContainerHigh)
+        assertEquals(dynamicBase.surfaceContainerLowest, sparseFork.surfaceContainerLowest)
+        assertEquals(dynamicBase.surfaceContainerHighest, sparseFork.surfaceContainerHighest)
+        assertNotNull(sparseFork.c["priC"])
+        assertNotNull(sparseFork.c["onpriC"])
+        assertNotNull(sparseFork.c["outv"])
+    }
+
+    @Test
+    fun mergeWithPalettePreservesMaterialDesignDarkCanonicalContainersOnAccentEdit() {
+        val base = Palettes.requireByKey("material_design_dark")
+        assertEquals(0xFF2B2930L, base.surfaceContainerHigh)
+        assertEquals(0xFF36343BL, base.surfaceContainerHighest)
+
+        val baseDraft = CustomThemeCodec.fallbackColorsForPalette(base)
+        val accentFork = CustomThemeCodec.mergeWithPalette(
+            base = base,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "M3 Dark Accent Fork",
+                colors = baseDraft.toMutableMap().apply { put("sec", "#8AB4F8") },
+            ),
+        )
+
+        assertEquals(base.surfaceDim, accentFork.surfaceDim)
+        assertEquals(base.surfaceContainerLowest, accentFork.surfaceContainerLowest)
+        assertEquals(base.surfaceContainerLow, accentFork.surfaceContainerLow)
+        assertEquals(base.surfaceContainer, accentFork.surfaceContainer)
+        assertEquals(0xFF2B2930L, accentFork.surfaceContainerHigh)
+        assertEquals(0xFF36343BL, accentFork.surfaceContainerHighest)
+        assertEquals(base.surfaceBright, accentFork.surfaceBright)
+        assertEquals(base.c["priC"], accentFork.c["priC"])
+        assertEquals(base.c["onpriC"], accentFork.c["onpriC"])
+        assertEquals(base.c["outv"], accentFork.c["outv"])
+
+        val renderedScheme = buildLinkpointColorScheme(palette = accentFork, layout = LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(Color(0xFF2B2930), renderedScheme.surfaceContainerHigh)
+        assertEquals(Color(0xFF36343B), renderedScheme.surfaceContainerHighest)
+
+        val surfaceFork = CustomThemeCodec.mergeWithPalette(
+            base = base,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "M3 Dark Surface Fork",
+                colors = baseDraft.toMutableMap().apply { put("surf", "#1A1820") },
+            ),
+        )
+        assertNotEquals(0xFF2B2930L, surfaceFork.surfaceContainerHigh)
+        assertNotEquals(0xFF36343BL, surfaceFork.surfaceContainerHighest)
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

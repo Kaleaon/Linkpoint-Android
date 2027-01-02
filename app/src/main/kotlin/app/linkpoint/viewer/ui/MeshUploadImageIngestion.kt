@@ -814,6 +814,8 @@ private fun AssetUploadSourcePane(
                             mediumTriangles = mesh.lodPackage.mediumTriangles,
                             lowTriangles = mesh.lodPackage.lowTriangles,
                             lowestTriangles = mesh.lodPackage.lowestTriangles,
+                            resolvedFaces = mesh.lodPackage.resolvedFaces,
+                            embeddedTextures = mesh.transcodedEmbeddedTextures ?: mesh.embeddedTextures,
                         )
                     }
                 },
