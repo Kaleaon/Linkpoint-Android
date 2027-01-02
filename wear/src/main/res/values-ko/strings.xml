@@ -154,7 +154,10 @@
     <string name="wear_offers_fee_linden">가입비: L$%1$d</string>
     <string name="wear_offers_title">대기 중인 요청</string>
     <string name="wear_outfits_active_badge">착용 중</string>
+    <string name="wear_outfits_applied">의상 적용됨</string>
     <string name="wear_outfits_empty">저장된 의상이 없습니다</string>
+    <string name="wear_outfits_failed">의상 변경 실패</string>
+    <string name="wear_outfits_switching">변경 중…</string>
     <string name="wear_outfits_title">저장된 의상</string>
     <string name="wear_outfits_wearing_hint">현재 착용 중인 의상</string>
     <string name="wear_overview_empty_body">휴대전화를 연결하여 리전, 상태 및 빠른 작업을 동기화하세요.</string>

@@ -52,7 +52,6 @@ import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.MonthlyBudgetCycle
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1386,7 +1385,7 @@ internal fun TransactionsInsightsSection(
 }
 
 @Composable
-private fun TransactionsTopCounterpartiesSection(
+internal fun TransactionsTopCounterpartiesSection(
     activeMode: TransactionsInsightsMode,
     topPayers: List<TopPayerTotal>,
     topRecipients: List<TopRecipientTotal>,
@@ -1397,9 +1396,6 @@ private fun TransactionsTopCounterpartiesSection(
     val look = LocalLinkpointLook.current
     val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
     if (showTopPayers) {
-        if (look.look.card == CardStyle.BOX) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        }
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = contentCs.surfaceContainerLow,
@@ -1446,9 +1442,6 @@ private fun TransactionsTopCounterpartiesSection(
 
     val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
     if (showTopRecipients) {
-        if (look.look.card == CardStyle.BOX) {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        }
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = contentCs.surfaceContainerLow,
