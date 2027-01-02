@@ -6047,6 +6047,14 @@ end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+publish_on = publish_wf.is_a?(Hash) ? (publish_wf["on"] || publish_wf[true]) : nil
+publish_wf_run = publish_on.is_a?(Hash) ? publish_on["workflow_run"] : nil
+publish_wf_run_workflows = publish_wf_run.is_a?(Hash) && publish_wf_run["workflows"].is_a?(Array) ? publish_wf_run["workflows"].map(&:to_s) : []
+publish_wf_run_types = publish_wf_run.is_a?(Hash) && publish_wf_run["types"].is_a?(Array) ? publish_wf_run["types"].map(&:to_s) : []
+publish_wf_run_branches = publish_wf_run.is_a?(Hash) && publish_wf_run["branches"].is_a?(Array) ? publish_wf_run["branches"].map(&:to_s) : []
+unless publish_wf_run_workflows.include?("CI") && publish_wf_run_types.include?("completed") && publish_wf_run_branches.include?("main")
+  errors << "publish.yml: must declare workflow_run trigger for workflows: [\"CI\"], types: [completed], branches: [main] (got #{publish_wf_run.inspect})"
+end
 publish_conc = publish_wf.is_a?(Hash) ? publish_wf["concurrency"] : nil
 publish_conc_group = publish_conc.is_a?(Hash) ? publish_conc["group"].to_s.strip : ""
 unless publish_conc_group == "publish-android-release-${{ github.ref }}"
@@ -6090,6 +6098,12 @@ else
   unless check_runs.include?('"queued"') && check_runs.include?('"in_progress"') && check_runs.include?("Deferred (ci.yml active)")
     errors << "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress instead of launching duplicate verify-full"
   end
+  if check_runs.include?("Proceeding (scheduled verify fallback)")
+    errors << "publish.yml (job check-changes): must not fall back to reusable-verify on schedule runs"
+  end
+  unless check_runs.include?("Deferred (awaiting green Verify Gate)")
+    errors << "publish.yml (job check-changes): must defer cleanly when scheduled main HEAD has no green Verify Gate"
+  end
 end
 
 verify_full_job = publish_jobs["verify-full"]
@@ -6108,8 +6122,8 @@ else
     errors << "publish.yml (job verify-full): must call ./.github/workflows/reusable-verify.yml (got #{verify_full_job["uses"].inspect})"
   end
   vf_if = verify_full_job["if"].to_s
-  unless vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
-    errors << "publish.yml (job verify-full): must gate on needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
+  unless vf_if.include?("github.event_name == 'workflow_dispatch'") && vf_if.include?("needs.check-changes.outputs.verification_mode == 'reusable-verify'")
+    errors << "publish.yml (job verify-full): must gate on github.event_name == 'workflow_dispatch' and needs.check-changes.outputs.verification_mode == 'reusable-verify' (got #{verify_full_job["if"].inspect})"
   end
   vf_with = verify_full_job["with"].is_a?(Hash) ? verify_full_job["with"] : {}
   expected_non_blocking = "${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}"
@@ -6146,8 +6160,8 @@ if verify_job.is_a?(Hash)
   unless verify_runs.include?("verify / Verify Gate")
     errors << "publish.yml (job verify): must validate required \"verify / Verify Gate\" job status for promoted ci.yml runs"
   end
-  unless verify_runs.include?('!= "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule"')
-    errors << "publish.yml (job verify): must allow verification_mode=reusable-verify for both workflow_dispatch and schedule events"
+  unless verify_runs.include?('if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then')
+    errors << "publish.yml (job verify): must restrict verification_mode=reusable-verify strictly to workflow_dispatch events"
   end
   has_verify_head_parity = verify_steps.any? do |step|
     next false unless step.is_a?(Hash)
