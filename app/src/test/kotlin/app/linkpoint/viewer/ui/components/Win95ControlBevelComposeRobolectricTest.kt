@@ -2159,11 +2159,30 @@ class Win95ControlBevelComposeRobolectricTest {
 
             val expectedColors = requireNotNull(capturedColors)
             val expectedDoubleBevel = packKey == "win95"
+            val retroBevel = LookResolver.retroControlBevelFor(LayoutPacks.byKey(packKey))
             val expectedBevelInset = if (packKey == "win95") 3.dp else 1.25.dp
+            val expectedHighContrastBevelInset = if (packKey == "win95") 4.dp else 2.dp
+            val expectedLinearProgressInset = if (packKey == "win95") 5.dp else 3.25.dp
+            val expectedHighContrastLinearProgressInset = if (packKey == "win95") 6.dp else 4.dp
             assertEquals(
                 "$packKey retro text field bevel inset must clear the resolved bevel rings",
                 expectedBevelInset,
-                resolveRetroTextFieldBevelInset(LookResolver.retroControlBevelFor(LayoutPacks.byKey(packKey))),
+                resolveRetroTextFieldBevelInset(retroBevel),
+            )
+            assertEquals(
+                "$packKey high-contrast retro text field bevel inset must clear the expanded bevel rings",
+                expectedHighContrastBevelInset,
+                resolveRetroTextFieldBevelInset(retroBevel, highContrast = true),
+            )
+            assertEquals(
+                "$packKey retro linear progress inset must clear the resolved bevel rings plus 2.dp margin",
+                expectedLinearProgressInset,
+                resolveRetroLinearProgressInset(retroBevel, highContrast = false),
+            )
+            assertEquals(
+                "$packKey high-contrast retro linear progress inset must clear the expanded bevel rings plus 2.dp margin",
+                expectedHighContrastLinearProgressInset,
+                resolveRetroLinearProgressInset(retroBevel, highContrast = true),
             )
 
             // Verify String overload: external label above well, helper below well, bevel only on inner well

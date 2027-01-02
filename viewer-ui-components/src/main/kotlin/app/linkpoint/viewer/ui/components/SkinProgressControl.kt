@@ -48,9 +48,27 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.roundToInt
+
+/**
+ * Resolves the inner track inset for [SkinRetroLinearProgressIndicator] so segmented fill blocks
+ * clear the bevel rings drawn by [Modifier.sunkenWellBevel] (including High Contrast stroke
+ * expansion from [resolveBevel3DStrokeWidth]) with a `2.dp` inner margin.
+ */
+fun resolveRetroLinearProgressInset(
+    retroBevel: RetroControlBevelTokens,
+    highContrast: Boolean = false,
+): Dp {
+    val bevelStroke = resolveBevel3DStrokeWidth(
+        retroBevel.thickness.coerceAtMost(1.5.dp),
+        highContrast,
+    )
+    val bevelDepth = if (retroBevel.doubleBevel) bevelStroke * 2 else bevelStroke
+    return bevelDepth + 2.dp
+}
 
 data class RetroProgressBlockBounds(
     val leftPx: Float,
@@ -417,6 +435,7 @@ fun SkinRetroLinearProgressIndicator(
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val retroBevel = look.retroControlBevel
     val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
@@ -468,7 +487,7 @@ fun SkinRetroLinearProgressIndicator(
                 .matchParentSize()
                 .testTag("skin_progress_linear_win95"),
         ) {
-            val insetPx = (retroBevel.thickness + 2.dp).toPx()
+            val insetPx = resolveRetroLinearProgressInset(retroBevel, highContrast).toPx()
             val innerWidth = size.width - insetPx * 2f
             val innerHeight = size.height - insetPx * 2f
             if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
