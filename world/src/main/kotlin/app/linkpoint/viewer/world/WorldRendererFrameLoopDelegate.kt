@@ -406,496 +406,518 @@ internal class WorldRendererFrameLoopDelegate(
                 lastFrame = frameTimeNanos
                 val frameCubemapToken = cubemapCapture.beginFrame()
                 activeFrameCubemapToken = frameCubemapToken
-                var cubemapRenderedThisFrame = false
-                var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
-                var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
-                WorldFrameTrace.frame {
-                    try {
-                        update(dt, frameTimeNanos)
-                        val cubemap = cubemapPoseOverride?.takeIf { activeFrameCubemapToken.pose == it }
-                        val isStereoFrame = cubemap == null && isEffectiveStereoPreviewActive()
-                        val preparedOffscreen = prepareOffscreenPassFrame(
-                            renderer = renderer,
-                            includeMonoPasses = cubemap == null && !isStereoFrame,
-                            activeWidth = viewportWidth,
-                            activeHeight = viewportHeight,
-                            activeAspect = aspect,
-                        )
-                        runPreViewFramePasses(renderer, preparedOffscreen)
-                        if (cubemap != null) {
-                            // 360-degree panorama cubemap capture pass: 90° square projection.
-                            setScreenOverlayLayerEnabled(false)
-                            val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
-                            val x0 = (viewportWidth - side) / 2
-                            val y0 = (viewportHeight - side) / 2
-                            view.viewport = Viewport(x0, y0, side, side)
-                            camera.setProjection(90.0, 1.0, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
-                            camera.lookAt(
-                                cubemap.eye.x.toDouble(), cubemap.eye.y.toDouble(), cubemap.eye.z.toDouble(),
-                                cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
-                                cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
-                            )
-                            PlanarReflectionPassScope.renderPanoramaPass(
-                                unbindPlanarReflection = {
-                                    unbindPlanarMirrorForNonMonoPass()
-                                    unbindWaterPlanarReflectionForNonMonoPass()
-                                },
-                                renderPanoramaView = {
-                                    WaterRefractionPassScope.renderPanoramaPass(
-                                        unbindRefraction = {
-                                            bindWaterRefractionMap(null)
-                                            bindParticleSceneDepthMap(null)
-                                        },
-                                        renderPanoramaView = { renderer.render(view) },
-                                    )
-                                },
-                            )
-                            cubemapRenderedThisFrame = true
-                            lastAppliedFov = -1.0 // force restore after cubemap capture finishes
-                        } else if (isStereoFrame) {
-                            // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
-                            releaseSplitWipeForNonMonoPass()
-                            setScreenOverlayLayerEnabled(false)
-                            val halfW = viewportWidth / 2
-                            val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
-                            val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                                Vec3(targetX, targetY, targetZ),
-                                avatarEyeHeight = lastAvatarEyeHeight,
-                                headTrackingPaused = stereoHeadTrackingPaused,
-                            ).also { lastStereoEyes = it }
-                            camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
-                            val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
-                            val powerPolicy = currentPowerLoadPolicy()
-                            val lowBudgetOrOverloaded =
-                                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
-                                    !currentBudget.allowWaterRefraction ||
-                                    !powerPolicy.allowWaterRefraction
-                            val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
-                            val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
-                                effectiveShadowDetail <= 1
-                            val runStereoRefractionBase = postProcessingSupported && FilamentRenderPolicy.shouldRunRefractionPass(
-                                showWater = renderDebugFilter.showWater,
-                                isolatedObject = renderDebugFilter.isolatedLocalId != null,
-                                isUnderwater = environmentRenderer.isEyeUnderwater,
-                                hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
-                                cameraZ = camPos[2],
-                                regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
-                                cameraForwardZ = stereoForward.z,
-                                shadowDetail = effectiveShadowDetail,
-                                batterySaver = effectiveBatterySaver,
-                                gpuOverloaded = lowBudgetOrOverloaded,
-                                deviceTier = deviceTier,
-                                powerPolicy = powerPolicy,
-                            )
-                            if (!runStereoRefractionBase &&
-                                FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)
-                            ) {
-                                releaseRefractionTargets()
-                            }
-                            val stereoPasses = StereoRefractionPassScope.preparePassesIfEligible(
-                                runStereoRefractionBase = runStereoRefractionBase,
-                                ensurePasses = ::ensureStereoRefractionPasses,
-                                needsResize = { left, right ->
-                                    stereoRefractionWidth != viewportWidth ||
-                                        stereoRefractionHeight != viewportHeight ||
-                                        !left.hasViewportSize ||
-                                        !right.hasViewportSize
-                                },
-                                onResize = { left, right ->
-                                    bindWaterRefractionMap(null)
-                                    bindParticleSceneDepthMap(null)
-                                    left.resize(halfW, viewportHeight)
-                                    right.resize(viewportWidth - halfW, viewportHeight)
-                                    leftRefractionTargetValid = false
-                                    leftRefractionWasActive = false
-                                    leftRefractionLastPose = null
-                                    leftRefractionFramesSinceRedraw = 0
-                                    rightRefractionTargetValid = false
-                                    rightRefractionWasActive = false
-                                    rightRefractionLastPose = null
-                                    rightRefractionFramesSinceRedraw = 0
-                                    stereoRefractionWidth = viewportWidth
-                                    stereoRefractionHeight = viewportHeight
-                                },
-                            )
-                            val leftPass = stereoPasses?.first
-                            val rightPass = stereoPasses?.second
-                            val waterHeight = environmentRenderer.currentRegionWaterHeight
-                            val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
-                            val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
-                            val runLeftRefraction = runStereoRefractionBase &&
-                                leftPass != null &&
-                                leftPass.hasViewportSize &&
-                                FilamentRenderPolicy.isWaterVisibleInFrustum(
-                                    pose = leftEye,
-                                    aspect = stereoAspect.toFloat(),
-                                    fovDegrees = fovDegrees,
-                                    drawDistanceMeters = effectiveWaterDrawDist,
-                                    waterHeight = waterHeight,
-                                    waterPrimBounds = waterPrimBounds,
-                                    eyeInsideWaterPrim = eyeInsideWaterPrim,
-                                    near = CAMERA_NEAR,
-                                )
-                            var runRightRefraction = false
-                            PlanarReflectionPassScope.renderStereoPass(
-                                unbindPlanarReflection = {
-                                    unbindPlanarMirrorForNonMonoPass()
-                                    unbindWaterPlanarReflectionForNonMonoPass()
-                                },
-                                renderStereoEyes = {
-                                    val rightEyeView = secondaryViews.acquire(SecondaryViewRole.STEREO_RIGHT_EYE)
-                                    view.setViewportIfChanged(0, 0, halfW, viewportHeight)
-                                    camera.lookAt(
-                                        leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
-                                        leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
-                                        leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
-                                    )
-                                    val redrawLeft = runLeftRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
-                                        hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
-                                        wasActivePreviousFrame = leftRefractionWasActive,
-                                        framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
-                                        previousPose = leftRefractionLastPose,
-                                        currentPose = leftEye,
-                                        moderateLoad = moderateLoad,
-                                    )
-                                    WaterRefractionPassScope.renderStereoEyePass(
-                                        runRefraction = runLeftRefraction,
-                                        redrawRefraction = redrawLeft,
-                                        unbindRefraction = {
-                                            bindWaterRefractionMap(null)
-                                            bindParticleSceneDepthMap(null)
-                                        },
-                                        renderRefractionPass = {
-                                            if (leftPass != null) {
-                                                leftPass.render(renderer)
-                                                leftRefractionTargetValid = leftPass.isReady
-                                                leftRefractionLastPose = leftEye
-                                                leftRefractionFramesSinceRedraw = 0
-                                            }
-                                        },
-                                        bindEyeRefraction = {
-                                            if (leftPass != null) {
-                                                bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
-                                                bindParticleSceneDepthMap(if (leftPass.texture != null) leftPass.depthTexture else null)
-                                            }
-                                        },
-                                        renderEyeView = { renderer.render(view) },
-                                    )
-                                    if (runLeftRefraction) {
-                                        if (!redrawLeft) {
-                                            leftRefractionFramesSinceRedraw++
-                                        }
-                                        leftRefractionWasActive = true
-                                    } else {
-                                        leftRefractionWasActive = false
-                                        leftRefractionFramesSinceRedraw = 0
-                                    }
-                                    runRightRefraction = runStereoRefractionBase &&
-                                        rightPass != null &&
-                                        rightPass.hasViewportSize &&
-                                        FilamentRenderPolicy.isWaterVisibleInFrustum(
-                                            pose = rightEye,
-                                            aspect = stereoAspect.toFloat(),
-                                            fovDegrees = fovDegrees,
-                                            drawDistanceMeters = effectiveWaterDrawDist,
-                                            waterHeight = waterHeight,
-                                            waterPrimBounds = waterPrimBounds,
-                                            eyeInsideWaterPrim = eyeInsideWaterPrim,
-                                            near = CAMERA_NEAR,
-                                        )
-                                    rightEyeView.setViewportIfChanged(halfW, 0, viewportWidth - halfW, viewportHeight)
-                                    camera.lookAt(
-                                        rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
-                                        rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
-                                        rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
-                                    )
-                                    val redrawRight = runRightRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
-                                        hasValidTarget = rightRefractionTargetValid && rightPass?.isReady == true,
-                                        wasActivePreviousFrame = rightRefractionWasActive,
-                                        framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
-                                        previousPose = rightRefractionLastPose,
-                                        currentPose = rightEye,
-                                        moderateLoad = moderateLoad,
-                                    )
-                                    WaterRefractionPassScope.renderStereoEyePass(
-                                        runRefraction = runRightRefraction,
-                                        redrawRefraction = redrawRight,
-                                        unbindRefraction = {
-                                            bindWaterRefractionMap(null)
-                                            bindParticleSceneDepthMap(null)
-                                        },
-                                        renderRefractionPass = {
-                                            if (rightPass != null) {
-                                                rightPass.render(renderer)
-                                                rightRefractionTargetValid = rightPass.isReady
-                                                rightRefractionLastPose = rightEye
-                                                rightRefractionFramesSinceRedraw = 0
-                                            }
-                                        },
-                                        bindEyeRefraction = {
-                                            if (rightPass != null) {
-                                                bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
-                                                bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
-                                            }
-                                        },
-                                        renderEyeView = { renderer.render(rightEyeView) },
-                                    )
-                                    if (runRightRefraction) {
-                                        if (!redrawRight) {
-                                            rightRefractionFramesSinceRedraw++
-                                        }
-                                        rightRefractionWasActive = true
-                                    } else {
-                                        rightRefractionWasActive = false
-                                        rightRefractionFramesSinceRedraw = 0
-                                    }
-                                },
-                            )
-                            refractionPassActiveNow = runLeftRefraction || runRightRefraction
-                            lastFrameOffscreenRefractionPasses =
-                                (if (runLeftRefraction && leftRefractionFramesSinceRedraw == 0) 1 else 0) +
-                                (if (runRightRefraction && rightRefractionFramesSinceRedraw == 0) 1 else 0)
-                            lastStereoApplied = true
-                        } else {
-                            if (!stereoPreviewEnabled) {
-                                secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
-                            }
-                            setScreenOverlayLayerEnabled(true)
-                            lastAppliedFov = restoreMonoViewportAndProjectionIfNeeded(
-                                arCoreSessionActive = arCoreSessionActive,
-                                arCoreCustomProjection = arCoreCustomProjection,
-                                lastStereoApplied = lastStereoApplied,
-                                lastAppliedFov = lastAppliedFov,
-                                fovDegrees = fovDegrees.toDouble(),
-                                viewportWidth = viewportWidth,
-                                viewportHeight = viewportHeight,
-                                restoreViewport = { width, height ->
-                                    view.viewport = Viewport(0, 0, width, height)
-                                },
-                                applyPerspectiveProjection = {
-                                    camera.setProjection(
-                                        fovDegrees.toDouble(),
-                                        aspect,
-                                        CAMERA_NEAR.toDouble(),
-                                        CAMERA_FAR.toDouble(),
-                                        Camera.Fov.VERTICAL,
-                                    )
-                                },
-                                applyArCoreCustomProjection = { customProjection ->
-                                    camera.setCustomProjection(
-                                        customProjection,
-                                        CAMERA_NEAR.toDouble(),
-                                        CAMERA_FAR.toDouble(),
-                                    )
-                                },
-                                cleanupStereoState = {
-                                    lastStereoApplied = false
-                                    lastStereoEyes = null
-                                    monoRefractionTargetValid = false
-                                    sceneDepthTargetValid = false
-                                    sceneDepthWasActive = false
-                                    sceneDepthLastPose = null
-                                    sceneDepthFramesSinceRedraw = 0
-                                    releaseStereoRefractionTargets()
-                                    secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
-                                    attachedSurface?.invalidateVirtualNodes()
-                                },
-                            )
-                            WorldFrameTrace.render {
-                                renderMonoOffscreenPassesAndMainView(
-                                    renderer = renderer,
-                                    activeWidth = viewportWidth,
-                                    activeHeight = viewportHeight,
-                                    activeAspect = aspect,
-                                    prepared = preparedOffscreen,
-                                )
-                            }
-                            if (!pictureInPictureMode && canShowHuds()) {
-                                val uiRenderStartNs = System.nanoTime()
-                                CoreTrace.section("Linkpoint.HudRender") {
-                                    hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
-                                }
-                                frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
-                            }
-                            val hdrRequest = pendingHdrCapture.getAndSet(null)
-                            if (hdrRequest != null) {
-                                executeOffscreenHdrCapturePass(hdrRequest, viewportWidth, viewportHeight)
-                            }
-                            val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
-                            if (hiResSnapshotRequest != null) {
-                                if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, viewportWidth, viewportHeight)) {
-                                    deferredAspectSnapshotRequest = hiResSnapshotRequest
-                                    deferredAspectSnapshotPrepared = preparedOffscreen
-                                } else {
-                                    executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
-                                }
-                            }
-                        }
-                    } finally {
-                        val swapStartNs = System.nanoTime()
-                        val submissionToken = if (useNativeCompletionCallback) {
-                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
-                        } else {
-                            0L
-                        }
-                        var endFrameSucceeded = false
+                val effectiveStereoActive = beginFrameEffectiveStereoState(
+                    cubemapActive = frameCubemapToken.pose != null,
+                    effectiveStereoPreviewActive = isEffectiveStereoPreviewActive(),
+                )
+                try {
+                    var cubemapRenderedThisFrame = false
+                    var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
+                    var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
+                    WorldFrameTrace.frame {
                         try {
-                            WorldFrameTrace.swapAndSubmit {
-                                renderer.endFrame()
+                            update(dt, frameTimeNanos)
+                            val cubemap = cubemapPoseOverride?.takeIf { activeFrameCubemapToken.pose == it }
+                            val isStereoFrame = cubemap == null && effectiveStereoActive
+                            val preparedOffscreen = prepareOffscreenPassFrame(
+                                renderer = renderer,
+                                includeMonoPasses = cubemap == null && !isStereoFrame,
+                                activeWidth = viewportWidth,
+                                activeHeight = viewportHeight,
+                                activeAspect = aspect,
+                            )
+                            runPreViewFramePasses(renderer, preparedOffscreen)
+                            if (cubemap != null) {
+                                // 360-degree panorama cubemap capture pass: 90° square projection.
+                                setScreenOverlayLayerEnabled(false)
+                                val side = minOf(viewportWidth, viewportHeight).coerceAtLeast(1)
+                                val x0 = (viewportWidth - side) / 2
+                                val y0 = (viewportHeight - side) / 2
+                                view.viewport = Viewport(x0, y0, side, side)
+                                camera.setProjection(90.0, 1.0, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+                                camera.lookAt(
+                                    cubemap.eye.x.toDouble(), cubemap.eye.y.toDouble(), cubemap.eye.z.toDouble(),
+                                    cubemap.center.x.toDouble(), cubemap.center.y.toDouble(), cubemap.center.z.toDouble(),
+                                    cubemap.up.x.toDouble(), cubemap.up.y.toDouble(), cubemap.up.z.toDouble(),
+                                )
+                                PlanarReflectionPassScope.renderPanoramaPass(
+                                    unbindPlanarReflection = {
+                                        unbindPlanarMirrorForNonMonoPass()
+                                        unbindWaterPlanarReflectionForNonMonoPass()
+                                    },
+                                    renderPanoramaView = {
+                                        WaterRefractionPassScope.renderPanoramaPass(
+                                            unbindRefraction = {
+                                                bindWaterRefractionMap(null)
+                                                bindParticleSceneDepthMap(null)
+                                            },
+                                            renderPanoramaView = { renderer.render(view) },
+                                        )
+                                    },
+                                )
+                                cubemapRenderedThisFrame = true
+                                lastAppliedFov = -1.0 // force restore after cubemap capture finishes
+                            } else if (isStereoFrame) {
+                                // OpenXR-ready stereoscopic side-by-side preview (dual eye pass).
+                                releaseSplitWipeForNonMonoPass()
+                                setScreenOverlayLayerEnabled(false)
+                                val halfW = viewportWidth / 2
+                                val stereoAspect = halfW.toDouble() / viewportHeight.coerceAtLeast(1)
+                                val (leftEye, rightEye) = lastStereoEyes ?: cameraRig.resolveStereoEyes(
+                                    Vec3(targetX, targetY, targetZ),
+                                    avatarEyeHeight = lastAvatarEyeHeight,
+                                    headTrackingPaused = stereoHeadTrackingPaused,
+                                ).also { lastStereoEyes = it }
+                                camera.setProjection(fovDegrees.toDouble(), stereoAspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+                                val stereoForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
+                                val powerPolicy = currentPowerLoadPolicy()
+                                val lowBudgetOrOverloaded =
+                                    currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                                        !currentBudget.allowWaterRefraction ||
+                                        !powerPolicy.allowWaterRefraction
+                                val effectiveWaterDrawDist = effectiveDrawDistanceMeters()
+                                val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+                                    effectiveShadowDetail <= 1
+                                val runStereoRefractionBase = postProcessingSupported && FilamentRenderPolicy.shouldRunRefractionPass(
+                                    showWater = renderDebugFilter.showWater,
+                                    isolatedObject = renderDebugFilter.isolatedLocalId != null,
+                                    isUnderwater = environmentRenderer.isEyeUnderwater,
+                                    hasWaterPrims = waterPrimRenderer.hasActiveWaterPrims,
+                                    cameraZ = camPos[2],
+                                    regionWaterHeight = environmentRenderer.currentRegionWaterHeight,
+                                    cameraForwardZ = stereoForward.z,
+                                    shadowDetail = effectiveShadowDetail,
+                                    batterySaver = effectiveBatterySaver,
+                                    gpuOverloaded = lowBudgetOrOverloaded,
+                                    deviceTier = deviceTier,
+                                    powerPolicy = powerPolicy,
+                                )
+                                if (!runStereoRefractionBase &&
+                                    FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, deviceTier)
+                                ) {
+                                    releaseRefractionTargets()
+                                }
+                                val stereoPasses = StereoRefractionPassScope.preparePassesIfEligible(
+                                    runStereoRefractionBase = runStereoRefractionBase,
+                                    ensurePasses = ::ensureStereoRefractionPasses,
+                                    needsResize = { left, right ->
+                                        stereoRefractionWidth != viewportWidth ||
+                                            stereoRefractionHeight != viewportHeight ||
+                                            !left.hasViewportSize ||
+                                            !right.hasViewportSize
+                                    },
+                                    onResize = { left, right ->
+                                        bindWaterRefractionMap(null)
+                                        bindParticleSceneDepthMap(null)
+                                        left.resize(halfW, viewportHeight)
+                                        right.resize(viewportWidth - halfW, viewportHeight)
+                                        leftRefractionTargetValid = false
+                                        leftRefractionWasActive = false
+                                        leftRefractionLastPose = null
+                                        leftRefractionFramesSinceRedraw = 0
+                                        rightRefractionTargetValid = false
+                                        rightRefractionWasActive = false
+                                        rightRefractionLastPose = null
+                                        rightRefractionFramesSinceRedraw = 0
+                                        stereoRefractionWidth = viewportWidth
+                                        stereoRefractionHeight = viewportHeight
+                                    },
+                                )
+                                val leftPass = stereoPasses?.first
+                                val rightPass = stereoPasses?.second
+                                val waterHeight = environmentRenderer.currentRegionWaterHeight
+                                val waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds
+                                val eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim
+                                val runLeftRefraction = runStereoRefractionBase &&
+                                    leftPass != null &&
+                                    leftPass.hasViewportSize &&
+                                    FilamentRenderPolicy.isWaterVisibleInFrustum(
+                                        pose = leftEye,
+                                        aspect = stereoAspect.toFloat(),
+                                        fovDegrees = fovDegrees,
+                                        drawDistanceMeters = effectiveWaterDrawDist,
+                                        waterHeight = waterHeight,
+                                        waterPrimBounds = waterPrimBounds,
+                                        eyeInsideWaterPrim = eyeInsideWaterPrim,
+                                        near = CAMERA_NEAR,
+                                    )
+                                var runRightRefraction = false
+                                PlanarReflectionPassScope.renderStereoPass(
+                                    unbindPlanarReflection = {
+                                        unbindPlanarMirrorForNonMonoPass()
+                                        unbindWaterPlanarReflectionForNonMonoPass()
+                                    },
+                                    renderStereoEyes = {
+                                        val rightEyeView = secondaryViews.acquire(SecondaryViewRole.STEREO_RIGHT_EYE)
+                                        view.setViewportIfChanged(0, 0, halfW, viewportHeight)
+                                        camera.lookAt(
+                                            leftEye.eye.x.toDouble(), leftEye.eye.y.toDouble(), leftEye.eye.z.toDouble(),
+                                            leftEye.center.x.toDouble(), leftEye.center.y.toDouble(), leftEye.center.z.toDouble(),
+                                            leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
+                                        )
+                                        val redrawLeft = runLeftRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                            hasValidTarget = leftRefractionTargetValid && leftPass.isReady,
+                                            wasActivePreviousFrame = leftRefractionWasActive,
+                                            framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
+                                            previousPose = leftRefractionLastPose,
+                                            currentPose = leftEye,
+                                            moderateLoad = moderateLoad,
+                                        )
+                                        WaterRefractionPassScope.renderStereoEyePass(
+                                            runRefraction = runLeftRefraction,
+                                            redrawRefraction = redrawLeft,
+                                            unbindRefraction = {
+                                                bindWaterRefractionMap(null)
+                                                bindParticleSceneDepthMap(null)
+                                            },
+                                            renderRefractionPass = {
+                                                if (leftPass != null) {
+                                                    leftPass.render(renderer)
+                                                    leftRefractionTargetValid = leftPass.isReady
+                                                    leftRefractionLastPose = leftEye
+                                                    leftRefractionFramesSinceRedraw = 0
+                                                }
+                                            },
+                                            bindEyeRefraction = {
+                                                if (leftPass != null) {
+                                                    bindWaterRefractionMap(leftPass.texture, leftPass.depthTexture)
+                                                    bindParticleSceneDepthMap(if (leftPass.texture != null) leftPass.depthTexture else null)
+                                                }
+                                            },
+                                            renderEyeView = { renderer.render(view) },
+                                        )
+                                        if (runLeftRefraction) {
+                                            if (!redrawLeft) {
+                                                leftRefractionFramesSinceRedraw++
+                                            }
+                                            leftRefractionWasActive = true
+                                        } else {
+                                            leftRefractionWasActive = false
+                                            leftRefractionFramesSinceRedraw = 0
+                                        }
+                                        runRightRefraction = runStereoRefractionBase &&
+                                            rightPass != null &&
+                                            rightPass.hasViewportSize &&
+                                            FilamentRenderPolicy.isWaterVisibleInFrustum(
+                                                pose = rightEye,
+                                                aspect = stereoAspect.toFloat(),
+                                                fovDegrees = fovDegrees,
+                                                drawDistanceMeters = effectiveWaterDrawDist,
+                                                waterHeight = waterHeight,
+                                                waterPrimBounds = waterPrimBounds,
+                                                eyeInsideWaterPrim = eyeInsideWaterPrim,
+                                                near = CAMERA_NEAR,
+                                            )
+                                        rightEyeView.setViewportIfChanged(halfW, 0, viewportWidth - halfW, viewportHeight)
+                                        camera.lookAt(
+                                            rightEye.eye.x.toDouble(), rightEye.eye.y.toDouble(), rightEye.eye.z.toDouble(),
+                                            rightEye.center.x.toDouble(), rightEye.center.y.toDouble(), rightEye.center.z.toDouble(),
+                                            rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
+                                        )
+                                        val redrawRight = runRightRefraction && FilamentRenderPolicy.shouldRedrawRefractionPass(
+                                            hasValidTarget = rightRefractionTargetValid && rightPass?.isReady == true,
+                                            wasActivePreviousFrame = rightRefractionWasActive,
+                                            framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
+                                            previousPose = rightRefractionLastPose,
+                                            currentPose = rightEye,
+                                            moderateLoad = moderateLoad,
+                                        )
+                                        WaterRefractionPassScope.renderStereoEyePass(
+                                            runRefraction = runRightRefraction,
+                                            redrawRefraction = redrawRight,
+                                            unbindRefraction = {
+                                                bindWaterRefractionMap(null)
+                                                bindParticleSceneDepthMap(null)
+                                            },
+                                            renderRefractionPass = {
+                                                if (rightPass != null) {
+                                                    rightPass.render(renderer)
+                                                    rightRefractionTargetValid = rightPass.isReady
+                                                    rightRefractionLastPose = rightEye
+                                                    rightRefractionFramesSinceRedraw = 0
+                                                }
+                                            },
+                                            bindEyeRefraction = {
+                                                if (rightPass != null) {
+                                                    bindWaterRefractionMap(rightPass.texture, rightPass.depthTexture)
+                                                    bindParticleSceneDepthMap(if (rightPass.texture != null) rightPass.depthTexture else null)
+                                                }
+                                            },
+                                            renderEyeView = { renderer.render(rightEyeView) },
+                                        )
+                                        if (runRightRefraction) {
+                                            if (!redrawRight) {
+                                                rightRefractionFramesSinceRedraw++
+                                            }
+                                            rightRefractionWasActive = true
+                                        } else {
+                                            rightRefractionWasActive = false
+                                            rightRefractionFramesSinceRedraw = 0
+                                        }
+                                    },
+                                )
+                                refractionPassActiveNow = runLeftRefraction || runRightRefraction
+                                lastFrameOffscreenRefractionPasses =
+                                    (if (runLeftRefraction && leftRefractionFramesSinceRedraw == 0) 1 else 0) +
+                                    (if (runRightRefraction && rightRefractionFramesSinceRedraw == 0) 1 else 0)
+                                lastStereoApplied = true
+                            } else {
+                                if (!effectiveStereoActive) {
+                                    secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
+                                }
+                                setScreenOverlayLayerEnabled(true)
+                                lastAppliedFov = restoreMonoViewportAndProjectionIfNeeded(
+                                    arCoreSessionActive = arCoreSessionActive,
+                                    arCoreCustomProjection = arCoreCustomProjection,
+                                    lastStereoApplied = lastStereoApplied,
+                                    lastAppliedFov = lastAppliedFov,
+                                    fovDegrees = fovDegrees.toDouble(),
+                                    viewportWidth = viewportWidth,
+                                    viewportHeight = viewportHeight,
+                                    restoreViewport = { width, height ->
+                                        view.viewport = Viewport(0, 0, width, height)
+                                    },
+                                    applyPerspectiveProjection = {
+                                        camera.setProjection(
+                                            fovDegrees.toDouble(),
+                                            aspect,
+                                            CAMERA_NEAR.toDouble(),
+                                            CAMERA_FAR.toDouble(),
+                                            Camera.Fov.VERTICAL,
+                                        )
+                                    },
+                                    applyArCoreCustomProjection = { customProjection ->
+                                        camera.setCustomProjection(
+                                            customProjection,
+                                            CAMERA_NEAR.toDouble(),
+                                            CAMERA_FAR.toDouble(),
+                                        )
+                                    },
+                                    cleanupStereoState = {
+                                        lastStereoApplied = false
+                                        lastStereoEyes = null
+                                        monoRefractionTargetValid = false
+                                        sceneDepthTargetValid = false
+                                        sceneDepthWasActive = false
+                                        sceneDepthLastPose = null
+                                        sceneDepthFramesSinceRedraw = 0
+                                        releaseStereoRefractionTargets()
+                                        secondaryViews.release(SecondaryViewRole.STEREO_RIGHT_EYE)
+                                        attachedSurface?.invalidateVirtualNodes()
+                                    },
+                                )
+                                WorldFrameTrace.render {
+                                    renderMonoOffscreenPassesAndMainView(
+                                        renderer = renderer,
+                                        activeWidth = viewportWidth,
+                                        activeHeight = viewportHeight,
+                                        activeAspect = aspect,
+                                        prepared = preparedOffscreen,
+                                        effectiveStereoActive = effectiveStereoActive,
+                                    )
+                                }
+                                if (!pictureInPictureMode && canShowHuds()) {
+                                    val uiRenderStartNs = System.nanoTime()
+                                    CoreTrace.section("Linkpoint.HudRender") {
+                                        hudRenderer.render(renderer) // the HUD view composites over the world in the same frame
+                                    }
+                                    frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
+                                }
+                                val hdrRequest = pendingHdrCapture.getAndSet(null)
+                                if (hdrRequest != null) {
+                                    executeOffscreenHdrCapturePass(hdrRequest, viewportWidth, viewportHeight)
+                                }
+                                val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
+                                if (hiResSnapshotRequest != null) {
+                                    if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, viewportWidth, viewportHeight)) {
+                                        deferredAspectSnapshotRequest = hiResSnapshotRequest
+                                        deferredAspectSnapshotPrepared = preparedOffscreen
+                                    } else {
+                                        executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                                    }
+                                }
                             }
-                            endFrameSucceeded = true
                         } finally {
-                            if (!endFrameSucceeded && submissionToken > 0L) {
-                                val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
+                            val swapStartNs = System.nanoTime()
+                            val submissionToken = if (useNativeCompletionCallback) {
+                                gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                            } else {
+                                0L
                             }
-                            frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                            var endFrameSucceeded = false
+                            try {
+                                WorldFrameTrace.swapAndSubmit {
+                                    renderer.endFrame()
+                                }
+                                endFrameSucceeded = true
+                            } finally {
+                                if (!endFrameSucceeded && submissionToken > 0L) {
+                                    val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
+                                }
+                                frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
+                            }
                         }
                     }
-                }
-                val primarySwapPhaseNs = frameSwapPhaseNs
-                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
-                drainDeferredTrimReclaimSkipFrameIfNeeded()
-                val submitEndNs = System.nanoTime()
-                val drainedGpuCount = if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = submitEndNs,
-                        outDurationsNanos = drainedGpuDurationsScratch,
-                    )
-                } else {
-                    0
-                }
-                if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
-                    val _ = mainHandler.post(firstFrameCompletedRunnable)
-                }
-                if (cubemapRenderedThisFrame) {
-                    cubemapCapture.markFrameRendered(frameCubemapToken)
-                }
-                val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
-                if (cubemapPoseOverride == null &&
-                    activeTouchController?.isPointerGestureActive != true &&
-                    !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                ) {
-                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                }
-                var secondaryMirrorSwapPhaseNs = 0L
-                if (!externalDisplayOnlyMode &&
-                    extSc != null &&
-                    isExternalSurfaceReady() &&
-                    cubemapPoseOverride == null &&
-                    !stereoPreviewEnabled
-                ) {
-                    val powerState = displayPowerMonitor.telemetry.value.powerState
-                    val mirrorGpuOverloaded = framePacing.isGpuOverloaded ||
-                        beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                    val mirrorMode = resolveExternalDisplayMirrorMode(
-                        deviceTier = deviceTier,
-                        budget = currentBudget,
-                        powerState = powerState,
-                        batterySaverEnabled = effectiveBatterySaver,
-                        appliedThermalTier = appliedThermalTier,
-                        gpuOverloaded = mirrorGpuOverloaded,
-                    )
-                    if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
-                        secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
-                        // Account secondary endFrame wall time in swap wait, never in native samples.
-                        frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
+                    val primarySwapPhaseNs = frameSwapPhaseNs
+                    val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
+                    drainDeferredTrimReclaimSkipFrameIfNeeded()
+                    val submitEndNs = System.nanoTime()
+                    val drainedGpuCount = if (useNativeCompletionCallback) {
+                        gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
+                            nowNanos = submitEndNs,
+                            outDurationsNanos = drainedGpuDurationsScratch,
+                        )
+                    } else {
+                        0
                     }
-                }
-                val gpuFallenBehindNow = gpuFallenBehindBeforeMirror ||
-                    (secondaryMirrorSwapPhaseNs > 0L && renderer.hasGpuFallenBehind())
-                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
-                    useNativeCompletionCallback = useNativeCompletionCallback,
-                    drainedGpuCount = drainedGpuCount,
-                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
-                    swapPhaseNanos = frameSwapPhaseNs,
-                )
-                val pacingGpuDurationNanos = resolveFilamentPacingGpuDurationNanos(
-                    useNativeCompletionCallback = useNativeCompletionCallback,
-                    drainedGpuCount = drainedGpuCount,
-                    freshGpuDurationNanos = freshTelemetryGpuDurationNanos,
-                    latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs) },
-                )
-                dispatchPostFrameVideoRecorder(
-                    displayWidth = viewportWidth,
-                    displayHeight = viewportHeight,
-                    displayAspect = aspect,
-                    frameTimeNanos = frameTimeNanos,
-                )
-                val aspectSnapshotReq = deferredAspectSnapshotRequest
-                val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
-                if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
-                    executeIsolatedAspectOffscreenHiResSnapshotPass(
-                        request = aspectSnapshotReq,
-                        liveWidth = viewportWidth,
-                        liveHeight = viewportHeight,
-                        liveAspect = aspect,
-                        prepared = aspectSnapshotPrepared,
-                        frameTimeNanos = frameTimeNanos,
+                    if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
+                        val _ = mainHandler.post(firstFrameCompletedRunnable)
+                    }
+                    if (cubemapRenderedThisFrame) {
+                        cubemapCapture.markFrameRendered(frameCubemapToken)
+                    }
+                    val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
+                    if (cubemapPoseOverride == null &&
+                        activeTouchController?.isPointerGestureActive != true &&
+                        !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+                    ) {
+                        val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+                    }
+                    var secondaryMirrorSwapPhaseNs = 0L
+                    if (!externalDisplayOnlyMode &&
+                        extSc != null &&
+                        isExternalSurfaceReady() &&
+                        cubemapPoseOverride == null &&
+                        !effectiveStereoActive
+                    ) {
+                        val powerState = displayPowerMonitor.telemetry.value.powerState
+                        val mirrorGpuOverloaded = framePacing.isGpuOverloaded ||
+                            beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+                        val mirrorMode = resolveExternalDisplayMirrorMode(
+                            deviceTier = deviceTier,
+                            budget = currentBudget,
+                            powerState = powerState,
+                            batterySaverEnabled = effectiveBatterySaver,
+                            appliedThermalTier = appliedThermalTier,
+                            gpuOverloaded = mirrorGpuOverloaded,
+                        )
+                        if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
+                            secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
+                            // Account secondary endFrame wall time in swap wait, never in native samples.
+                            frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
+                        }
+                    }
+                    val gpuFallenBehindNow = gpuFallenBehindBeforeMirror ||
+                        (secondaryMirrorSwapPhaseNs > 0L && renderer.hasGpuFallenBehind())
+                    val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                        useNativeCompletionCallback = useNativeCompletionCallback,
+                        drainedGpuCount = drainedGpuCount,
+                        drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                        swapPhaseNanos = frameSwapPhaseNs,
                     )
+                    val pacingGpuDurationNanos = resolveFilamentPacingGpuDurationNanos(
+                        useNativeCompletionCallback = useNativeCompletionCallback,
+                        drainedGpuCount = drainedGpuCount,
+                        freshGpuDurationNanos = freshTelemetryGpuDurationNanos,
+                        latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs) },
+                    )
+                    dispatchPostFrameVideoRecorder(
+                        displayWidth = viewportWidth,
+                        displayHeight = viewportHeight,
+                        displayAspect = aspect,
+                        frameTimeNanos = frameTimeNanos,
+                        effectiveStereoActive = effectiveStereoActive,
+                    )
+                    val aspectSnapshotReq = deferredAspectSnapshotRequest
+                    val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
+                    if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
+                        executeIsolatedAspectOffscreenHiResSnapshotPass(
+                            request = aspectSnapshotReq,
+                            liveWidth = viewportWidth,
+                            liveHeight = viewportHeight,
+                            liveAspect = aspect,
+                            prepared = aspectSnapshotPrepared,
+                            frameTimeNanos = frameTimeNanos,
+                        )
+                    }
+                    completePostFrameDeferredDestruction()
+                    val frameResult = framePacing.recordRenderedFrame(
+                        frameTimeNanos = frameTimeNanos,
+                        workNanos = cpuWorkNanos,
+                        batterySaverEnabled = batterySaverEnabled,
+                        thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                        capturingCubemap = capturingCubemap,
+                        explicitGpuFallenBehind = gpuFallenBehindNow,
+                        targetFps = decision.targetFps,
+                        displayRefreshHz = decision.displayRefreshHz,
+                        swapInterval = decision.vsyncInterval.coerceAtLeast(1),
+                        gpuExecutionNanos = pacingGpuDurationNanos,
+                        swapWaitNanos = primarySwapPhaseNs,
+                        telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                        freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                        isSoftwareGlRenderer = isSoftwareGlRenderer,
+                        gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
+                    )
+                    recordRenderedFrameTelemetry(
+                        frameResult = frameResult,
+                        drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+                        drainedGpuDurationCount = drainedGpuCount,
+                    )
+                    performanceHintController.reportActualWorkDuration(
+                        totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                        cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                        gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                        workPeriodStartTimestampNanos = workStartNs,
+                        targetFps = decision.targetFps,
+                    )
+                    applyPostFrameGovernorResult(frameResult)
+                    frames++
+                } finally {
+                    endFrameEffectiveStereoState()
                 }
-                completePostFrameDeferredDestruction()
-                val frameResult = framePacing.recordRenderedFrame(
-                    frameTimeNanos = frameTimeNanos,
-                    workNanos = cpuWorkNanos,
-                    batterySaverEnabled = batterySaverEnabled,
-                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
-                    capturingCubemap = capturingCubemap,
-                    explicitGpuFallenBehind = gpuFallenBehindNow,
-                    targetFps = decision.targetFps,
-                    displayRefreshHz = decision.displayRefreshHz,
-                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
-                    gpuExecutionNanos = pacingGpuDurationNanos,
-                    swapWaitNanos = primarySwapPhaseNs,
-                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
-                )
-                recordRenderedFrameTelemetry(
-                    frameResult = frameResult,
-                    drainedGpuDurationsNanos = drainedGpuDurationsScratch,
-                    drainedGpuDurationCount = drainedGpuCount,
-                )
-                performanceHintController.reportActualWorkDuration(
-                    totalDurationNanos = frameResult.adpfTotalDurationNanos,
-                    cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-                    gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-                    workPeriodStartTimestampNanos = workStartNs,
-                    targetFps = decision.targetFps,
-                )
-                applyPostFrameGovernorResult(frameResult)
-                frames++
             } else {
-                // Filament skipped this frame because the GPU/backend thread is still busy.
-                // Do not enqueue more update() uploads onto the backed-up command stream,
-                // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
-                skippedBeginFrameCount++
-                beginFrameBackoff.onBeginFrameSkipped()
-                consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
-                val skippedWorkNanos = System.nanoTime() - workStartNs
-                val frameResult = framePacing.recordSkippedFrame(
-                    batterySaverEnabled = batterySaverEnabled,
-                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                handleSkippedBeginFrame(
+                    workStartNs = workStartNs,
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
-                    workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = isSoftwareGlRenderer,
                 )
-                recordSkippedFrameTelemetry(
-                    targetFps = decision.targetFps,
-                    skippedWorkNanos = skippedWorkNanos,
-                )
-                performanceHintController.reportActualWorkDuration(
-                    totalDurationNanos = frameResult.adpfTotalDurationNanos,
-                    cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-                    gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-                    workPeriodStartTimestampNanos = workStartNs,
-                    targetFps = decision.targetFps,
-                )
-                applyPostFrameGovernorResult(frameResult)
             }
             updateFpsStatsWindow(frameTimeNanos)
         }
+    }
+
+    private fun WorldRenderer.handleSkippedBeginFrame(
+        workStartNs: Long,
+        capturingCubemap: Boolean,
+        targetFps: Float,
+    ) {
+        // Filament skipped this frame because the GPU/backend thread is still busy.
+        // Do not enqueue more update() uploads onto the backed-up command stream,
+        // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+        skippedBeginFrameCount++
+        beginFrameBackoff.onBeginFrameSkipped()
+        consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
+        val skippedWorkNanos = System.nanoTime() - workStartNs
+        val frameResult = framePacing.recordSkippedFrame(
+            batterySaverEnabled = batterySaverEnabled,
+            thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+            capturingCubemap = capturingCubemap,
+            targetFps = targetFps,
+            workNanos = skippedWorkNanos,
+            isSoftwareGlRenderer = isSoftwareGlRenderer,
+        )
+        recordSkippedFrameTelemetry(
+            targetFps = targetFps,
+            skippedWorkNanos = skippedWorkNanos,
+        )
+        performanceHintController.reportActualWorkDuration(
+            totalDurationNanos = frameResult.adpfTotalDurationNanos,
+            cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+            gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+            workPeriodStartTimestampNanos = workStartNs,
+            targetFps = targetFps,
+        )
+        applyPostFrameGovernorResult(frameResult)
     }
 
     internal fun recordRenderedFrameTelemetry(

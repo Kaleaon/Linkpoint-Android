@@ -109,7 +109,6 @@ import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
-import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -825,10 +824,8 @@ class GlesWorldRenderer(
         get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
-    internal fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
-        stereoPreviewEnabled = stereoPreviewEnabled,
+    internal fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = evaluateEffectiveStereoPreviewActive(
         viewportWidth = width,
-        deviceTier = deviceTier,
         effectiveBatterySaver = effectiveBatterySaver,
         appliedThermalTier = appliedThermalTier,
         powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,

@@ -97,6 +97,7 @@ internal class WorldRendererSceneSyncDelegate(
         activeWidth: Int = host.viewportWidth,
         activeHeight: Int = host.viewportHeight,
         activeAspect: Double = host.aspect,
+        effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
     ) = syncObjectsImpl(
         now = now,
         dt = dt,
@@ -104,6 +105,7 @@ internal class WorldRendererSceneSyncDelegate(
         activeWidth = activeWidth,
         activeHeight = activeHeight,
         activeAspect = activeAspect,
+        effectiveStereoActive = effectiveStereoActive,
     )
 
     fun syncWaterPrims(

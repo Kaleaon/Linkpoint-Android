@@ -150,7 +150,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
     val splitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
         batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = activeFrameEffectiveStereoActive,
         isFilamentBackend = false,
         capturingPanorama = activeFrameCubemapToken.pose != null,
         isGles3PostProcessSupported = useEs3Pipeline && post?.isFboBroken != true,
@@ -215,7 +215,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         primaryProjector = primaryProjector,
         secondaryProjector = secondaryProjector,
         cubemapActive = activeFrameCubemapToken.pose != null,
-        stereoActive = isEffectiveStereoPreviewActive(),
+        stereoActive = activeFrameEffectiveStereoActive,
     )
     val sunShadowOpaqueItems = reflectionCulling.filterSunShadowOpaque(buckets.opaque)
     env.renderSunShadowMap(
@@ -391,7 +391,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             viewFogEnabled = cubemapViewFogEnabled,
             viewFogIblColor = cubemapViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f,
         )
-    } else if (isEffectiveStereoPreviewActive()) {
+    } else if (activeFrameEffectiveStereoActive) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glClearColor(clearRgb[0], clearRgb[1], clearRgb[2], 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
@@ -617,7 +617,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             thermalThrottling = thermalThrottling,
         )
         val wantGodRays = shouldDrawGlesGodRays(
-            allowScreenSpaceOverlays = !stereoPreviewEnabled,
+            allowScreenSpaceOverlays = !activeFrameEffectiveStereoActive,
             showSky = effectiveFilter.showSky,
             studioOverride = studioOverride,
             showGodRays = effectiveFilter.showGodRays,
@@ -965,7 +965,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 fboBroken = post?.isFboBroken == true || reflPass.isBroken,
                 optionalPostAllowed = allowOptionalPostForViewport,
                 pictureInPictureMode = pictureInPictureMode,
-                stereoPreviewEnabled = stereoPreviewEnabled,
+                stereoPreviewEnabled = stereoActive,
                 cubemapOverrideActive = cubemapPoseOverride != null,
                 showWater = effectiveFilter.showWater,
                 isolatedLocalId = effectiveFilter.isolatedLocalId,
@@ -1008,7 +1008,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 optionalPostAllowed = allowOptionalPostForViewport,
                 dynamicSkyIbl = dynamicSkyIbl,
                 pictureInPictureMode = pictureInPictureMode,
-                stereoPreviewEnabled = stereoPreviewEnabled,
+                stereoPreviewEnabled = stereoActive,
                 cubemapOverrideActive = cubemapPoseOverride != null,
                 isolatedLocalId = effectiveFilter.isolatedLocalId,
                 deviceTier = deviceTier,
@@ -1042,7 +1042,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 fboBroken = post?.isFboBroken == true || mirrorPass.isBroken,
                 optionalPostAllowed = allowOptionalPostForViewport,
                 pictureInPictureMode = pictureInPictureMode,
-                stereoPreviewEnabled = stereoPreviewEnabled,
+                stereoPreviewEnabled = stereoActive,
                 cubemapOverrideActive = cubemapPoseOverride != null,
                 isolatedLocalId = effectiveFilter.isolatedLocalId,
                 hasReflectionProbes = session.scene.hasReflectionProbes,

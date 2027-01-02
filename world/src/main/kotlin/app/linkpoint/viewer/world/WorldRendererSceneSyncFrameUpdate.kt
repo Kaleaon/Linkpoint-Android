@@ -162,7 +162,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(
         )
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
-        val stereoPreviewActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+        val stereoPreviewActive = activeCubemapPose == null && activeFrameEffectiveStereoActive
         frustumCuller = if (activeCubemapPose != null) {
             occlusionViewProjValid = false
             CubemapCaptureCoordinator.buildCubemapFrustumCuller(
@@ -689,6 +689,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
     isMouselookNow: Boolean,
     effectsBudget: ResolvedEffectsBudget,
 ) {
+    val effectiveStereoActive = activeFrameEffectiveStereoActive
     val labelsStartNs = System.nanoTime()
     val labelAvatarQuality = resolveAvatarQualityPolicy()
     val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
@@ -716,7 +717,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
             nowNanos = now,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
@@ -748,7 +749,7 @@ private fun WorldRenderer.updateProjectedLabelsAndGizmo(
             nowNanos = now,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             lastStereoEyes = lastStereoEyes,
         )
     }
@@ -1130,6 +1131,7 @@ private fun WorldRendererSceneSyncDelegate.patchActiveMovingTransforms(nowNanos:
 private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
     activeWidth: Int = host.viewportWidth,
     activeHeight: Int = host.viewportHeight,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     with(host) {
         if (destroyed) return
@@ -1138,7 +1140,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
             monoPose = lastCameraPose,
             monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
             stereoEyes = lastStereoEyes,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = effectiveStereoActive,
             viewportWidth = activeWidth,
             viewportHeight = activeHeight,
             fovDegrees = fovDegrees,

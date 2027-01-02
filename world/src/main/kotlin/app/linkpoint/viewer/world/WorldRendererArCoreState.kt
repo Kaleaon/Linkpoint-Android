@@ -34,7 +34,7 @@ internal val WorldRenderer.arCorePassthroughSupported: Boolean
 internal val WorldRenderer.shouldUseArCoreBackdrop: Boolean
     get() = arCorePassthroughRequested &&
         arCorePassthroughSupported &&
-        !stereoPreviewEnabled &&
+        !activeFrameEffectiveStereoActive &&
         cubemapPoseOverride == null &&
         isArCoreAllowedOnRenderThread()
 

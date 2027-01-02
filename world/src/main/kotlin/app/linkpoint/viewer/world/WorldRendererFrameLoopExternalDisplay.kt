@@ -118,6 +118,7 @@ internal fun WorldRendererFrameLoopDelegate.dispatchPostFrameVideoRecorder(
     displayHeight: Int,
     displayAspect: Double,
     frameTimeNanos: Long,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     with(host) {
         val activeRecorder = videoRecorder
@@ -180,7 +181,7 @@ internal fun WorldRendererFrameLoopDelegate.dispatchPostFrameVideoRecorder(
             if (stopTrigger != null) {
                 activeRecorder.stop(stopTrigger.toVideoStopReason())
                 secondaryViews.release(SecondaryViewRole.VIDEO_RECORDING)
-            } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+            } else if (cubemapPoseOverride == null && !effectiveStereoActive) {
                 val activeArLayer = if (arCoreSessionActive) arCoreSceneLayer else null
                 var videoUvsApplied = false
                 val videoView = secondaryViews.acquire(SecondaryViewRole.VIDEO_RECORDING)
@@ -290,170 +291,180 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
-            var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
-            var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
-            WorldFrameTrace.frame {
-                try {
-                    update(
-                        dt = dt,
-                        now = frameTimeNanos,
-                        activeWidth = extW,
-                        activeHeight = extH,
-                        activeAspect = extAspect,
-                    )
-                    val preparedOffscreen = prepareOffscreenPassFrame(
-                        renderer = renderer,
-                        includeMonoPasses = true,
-                        activeWidth = extW,
-                        activeHeight = extH,
-                        activeAspect = extAspect,
-                    )
-                    runPreViewFramePasses(renderer, preparedOffscreen)
-                    secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
-                    view.viewport = Viewport(0, 0, extW, extH)
-                    camera.setProjection(
-                        fovDegrees.toDouble(),
-                        extAspect,
-                        CAMERA_NEAR.toDouble(),
-                        CAMERA_FAR.toDouble(),
-                        Camera.Fov.VERTICAL,
-                    )
-                    lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
-                    setScreenOverlayLayerEnabled(true)
-                    WorldFrameTrace.render {
-                        renderMonoOffscreenPassesAndMainView(
-                            renderer = renderer,
+            val effectiveStereoActive = beginFrameEffectiveStereoState(
+                cubemapActive = false,
+                effectiveStereoPreviewActive = false,
+            )
+            try {
+                var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
+                var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
+                WorldFrameTrace.frame {
+                    try {
+                        update(
+                            dt = dt,
+                            now = frameTimeNanos,
                             activeWidth = extW,
                             activeHeight = extH,
                             activeAspect = extAspect,
-                            prepared = preparedOffscreen,
                         )
-                    }
-                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                        val uiRenderStartNs = System.nanoTime()
-                        hudRenderer.setViewport(extW, extH)
-                        hudRenderer.render(renderer)
-                        if (viewportWidth > 0 && viewportHeight > 0) {
-                            hudRenderer.setViewport(viewportWidth, viewportHeight)
+                        val preparedOffscreen = prepareOffscreenPassFrame(
+                            renderer = renderer,
+                            includeMonoPasses = true,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                        runPreViewFramePasses(renderer, preparedOffscreen)
+                        secondaryViews.release(SecondaryViewRole.EXTERNAL_MIRROR)
+                        view.viewport = Viewport(0, 0, extW, extH)
+                        camera.setProjection(
+                            fovDegrees.toDouble(),
+                            extAspect,
+                            CAMERA_NEAR.toDouble(),
+                            CAMERA_FAR.toDouble(),
+                            Camera.Fov.VERTICAL,
+                        )
+                        lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                        setScreenOverlayLayerEnabled(true)
+                        WorldFrameTrace.render {
+                            renderMonoOffscreenPassesAndMainView(
+                                renderer = renderer,
+                                activeWidth = extW,
+                                activeHeight = extH,
+                                activeAspect = extAspect,
+                                prepared = preparedOffscreen,
+                                effectiveStereoActive = effectiveStereoActive,
+                            )
                         }
-                        frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
-                    }
-                    val hdrRequest = pendingHdrCapture.getAndSet(null)
-                    if (hdrRequest != null) {
-                        executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
-                    }
-                    val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
-                    if (hiResSnapshotRequest != null) {
-                        if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, extW, extH)) {
-                            deferredAspectSnapshotRequest = hiResSnapshotRequest
-                            deferredAspectSnapshotPrepared = preparedOffscreen
-                        } else {
-                            executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                        if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
+                            val uiRenderStartNs = System.nanoTime()
+                            hudRenderer.setViewport(extW, extH)
+                            hudRenderer.render(renderer)
+                            if (viewportWidth > 0 && viewportHeight > 0) {
+                                hudRenderer.setViewport(viewportWidth, viewportHeight)
+                            }
+                            frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
                         }
-                    }
-                } finally {
-                    val swapStartNs = System.nanoTime()
-                    val externalSubmissionToken = if (useNativeCompletionCallback) {
-                        gpuCompletionTracker.recordSubmissionToken(swapStartNs)
-                    } else {
-                        0L
-                    }
-                    var endFrameSucceeded = false
-                    try {
-                        WorldFrameTrace.swapAndSubmit {
-                            renderer.endFrame()
+                        val hdrRequest = pendingHdrCapture.getAndSet(null)
+                        if (hdrRequest != null) {
+                            executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
                         }
-                        endFrameSucceeded = true
+                        val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
+                        if (hiResSnapshotRequest != null) {
+                            if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, extW, extH)) {
+                                deferredAspectSnapshotRequest = hiResSnapshotRequest
+                                deferredAspectSnapshotPrepared = preparedOffscreen
+                            } else {
+                                executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                            }
+                        }
                     } finally {
-                        if (!endFrameSucceeded && externalSubmissionToken > 0L) {
-                            val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
+                        val swapStartNs = System.nanoTime()
+                        val externalSubmissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
+                        } else {
+                            0L
                         }
-                        val submitEndNs = System.nanoTime()
-                        frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
+                                renderer.endFrame()
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (!endFrameSucceeded && externalSubmissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
+                            }
+                            val submitEndNs = System.nanoTime()
+                            frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
+                        }
                     }
                 }
-            }
-            drainDeferredTrimReclaimSkipFrameIfNeeded()
-            val externalSubmitEndNs = System.nanoTime()
-            val externalDrainedGpuCount = if (useNativeCompletionCallback) {
-                gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                    nowNanos = externalSubmitEndNs,
-                    outDurationsNanos = drainedGpuDurationsScratch,
+                drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val externalSubmitEndNs = System.nanoTime()
+                val externalDrainedGpuCount = if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
+                        nowNanos = externalSubmitEndNs,
+                        outDurationsNanos = drainedGpuDurationsScratch,
+                    )
+                } else {
+                    0
+                }
+                val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    drainedGpuCount = externalDrainedGpuCount,
+                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                    swapPhaseNanos = frameSwapPhaseNs,
                 )
-            } else {
-                0
-            }
-            val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
-                useNativeCompletionCallback = useNativeCompletionCallback,
-                drainedGpuCount = externalDrainedGpuCount,
-                drainedGpuDurationsScratch = drainedGpuDurationsScratch,
-                swapPhaseNanos = frameSwapPhaseNs,
-            )
-            val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
-                externalFreshGpuNanos
-            } else if (useNativeCompletionCallback) {
-                gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
-            } else {
-                externalFreshGpuNanos
-            }
-            if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
-                val _ = mainHandler.post(firstFrameCompletedRunnable)
-            }
-            val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
-                workStartNanos = workStartNs,
-                primaryFrameEndNanos = externalSubmitEndNs,
-                primarySwapPhaseNanos = frameSwapPhaseNs,
-            )
-            dispatchPostFrameVideoRecorder(
-                displayWidth = extW,
-                displayHeight = extH,
-                displayAspect = extAspect,
-                frameTimeNanos = frameTimeNanos,
-            )
-            val aspectSnapshotReq = deferredAspectSnapshotRequest
-            val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
-            if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
-                executeIsolatedAspectOffscreenHiResSnapshotPass(
-                    request = aspectSnapshotReq,
-                    liveWidth = extW,
-                    liveHeight = extH,
-                    liveAspect = extAspect,
-                    prepared = aspectSnapshotPrepared,
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
+                } else {
+                    externalFreshGpuNanos
+                }
+                if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
+                    val _ = mainHandler.post(firstFrameCompletedRunnable)
+                }
+                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
+                    workStartNanos = workStartNs,
+                    primaryFrameEndNanos = externalSubmitEndNs,
+                    primarySwapPhaseNanos = frameSwapPhaseNs,
+                )
+                dispatchPostFrameVideoRecorder(
+                    displayWidth = extW,
+                    displayHeight = extH,
+                    displayAspect = extAspect,
                     frameTimeNanos = frameTimeNanos,
+                    effectiveStereoActive = effectiveStereoActive,
                 )
+                val aspectSnapshotReq = deferredAspectSnapshotRequest
+                val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
+                if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
+                    executeIsolatedAspectOffscreenHiResSnapshotPass(
+                        request = aspectSnapshotReq,
+                        liveWidth = extW,
+                        liveHeight = extH,
+                        liveAspect = extAspect,
+                        prepared = aspectSnapshotPrepared,
+                        frameTimeNanos = frameTimeNanos,
+                    )
+                }
+                completePostFrameDeferredDestruction()
+                val frameResult = framePacing.recordRenderedFrame(
+                    frameTimeNanos = frameTimeNanos,
+                    workNanos = cpuWorkNanos,
+                    batterySaverEnabled = batterySaverEnabled,
+                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                    capturingCubemap = capturingCubemap,
+                    explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
+                    targetFps = decision.targetFps,
+                    displayRefreshHz = decision.displayRefreshHz,
+                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
+                    gpuExecutionNanos = externalPacingGpuNanos,
+                    swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = externalFreshGpuNanos,
+                    freshGpuExecutionNanos = externalFreshGpuNanos,
+                    isSoftwareGlRenderer = isSoftwareGlRenderer,
+                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
+                )
+                recordRenderedFrameTelemetry(
+                    frameResult = frameResult,
+                    drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+                    drainedGpuDurationCount = externalDrainedGpuCount,
+                )
+                performanceHintController.reportActualWorkDuration(
+                    totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                    cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                    gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                    workPeriodStartTimestampNanos = workStartNs,
+                    targetFps = decision.targetFps,
+                )
+                applyPostFrameGovernorResult(frameResult)
+                frames++
+            } finally {
+                endFrameEffectiveStereoState()
             }
-            completePostFrameDeferredDestruction()
-            val frameResult = framePacing.recordRenderedFrame(
-                frameTimeNanos = frameTimeNanos,
-                workNanos = cpuWorkNanos,
-                batterySaverEnabled = batterySaverEnabled,
-                thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
-                capturingCubemap = capturingCubemap,
-                explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
-                targetFps = decision.targetFps,
-                displayRefreshHz = decision.displayRefreshHz,
-                swapInterval = decision.vsyncInterval.coerceAtLeast(1),
-                gpuExecutionNanos = externalPacingGpuNanos,
-                swapWaitNanos = frameSwapPhaseNs,
-                telemetryGpuExecutionNanos = externalFreshGpuNanos,
-                freshGpuExecutionNanos = externalFreshGpuNanos,
-                isSoftwareGlRenderer = isSoftwareGlRenderer,
-                gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
-            )
-            recordRenderedFrameTelemetry(
-                frameResult = frameResult,
-                drainedGpuDurationsNanos = drainedGpuDurationsScratch,
-                drainedGpuDurationCount = externalDrainedGpuCount,
-            )
-            performanceHintController.reportActualWorkDuration(
-                totalDurationNanos = frameResult.adpfTotalDurationNanos,
-                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-                workPeriodStartTimestampNanos = workStartNs,
-                targetFps = decision.targetFps,
-            )
-            applyPostFrameGovernorResult(frameResult)
-            frames++
         } else {
             skippedBeginFrameCount++
             beginFrameBackoff.onBeginFrameSkipped()

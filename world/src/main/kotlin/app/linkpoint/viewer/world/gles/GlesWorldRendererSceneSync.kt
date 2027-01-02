@@ -175,7 +175,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     onCameraPoseUpdated?.invoke(pose)
     onSpatialPoseUpdated?.invoke(pose, avatarPos)
 
-    val stereoActiveForFrame = isEffectiveStereoPreviewActive()
+    val stereoActiveForFrame = activeFrameEffectiveStereoActive
     val stereoEyesForFrame = if (stereoActiveForFrame) {
         cameraRig.resolveStereoEyes(
             avatarPos,
@@ -711,7 +711,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             lastSyncNanos = nowNanos
             forceSync = false
             fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos, fovZoomPolicy)
-            syncSceneObjects(selfAv?.localId, nowNanos)
+            syncSceneObjects(selfAv?.localId, nowNanos, effectiveStereoActive = stereoActiveForFrame)
             if (!frozen) {
                 val _ = patchActiveMovingTransforms(nowNanos)
             }
@@ -729,7 +729,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
                 }
                 val _ = patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)
             }
-            scheduleBackgroundCullingIfStale(selfAv?.localId)
+            scheduleBackgroundCullingIfStale(selfAv?.localId, effectiveStereoActive = stereoActiveForFrame)
             if (!currentBudget.predictivePreloadsAllowed) {
                 predictivePreloadCoordinator.clearAll()
             } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -809,7 +809,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             nowNanos = nowNanos,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = {
@@ -843,7 +843,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             nowNanos = nowNanos,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             lastStereoEyes = lastStereoEyes,
         )
     }
@@ -1043,14 +1043,17 @@ internal fun GlesWorldRenderer.evaluateWeatherForFrame(
     return weatherFrame
 }
 
-internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Long?) {
+internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(
+    selfLocalId: Long?,
+    effectiveStereoActive: Boolean = activeFrameEffectiveStereoActive,
+) {
     if (destroyed) return
     val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
         cubemapOverride = activeFrameCubemapToken.pose,
         monoPose = lastCameraPose,
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = effectiveStereoActive,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
         fovDegrees = fovDegrees,
@@ -1103,6 +1106,7 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
 internal fun GlesWorldRenderer.syncSceneObjects(
     selfLocalId: Long?,
     nowNanos: Long,
+    effectiveStereoActive: Boolean = activeFrameEffectiveStereoActive,
 ) {
     val budget = currentBudget
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
@@ -1117,7 +1121,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val culler = frustumCuller
     val sceneVersion = session.scene.structuralVersion
     val activeCubemapPose = activeFrameCubemapToken.pose
-    val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && viewportWidth >= 2) {
+    val cullingPose = activeCubemapPose ?: if (effectiveStereoActive && viewportWidth >= 2) {
         lastStereoEyes?.first ?: lastCameraPose
     } else {
         lastCameraPose
@@ -1128,7 +1132,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         monoPose = lastCameraPose,
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = effectiveStereoActive,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
         fovDegrees = fovDegrees,

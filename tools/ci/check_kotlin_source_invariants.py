@@ -2596,6 +2596,7 @@ def check_repo(
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
+        violations.extend(find_world_raw_stereo_preview_violations(source, rel_repo))
 
     effective_native_graphics_allowlist: frozenset[str]
     if robolectric_native_graphics_allowlist is not None:
@@ -2705,7 +2706,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 31 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -3556,6 +3557,81 @@ def find_wear_non_voice_live_token_violations(
             f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
             "(use semantic `positive`/`confirm`/`active` palette roles instead)"
         )
+    return violations
+
+
+WORLD_STEREO_PREFERENCE_OWNER_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/BaseWorldRenderEngine.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt",
+    }
+)
+
+WORLD_STEREO_PURE_POLICY_PARAM_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/CameraPassthroughPolicy.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/OffscreenHiResSnapshotCapture.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldLookCompareDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererHelpers.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesLocalProbeCapturePass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanarMirrorPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/CubemapCaptureCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/ViewportGizmoController.kt",
+    }
+)
+
+_RAW_STEREO_VALUE_READ_RE = re.compile(r"(?<![\w.])stereoPreviewEnabled(?!\s*[:=])")
+_QUALIFIED_STEREO_READ_RE = re.compile(r"\.\s*stereoPreviewEnabled\b")
+_SELF_ASSIGN_STEREO_NAMED_ARG_RE = re.compile(r"stereoPreviewEnabled\s*=\s*stereoPreviewEnabled\b")
+
+
+def find_world_raw_stereo_preview_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid raw stereoPreviewEnabled reads in internal world renderer code outside BaseWorldRenderEngine."""
+    prefix = "world/src/main/kotlin/app/linkpoint/viewer/world/"
+    if not rel_repo.startswith(prefix):
+        return []
+    if rel_repo in WORLD_STEREO_PREFERENCE_OWNER_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "stereoPreviewEnabled" not in masked:
+        return []
+    violations: list[str] = []
+    is_pure_policy = rel_repo in WORLD_STEREO_PURE_POLICY_PARAM_FILES
+    lines = masked.splitlines()
+    for idx, line in enumerate(lines, start=1):
+        if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(line):
+            if not is_pure_policy:
+                violations.append(
+                    f"{rel_repo}:{idx}: internal renderer code must not pass raw `stereoPreviewEnabled` "
+                    "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+                )
+            continue
+        if _QUALIFIED_STEREO_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read `.stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+            continue
+        if not is_pure_policy and _RAW_STEREO_VALUE_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read raw `stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+    if rel_repo == "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt":
+        marker = "internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass("
+        if marker in masked:
+            ext_body = masked.split(marker, 1)[1]
+            if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(ext_body):
+                violations.append(
+                    f"{rel_repo}: GlesWorldRenderer.renderWaterPlanarReflectionPass must pass "
+                    "`activeFrameEffectiveStereoActive` rather than raw `stereoPreviewEnabled`"
+                )
     return violations
 
 

@@ -1509,7 +1509,7 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 motionVectorsSupported = motionVectorsSupported,
-                stereoActive = stereoPreviewEnabled,
+                stereoActive = activeFrameEffectiveStereoActive,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,

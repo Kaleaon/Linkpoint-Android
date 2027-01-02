@@ -1075,7 +1075,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
             fboBroken = post?.isFboBroken == true || reflPass?.isBroken == true,
             optionalPostAllowed = allowOptionalPostForViewport,
             pictureInPictureMode = pictureInPictureMode,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = activeFrameEffectiveStereoActive,
             cubemapOverrideActive = cubemapPoseOverride != null,
             showWater = effectiveFilter.showWater,
             isolatedLocalId = effectiveFilter.isolatedLocalId,
