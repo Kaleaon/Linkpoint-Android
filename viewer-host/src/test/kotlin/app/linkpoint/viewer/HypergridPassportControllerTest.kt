@@ -76,8 +76,22 @@ class HypergridPassportControllerTest {
             assertEquals(1, controller2.state.value.entries.size)
             assertTrue(controller2.state.value.entries.first().pinned)
 
+            val removedSnapshot = controller2.state.value.entries.first { it.id == expectedId }
             controller2.removeEntry(expectedId)
             assertFalse(controller2.state.value.entries.any { it.id == expectedId })
+
+            // Concurrent arrival while undo snackbar is visible must survive restoration
+            controller2.recordCrossGridArrival(
+                gridHost = "hg.osgrid.org:80",
+                regionName = "Wright Plaza",
+                x = 128,
+                y = 128,
+                z = 25,
+            )
+            controller2.restoreEntry(removedSnapshot)
+            val restored = controller2.state.value.entries.firstOrNull { it.id == expectedId }
+            assertEquals(removedSnapshot, restored)
+            assertTrue(controller2.state.value.entries.any { it.regionName == "Wright Plaza" })
         } finally {
             scope.cancel()
         }

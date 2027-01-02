@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Control capturado. Usa las flechas para ajustar y Atrás para salir.</string>
     <string name="account_scope_grid_subtitle">%1$s · Los cambios solo se aplican a esta cuenta</string>
     <string name="account_scope_reset_action">Restablecer para esta cuenta</string>
+    <string name="account_scope_reset_confirm_action">Restablecer</string>
+    <string name="account_scope_reset_confirm_message">¿Restablecer estos ajustes a los valores predeterminados para %1$s en %2$s? Las demás cuentas de este dispositivo no se verán afectadas.</string>
+    <string name="account_scope_reset_confirm_title">¿Restablecer ajustes de la cuenta?</string>
     <string name="account_scope_saved_for">Guardado para %1$s</string>
     <string name="alpha_body_map_action_next_zone">Siguiente zona corporal</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporal anterior</string>
@@ -3590,6 +3593,8 @@
     <string name="social_rlva_hub_title">Centro de seguridad RLVa</string>
     <string name="social_rlva_last_blocked_preview">Último bloqueado: %1$s de %2$s</string>
     <string name="social_rlva_log_clear">Limpiar registro</string>
+    <string name="social_rlva_log_clear_confirm_message">Esto elimina de forma permanente todas las entradas del registro de auditoría de comandos RLVa de esta sesión.</string>
+    <string name="social_rlva_log_clear_confirm_title">¿Borrar registro de comandos RLVa?</string>
     <string name="social_rlva_log_empty">Aún no se han registrado comandos RLVa en esta sesión.</string>
     <string name="social_rlva_log_owner_trusted">Propietario de confianza</string>
     <string name="social_rlva_log_status_applied">Aplicado</string>

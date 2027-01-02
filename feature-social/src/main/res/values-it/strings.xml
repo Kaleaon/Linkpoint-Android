@@ -741,6 +741,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Risposta auto per non amici</string>
     <string name="social_presence_non_friends_auto_response_summary">Risponde automaticamente agli IM dal vivo dei residenti non presenti nella tua lista amici</string>
     <string name="social_presence_non_friends_auto_response_title">Risposta automatica ai non amici</string>
+    <string name="social_presence_reset_confirm_message">Ripristinare le risposte automatiche Assente e Occupato e le regole di presenza ai valori predefiniti per %1$s su %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Ripristinare le impostazioni di presenza?</string>
     <string name="social_presence_standalone_auto_reply_label">Risposta automatica autonoma</string>
     <string name="social_presence_standalone_auto_response_summary">Risponde automaticamente agli IM dal vivo restando Online</string>
     <string name="social_presence_status_chip_action">Stato presenza %1$s. Tocca per cambiare.</string>
@@ -1046,6 +1048,11 @@
     <string name="world_minimap_callout_walk">Cammina</string>
     <string name="world_minimap_chat_rings">Anelli distanza chat</string>
     <string name="world_minimap_clear_all_marks">Cancella tutti i contrassegni</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d contrassegno avatar rimosso</item>
+        <item quantity="many">%1$d contrassegni avatar rimossi</item>
+        <item quantity="other">%1$d contrassegni avatar rimossi</item>
+    </plurals>
     <string name="world_minimap_close_cd">Chiudi minimappa</string>
     <string name="world_minimap_masked_resident_name">Un residente</string>
     <string name="world_minimap_menu_cd">Opzioni minimappa</string>

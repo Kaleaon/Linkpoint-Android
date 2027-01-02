@@ -772,6 +772,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Автоответ не друзьям</string>
     <string name="social_presence_non_friends_auto_response_summary">Автоматически отвечать на ЛС от резидентов не из списка друзей</string>
     <string name="social_presence_non_friends_auto_response_title">Автоответ не друзьям</string>
+    <string name="social_presence_reset_confirm_message">Сбросить автоответы «Нет на месте» и «Занят» и правила присутствия по умолчанию для %1$s в %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Сбросить настройки присутствия?</string>
     <string name="social_presence_standalone_auto_reply_label">Отдельный автоответ</string>
     <string name="social_presence_standalone_auto_response_summary">Автоматически отвечать на ЛС, оставаясь в сети</string>
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
@@ -1086,6 +1088,12 @@
     <string name="world_minimap_callout_walk">Идти</string>
     <string name="world_minimap_chat_rings">Кольца дальности чата</string>
     <string name="world_minimap_clear_all_marks">Очистить все метки</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">Удалена %1$d метка аватара</item>
+        <item quantity="few">Удалены %1$d метки аватара</item>
+        <item quantity="many">Удалено %1$d меток аватара</item>
+        <item quantity="other">Удалено %1$d метки аватара</item>
+    </plurals>
     <string name="world_minimap_close_cd">Закрыть мини-карту</string>
     <string name="world_minimap_masked_resident_name">Житель</string>
     <string name="world_minimap_menu_cd">Параметры миникарты</string>

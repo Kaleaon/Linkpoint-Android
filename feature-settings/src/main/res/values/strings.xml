@@ -1056,6 +1056,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">giveaway, raffle, subscribe</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
     <string name="settings_keyword_alerts_preview_time">7:14 PM</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Clear your keyword alert lists and restore default alert settings for %1$s on %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Reset keyword alerts?</string>
     <string name="settings_keyword_alerts_subtitle">Highlight mentions and bypass muted channels</string>
     <string name="settings_keyword_alerts_title">Keyword Alerts</string>
     <string name="settings_keyword_alerts_watch_channels_label">Watch channels</string>
@@ -1264,6 +1266,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Allows RLVa @commands from your own objects and from trusted residents listed below.</string>
     <string name="settings_rlva_owner_verification_title">Command Owner Verification</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Remove trusted owner %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Reset RLVa rules, trust policies, and trusted owners to defaults for %1$s on %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Reset RLVa settings?</string>
     <string name="settings_rlva_trusted_owner_empty">No trusted owners added yet. Search for a resident or paste an avatar UUID above to allow their objects.</string>
     <string name="settings_rlva_trusted_owner_invalid">Select a resident from the list or enter a valid non-zero UUID.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">Removed %1$s from RLVa trusted owners</string>
@@ -1410,6 +1414,9 @@
     <string name="shell_bug_report_crash_announcement">Crash detected from previous session: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Crash Detected — Send Bug Report</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Custom .mat shaders compile natively on-device into mobile OpenGL ES .filamat binaries and persist in cache.</string>
+    <string name="shell_bug_report_delete_confirm_action">Delete</string>
+    <string name="shell_bug_report_delete_confirm_message">Permanently delete \"%1$s\" from this device? This cannot be undone.</string>
+    <string name="shell_bug_report_delete_confirm_title">Delete saved bug report?</string>
     <string name="shell_bug_report_delete_report_cd">Delete report</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D Scene Report</string>
     <string name="shell_bug_report_detail_stack_trace">Stack Trace</string>
@@ -1571,6 +1578,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">Pin %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Pinned</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Remove %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Removed %1$s from Hypergrid Passport</string>
     <string name="shell_help_hypergrid_passport_reset">Reset Passport</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Reset</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Remove all recorded Hypergrid passport stamps for this account?</string>

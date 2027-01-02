@@ -1063,6 +1063,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">سحب, مسابقة, اشتراك</string>
     <string name="settings_keyword_alerts_preview_body">مرحباً Kalea، تبدأ فعالية الموسيقى الحية في الساحة بعد خمس دقائق!</string>
     <string name="settings_keyword_alerts_preview_time">7:14 م</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">هل تريد مسح قوائم تنبيهات الكلمات المفتاحية واستعادة إعدادات التنبيه الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">إعادة تعيين تنبيهات الكلمات المفتاحية؟</string>
     <string name="settings_keyword_alerts_subtitle">تمييز الإشارات وتجاوز القنوات المكتومة</string>
     <string name="settings_keyword_alerts_title">تنبيهات الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_watch_channels_label">القنوات المراقبة</string>
@@ -1267,6 +1269,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa من كائناتك ومن السكان الموثوقين المدرجين أدناه.</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">هل تريد إعادة تعيين قواعد RLVa وسياسات الثقة والمالِكين الموثوقين إلى القيم الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="settings_rlva_reset_confirm_title">إعادة تعيين إعدادات RLVa؟</string>
     <string name="settings_rlva_trusted_owner_empty">لم تتم إضافة أي ملاك موثوقين بعد. ابحث عن مقيم أو الصق معرف UUID أعلاه للسماح بكائناتهم.</string>
     <string name="settings_rlva_trusted_owner_invalid">اختر مقيماً من القائمة أو أدخل معرف UUID صالحاً غير صفري.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">تمت إزالة %1$s من ملاك RLVa الموثوقين</string>
@@ -1413,6 +1417,9 @@
     <string name="shell_bug_report_crash_announcement">تم اكتشاف عطل من الجلسة السابقة: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">تم اكتشاف تعطل — أرسل تقرير خطأ</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">تُترجم مظللات .mat المخصصة محلياً على الجهاز إلى ملفات OpenGL ES الثنائية (.filamat) وتُحفظ في ذاكرة التخزين المؤقت.</string>
+    <string name="shell_bug_report_delete_confirm_action">حذف</string>
+    <string name="shell_bug_report_delete_confirm_message">هل تريد حذف \"%1$s\" نهائيًا من هذا الجهاز؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="shell_bug_report_delete_confirm_title">حذف تقرير الخطأ المحفوظ؟</string>
     <string name="shell_bug_report_delete_report_cd">حذف التقرير</string>
     <string name="shell_bug_report_detail_3d_scene_report">تقرير المشهد ثلاثي الأبعاد</string>
     <string name="shell_bug_report_detail_stack_trace">تتبع المكدس</string>
@@ -1573,6 +1580,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">تثبيت %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">مثبّت</string>
     <string name="shell_help_hypergrid_passport_remove_cd">إزالة %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">تمت إزالة %1$s من جواز Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">إعادة تعيين الجواز</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">إعادة تعيين</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">هل تريد إزالة جميع أختام جواز Hypergrid المسجلة لهذا الحساب؟</string>

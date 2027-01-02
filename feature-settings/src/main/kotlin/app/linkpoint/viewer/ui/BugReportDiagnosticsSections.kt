@@ -948,6 +948,7 @@ fun DiagnosticsAndBugReportsListHost(
     circuitPingRttMs: Long? = sectionState.session.currentCircuit?.lastPingRttMs,
     circuitPacketLossRatio: Float? = sectionState.session.currentCircuit?.packetLossRatio,
 ) {
+    var pendingDeleteReport by remember { mutableStateOf<BugReport?>(null) }
     with(sectionState) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ResponsiveLazyColumn(
@@ -1059,7 +1060,7 @@ fun DiagnosticsAndBugReportsListHost(
                                     statusNotice = res.message
                                 }
                             },
-                            onDelete = { host.bugReporter.deleteReport(report.id) },
+                            onDelete = { pendingDeleteReport = report },
                         )
                     }
                 }
@@ -1090,6 +1091,24 @@ fun DiagnosticsAndBugReportsListHost(
                 },
                 onDismiss = { onShowClearShaderCacheConfirmChange(false) },
                 confirmTestTag = "filamat_clear_cache_confirm",
+            )
+        }
+
+        pendingDeleteReport?.let { report ->
+            ConfirmDestructiveDialog(
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_delete_confirm_title),
+                message = stringResource(
+                    FeatureSettingsR.string.shell_bug_report_delete_confirm_message,
+                    report.title,
+                ),
+                confirmLabel = stringResource(FeatureSettingsR.string.shell_bug_report_delete_confirm_action),
+                onConfirm = {
+                    pendingDeleteReport = null
+                    host.bugReporter.deleteReport(report.id)
+                },
+                onDismiss = { pendingDeleteReport = null },
+                confirmTestTag = "bug_report_delete_confirm",
+                dismissTestTag = "bug_report_delete_dismiss",
             )
         }
     }

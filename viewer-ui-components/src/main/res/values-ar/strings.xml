@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">تم التقاط عنصر التحكم. استخدم الأسهم للضبط وزر الرجوع للخروج.</string>
     <string name="account_scope_grid_subtitle">%1$s · تنطبق التغييرات على هذا الحساب فقط</string>
     <string name="account_scope_reset_action">إعادة تعيين لهذا الحساب</string>
+    <string name="account_scope_reset_confirm_action">إعادة تعيين</string>
+    <string name="account_scope_reset_confirm_message">هل تريد إعادة تعيين هذه الإعدادات إلى القيم الافتراضية للمستخدم %1$s على %2$s؟ لن تتأثر الحسابات الأخرى على هذا الجهاز.</string>
+    <string name="account_scope_reset_confirm_title">إعادة تعيين إعدادات الحساب؟</string>
     <string name="account_scope_saved_for">محفوظ لحساب %1$s</string>
     <string name="alpha_body_map_action_next_zone">منطقة الجسم التالية</string>
     <string name="alpha_body_map_action_previous_zone">منطقة الجسم السابقة</string>
@@ -3986,6 +3989,8 @@
     <string name="social_rlva_hub_title">مركز أمان RLVa</string>
     <string name="social_rlva_last_blocked_preview">آخر محظور: %1$s من %2$s</string>
     <string name="social_rlva_log_clear">مسح السجل</string>
+    <string name="social_rlva_log_clear_confirm_message">سيؤدي هذا إلى إزالة جميع إدخالات سجل تدقيق أوامر RLVa المسجلة لهذه الجلسة نهائيًا.</string>
+    <string name="social_rlva_log_clear_confirm_title">مسح سجل أوامر RLVa؟</string>
     <string name="social_rlva_log_empty">لم يتم تسجيل أي أوامر RLVa في هذه الجلسة بعد.</string>
     <string name="social_rlva_log_owner_trusted">المالك موثوق</string>
     <string name="social_rlva_log_status_applied">مُطبّق</string>

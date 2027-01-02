@@ -277,6 +277,8 @@ fun KeywordAlertsSettingsPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_KEYWORD_ALERTS_PANEL_KEY),
     ) {
+        val keywordBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val keywordBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
@@ -290,6 +292,12 @@ fun KeywordAlertsSettingsPanel(
             },
             modifier = Modifier.testTag("keyword_alerts_account_scope_banner"),
             resetButtonTestTag = "keyword_alerts_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_keyword_alerts_reset_confirm_message,
+                keywordBannerResident,
+                keywordBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_keyword_alerts_enable_title),

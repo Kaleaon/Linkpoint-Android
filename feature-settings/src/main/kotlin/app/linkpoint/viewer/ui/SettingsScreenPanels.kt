@@ -880,12 +880,20 @@ internal fun SettingsAdvancedRlvaPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_advanced_panel"),
     ) {
+        val rlvaBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val rlvaBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
             onResetForAccount = { host.resetRlvaSettingsForActiveAccount() },
             modifier = Modifier.testTag("rlva_account_scope_banner"),
             resetButtonTestTag = "rlva_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_rlva_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_rlva_reset_confirm_message,
+                rlvaBannerResident,
+                rlvaBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),

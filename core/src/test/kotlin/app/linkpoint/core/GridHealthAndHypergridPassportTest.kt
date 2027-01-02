@@ -274,6 +274,26 @@ class GridHealthAndHypergridPassportTest {
         assertEquals("Hub 205", slurlDest.region)
         assertEquals(200, slurlDest.x)
 
+        // Remove and restore preserves pin state, visit count, and concurrent arrivals
+        val pinnedRemoved = snapshot.entries.first { it.regionName == "Plaza 1" }
+        assertTrue(pinnedRemoved.pinned)
+        snapshot = HypergridPassportReducer.removeEntry(snapshot, pinnedRemoved.id)
+        assertFalse(snapshot.entries.any { it.id == pinnedRemoved.id })
+
+        snapshot = HypergridPassportReducer.recordArrival(
+            snapshot = snapshot,
+            gridHost = "concurrent.example.org:8002",
+            regionName = "Concurrent Plaza",
+            x = 64,
+            y = 64,
+            z = 22,
+            nowMs = 100_500L,
+        )
+        snapshot = HypergridPassportReducer.restoreEntry(snapshot, pinnedRemoved)
+        val restoredEntry = snapshot.entries.firstOrNull { it.id == pinnedRemoved.id }
+        assertEquals(pinnedRemoved, restoredEntry)
+        assertTrue(snapshot.entries.any { it.regionName == "Concurrent Plaza" })
+
         // Remove and clearAll
         snapshot = HypergridPassportReducer.removeEntry(snapshot, updated.id)
         assertFalse(snapshot.entries.any { it.id == updated.id })
