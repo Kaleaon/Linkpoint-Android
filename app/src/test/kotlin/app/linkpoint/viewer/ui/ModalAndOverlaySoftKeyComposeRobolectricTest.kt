@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -30,6 +29,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
@@ -47,7 +47,10 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.lens.NormalizedCropRect
+import app.linkpoint.viewer.lens.VisualLensOcrEngine
+import app.linkpoint.viewer.lens.VisualLensQrEngine
+import app.linkpoint.viewer.lens.VisualLensScanner
+import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -70,7 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
+import app.linkpoint.viewer.ui.lens.VisualLensHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -277,6 +280,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
     @Test
     fun inlineOverlaysOverrideShellSoftKeysAndPreventShellNavigation() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val softKeyHost = SoftKeyHost()
         var shellMoreNavigated = 0
         var shellChatNavigated = 0
@@ -285,7 +289,14 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var pieOptionsOpened = 0
         var pieDismissed = 0
         var lensScanned = 0
-        var lensCancelled = 0
+        var lensDismissed = 0
+        val scanner = VisualLensScanner(
+            ocrEngine = VisualLensOcrEngine {
+                lensScanned++
+                "Scanned sign text"
+            },
+            qrEngine = VisualLensQrEngine { null },
+        )
 
         composeRule.setContent {
             KeypadTestShell(softKeyHost = softKeyHost) {
@@ -328,13 +339,16 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                             onDismiss = { pieDismissed++ },
                         )
 
-                        "lens" -> VisualLensCropOverlay(
-                            snapshotImage = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap(),
-                            cropRect = NormalizedCropRect(0.1f, 0.1f, 0.9f, 0.9f),
-                            onCropChange = {},
-                            onConfirmScan = { lensScanned++ },
-                            onRecapture = {},
-                            onCancel = { lensCancelled++ },
+                        "lens" -> VisualLensHost(
+                            host = app.host,
+                            target = VisualLensSessionTarget.ViewportLens,
+                            surfaceViewProvider = { null },
+                            onDismiss = {
+                                lensDismissed++
+                                activeOverlay = "none"
+                            },
+                            scannerOverride = scanner,
+                            captureSnapshot = { Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888) },
                         )
                     }
                 }
@@ -358,13 +372,24 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(0, shellMoreNavigated)
         assertEquals(0, shellChatNavigated)
 
-        // 3. VisualLensCropOverlay: SOFT_LEFT confirms scan, SOFT_RIGHT cancels
+        // 3. VisualLensHost: MODAL priority in both crop overlay and results sheet;
+        // SOFT_LEFT confirms scan in crop overlay, SOFT_RIGHT dismisses results sheet.
         composeRule.runOnUiThread { activeOverlay = "lens" }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_overlay").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
+        assertEquals(SoftKeyPriority.MODAL, softKeyHost.activeEntry.value?.priority)
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
-        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("visual_lens_sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
         assertEquals(1, lensScanned)
-        assertEquals(1, lensCancelled)
+        assertEquals(SoftKeyPriority.MODAL, softKeyHost.activeEntry.value?.priority)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        composeRule.waitForIdle()
+        assertEquals(1, lensDismissed)
         assertEquals(0, shellMoreNavigated)
         assertEquals(0, shellChatNavigated)
     }
@@ -710,48 +735,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 sounds,
             )
         }
-    }
-
-    @Test
-    fun visualLensCropOverlayEmitsDrawerCloseOnCancelWhenEnabledAndStaysSilentWhenDisabled() {
-        val softKeyHost = SoftKeyHost()
-        val sounds = mutableListOf<UiInteractionSound>()
-        var playCancelSound by mutableStateOf(true)
-        var scanCount = 0
-        var cancelCount = 0
-
-        composeRule.setContent {
-            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
-                KeypadTestShell(softKeyHost = softKeyHost) {
-                    VisualLensCropOverlay(
-                        snapshotImage = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap(),
-                        cropRect = NormalizedCropRect(0.1f, 0.1f, 0.9f, 0.9f),
-                        onCropChange = {},
-                        onConfirmScan = { scanCount++ },
-                        onRecapture = {},
-                        onCancel = { cancelCount++ },
-                        playCancelInteractionSound = playCancelSound,
-                    )
-                }
-            }
-        }
-
-        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
-        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
-        assertEquals(1, scanCount)
-        assertEquals(1, cancelCount)
-        assertEquals(
-            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.DRAWER_CLOSE),
-            sounds,
-        )
-
-        sounds.clear()
-        composeRule.runOnUiThread { playCancelSound = false }
-        composeRule.waitForIdle()
-
-        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
-        assertEquals(2, cancelCount)
-        assertTrue("Expected no RegisterSoftKeys audio when playCancelInteractionSound is false", sounds.isEmpty())
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

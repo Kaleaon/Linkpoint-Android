@@ -47,6 +47,7 @@ fun RoutineManageCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: (() -> Unit)?,
+    onShare: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val stepCountLabel = if (isRunning) {
@@ -144,6 +145,22 @@ fun RoutineManageCard(
                     ) {
                         Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(stringResource(UiComponentsR.string.automation_pin_shortcut_button))
+                    }
+                }
+                if (onShare != null) {
+                    ThemedButton(
+                        onClick = onShare,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_routine_share_${routine.id}"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(UiComponentsR.string.automation_share_button))
                     }
                 }
                 if (!routine.isBuiltIn) {
