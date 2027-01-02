@@ -494,8 +494,26 @@ object ColorContrast {
     /** Additional light-mode AGSL upper meniscus specular gain matching `REFRACTIVE_GLASS_AGSL`. */
     const val LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA = 0.14f
 
+    /** Damped dark-mode AGSL Fresnel chromatic dispersion gain matching `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_DARK_DISPERSION_GAIN = 0.16f
+
+    /** Additional light-mode AGSL Fresnel chromatic dispersion gain matching `REFRACTIVE_GLASS_AGSL` (0.16 + 0.26 = 0.42). */
+    const val LIQUID_GLASS_AGSL_LIGHT_DISPERSION_DELTA = 0.26f
+
+    /** Damped dark-mode AGSL bottom internal caustic gain matching `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_DARK_CAUSTIC_GAIN = 0.05f
+
+    /** Additional light-mode AGSL bottom internal caustic gain matching `REFRACTIVE_GLASS_AGSL` (0.05 + 0.09 = 0.14). */
+    const val LIQUID_GLASS_AGSL_LIGHT_CAUSTIC_DELTA = 0.09f
+
+    /** Fresnel alpha boost factor matching `fresnel * 0.10` in `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_FRESNEL_ALPHA_BOOST = 0.10f
+
     /** Specular alpha boost factor matching `topSpecular * 0.12` in `REFRACTIVE_GLASS_AGSL`. */
     const val LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST = 0.12f
+
+    /** Half-amplitude micro-frosted dither noise matching `0.5 * 0.018` in `REFRACTIVE_GLASS_AGSL`. */
+    const val LIQUID_GLASS_AGSL_FROST_NOISE_PEAK = 0.009f
 
     /** Maximum shader output alpha matching `clamp(..., 0.0, 0.98)` in `REFRACTIVE_GLASS_AGSL`. */
     const val LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX = 0.98f
@@ -823,14 +841,16 @@ object ColorContrast {
 
     /**
      * Computes the worst-case opaque composited background envelope for a translucent Liquid Glass
-     * [tint] over `#FFFFFF` and `#000000` 3D scenes in both plain fallback mode and damped AGSL
-     * peak upper-meniscus mode (`REFRACTIVE_GLASS_AGSL`).
+     * [tint] over `#FFFFFF` and `#000000` 3D scenes in both plain fallback mode and full AGSL
+     * peak shader mode (`REFRACTIVE_GLASS_AGSL`: damped Fresnel dispersion, `topSpecular`,
+     * damped `bottomCaustic`, and micro-frosted grain).
      */
     fun liquidGlassCompositeEnvelope(
         tint: Color,
         highlight: Color,
         isLight: Boolean,
         refractionStrength: Float = 1.0f,
+        accent: Color = highlight,
     ): List<Color> {
         val alpha = tint.alpha.coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
         val clampedTint = tint.copy(alpha = alpha)
@@ -842,18 +862,123 @@ object ColorContrast {
             LIQUID_GLASS_AGSL_DARK_SPECULAR_GAIN +
                 if (isLight) LIQUID_GLASS_AGSL_LIGHT_SPECULAR_DELTA else 0f
             ) * refr
-        val agslAlpha = (alpha + topSpecular * LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST)
-            .coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
-        val agslTint = Color(
-            red = (clampedTint.red + highlight.red * topSpecular).coerceIn(0f, 1f),
-            green = (clampedTint.green + highlight.green * topSpecular).coerceIn(0f, 1f),
-            blue = (clampedTint.blue + highlight.blue * topSpecular).coerceIn(0f, 1f),
-            alpha = agslAlpha,
-        )
-        val agslOverWhite = compositeOver(agslTint, Color.White)
-        val agslOverBlack = compositeOver(agslTint, Color.Black)
+        val bottomCaustic = (
+            LIQUID_GLASS_AGSL_DARK_CAUSTIC_GAIN +
+                if (isLight) LIQUID_GLASS_AGSL_LIGHT_CAUSTIC_DELTA else 0f
+            ) * refr
+        val dispersionGain = LIQUID_GLASS_AGSL_DARK_DISPERSION_GAIN +
+            if (isLight) LIQUID_GLASS_AGSL_LIGHT_DISPERSION_DELTA else 0f
+        val frostPeak = LIQUID_GLASS_AGSL_FROST_NOISE_PEAK * refr
 
-        return listOf(plainOverWhite, plainOverBlack, agslOverWhite, agslOverBlack)
+        val dispLoR = accent.red + (highlight.red - accent.red) * 0.15f
+        val dispLoG = accent.green + (highlight.green - accent.green) * 0.15f
+        val dispLoB = accent.blue + (highlight.blue - accent.blue) * 0.15f
+        val dispHiR = accent.red + (highlight.red - accent.red) * 0.85f
+        val dispHiG = accent.green + (highlight.green - accent.green) * 0.85f
+        val dispHiB = accent.blue + (highlight.blue - accent.blue) * 0.85f
+
+        var agslBrightestOverWhite = plainOverWhite
+        var maxLumOverWhite = relativeLuminance(plainOverWhite)
+        var agslDarkestOverBlack = plainOverBlack
+        var minLumOverBlack = relativeLuminance(plainOverBlack)
+
+        fun consider(r: Float, g: Float, b: Float, a: Float) {
+            val c = Color(
+                red = r.coerceIn(0f, 1f),
+                green = g.coerceIn(0f, 1f),
+                blue = b.coerceIn(0f, 1f),
+                alpha = a.coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX),
+            )
+            val overWhite = compositeOver(c, Color.White)
+            val lumW = relativeLuminance(overWhite)
+            if (lumW > maxLumOverWhite) {
+                maxLumOverWhite = lumW
+                agslBrightestOverWhite = overWhite
+            }
+            val overBlack = compositeOver(c, Color.Black)
+            val lumB = relativeLuminance(overBlack)
+            if (lumB < minLumOverBlack) {
+                minLumOverBlack = lumB
+                agslDarkestOverBlack = overBlack
+            }
+        }
+
+        val dispCount = if (accent == highlight) 1 else 3
+        val causticCount = if (accent == highlight) 1 else 2
+
+        for (dispIdx in 0 until dispCount) {
+            val dispR: Float
+            val dispG: Float
+            val dispB: Float
+            when (dispIdx) {
+                0 -> if (accent == highlight) {
+                    dispR = highlight.red
+                    dispG = highlight.green
+                    dispB = highlight.blue
+                } else {
+                    dispR = dispLoR
+                    dispG = dispLoG
+                    dispB = dispLoB
+                }
+
+                1 -> {
+                    dispR = dispHiR
+                    dispG = dispHiG
+                    dispB = dispHiB
+                }
+
+                else -> {
+                    dispR = highlight.red
+                    dispG = highlight.green
+                    dispB = highlight.blue
+                }
+            }
+            for (fresnelIdx in 0..1) {
+                val fresnel = if (fresnelIdx == 0) 0f else refr
+                val dm = (fresnel * dispersionGain).coerceIn(0f, 1f)
+                val baseR = clampedTint.red + (dispR - clampedTint.red) * dm
+                val baseG = clampedTint.green + (dispG - clampedTint.green) * dm
+                val baseB = clampedTint.blue + (dispB - clampedTint.blue) * dm
+                val fresnelAlpha = alpha + fresnel * LIQUID_GLASS_AGSL_FRESNEL_ALPHA_BOOST
+
+                val topAlpha = fresnelAlpha + topSpecular * LIQUID_GLASS_AGSL_SPECULAR_ALPHA_BOOST
+                consider(
+                    baseR + highlight.red * topSpecular + frostPeak,
+                    baseG + highlight.green * topSpecular + frostPeak,
+                    baseB + highlight.blue * topSpecular + frostPeak,
+                    topAlpha,
+                )
+                consider(
+                    baseR + highlight.red * topSpecular - frostPeak,
+                    baseG + highlight.green * topSpecular - frostPeak,
+                    baseB + highlight.blue * topSpecular - frostPeak,
+                    topAlpha,
+                )
+                for (causticIdx in 0 until causticCount) {
+                    val causticColor = if (causticIdx == 0 && accent != highlight) accent else highlight
+                    consider(
+                        baseR + causticColor.red * bottomCaustic + frostPeak,
+                        baseG + causticColor.green * bottomCaustic + frostPeak,
+                        baseB + causticColor.blue * bottomCaustic + frostPeak,
+                        fresnelAlpha,
+                    )
+                    consider(
+                        baseR + causticColor.red * bottomCaustic - frostPeak,
+                        baseG + causticColor.green * bottomCaustic - frostPeak,
+                        baseB + causticColor.blue * bottomCaustic - frostPeak,
+                        fresnelAlpha,
+                    )
+                }
+                consider(
+                    baseR - frostPeak,
+                    baseG - frostPeak,
+                    baseB - frostPeak,
+                    fresnelAlpha,
+                )
+            }
+        }
+
+        return listOf(plainOverWhite, plainOverBlack, agslBrightestOverWhite, agslDarkestOverBlack)
     }
 
     /**
@@ -872,6 +997,7 @@ object ColorContrast {
         isLight: Boolean,
         refractionStrength: Float = 1.0f,
         minTextContrast: Double = WCAG_AA_TEXT,
+        accent: Color = highlight,
     ): Color {
         val requestedAlpha = alpha.coerceIn(0f, LIQUID_GLASS_AGSL_OUTPUT_ALPHA_MAX)
         val opaqueBase = baseTint.copy(alpha = 1f)
@@ -883,6 +1009,7 @@ object ColorContrast {
             highlight = highlight,
             isLight = isLight,
             refractionStrength = refractionStrength,
+            accent = accent,
         ).all { contrastRatio(anchorInk, it) >= minTextContrast }
 
         val initial = opaqueBase.copy(alpha = requestedAlpha)
@@ -924,6 +1051,7 @@ object ColorContrast {
         isLight: Boolean,
         highContrast: Boolean,
         refractionStrength: Float = 1.0f,
+        accent: Color = highlight,
     ): Color = resolveLiquidGlassTint(
         baseTint = baseTint,
         alpha = alpha,
@@ -931,6 +1059,7 @@ object ColorContrast {
         isLight = isLight,
         refractionStrength = refractionStrength,
         minTextContrast = textFloor(highContrast),
+        accent = accent,
     )
 
     /**
@@ -991,6 +1120,7 @@ object ColorContrast {
         overlayOpacity: Float = 0f,
         overlayBlendMode: String? = null,
         minTextContrast: Double = WCAG_AA_TEXT,
+        accent: Color = highlight,
     ): List<Color> {
         val opaqueBase = baseSurface.copy(alpha = 1f)
         val overlaidBase = applyLiquidGlassOverlayTint(
@@ -1006,12 +1136,14 @@ object ColorContrast {
             isLight = isLight,
             refractionStrength = refractionStrength,
             minTextContrast = minTextContrast,
+            accent = accent,
         )
         return listOf(opaqueBase) + liquidGlassCompositeEnvelope(
             tint = calibratedTint,
             highlight = highlight,
             isLight = isLight,
             refractionStrength = refractionStrength,
+            accent = accent,
         )
     }
 
@@ -1029,6 +1161,7 @@ object ColorContrast {
         overlayColor: Color = Color.Unspecified,
         overlayOpacity: Float = 0f,
         overlayBlendMode: String? = null,
+        accent: Color = highlight,
     ): List<Color> = frostedControlCompositeEnvelope(
         baseSurface = baseSurface,
         alpha = alpha,
@@ -1039,6 +1172,7 @@ object ColorContrast {
         overlayOpacity = overlayOpacity,
         overlayBlendMode = overlayBlendMode,
         minTextContrast = textFloor(highContrast),
+        accent = accent,
     )
 
     /**

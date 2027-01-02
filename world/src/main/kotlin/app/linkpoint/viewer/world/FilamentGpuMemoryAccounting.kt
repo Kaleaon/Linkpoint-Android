@@ -116,6 +116,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     val physicsOverlay: FilamentPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: FilamentRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     val arrayGhostOverlay: FilamentArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val sitTargetGhostOverlay: FilamentSitTargetGhostOverlayRenderer? = sitTargetGhostOverlayRenderer
     val debugMarkerGeometryBytes =
         (beaconFace?.estimatedGpuBytes() ?: 0L) +
             (objectUpdateBlipFace?.estimatedGpuBytes() ?: 0L)
@@ -152,6 +153,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
+        sitTargetGhostOverlayGeometryBytes = sitTargetGhostOverlay?.estimatedGeometryBytes ?: 0L,
         debugMarkerGeometryBytes = debugMarkerGeometryBytes,
         hudGeometryBytes = hud?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = prefilterPass?.estimatedGeometryBytes ?: 0L,
