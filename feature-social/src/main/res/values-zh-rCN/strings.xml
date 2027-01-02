@@ -869,13 +869,17 @@
     <string name="uri_group_inspector_title">组信息</string>
     <string name="venue_profile_auto_revert_summary">离开时恢复您之前的设置</string>
     <string name="venue_profile_auto_revert_title">离开地块时自动还原</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d 附加物</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="other">%1$d 附加物</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">附加物不限</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">CPU蒙皮</string>
     <string name="venue_profile_avatar_budgets_default">自动 · 与世界一致</string>
     <string name="venue_profile_avatar_budgets_draw">距离 %1$d 米</string>
     <string name="venue_profile_avatar_budgets_lod">细节 %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">最多 %1$d</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="other">最多 %1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">化身不限</string>
     <string name="venue_profile_avatar_budgets_pbr">材质 PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">物理 %1$d%%</string>

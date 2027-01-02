@@ -943,13 +943,21 @@
     <string name="uri_group_inspector_title">Informations sur le groupe</string>
     <string name="venue_profile_auto_revert_summary">Restaure vos paramètres précédents à la sortie</string>
     <string name="venue_profile_auto_revert_title">Rétablir automatiquement en quittant la parcelle</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d obj.</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d obj.</item>
+        <item quantity="many">%1$d obj.</item>
+        <item quantity="other">%1$d obj.</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">Att. illimités</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
     <string name="venue_profile_avatar_budgets_default">Auto · Comme le monde</string>
     <string name="venue_profile_avatar_budgets_draw">Portée %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">Détail %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">Maxi %1$d</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Maxi %1$d</item>
+        <item quantity="many">Maxi %1$d</item>
+        <item quantity="other">Maxi %1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatars illimités</string>
     <string name="venue_profile_avatar_budgets_pbr">Matériau PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">Physique %1$d%%</string>
