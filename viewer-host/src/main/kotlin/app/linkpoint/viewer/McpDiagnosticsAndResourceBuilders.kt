@@ -223,6 +223,7 @@ internal fun McpSessionBridgeImpl.buildAppStateJson(): String {
     val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, s.rlva)
     val backend = host.renderBackendStatus.value
     val stats = host.latestWorldStats.value
+    val redactedStats = RlvaPrivacyRedactor.redactWorldStats(stats, privacy)
     val relay = host.mcpRelayState.value
     val localGrid = LocalGridRuntime.status.value
     return buildJsonObject {
@@ -238,8 +239,8 @@ internal fun McpSessionBridgeImpl.buildAppStateJson(): String {
         put("renderBackendRequested", backend.requestedBackend.shortLabel)
         put("showRenderStats", host.showRenderStats.value)
         put("liveFps", stats.fps)
-        put("drawnObjects", stats.drawn)
-        put("objectsInRegion", stats.objectsInRegion)
+        put("drawnObjects", redactedStats.drawn)
+        put("objectsInRegion", redactedStats.objectsInRegion)
         put("vramUsedMb", stats.vramUsedMb)
         put("recentTeleportCount", host.recentTeleportLocations.value.size)
         put("mcpAccessScope", host.mcpAccessScope.value.name)
@@ -252,6 +253,7 @@ internal fun McpSessionBridgeImpl.buildAppStateJson(): String {
 internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
     val stats = host.latestWorldStats.value
     val backend = host.renderBackendStatus.value
+    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
     val avatarComplexity = host.avatarComplexitySummarySnapshot()
     val liveSnapshot = host.currentActiveWorldRenderEngine()?.let { renderer ->
         try {
@@ -278,11 +280,25 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             }
         }
     }
-    val diagnosticsSnapshot = liveSnapshot ?: run {
+    val redactedSnapshot: SceneDiagnosticsSnapshot
+    val redactedStats: RedactedWorldStats
+    if (liveSnapshot != null) {
+        redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(liveSnapshot, privacy)
+        redactedStats = RlvaPrivacyRedactor.redactWorldStats(
+            stats = stats,
+            policy = privacy,
+            redactedSnapshot = redactedSnapshot,
+        )
+    } else {
+        redactedStats = RlvaPrivacyRedactor.redactWorldStats(
+            stats = stats,
+            policy = privacy,
+            redactedSnapshot = null,
+        )
         val region = host.session.region.value
         val telemetry = host.captureHostTelemetryBundle(stats)
         val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
-        SceneDiagnosticsSnapshot(
+        val fallbackSnapshot = SceneDiagnosticsSnapshot(
             regionName = region?.name ?: "Unknown Region",
             cameraEye = cameraEye,
             cameraLookAt = Vec3.ZERO,
@@ -291,11 +307,11 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             drawDistanceMeters = host.drawDistanceMeters.value,
             waterHeight = region?.waterHeight ?: 20f,
             filter = RenderDebugFilter(mouselookSelfVisibility = host.mouselookSelfVisibility.value),
-            drawnCount = stats.drawn,
-            inSightTotalCount = stats.drawn,
-            regionObjectCount = stats.objectsInRegion,
-            avatarsCount = stats.avatars,
-            attachmentsCount = stats.attachments,
+            drawnCount = redactedStats.drawn,
+            inSightTotalCount = redactedStats.drawn,
+            regionObjectCount = redactedStats.objectsInRegion,
+            avatarsCount = redactedStats.avatars,
+            attachmentsCount = redactedStats.attachments,
             particlesCount = stats.particles,
             lightsCount = stats.lights,
             skyEnabled = false,
@@ -319,9 +335,8 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             gpuTextureEvictions = telemetry.gpuTextureEvictions,
             gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
+        redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(fallbackSnapshot, privacy)
     }
-    val privacy = RlvaPrivacyRedactor.resolve(host.rlvaEnabled.value, host.session.rlva)
-    val redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(diagnosticsSnapshot, privacy)
     val diagnosticsRoot = Json.parseToJsonElement(
         SceneDiagnosticsFormatter.toJson(redactedSnapshot, prettyPrint = false),
     ).jsonObject
@@ -335,12 +350,12 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
         put("fps", stats.fps)
         put("targetFps", stats.targetFps)
         put("frameTimeMs", stats.frameTimeMs.toDouble())
-        put("objectsInRegion", stats.objectsInRegion)
-        put("drawn", stats.drawn)
-        put("culled", stats.culled)
-        put("avatars", stats.avatars)
-        put("jellyDolls", stats.jellyDolls)
-        put("attachments", stats.attachments)
+        put("objectsInRegion", redactedStats.objectsInRegion)
+        put("drawn", redactedStats.drawn)
+        put("culled", redactedStats.culled)
+        put("avatars", redactedStats.avatars)
+        put("jellyDolls", redactedStats.jellyDolls)
+        put("attachments", redactedStats.attachments)
         put("particles", stats.particles)
         put("gpuSkinned", stats.gpuSkinned)
         put("waterPrims", stats.waterPrims)

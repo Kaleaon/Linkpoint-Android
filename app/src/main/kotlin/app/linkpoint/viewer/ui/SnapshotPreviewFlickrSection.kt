@@ -101,6 +101,7 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Test-overridable bridge for Flickr OAuth and upload operations in [SnapshotPreviewFlickrSection]. */
 internal interface SnapshotFlickrBridge {
@@ -217,6 +218,7 @@ internal fun SnapshotPreviewFlickrSection(
     snapshotMetadata: SnapshotMetadata,
     includeLocation: Boolean,
     onIncludeLocationChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean = false,
     posting: Boolean,
     onPostingChange: (Boolean) -> Unit,
     onActiveJobChange: (Job?) -> Unit,
@@ -443,6 +445,7 @@ internal fun SnapshotPreviewFlickrSection(
             onSafetyLevelChange = { safetyLevel = it },
             includeLocation = includeLocation,
             onIncludeLocationChange = onIncludeLocationChange,
+            locationRestrictedByRlva = locationRestrictedByRlva,
             includeOutfitCredits = includeOutfitCredits,
             onIncludeOutfitCreditsChange = onIncludeOutfitCreditsChange,
             includeCreatorTags = includeCreatorTags,
@@ -903,6 +906,7 @@ private fun SnapshotPreviewFlickrMetadataFields(
     onSafetyLevelChange: (FlickrSafetyLevel) -> Unit,
     includeLocation: Boolean,
     onIncludeLocationChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean,
     includeOutfitCredits: Boolean,
     onIncludeOutfitCreditsChange: (Boolean) -> Unit,
     includeCreatorTags: Boolean,
@@ -1026,16 +1030,12 @@ private fun SnapshotPreviewFlickrMetadataFields(
     }
 
     // 6. Include location & SLURL Switch Row
-    ThemedSwitchRow(
-        title = stringResource(R.string.snapshot_preview_include_location_label),
-        checked = includeLocation,
-        onCheckedChange = { checked ->
-            onIncludeLocationChange(checked)
-            FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
-        },
-        modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
-        summary = stringResource(R.string.snapshot_preview_flickr_include_location_summary),
-        enabled = controlsEnabled,
+    FlickrIncludeLocationSwitchRow(
+        host = host,
+        includeLocation = includeLocation,
+        locationRestrictedByRlva = locationRestrictedByRlva,
+        controlsEnabled = controlsEnabled,
+        onIncludeLocationChange = onIncludeLocationChange,
     )
 
     // 6b. Outfit Credits & Creator Tags
@@ -1113,6 +1113,33 @@ private fun SnapshotPreviewFlickrMetadataFields(
             enabled = controlsEnabled,
         )
     }
+}
+
+@Composable
+private fun FlickrIncludeLocationSwitchRow(
+    host: ViewerHost,
+    includeLocation: Boolean,
+    locationRestrictedByRlva: Boolean,
+    controlsEnabled: Boolean,
+    onIncludeLocationChange: (Boolean) -> Unit,
+) {
+    ThemedSwitchRow(
+        title = stringResource(R.string.snapshot_preview_include_location_label),
+        checked = includeLocation && !locationRestrictedByRlva,
+        onCheckedChange = { checked ->
+            onIncludeLocationChange(checked)
+            FlickrAccountStore.saveDefaultIncludeLocation(host.prefs, checked)
+        },
+        modifier = Modifier.testTag("snapshot_preview_flickr_include_location"),
+        summary = stringResource(
+            if (locationRestrictedByRlva) {
+                UiComponentsR.string.core_notice_rlva_location_restricted
+            } else {
+                R.string.snapshot_preview_flickr_include_location_summary
+            },
+        ),
+        enabled = controlsEnabled && !locationRestrictedByRlva,
+    )
 }
 
 @Composable

@@ -1048,6 +1048,7 @@ fun Modifier.bevel3DFrame(
     cornerRadius: Dp = 0.dp,
     bottomCornerRadius: Dp = cornerRadius,
     isLightSurface: Boolean? = null,
+    outerInset: Dp = 0.dp,
 ): Modifier = this then Bevel3DFrameElement(
     sunken = sunken,
     lightEdge = lightEdge,
@@ -1059,6 +1060,7 @@ fun Modifier.bevel3DFrame(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
     isLightSurface = isLightSurface,
+    outerInset = outerInset,
 )
 
 data class Bevel3DFrameElement(
@@ -1072,6 +1074,7 @@ data class Bevel3DFrameElement(
     val cornerRadius: Dp,
     val bottomCornerRadius: Dp,
     val isLightSurface: Boolean? = null,
+    val outerInset: Dp = 0.dp,
 ) : ModifierNodeElement<Bevel3DFrameNode>() {
 
     override fun create(): Bevel3DFrameNode = Bevel3DFrameNode(
@@ -1085,6 +1088,7 @@ data class Bevel3DFrameElement(
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,
         isLightSurface = isLightSurface,
+        outerInset = outerInset,
     )
 
     override fun update(node: Bevel3DFrameNode) {
@@ -1099,6 +1103,7 @@ data class Bevel3DFrameElement(
             cornerRadius = cornerRadius,
             bottomCornerRadius = bottomCornerRadius,
             isLightSurface = isLightSurface,
+            outerInset = outerInset,
         )
     }
 
@@ -1114,6 +1119,7 @@ data class Bevel3DFrameElement(
         properties["cornerRadius"] = cornerRadius
         properties["bottomCornerRadius"] = bottomCornerRadius
         properties["isLightSurface"] = isLightSurface
+        properties["outerInset"] = outerInset
     }
 }
 
@@ -1249,6 +1255,7 @@ class Bevel3DFrameNode(
     private var cornerRadius: Dp,
     private var bottomCornerRadius: Dp,
     private var isLightSurface: Boolean? = null,
+    private var outerInset: Dp = 0.dp,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -1269,6 +1276,7 @@ class Bevel3DFrameNode(
         cornerRadius: Dp,
         bottomCornerRadius: Dp,
         isLightSurface: Boolean? = null,
+        outerInset: Dp = 0.dp,
     ) {
         val changed = this.sunken != sunken ||
             this.lightEdge != lightEdge ||
@@ -1279,7 +1287,8 @@ class Bevel3DFrameNode(
             this.strokeWidth != strokeWidth ||
             this.cornerRadius != cornerRadius ||
             this.bottomCornerRadius != bottomCornerRadius ||
-            this.isLightSurface != isLightSurface
+            this.isLightSurface != isLightSurface ||
+            this.outerInset != outerInset
         this.sunken = sunken
         this.lightEdge = lightEdge
         this.darkEdge = darkEdge
@@ -1290,6 +1299,7 @@ class Bevel3DFrameNode(
         this.cornerRadius = cornerRadius
         this.bottomCornerRadius = bottomCornerRadius
         this.isLightSurface = isLightSurface
+        this.outerInset = outerInset
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -1303,7 +1313,11 @@ class Bevel3DFrameNode(
         val highContrast = currentValueOf(LocalHighContrastEnabled) || look.highContrast
         val rawStroke = resolveBevel3DStrokeWidth(strokeWidth, highContrast).toPx()
         if (w <= 0f || h <= 0f || rawStroke <= 0f) return
-        val stroke = rawStroke.coerceAtMost(minOf(w, h) / 2f)
+        val baseInset = outerInset.toPx().coerceAtLeast(0f).coerceAtMost(minOf(w, h) / 2f)
+        val availableW = (w - baseInset * 2f).coerceAtLeast(0f)
+        val availableH = (h - baseInset * 2f).coerceAtLeast(0f)
+        if (availableW <= 0f || availableH <= 0f) return
+        val stroke = rawStroke.coerceAtMost(minOf(availableW, availableH) / 2f)
 
         val lp = currentValueOf(LocalLinkpoint)
         val cs = currentValueOf(LocalLinkpointColorScheme)
@@ -1329,7 +1343,7 @@ class Bevel3DFrameNode(
             drawMiteredBevelRing(
                 width = w,
                 height = h,
-                inset = 0f,
+                inset = baseInset,
                 thickness = stroke,
                 topLeftColor = topLeftOuter,
                 bottomRightColor = bottomRightOuter,
@@ -1337,11 +1351,11 @@ class Bevel3DFrameNode(
                 bottomRightPath = outerBottomRightPath,
             )
 
-            if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+            if (doubleBevel && availableW > stroke * 6f && availableH > stroke * 6f) {
                 drawMiteredBevelRing(
                     width = w,
                     height = h,
-                    inset = stroke,
+                    inset = baseInset + stroke,
                     thickness = stroke,
                     topLeftColor = topLeftInner,
                     bottomRightColor = bottomRightInner,
@@ -1355,7 +1369,7 @@ class Bevel3DFrameNode(
             drawRoundedBevelRing(
                 width = w,
                 height = h,
-                inset = 0f,
+                inset = baseInset,
                 thickness = stroke,
                 topRadiusPx = topRadiusPx,
                 bottomRadiusPx = bottomRadiusPx,
@@ -1365,11 +1379,11 @@ class Bevel3DFrameNode(
                 bottomRightPath = outerBottomRightPath,
             )
 
-            if (doubleBevel && w > stroke * 6f && h > stroke * 6f) {
+            if (doubleBevel && availableW > stroke * 6f && availableH > stroke * 6f) {
                 drawRoundedBevelRing(
                     width = w,
                     height = h,
-                    inset = stroke,
+                    inset = baseInset + stroke,
                     thickness = stroke,
                     topRadiusPx = topRadiusPx,
                     bottomRadiusPx = bottomRadiusPx,
@@ -1560,6 +1574,7 @@ fun Modifier.bevel3DFrame(
     cornerRadius: Dp = 0.dp,
     bottomCornerRadius: Dp = cornerRadius,
     isLightSurface: Boolean? = null,
+    outerInset: Dp = 0.dp,
 ): Modifier = bevel3DFrame(
     sunken = !raised,
     doubleBevel = doubleBevel,
@@ -1567,4 +1582,5 @@ fun Modifier.bevel3DFrame(
     cornerRadius = cornerRadius,
     bottomCornerRadius = bottomCornerRadius,
     isLightSurface = isLightSurface,
+    outerInset = outerInset,
 )

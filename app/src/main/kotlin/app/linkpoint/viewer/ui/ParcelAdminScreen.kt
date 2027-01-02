@@ -72,6 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
@@ -780,6 +781,11 @@ private fun ParcelHeroActionsBar(
     onFeedback: (AsyncActionFeedback) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
+    }
     val parcelHeroActions: @Composable () -> Unit = {
         ThemedButton(
             onClick = {
@@ -810,14 +816,17 @@ private fun ParcelHeroActionsBar(
             onClick = {
                 val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
                 onFeedback(
-                    if (createdId != null) {
-                        AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
-                    } else {
-                        AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
+                    when {
+                        createdId != null -> AsyncActionFeedback.Success(ctx.getString(R.string.parcel_action_landmark_saved))
+
+                        host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+                            AsyncActionFeedback.Error(ctx.getString(UiComponentsR.string.core_notice_rlva_location_restricted))
+
+                        else -> AsyncActionFeedback.Error(ctx.getString(R.string.parcel_action_landmark_failed))
                     },
                 )
             },
-            enabled = isConnected,
+            enabled = isConnected && !locationRestrictedByRlva,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
                 .defaultMinSize(
@@ -860,6 +869,16 @@ private fun ParcelHeroActionsBar(
         ) {
             parcelHeroActions()
         }
+    }
+    if (locationRestrictedByRlva) {
+        Text(
+            text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("parcel_hero_rlva_location_restricted_note"),
+        )
     }
 }
 

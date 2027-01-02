@@ -53,11 +53,13 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotMetadata
+import app.linkpoint.viewer.world.SnapshotOutfitCredit
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Optional test-only hook for counting top-level recompositions in Compose tests (null in production). */
 internal val LocalRecompositionObserver = staticCompositionLocalOf<((String) -> Unit)?> { null }
@@ -133,6 +135,7 @@ fun SnapshotPreviewSheet(
     val connState by host.session.state.collectAsStateWithLifecycle()
     val caps by host.session.capabilities.collectAsStateWithLifecycle()
     val hasProfileFeedCreds by host.session.hasProfileFeedSupport.collectAsStateWithLifecycle()
+    val locationRestrictedByRlva = rememberRlvaLocationRestricted(host)
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
     val avatarNames by host.session.avatarNames.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
@@ -210,6 +213,7 @@ fun SnapshotPreviewSheet(
     var postcardMessage by remember { mutableStateOf("") }
     var showPostcardBadge by remember { mutableStateOf(false) }
     var includeLocationMetadata by remember { mutableStateOf(true) }
+    val effectiveIncludeLocationMetadata = includeLocationMetadata && !locationRestrictedByRlva
     var includePhotographerAttribution by remember { mutableStateOf(false) }
     var includeOutfitCredits by remember { mutableStateOf(false) }
     var includeMotionPhoto by remember(rawBitmap, motionExportAvailable) { mutableStateOf(motionExportAvailable) }
@@ -248,7 +252,7 @@ fun SnapshotPreviewSheet(
         avatarNames = avatarNames,
         knownNames = knownNames,
         snapshotDescription = snapshotDescription,
-        includeLocationMetadata = includeLocationMetadata,
+        includeLocationMetadata = effectiveIncludeLocationMetadata,
         includePhotographerAttribution = includePhotographerAttribution,
         includeOutfitCredits = includeOutfitCredits,
         showPostcardBadge = showPostcardBadge,
@@ -525,8 +529,9 @@ fun SnapshotPreviewSheet(
                     showPostcardBadge = enabled
                     invalidateQuote()
                 },
-                includeLocationMetadata = includeLocationMetadata,
+                includeLocationMetadata = effectiveIncludeLocationMetadata,
                 onIncludeLocationMetadataChange = { includeLocationMetadata = it },
+                locationRestrictedByRlva = locationRestrictedByRlva,
                 includePhotographerAttribution = includePhotographerAttribution,
                 onIncludePhotographerAttributionChange = { includePhotographerAttribution = it },
                 includeOutfitCredits = includeOutfitCredits,
@@ -589,7 +594,7 @@ fun SnapshotPreviewSheet(
 private data class SnapshotPreviewMetadataState(
     val snapshotMetadata: SnapshotMetadata,
     val previewBadgeKey: SnapshotPreviewBadgeKey?,
-    val outfitCredits: List<app.linkpoint.viewer.world.SnapshotOutfitCredit>,
+    val outfitCredits: List<SnapshotOutfitCredit>,
     val onToggleCreditIncluded: (Int, Boolean) -> Unit,
 )
 
@@ -911,11 +916,12 @@ private fun SnapshotPreviewControlsHost(
     onShowPostcardBadgeChange: (Boolean) -> Unit,
     includeLocationMetadata: Boolean,
     onIncludeLocationMetadataChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean,
     includePhotographerAttribution: Boolean,
     onIncludePhotographerAttributionChange: (Boolean) -> Unit,
     includeOutfitCredits: Boolean,
     onIncludeOutfitCreditsChange: (Boolean) -> Unit,
-    outfitCredits: List<app.linkpoint.viewer.world.SnapshotOutfitCredit>,
+    outfitCredits: List<SnapshotOutfitCredit>,
     onToggleCreditIncluded: (Int, Boolean) -> Unit,
     photoAlbumName: String,
     uploadState: SnapshotUploadState,
@@ -966,6 +972,7 @@ private fun SnapshotPreviewControlsHost(
                 onCaptionChange = onProfileCaptionChange,
                 includeLocation = includeLocationMetadata,
                 onIncludeLocationChange = onIncludeLocationMetadataChange,
+                locationRestrictedByRlva = locationRestrictedByRlva,
                 hasProfileFeedSupport = hasProfileFeedSupport,
                 isConnected = isConnected,
                 posting = postingToProfile,
@@ -1016,12 +1023,18 @@ private fun SnapshotPreviewControlsHost(
                 message = postcardMessage,
                 onMessageChange = onPostcardMessageChange,
                 hasSendPostcardCap = hasSendPostcardCap,
+                locationRestrictedByRlva = locationRestrictedByRlva,
                 isConnected = isConnected,
                 sending = sendingPostcard,
                 enabled = hasValidBitmap && !retaking && !isBusySubmitting && !savingToDevice && !sharingSnapshot,
                 inlineStatus = inlineStatus,
                 inlineStatusIsError = inlineStatusIsError,
                 onSend = {
+                    if (locationRestrictedByRlva) {
+                        performHaptic(HapticEffect.REJECT)
+                        onInlineStatus(ctx.getString(UiComponentsR.string.core_notice_rlva_location_restricted), true)
+                        return@SnapshotPreviewPostcardSection
+                    }
                     onMarkPostcardToTouched()
                     if (!EmailValidator.isValidEmail(postcardTo)) {
                         val msg = ctx.getString(R.string.snapshot_preview_postcard_to_invalid)
@@ -1067,6 +1080,7 @@ private fun SnapshotPreviewControlsHost(
             showPostcardBadge = showPostcardBadge, is360Panorama = is360Panorama,
             deviceTier = deviceTier, snapshotMetadata = snapshotMetadata,
             includeLocation = includeLocationMetadata, onIncludeLocationChange = onIncludeLocationMetadataChange,
+            locationRestrictedByRlva = locationRestrictedByRlva,
             includeOutfitCredits = includeOutfitCredits, onIncludeOutfitCreditsChange = onIncludeOutfitCreditsChange,
             posting = postingToFlickr, onPostingChange = onPostingToFlickrChange,
             onActiveJobChange = onActiveUploadJobChange,
@@ -1128,6 +1142,7 @@ private fun SnapshotPreviewControlsHost(
                 onShowPostcardBadgeChange = onShowPostcardBadgeChange,
                 includeLocationMetadata = includeLocationMetadata,
                 onIncludeLocationMetadataChange = onIncludeLocationMetadataChange,
+                locationRestrictedByRlva = locationRestrictedByRlva,
                 includePhotographerAttribution = includePhotographerAttribution,
                 onIncludePhotographerAttributionChange = onIncludePhotographerAttributionChange,
                 retaking = retaking,
@@ -1573,5 +1588,14 @@ private fun launchSnapshotShare(
         } finally {
             onFinished()
         }
+    }
+}
+
+@Composable
+private fun rememberRlvaLocationRestricted(host: ViewerHost): Boolean {
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    return remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowLocation()
     }
 }
