@@ -167,7 +167,7 @@ class GpuTextures(
         TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
         TexturePixelFormat.ETC2_RGB8 -> supportsSrgbEtc2Rgb8
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8, TexturePixelFormat.EAC_RG11 -> false
     }
 
     private val backend = object : TextureCacheBackend<GpuTexture> {
@@ -280,7 +280,7 @@ class GpuTextures(
                 oldTexture.texture,
                 replacement.texture,
                 replacement.requiresShaderSrgbDecode,
-                replacement.pixelFormat == TexturePixelFormat.RG8,
+                replacement.pixelFormat.isTwoChannel,
             )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
@@ -295,7 +295,7 @@ class GpuTextures(
                 oldTexture.texture,
                 replacement.texture,
                 replacement.requiresShaderSrgbDecode,
-                replacement.pixelFormat == TexturePixelFormat.RG8,
+                replacement.pixelFormat.isTwoChannel,
             )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
@@ -1405,6 +1405,11 @@ class GpuTextures(
         internal fun selectCompressionProfile(
             isSupported: (Texture.InternalFormat) -> Boolean,
         ): TextureCompressionProfile {
+            val normalFormat = if (isSupported(Texture.InternalFormat.EAC_RG11)) {
+                TexturePixelFormat.EAC_RG11
+            } else {
+                TexturePixelFormat.RG8
+            }
             if (isSupported(Texture.InternalFormat.RGBA_ASTC_4x4)) {
                 val hasSrgbAstc4x4 = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
                 val hasLinearAstc6x6 = isSupported(Texture.InternalFormat.RGBA_ASTC_6x6)
@@ -1428,6 +1433,7 @@ class GpuTextures(
                     worldDiffuseAlphaFormat = worldDiffuse,
                     pressureDiffuseOpaqueFormat = pressureDiffuse,
                     pressureDiffuseAlphaFormat = pressureDiffuse,
+                    normalMapFormat = normalFormat,
                 )
             }
             val hasEtc2Rgba = isSupported(Texture.InternalFormat.ETC2_EAC_RGBA8)
@@ -1438,7 +1444,11 @@ class GpuTextures(
                 else -> TexturePixelFormat.RGBA8
             }
             val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
-            return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+            return TextureCompressionProfile(
+                opaqueFormat = opaque,
+                alphaFormat = alpha,
+                normalMapFormat = normalFormat,
+            )
         }
 
         /**
@@ -1469,7 +1479,7 @@ class GpuTextures(
             isDistant: Boolean = false,
             vramPressureElevated: Boolean = false,
         ): TexturePixelFormat = if (usage.isTangentNormalMap) {
-            if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+            if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else profile.normalMapFormat
         } else {
             profile.formatFor(
                 hasAlpha = hasAlpha,
@@ -1517,6 +1527,8 @@ class GpuTextures(
                     if (useSrgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
 
                 TexturePixelFormat.RG8 -> Texture.InternalFormat.RG8
+
+                TexturePixelFormat.EAC_RG11 -> Texture.InternalFormat.EAC_RG11
             }
         }
 
@@ -1541,6 +1553,8 @@ class GpuTextures(
 
                 TexturePixelFormat.ETC2_RGB8 ->
                     if (useSrgb) Texture.CompressedType.ETC2_SRGB8 else Texture.CompressedType.ETC2_RGB8
+
+                TexturePixelFormat.EAC_RG11 -> Texture.CompressedType.EAC_RG11
 
                 TexturePixelFormat.RGBA8,
                 TexturePixelFormat.RG8,
