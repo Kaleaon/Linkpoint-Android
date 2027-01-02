@@ -44,21 +44,6 @@ fun rememberActiveCompactRailSafetyPillCount(
 }
 
 /**
- * Computes the rendered vertical height of [ShellCompactRailHeaderSection] (excluding any optional
- * `topContent` badge) for [activeSafetyPillCount] stacked `48.dp` safety pills plus the `48.dp`
- * overflow menu trigger separated by [pillSpacing].
- */
-fun resolveCompactRailHeaderSectionHeight(
-    activeSafetyPillCount: Int = 0,
-    pillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
-): Dp {
-    val safePillCount = activeSafetyPillCount.coerceAtLeast(0)
-    val safeSpacing = pillSpacing.coerceAtLeast(0.dp)
-    return SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
-        (SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeSpacing) * safePillCount
-}
-
-/**
  * Resolved rail chrome height budget for [PressEditorialShell].
  *
  * When `mergeHeaderIntoRail` is true, [PressEditorialShell] prepends a

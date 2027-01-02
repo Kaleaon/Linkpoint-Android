@@ -159,4 +159,78 @@ class ShellRailFitSolverTest {
             ),
         )
     }
+
+    @Test
+    fun resolveCompactRailHeaderSectionHeight_preserves48dpBaselineAndAdds52dpPerActivePill() {
+        assertEquals(48.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = 0))
+        assertEquals(100.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = 1))
+        assertEquals(152.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = 2))
+
+        // Invalid counts and spacing values sanitize safely.
+        assertEquals(48.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = -3))
+        assertEquals(96.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = 1, pillSpacing = (-4).dp))
+        assertEquals(96.dp, resolveCompactRailHeaderSectionHeight(activeSafetyPillCount = 1, pillSpacing = Dp.Unspecified))
+    }
+
+    @Test
+    fun resolveShellRailChromeBudget_andPackResolvers_add52dpPerActiveSafetyPill() {
+        val shared0 = resolveShellRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val shared1 = resolveShellRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val shared2 = resolveShellRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(48.dp, shared0.baseHeaderHeight)
+        assertEquals(100.dp, shared1.baseHeaderHeight)
+        assertEquals(152.dp, shared2.baseHeaderHeight)
+        assertEquals(shared1.baseHeaderHeight, shared1.minHeaderHeight)
+        assertEquals(shared2.baseHeaderHeight, shared2.minHeaderHeight)
+        assertEquals(
+            0.dp,
+            resolveShellRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = false, activeSafetyPillCount = 2).baseHeaderHeight,
+        )
+
+        val stargate0 = resolveStargateRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val stargate1 = resolveStargateRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val stargate2 = resolveStargateRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(52.dp, stargate1.baseHeaderHeight - stargate0.baseHeaderHeight)
+        assertEquals(104.dp, stargate2.baseHeaderHeight - stargate0.baseHeaderHeight)
+        assertEquals(52.dp, stargate1.minHeaderHeight - stargate0.minHeaderHeight)
+        assertEquals(104.dp, stargate2.minHeaderHeight - stargate0.minHeaderHeight)
+
+        val liquid0 = resolveLiquidGlassRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val liquid1 = resolveLiquidGlassRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val liquid2 = resolveLiquidGlassRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(48.dp, liquid0.baseHeaderHeight)
+        assertEquals(100.dp, liquid1.baseHeaderHeight)
+        assertEquals(152.dp, liquid2.baseHeaderHeight)
+        assertEquals(100.dp, liquid1.minHeaderHeight)
+        assertEquals(152.dp, liquid2.minHeaderHeight)
+
+        val m30 = resolveM3ExpressiveRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val m31 = resolveM3ExpressiveRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val m32 = resolveM3ExpressiveRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(48.dp, m30.baseHeaderHeight)
+        assertEquals(100.dp, m31.baseHeaderHeight)
+        assertEquals(152.dp, m32.baseHeaderHeight)
+        assertEquals(100.dp, m31.minHeaderHeight)
+        assertEquals(152.dp, m32.minHeaderHeight)
+
+        val pip0 = resolvePipBoyRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dockTelemetryInRail = false, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val pip1 = resolvePipBoyRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dockTelemetryInRail = false, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val pip2 = resolvePipBoyRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dockTelemetryInRail = false, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(52.dp, pip1.baseHeaderHeight - pip0.baseHeaderHeight)
+        assertEquals(104.dp, pip2.baseHeaderHeight - pip0.baseHeaderHeight)
+        assertEquals(52.dp, pip1.minHeaderHeight - pip0.minHeaderHeight)
+        assertEquals(104.dp, pip2.minHeaderHeight - pip0.minHeaderHeight)
+
+        val term0 = resolveTerminalRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val term1 = resolveTerminalRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val term2 = resolveTerminalRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(52.dp, term1.baseHeaderHeight - term0.baseHeaderHeight)
+        assertEquals(104.dp, term2.baseHeaderHeight - term0.baseHeaderHeight)
+
+        val winamp0 = resolveWinampRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 0)
+        val winamp1 = resolveWinampRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 1)
+        val winamp2 = resolveWinampRailChromeBudget(baseGap = 4.dp, mergeHeaderIntoRail = true, dividerThickness = 1.dp, activeSafetyPillCount = 2)
+        assertEquals(52.dp, winamp1.baseHeaderHeight - winamp0.baseHeaderHeight)
+        assertEquals(104.dp, winamp2.baseHeaderHeight - winamp0.baseHeaderHeight)
+    }
 }

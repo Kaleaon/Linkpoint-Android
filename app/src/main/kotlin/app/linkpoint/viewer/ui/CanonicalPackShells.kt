@@ -132,6 +132,8 @@ internal fun resolveSwissGridRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): ShellRailChromeBudget = resolveShellRailChromeBudget(
     baseGap = baseGap,
     mergeHeaderIntoRail = mergeHeaderIntoRail,
@@ -139,6 +141,8 @@ internal fun resolveSwissGridRailChromeBudget(
     customBaseHeaderHeight = SWISS_GRID_WORDMARK_BASE_HEIGHT,
     customMinHeaderFontScaledHeight = SWISS_GRID_WORDMARK_MIN_LINE_BLOCK_HEIGHT,
     fontScale = fontScale,
+    activeSafetyPillCount = activeSafetyPillCount,
+    safetyPillSpacing = safetyPillSpacing,
 )
 
 /**
@@ -174,11 +178,21 @@ internal fun SwissGridShell(
         if (compactPolicy.useStartRail) {
             val effectiveFontScale = currentEffectiveFontScale()
             val railLabelLineHeight = currentRailLabelLineHeight()
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveSwissGridRailChromeBudget(
                 baseGap = swissSpacing.railItemSpacing,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
                 fontScale = effectiveFontScale,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -417,10 +431,20 @@ internal fun BrutalistShell(
     ) {
         if (compactPolicy.useStartRail) {
             val railBaseGap = (panelGap * 0.5f).coerceIn(0.dp, 4.dp)
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveShellRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             val effectiveFontScale = currentEffectiveFontScale()
             val railLabelLineHeight = currentRailLabelLineHeight()
@@ -626,10 +650,20 @@ internal fun SkeuomorphShell(
     ) {
         if (compactPolicy.useStartRail) {
             val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveShellRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             val effectiveFontScale = currentEffectiveFontScale()
             val railLabelLineHeight = currentRailLabelLineHeight()
@@ -998,6 +1032,8 @@ internal fun resolveCyberpunkRailChromeBudget(
     stripChromeHeight: Dp = CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT,
     isTelemetryPaused: Boolean = false,
     outerItemGap: Dp = CYBERPUNK_RAIL_TELEMETRY_OUTER_ITEM_GAP,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): CyberpunkRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
@@ -1021,11 +1057,16 @@ internal fun resolveCyberpunkRailChromeBudget(
         telemetryStripHeight +
         safeGap * 2
     return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        // baseHeaderHeight accounts for the ShellCompactRailHeaderSection (48dp trigger + active
+        // safety pills) and 1 Column gap; extraFixedHeight adds the divider thickness and its 1
+        // remaining uncounted Column gap.
         CyberpunkRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            baseHeaderHeight = compactHeaderHeight,
+            minHeaderHeight = compactHeaderHeight,
             extraFixedHeight = baseExtraFixed + safeDivider + safeGap,
         )
     } else {
@@ -1069,6 +1110,14 @@ internal fun CyberpunkShell(
         CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT +
         LocalLinkpointLook.current.densityTokens.microSpacing * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT
     val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = density.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val railBudget = resolveCyberpunkRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
@@ -1078,6 +1127,8 @@ internal fun CyberpunkShell(
         stripChromeHeight = telemetryStripChromeHeight,
         isTelemetryPaused = isTelemetryPaused,
         outerItemGap = density.microSpacing,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
 
     Row(

@@ -27,7 +27,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -89,10 +91,20 @@ internal fun Win95ClassicShell(
         if (showCompactRail) {
             val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
             val railDividerThickness = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.dp)
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveShellRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = railDividerThickness,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -560,6 +572,11 @@ private fun Win95MenuBarStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     var openMenu by remember { mutableStateOf<Win95MenuSection?>(null) }
+    val guestHandoffActive = state.host.guestHandoffState.collectAsStateWithLifecycle().value.active
+    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+        host = state.host,
+        snackbarHostState = state.snack,
+    )
 
     Row(
         modifier = modifier
@@ -608,41 +625,56 @@ private fun Win95MenuBarStrip(
                 ) {
                     when (section) {
                         Win95MenuSection.FILE -> {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.shell_classic_menu_balance)) },
-                                onClick = {
-                                    openMenu = null
-                                    state.onOpenBalance()
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_balance"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.shell_root_my_profile)) },
-                                onClick = {
-                                    openMenu = null
-                                    state.onOpenMyProfile()
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_profile"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.shell_root_log_out)) },
-                                onClick = {
-                                    openMenu = null
-                                    state.onLogout()
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_logout"),
-                            )
+                            if (guestHandoffActive) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.guest_handoff_topbar_unlock_action)) },
+                                    // ui-audio-quiet: biometric unlock prompt handles transition feedback
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        openMenu = null
+                                        onUnlockGuestHandoff()
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_unlock_guest_handoff"),
+                                )
+                            } else {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.shell_classic_menu_balance)) },
+                                    onClick = {
+                                        openMenu = null
+                                        state.onOpenBalance()
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_balance"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.shell_root_my_profile)) },
+                                    onClick = {
+                                        openMenu = null
+                                        state.onOpenMyProfile()
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_profile"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.shell_root_log_out)) },
+                                    onClick = {
+                                        openMenu = null
+                                        state.onLogout()
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_logout"),
+                                )
+                            }
                         }
 
                         Win95MenuSection.VIEW -> {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.settings_panel_category_appearance)) },
-                                onClick = {
-                                    openMenu = null
-                                    state.onOpenAppearance()
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_appearance"),
-                            )
+                            if (!guestHandoffActive) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings_panel_category_appearance)) },
+                                    onClick = {
+                                        openMenu = null
+                                        state.onOpenAppearance()
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_appearance"),
+                                )
+                            }
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.tab_chat)) },
                                 selected = state.isDestinationActive(NavDestination.CHAT),

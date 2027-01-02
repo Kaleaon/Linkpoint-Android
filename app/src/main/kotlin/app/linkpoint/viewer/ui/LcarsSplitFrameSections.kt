@@ -513,12 +513,22 @@ internal fun LcarsStartRailSpine(
             val density = LocalLinkpointDensity.current
             val railBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f)
                 .coerceAtMost(lcars.railMergedBadgeVerticalPadding)
+            val activeSafetyPillCount = if (mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = density.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(
                 mergeHeaderIntoRail = mergeHeaderIntoRail,
                 effectiveFontScale = fontScale,
                 labelSmallLineHeightSp = labelSmallLineHeightSp,
                 badgeVerticalPadding = railBadgeVerticalPadding,
                 minBadgeHeight = lcars.railMergedBadgeHeight,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 modifier =

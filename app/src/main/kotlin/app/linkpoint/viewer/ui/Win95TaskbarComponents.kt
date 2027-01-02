@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -371,51 +373,71 @@ private fun Win95StartMenuPopup(
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_desktop_theme_studio),
-                        icon = LinkpointIcons.System.ThemeStudio,
-                        selected = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenAppearance()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_appearance"),
+                    val guestHandoffActive = state.host.guestHandoffState.collectAsStateWithLifecycle().value.active
+                    val onUnlockGuestHandoff = rememberGuestHandoffUnlockAction(
+                        host = state.host,
+                        snackbarHostState = state.snack,
                     )
+                    if (guestHandoffActive) {
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.guest_handoff_topbar_unlock_action),
+                            icon = LinkpointIcons.System.Locked,
+                            selected = false,
+                            // ui-audio-quiet: biometric unlock prompt handles transition feedback
+                            playInteractionSound = false,
+                            onClick = {
+                                onDismissRequest()
+                                onUnlockGuestHandoff()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_unlock_guest_handoff"),
+                        )
+                    } else {
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_desktop_theme_studio),
+                            icon = LinkpointIcons.System.ThemeStudio,
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenAppearance()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_appearance"),
+                        )
 
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_classic_menu_balance),
-                        icon = LinkpointIcons.System.Wallet,
-                        selected = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenBalance()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_balance"),
-                    )
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_classic_menu_balance),
+                            icon = LinkpointIcons.System.Wallet,
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenBalance()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_balance"),
+                        )
 
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_root_my_profile),
-                        icon = LinkpointIcons.Avatar.Profile,
-                        selected = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onOpenMyProfile()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_profile"),
-                    )
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_root_my_profile),
+                            icon = LinkpointIcons.Avatar.Profile,
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                state.onOpenMyProfile()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_profile"),
+                        )
 
-                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+                        ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_root_log_out),
-                        icon = LinkpointIcons.System.Logout,
-                        selected = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onLogout()
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_logout"),
-                    )
+                        Win95StartMenuItem(
+                            label = stringResource(R.string.shell_root_log_out),
+                            icon = LinkpointIcons.System.Logout,
+                            selected = false,
+                            onClick = {
+                                onDismissRequest()
+                                state.onLogout()
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_logout"),
+                        )
+                    }
                 }
             }
         }

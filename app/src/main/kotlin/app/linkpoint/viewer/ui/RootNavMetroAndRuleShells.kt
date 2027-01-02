@@ -100,10 +100,20 @@ internal fun MetroPivotShell(
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (renderedNavChromeMode == RenderedNavChromeMode.START_RAIL) {
             val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveShellRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
@@ -483,14 +493,26 @@ internal fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 fontScale = effectiveFontScale,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             val ruleRailBaseHeaderHeight = maxOf(
                 resolveRuleAndRailBaseHeaderHeight(
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     fontScale = effectiveFontScale,
+                    activeSafetyPillCount = activeSafetyPillCount,
+                    safetyPillSpacing = safetyPillSpacing,
                 ),
                 ruleRailMinHeaderHeight,
             )

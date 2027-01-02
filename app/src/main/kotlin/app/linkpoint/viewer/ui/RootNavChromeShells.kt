@@ -574,11 +574,21 @@ internal fun TerminalWireframeShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val railBudget = resolveTerminalRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
         fontScale = currentEffectiveFontScale(),
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {

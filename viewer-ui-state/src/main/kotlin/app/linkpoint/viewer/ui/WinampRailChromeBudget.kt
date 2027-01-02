@@ -25,6 +25,8 @@ fun resolveWinampRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): WinampRailChromeBudget {
     val shared = resolveShellRailChromeBudget(
         baseGap = baseGap,
@@ -33,6 +35,8 @@ fun resolveWinampRailChromeBudget(
         customMinHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_VERTICAL_PADDING,
         customMinHeaderFontScaledHeight = WINAMP_RAIL_PLAYLIST_HEADER_TEXT_HEIGHT,
         fontScale = fontScale,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
     return WinampRailChromeBudget(
         baseHeaderHeight = shared.baseHeaderHeight,

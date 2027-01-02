@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.isGuestHandoffActive
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -200,12 +201,16 @@ internal fun RootMainChromeShellHost(
         val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
         val isConnected = state == ConnectionState.CONNECTED
         val onOpenBalancePill: () -> Unit = {
-            if (isConnected) {
-                val _ = runConnectedSessionAction(session) {
-                    session.refreshBalance()
-                }
-            }
-            onOpenBalanceDialog()
+            dispatchOpenBalancePill(
+                isGuestHandoffActive = host.isGuestHandoffActive,
+                isConnected = isConnected,
+                onRefreshBalance = {
+                    val _ = runConnectedSessionAction(session) {
+                        session.refreshBalance()
+                    }
+                },
+                onOpenBalanceDialog = onOpenBalanceDialog,
+            )
         }
         val isSplitCockpitOpen =
             destination == NavDestination.WORLD &&
@@ -385,7 +390,7 @@ internal fun RootMainChromeShellHost(
             zenMode = zenMode,
             compactPolicy = compactPolicy,
         )
-        val headerActionController = rememberHeaderActionIconsController()
+        val headerActionController = rememberHeaderActionIconsController(host)
         val chromeState =
             ShellChromeState(
                 title = formattedTitle,
@@ -770,4 +775,17 @@ private fun ParcelStatusQuickSheetOverlay(
         onCopySlurl = onCopySlurl,
         onAddLandmark = onAddLandmark,
     )
+}
+
+internal fun dispatchOpenBalancePill(
+    isGuestHandoffActive: Boolean,
+    isConnected: Boolean,
+    onRefreshBalance: () -> Unit,
+    onOpenBalanceDialog: () -> Unit,
+) {
+    if (isGuestHandoffActive) return
+    if (isConnected) {
+        onRefreshBalance()
+    }
+    onOpenBalanceDialog()
 }

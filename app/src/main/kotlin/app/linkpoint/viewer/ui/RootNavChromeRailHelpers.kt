@@ -57,13 +57,19 @@ internal fun DesktopMoreModalContent(
 internal fun resolveRuleAndRailBaseHeaderHeight(
     mergeHeaderIntoRail: Boolean,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Dp {
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     // Uncompressed header column: 2dp microSpacing + 2-line labelSmall wordmark (32dp * fontScale)
     // + 6dp spacer + 2dp accent bar + 6dp spacer.
     val uncompressedWordmarkBlockHeight = maxOf(56.dp, 16.dp + 32.dp * safeFontScale)
     return if (mergeHeaderIntoRail) {
-        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + uncompressedWordmarkBlockHeight
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        compactHeaderHeight + uncompressedWordmarkBlockHeight
     } else {
         uncompressedWordmarkBlockHeight
     }
@@ -72,13 +78,19 @@ internal fun resolveRuleAndRailBaseHeaderHeight(
 internal fun resolveRuleAndRailMinHeaderHeight(
     mergeHeaderIntoRail: Boolean,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Dp {
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     // Compressed header column: 2dp top padding + 2-line labelSmall wordmark (32dp * fontScale)
     // + 2dp spacer + 2dp accent bar + 2dp spacer.
     val compressedWordmarkBlockHeight = 8.dp + 32.dp * safeFontScale
     return if (mergeHeaderIntoRail) {
-        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + compressedWordmarkBlockHeight
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        compactHeaderHeight + compressedWordmarkBlockHeight
     } else {
         compressedWordmarkBlockHeight
     }

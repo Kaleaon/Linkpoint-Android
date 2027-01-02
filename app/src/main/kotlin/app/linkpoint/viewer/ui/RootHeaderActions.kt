@@ -66,6 +66,7 @@ import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.enterGuestHandoffMode
 import app.linkpoint.viewer.exitGuestHandoffModeVerified
 import app.linkpoint.viewer.guestHandoffState
+import app.linkpoint.viewer.isGuestHandoffActive
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -185,11 +186,14 @@ internal val LocalRootHeaderActionModalHostPresent = compositionLocalOf { false 
  * to open the shared Account Hub sheet and Unified Sound sheet hosted by [HeaderActionIcons].
  */
 @Stable
-internal class HeaderActionIconsController {
+internal class HeaderActionIconsController(
+    private val isGuestHandoffActive: () -> Boolean = { false },
+) {
     var showAccountHub by mutableStateOf(false)
     var showSoundSheet by mutableStateOf(false)
 
     fun openAccountHub() {
+        if (isGuestHandoffActive()) return
         showAccountHub = true
     }
 
@@ -199,8 +203,12 @@ internal class HeaderActionIconsController {
 }
 
 @Composable
-internal fun rememberHeaderActionIconsController(): HeaderActionIconsController = remember {
-    HeaderActionIconsController()
+internal fun rememberHeaderActionIconsController(
+    host: ViewerHost? = null,
+): HeaderActionIconsController = remember(host) {
+    HeaderActionIconsController(
+        isGuestHandoffActive = { host?.isGuestHandoffActive == true },
+    )
 }
 
 @Composable

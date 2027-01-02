@@ -18,6 +18,22 @@ val SHELL_FIT_RAIL_MIN_GAP = 2.dp
 val SHELL_FIT_RAIL_MIN_HEADER_HEIGHT = 28.dp
 val SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT = 16.dp
 val SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT = 24.dp
+val SHELL_COMPACT_RAIL_HEADER_STACK_GAP: Dp = 4.dp
+
+/**
+ * Computes the rendered vertical height of [ShellCompactRailHeaderSection] (excluding any optional
+ * `topContent` badge) for [activeSafetyPillCount] stacked `48.dp` safety pills plus the `48.dp`
+ * overflow menu trigger separated by [pillSpacing].
+ */
+fun resolveCompactRailHeaderSectionHeight(
+    activeSafetyPillCount: Int = 0,
+    pillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+): Dp {
+    val safePillCount = activeSafetyPillCount.coerceAtLeast(0)
+    val safeSpacing = sanitizeShellRailBudgetDp(pillSpacing)
+    return SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+        (SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeSpacing) * safePillCount
+}
 
 /**
  * Fixed vertical chrome budget passed from wide-screen shells to [ScrollableShellRail] or
@@ -84,6 +100,8 @@ fun resolveShellRailChromeBudget(
     customMinHeaderFontScaledHeight: Dp = 0.dp,
     baseExtraFixedHeight: Dp = 0.dp,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): ShellRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
@@ -106,11 +124,15 @@ fun resolveShellRailChromeBudget(
         )
     }
 
+    val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+        activeSafetyPillCount = activeSafetyPillCount,
+        pillSpacing = safetyPillSpacing,
+    )
     val uncountedGaps = (if (hasMergedDivider) 1 else 0) + (if (hasCustomHeader) 1 else 0)
     val mergedDividerHeight = if (hasMergedDivider) safeDivider else 0.dp
     return ShellRailChromeBudget(
-        baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomBaseHeader,
-        minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomMinHeader,
+        baseHeaderHeight = compactHeaderHeight + safeCustomBaseHeader,
+        minHeaderHeight = compactHeaderHeight + safeCustomMinHeader,
         extraFixedHeight = safeBaseExtraFixed + mergedDividerHeight + safeGap * uncountedGaps,
     )
 }
@@ -491,6 +513,8 @@ fun resolvePipBoyRailChromeBudget(
     fontScale: Float = 1f,
     telemetryLineHeight: Dp = Dp.Unspecified,
     telemetrySpacing: Dp = 2.dp,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): PipBoyRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
@@ -516,7 +540,11 @@ fun resolvePipBoyRailChromeBudget(
         0.dp
     }
     return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + headerLabelHeight
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        val mergedHeaderHeight = compactHeaderHeight + headerLabelHeight
         PipBoyRailChromeBudget(
             baseHeaderHeight = mergedHeaderHeight,
             minHeaderHeight = mergedHeaderHeight,
@@ -543,6 +571,8 @@ fun shouldDockPipBoyTelemetryInRail(
     labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     telemetryLineHeight: Dp = Dp.Unspecified,
     telemetrySpacing: Dp = 2.dp,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): Boolean {
     if (!useStartRail) return false
     if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true
@@ -554,6 +584,8 @@ fun shouldDockPipBoyTelemetryInRail(
         fontScale = fontScale,
         telemetryLineHeight = telemetryLineHeight,
         telemetrySpacing = telemetrySpacing,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
     val metrics = computeFitRailMetrics(
         availableHeight = availableRailHeight,
@@ -625,6 +657,8 @@ fun resolveTerminalRailChromeBudget(
     mergeHeaderIntoRail: Boolean,
     dividerThickness: Dp,
     fontScale: Float = 1f,
+    activeSafetyPillCount: Int = 0,
+    safetyPillSpacing: Dp = SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
 ): TerminalRailChromeBudget {
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
@@ -635,7 +669,11 @@ fun resolveTerminalRailChromeBudget(
         TERMINAL_RAIL_NAV_HEADER_HEIGHT
     }
     return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = navHeaderHeight + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        val compactHeaderHeight = resolveCompactRailHeaderSectionHeight(
+            activeSafetyPillCount = activeSafetyPillCount,
+            pillSpacing = safetyPillSpacing,
+        )
+        val mergedHeaderHeight = navHeaderHeight + compactHeaderHeight
         TerminalRailChromeBudget(
             baseHeaderHeight = mergedHeaderHeight,
             minHeaderHeight = mergedHeaderHeight,

@@ -138,11 +138,21 @@ internal fun MacAquaShell(
                 val railBaseGap = (panelGap * 0.8f).coerceIn(6.dp, 10.dp)
                 val compactRailHeaderTopPadding = LocalLinkpointDensity.current.microSpacing
                 val compactRailHeaderExtraHeight = compactRailHeaderTopPadding + 12.dp + SHELL_COMPACT_RAIL_HEADER_STACK_GAP
+                val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                    rememberActiveCompactRailSafetyPillCount(state)
+                } else {
+                    0
+                }
+                val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                    SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+                )
                 val railBudget = resolveShellRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dividerThickness = chromeRuleWidth,
                     baseExtraFixedHeight = if (compactPolicy.mergeHeaderIntoRail) compactRailHeaderExtraHeight else 0.dp,
+                    activeSafetyPillCount = activeSafetyPillCount,
+                    safetyPillSpacing = safetyPillSpacing,
                 )
                 val effectiveFontScale = currentEffectiveFontScale()
                 val railLabelLineHeight = currentRailLabelLineHeight()

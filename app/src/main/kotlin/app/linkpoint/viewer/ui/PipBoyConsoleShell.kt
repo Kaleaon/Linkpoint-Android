@@ -166,23 +166,21 @@ internal fun PipBoyConsoleShell(
         } else {
             Dp.Unspecified
         }
-        val dockTelemetryInRail = compactPolicy.useStartRail && (
-            compactPolicy.mergeHeaderIntoRail ||
-                collapseHeaderToSingleLine ||
-                shouldDockPipBoyTelemetryInRail(
-                    useStartRail = compactPolicy.useStartRail,
-                    availableRailHeight = railAvailableHeight,
-                    baseGap = railBaseGap,
-                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                    dividerThickness = chromeRuleWidth,
-                    fontScale = effectiveFontScale,
-                    itemCount = state.navLayout.wideItems.size,
-                    primaryItemMinHeight = pipBoyPrimaryItemMinHeight,
-                    labelLineHeight = railLabelLineHeight,
-                    telemetryLineHeight = telemetryLineHeight,
-                    telemetrySpacing = telemetrySpacing,
-                )
-            )
+        val railLayoutBudget = rememberPipBoyRailLayoutBudget(
+            state = state,
+            useStartRail = compactPolicy.useStartRail,
+            mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+            collapseHeaderToSingleLine = collapseHeaderToSingleLine,
+            railAvailableHeight = railAvailableHeight,
+            railBaseGap = railBaseGap,
+            dividerThickness = chromeRuleWidth,
+            fontScale = effectiveFontScale,
+            primaryItemMinHeight = pipBoyPrimaryItemMinHeight,
+            railLabelLineHeight = railLabelLineHeight,
+            telemetryLineHeight = telemetryLineHeight,
+            telemetrySpacing = telemetrySpacing,
+        )
+        val dockTelemetryInRail = railLayoutBudget.dockTelemetryInRail
         val useFloatingTelemetry = isCompactWorldMode ||
             (
                 !dockTelemetryInRail && compactPolicy.useStartRail &&
@@ -190,15 +188,7 @@ internal fun PipBoyConsoleShell(
                 )
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
-                val railBudget = resolvePipBoyRailChromeBudget(
-                    baseGap = railBaseGap,
-                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                    dockTelemetryInRail = dockTelemetryInRail,
-                    dividerThickness = chromeRuleWidth,
-                    fontScale = effectiveFontScale,
-                    telemetryLineHeight = telemetryLineHeight,
-                    telemetrySpacing = telemetrySpacing,
-                )
+                val railBudget = railLayoutBudget.railBudget
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
                     modifier = Modifier
@@ -1187,4 +1177,68 @@ private fun PipBoyLinkGaugeCell(
             }
         }
     }
+}
+
+private data class PipBoyRailLayoutBudget(
+    val dockTelemetryInRail: Boolean,
+    val railBudget: PipBoyRailChromeBudget,
+)
+
+@Composable
+private fun rememberPipBoyRailLayoutBudget(
+    state: ShellChromeState,
+    useStartRail: Boolean,
+    mergeHeaderIntoRail: Boolean,
+    collapseHeaderToSingleLine: Boolean,
+    railAvailableHeight: Dp,
+    railBaseGap: Dp,
+    dividerThickness: Dp,
+    fontScale: Float,
+    primaryItemMinHeight: Dp,
+    railLabelLineHeight: Dp,
+    telemetryLineHeight: Dp,
+    telemetrySpacing: Dp,
+): PipBoyRailLayoutBudget {
+    val activeSafetyPillCount = if (mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
+    val dockTelemetryInRail = useStartRail && (
+        mergeHeaderIntoRail ||
+            collapseHeaderToSingleLine ||
+            shouldDockPipBoyTelemetryInRail(
+                useStartRail = useStartRail,
+                availableRailHeight = railAvailableHeight,
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = mergeHeaderIntoRail,
+                dividerThickness = dividerThickness,
+                fontScale = fontScale,
+                itemCount = state.navLayout.wideItems.size,
+                primaryItemMinHeight = primaryItemMinHeight,
+                labelLineHeight = railLabelLineHeight,
+                telemetryLineHeight = telemetryLineHeight,
+                telemetrySpacing = telemetrySpacing,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
+            )
+        )
+    val railBudget = resolvePipBoyRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dockTelemetryInRail = dockTelemetryInRail,
+        dividerThickness = dividerThickness,
+        fontScale = fontScale,
+        telemetryLineHeight = telemetryLineHeight,
+        telemetrySpacing = telemetrySpacing,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
+    )
+    return PipBoyRailLayoutBudget(
+        dockTelemetryInRail = dockTelemetryInRail,
+        railBudget = railBudget,
+    )
 }

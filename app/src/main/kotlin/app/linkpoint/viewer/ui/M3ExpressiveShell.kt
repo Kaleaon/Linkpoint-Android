@@ -164,10 +164,20 @@ internal fun M3ExpressiveShell(
     ) {
         if (compactPolicy.useStartRail) {
             val railBaseGap = (panelGap * 0.4f).coerceIn(0.dp, 6.dp)
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolveM3ExpressiveRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 dividerThickness = chromeRuleWidth,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             val effectiveFontScale = currentEffectiveFontScale()
             val railLabelLineHeight = currentRailLabelLineHeight()
