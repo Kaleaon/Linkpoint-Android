@@ -500,7 +500,6 @@ private fun ThemedBottomSheetImpl(
     val currentHeaderFocusRequester by rememberUpdatedState(headerFocusRequester)
     val currentRestoreFocusRequester by rememberUpdatedState(restoreFocusRequester)
     val currentFocusKey by rememberUpdatedState(focusKey)
-    val currentArchetype by rememberUpdatedState(archetype)
     val currentFooter by rememberUpdatedState(footer)
     val currentContent by rememberUpdatedState(content)
     val currentAdaptiveSpec by rememberUpdatedState(adaptiveSpec)
@@ -645,7 +644,7 @@ private fun ThemedBottomSheetImpl(
             ) {
                 ProvideModalTransitionAudioScope(currentTransitionAudio) {
                     val bodyFocusModifier = Modifier.movableFocusPreserving(currentBodyFocusController, currentHostTransitionInFlight)
-                    val applyReadingMeasure = !(currentArchetype == AdaptiveSheetArchetype.CREATIVE_STUDIO && currentAdaptiveSpec.twoColumn)
+                    val applyReadingMeasure = currentAdaptiveSpec.applyReadingMeasure
                     val activeTitle = currentTitle
                     if (activeTitle != null) {
                         ThemedToolPanel(
@@ -1047,7 +1046,7 @@ private fun ThemedBottomSheetImpl(
                             } else {
                                 windowHeightDp
                             }
-                            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp)
+                            val centeredMaxHeight = centeredModalMaxHeightFor(effectiveHeightDp, archetype, windowWidthDp)
                             val sheetMaxWidth = if (activePane.isConstrained && activePane.paneWidthDp > 0.dp) {
                                 adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
                             } else {

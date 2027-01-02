@@ -56,11 +56,13 @@ data class AdaptiveSheetSpec(
     val presentation: AdaptiveSheetPresentation,
     val maxWidth: Dp,
     val twoColumn: Boolean = false,
+    val applyReadingMeasure: Boolean = true,
 )
 
 val ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP: Dp = 600.dp
 val ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP: Dp = 840.dp
 val ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP: Dp = 1024.dp
+val CENTERED_MODAL_FALLBACK_MAX_HEIGHT_DP: Dp = 680.dp
 
 /** Current [AdaptiveSheetSpec] exposed to [ThemedBottomSheet] content. */
 val LocalAdaptiveSheetSpec = compositionLocalOf {
@@ -68,6 +70,7 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
         presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
         maxWidth = Dp.Unspecified,
         twoColumn = false,
+        applyReadingMeasure = true,
     )
 }
 
@@ -229,11 +232,13 @@ fun resolveAdaptiveSheetSpec(
         maxWidth = Dp.Unspecified,
         lookMeasure = lookMeasure,
     )
+    val applyReadingMeasure = archetype != AdaptiveSheetArchetype.CREATIVE_STUDIO
     val baseSpec = if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
         AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
             maxWidth = bottomSheetMaxWidth,
             twoColumn = false,
+            applyReadingMeasure = applyReadingMeasure,
         )
     } else {
         when (archetype) {
@@ -241,6 +246,7 @@ fun resolveAdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
                 maxWidth = bottomSheetMaxWidth,
                 twoColumn = false,
+                applyReadingMeasure = true,
             )
 
             AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
@@ -248,18 +254,21 @@ fun resolveAdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
                     maxWidth = bottomSheetMaxWidth,
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
 
                 windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                     maxWidth = 340.dp,
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
 
                 else -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                     maxWidth = 360.dp,
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
             }
 
@@ -268,18 +277,21 @@ fun resolveAdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
                     maxWidth = bottomSheetMaxWidth,
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
 
                 windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                     maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
 
                 else -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
                     maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
                     twoColumn = false,
+                    applyReadingMeasure = true,
                 )
             }
 
@@ -288,24 +300,28 @@ fun resolveAdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
                     maxWidth = bottomSheetMaxWidth,
                     twoColumn = false,
+                    applyReadingMeasure = false,
                 )
 
                 windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
                     maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
                     twoColumn = false,
+                    applyReadingMeasure = false,
                 )
 
                 windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
                     maxWidth = (windowWidthDp - 32.dp).coerceAtMost(840.dp),
                     twoColumn = true,
+                    applyReadingMeasure = false,
                 )
 
                 else -> AdaptiveSheetSpec(
                     presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
                     maxWidth = 1040.dp,
                     twoColumn = true,
+                    applyReadingMeasure = false,
                 )
             }
         }
@@ -371,11 +387,43 @@ fun adaptiveSheetShapeFor(
 }
 
 /**
- * Pure, JVM-testable responsive height cap for [AdaptiveSheetPresentation.CENTERED_MODAL],
- * matching [ThemedDialog]'s `680.dp` ceiling while staying within `85%` of shorter viewports.
+ * Pure, JVM-testable viewport height fraction for [AdaptiveSheetPresentation.CENTERED_MODAL],
+ * matching the `linkpoint-design` contract:
+ * - [AdaptiveSheetArchetype.CREATIVE_STUDIO]: `0.88f` on tablets, `0.84f` on desktop (`>= 1024.dp`).
+ * - [AdaptiveSheetArchetype.CONTENT_READER]: `0.90f` on tablets, `0.82f` on desktop (`>= 1024.dp`).
+ * - Other centered modals: `0.85f`.
  */
-fun centeredModalMaxHeightFor(windowHeightDp: Dp): Dp = if (windowHeightDp > 0.dp) {
-    (windowHeightDp * 0.85f).coerceAtMost(680.dp)
+fun centeredModalHeightFractionFor(
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    windowWidthDp: Dp = Dp.Unspecified,
+): Float {
+    val isDesktop = windowWidthDp != Dp.Unspecified && windowWidthDp >= ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP
+    return when (archetype) {
+        AdaptiveSheetArchetype.CREATIVE_STUDIO -> if (isDesktop) 0.84f else 0.88f
+
+        AdaptiveSheetArchetype.CONTENT_READER -> if (isDesktop) 0.82f else 0.90f
+
+        AdaptiveSheetArchetype.DEFAULT,
+        AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+        -> 0.85f
+    }
+}
+
+/**
+ * Pure, JVM-testable responsive proportional height cap for
+ * [AdaptiveSheetPresentation.CENTERED_MODAL], scaling with [windowHeightDp] using
+ * [centeredModalHeightFractionFor] and falling back to [CENTERED_MODAL_FALLBACK_MAX_HEIGHT_DP]
+ * (`680.dp`) when [windowHeightDp] is non-positive or unspecified.
+ */
+fun centeredModalMaxHeightFor(
+    windowHeightDp: Dp,
+    archetype: AdaptiveSheetArchetype = AdaptiveSheetArchetype.DEFAULT,
+    windowWidthDp: Dp = Dp.Unspecified,
+): Dp = if (windowHeightDp != Dp.Unspecified && windowHeightDp > 0.dp) {
+    windowHeightDp * centeredModalHeightFractionFor(
+        archetype = archetype,
+        windowWidthDp = windowWidthDp,
+    )
 } else {
-    680.dp
+    CENTERED_MODAL_FALLBACK_MAX_HEIGHT_DP
 }
