@@ -1603,6 +1603,7 @@ internal class WorldRendererEnvironmentDelegate(
                 profile = profile,
                 powerPolicy = powerPolicy,
                 deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported && view.isPostProcessingEnabled,
             )
             view.antiAliasing = if (resolvedAa.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
@@ -1627,6 +1628,7 @@ internal class WorldRendererEnvironmentDelegate(
             val msaa = View.MultiSampleAntiAliasingOptions()
             msaa.enabled = resolvedAa.msaaEnabled
             msaa.sampleCount = resolvedAa.msaaSampleCount
+            msaa.customResolve = resolvedAa.msaaCustomResolve
             view.multiSampleAntiAliasingOptions = msaa
 
             val resolvedSsao = resolveWorldViewSsaoOptions(

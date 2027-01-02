@@ -327,6 +327,64 @@ class PlanetRendererOptimizationTest {
     }
 
     @Test
+    fun `PlanetRendererConfig resolveMsaaCustomResolve enables custom resolve only on unthrottled HIGH_END HDR MSAA views`() {
+        assertTrue(
+            "Unthrottled HIGH_END HDR MSAA view must enable customResolve",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "STANDARD tier must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.STANDARD,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "CONSTRAINED tier must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "Throttled HIGH_END view must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = true,
+            ),
+        )
+        assertFalse(
+            "LDR / post-processing-disabled view must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 4,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = false,
+                throttled = false,
+            ),
+        )
+        assertFalse(
+            "Non-MSAA view (sampleCount <= 1) must keep customResolve disabled",
+            PlanetRendererConfig.resolveMsaaCustomResolve(
+                msaaSampleCount = 1,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingEnabled = true,
+                throttled = false,
+            ),
+        )
+    }
+
+    @Test
     fun `PlanetMeshReloadCoordinator swaps terrain and sea handles on tier, battery saver, and preset changes while preserving avatar`() {
         data class FakeMeshHandle(
             val kind: String,

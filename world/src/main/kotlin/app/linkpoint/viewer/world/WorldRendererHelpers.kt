@@ -919,6 +919,7 @@ internal data class ResolvedWorldViewAntiAliasing(
     val taaFeedback: Float = WorldRenderOptimization.DEFAULT_TAA_FEEDBACK_WITHOUT_MOTION_VECTORS,
     val msaaEnabled: Boolean,
     val msaaSampleCount: Int,
+    val msaaCustomResolve: Boolean = false,
     val taaPlan: FilamentTaaQualityPlan = FilamentTaaQualityPlan.DISABLED,
 ) {
     val taaPreventFlickering: Boolean
@@ -945,6 +946,7 @@ internal fun resolveWorldViewAntiAliasing(
     profile: WorldRenderOptimization.QualityPostOptionsProfile,
     powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    postProcessingSupported: Boolean = true,
 ): ResolvedWorldViewAntiAliasing {
     val throttled = !powerPolicy.allowHighViewQuality ||
         !RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa
@@ -983,6 +985,10 @@ internal fun resolveWorldViewAntiAliasing(
         FilamentTaaQualityPlan.DISABLED
     }
     val msaaSampleCount = if (throttled) 1 else profile.msaaSampleCount.coerceAtLeast(1)
+    val msaaCustomResolve = msaaSampleCount > 1 &&
+        deviceTier == DeviceTier.HIGH_END &&
+        !throttled &&
+        postProcessingSupported
     return ResolvedWorldViewAntiAliasing(
         fxaaEnabled = profile.fxaaEnabled,
         taaEnabled = taaPlan.enabled,
@@ -991,6 +997,7 @@ internal fun resolveWorldViewAntiAliasing(
         taaFeedback = taaPlan.feedback,
         msaaEnabled = msaaSampleCount > 1,
         msaaSampleCount = msaaSampleCount,
+        msaaCustomResolve = msaaCustomResolve,
         taaPlan = taaPlan,
     )
 }
