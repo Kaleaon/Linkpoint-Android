@@ -125,6 +125,39 @@ class RenderTierPolicyCrowdBudgetTest {
     }
 
     @Test
+    fun `PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH exceeds CONSERVE ceiling on STANDARD without relaxing CONSTRAINED`() {
+        assertTrue(
+            RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH >
+                RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+        )
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertEquals(
+                RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                policy.resolveEffectiveMaxActiveWorldAnimesh(
+                    scale = 0.75f,
+                    ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                ),
+            )
+        }
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertEquals(
+            5,
+            constrained.resolveEffectiveMaxActiveWorldAnimesh(
+                scale = 0.75f,
+                ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            ),
+        )
+        assertEquals(
+            RenderTierPolicy.CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
+            constrained.resolveEffectiveMaxActiveWorldAnimesh(
+                scale = 1.0f,
+                ceiling = RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+            ),
+        )
+    }
+
+    @Test
     fun `GovernorDegradationPriority byKey resolves known keys and defaults to BALANCED`() {
         assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.DEFAULT)
         assertEquals(GovernorDegradationPriority.BALANCED, GovernorDegradationPriority.byKey("balanced"))
@@ -135,7 +168,7 @@ class RenderTierPolicyCrowdBudgetTest {
     }
 
     @Test
-    fun `PROTECT_AVATARS lowers active world geometry share floor to 0_15 while keeping zero floor at zero`() {
+    fun `PROTECT_AVATARS lowers and PROTECT_WORLD raises active world geometry share floor while keeping zero floor at zero`() {
         val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         assertEquals(
             0f,
@@ -146,21 +179,30 @@ class RenderTierPolicyCrowdBudgetTest {
             1e-6f,
         )
         assertEquals(
-            RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE,
+            0f,
             standard.resolveEffectiveMinWorldGeometryShare(
-                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
-                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
-            ),
-            1e-6f,
-        )
-        assertEquals(
-            RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
-            standard.resolveEffectiveMinWorldGeometryShare(
-                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                floorShare = 0f,
                 degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
             ),
             1e-6f,
         )
+        val protectAvatarsShare = standard.resolveEffectiveMinWorldGeometryShare(
+            floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val balancedShare = standard.resolveEffectiveMinWorldGeometryShare(
+            floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectWorldShare = standard.resolveEffectiveMinWorldGeometryShare(
+            floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertEquals(RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE, protectAvatarsShare, 1e-6f)
+        assertEquals(RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE, balancedShare, 1e-6f)
+        assertEquals(RenderTierPolicy.PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE, protectWorldShare, 1e-6f)
+        assertTrue(protectWorldShare > balancedShare)
+        assertTrue(balancedShare > protectAvatarsShare)
 
         val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
         assertEquals(
@@ -176,6 +218,14 @@ class RenderTierPolicyCrowdBudgetTest {
             constrained.resolveEffectiveMinWorldGeometryShare(
                 floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
                 degradationPriority = GovernorDegradationPriority.BALANCED,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            RenderTierPolicy.PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE,
+            constrained.resolveEffectiveMinWorldGeometryShare(
+                floorShare = RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
             ),
             1e-6f,
         )

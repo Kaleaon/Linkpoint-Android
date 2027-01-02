@@ -821,7 +821,11 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 crossingResult.completedCrossingCount >= cycle,
                             )
                             markStage("crossing-cycle-$cycle-settled")
-                            if (!useGles) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                )
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament before enabling the next neighbour simulator so SwiftShader
                                 // never retains two regions' worth of native allocations simultaneously.
@@ -851,7 +855,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 baseDeviceTier = app.deviceTier,
                             )
                             markStage("teleport-cycle-$cycle-settled")
-                            if (!useGles && localGrid != null) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                ) &&
+                                localGrid != null
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament after settling in the target region so SwiftShader never
                                 // retains departed regions' native allocations across 10+ teleports,

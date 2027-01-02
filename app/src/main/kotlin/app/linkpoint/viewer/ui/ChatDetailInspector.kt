@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,8 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.isLocalGroupModerator
 import app.linkpoint.core.offerTeleportResult
@@ -71,6 +75,9 @@ internal fun ChatDetailInspector(
     val groupRosters by host.session.groupSessionRosters.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val selfId = host.session.selfId
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
     val thread = selectionState.selectedChatThread
     var pendingMuteTargetIds by remember(thread) { mutableStateOf<Set<UUID>>(emptySet()) }
     var pendingTeleportPrompt by remember(thread) { mutableStateOf<PendingTeleportPrompt?>(null) }
@@ -102,10 +109,19 @@ internal fun ChatDetailInspector(
 
     val threadTitle = when (thread) {
         ChatDetailSelection.Local -> stringResource(R.string.inbound_share_dest_local_chat)
+
         ChatDetailSelection.ImList -> stringResource(R.string.chat_im_inbox_heading)
+
         ChatDetailSelection.GroupList -> stringResource(R.string.inbound_share_dest_group_chat)
-        is ChatDetailSelection.Im -> thread.peerName.ifBlank { "—" }
-        is ChatDetailSelection.Conference -> thread.name.ifBlank { "—" }
+
+        is ChatDetailSelection.Im -> privacy.redactResidentName(
+            rawName = thread.peerName,
+            avatarId = thread.peerId,
+            fallback = redactedResidentLabel,
+        )
+
+        is ChatDetailSelection.Conference -> privacy.redactConferenceTitle(thread.name)
+
         is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
     }
 
@@ -132,7 +148,10 @@ internal fun ChatDetailInspector(
                 )
                 DetailMetadataRow(
                     label = stringResource(R.string.split_detail_label_region),
-                    value = region?.name ?: "—",
+                    value = privacy.redactRegionName(
+                        rawRegionName = region?.name,
+                        hiddenFallback = hiddenLocationLabel,
+                    ),
                 )
                 DetailMetadataRow(
                     label = stringResource(R.string.inventory_share_tab_nearby),
@@ -167,85 +186,14 @@ internal fun ChatDetailInspector(
                 showEmpty = groups.isEmpty(),
             )
 
-            ChatDetailSelection.Local -> {
-                val recentSpeakerNames = remember(chat) {
-                    chat
-                        .asSequence()
-                        .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM }
-                        .map { it.fromName.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinct()
-                        .take(5)
-                        .toList()
-                }
-                val nearbyPreview = remember(nearby) { nearby.sortedBy { it.distance }.take(5) }
-                ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
-                    val cs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        DetailMetadataRow(
-                            label = stringResource(R.string.transactions_receipt_label_status),
-                            value = stringResource(
-                                if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
-                            ),
-                        )
-                        DetailMetadataRow(
-                            label = stringResource(R.string.chat_conference_roster),
-                            value = LocaleFormatters.formatInteger(maxOf(nearby.size, recentSpeakerNames.size)),
-                        )
-                        if (nearbyPreview.isNotEmpty()) {
-                            ThemedHorizontalDivider()
-                            nearbyPreview.forEach { avatar ->
-                                val avatarName = avatar.name.orEmpty().ifBlank { "—" }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = avatarName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = avatar.distance?.let { LocaleFormatters.formatMeters(it.toFloat()) } ?: "—",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    ThemedButton(
-                                        onClick = { host.openProfile(avatar.id, avatarName) },
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("detail_chat_nearby_profile_${avatar.id}"),
-                                    ) {
-                                        Text(stringResource(R.string.social_people_profile))
-                                    }
-                                }
-                            }
-                        } else if (recentSpeakerNames.isNotEmpty()) {
-                            ThemedHorizontalDivider()
-                            recentSpeakerNames.forEach { speakerName ->
-                                Text(
-                                    text = speakerName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            ChatDetailSelection.Local -> ChatDetailLocalContextCard(
+                chat = chat,
+                nearby = nearby,
+                isConnected = isConnected,
+                privacy = privacy,
+                redactedResidentLabel = redactedResidentLabel,
+                onOpenProfile = host::openProfile,
+            )
 
             is ChatDetailSelection.Im -> {
                 val peerFriend = remember(friends, thread.peerId) {
@@ -256,7 +204,16 @@ internal fun ChatDetailInspector(
                 }
                 val peerOnline = (peerFriend?.online == true) || nearbyPeer != null
                 val peerMuted = thread.peerId in mutedIds
-                val peerDisplayName = thread.peerName.ifBlank { peerFriend?.name ?: nearbyPeer?.name ?: "—" }
+                val rawPeerDisplayName = thread.peerName.ifBlank { peerFriend?.name ?: nearbyPeer?.name ?: "—" }
+                val peerDisplayName = privacy.redactResidentName(
+                    rawName = rawPeerDisplayName,
+                    avatarId = thread.peerId,
+                    fallback = redactedResidentLabel,
+                )
+                val peerDistanceText = privacy.redactDistanceMeters(
+                    distanceMeters = nearbyPeer?.distance?.toFloat(),
+                    formatMeters = LocaleFormatters::formatMeters,
+                )
                 ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -270,7 +227,7 @@ internal fun ChatDetailInspector(
                         )
                         DetailMetadataRow(
                             label = stringResource(R.string.inventory_share_tab_nearby),
-                            value = nearbyPeer?.distance?.let { LocaleFormatters.formatMeters(it.toFloat()) } ?: "—",
+                            value = peerDistanceText,
                         )
                         if (peerMuted) {
                             ThemedStatusBadge(
@@ -282,18 +239,20 @@ internal fun ChatDetailInspector(
                         ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            ThemedButton(
-                                onClick = { host.openProfile(thread.peerId, peerDisplayName) },
-                                variant = ThemedButtonVariant.PRIMARY,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("detail_chat_action_profile"),
-                            ) {
-                                Text(stringResource(R.string.social_people_profile))
+                            if (privacy.canOpenProfile(thread.peerId)) {
+                                ThemedButton(
+                                    onClick = { host.openProfile(thread.peerId, peerDisplayName) },
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("detail_chat_action_profile"),
+                                ) {
+                                    Text(stringResource(R.string.social_people_profile))
+                                }
                             }
                             ThemedButton(
                                 onClick = {
-                                    togglePersonalMute(thread.peerId, peerDisplayName, peerMuted)
+                                    togglePersonalMute(thread.peerId, rawPeerDisplayName, peerMuted)
                                 },
                                 enabled = isConnected && thread.peerId !in pendingMuteTargetIds,
                                 variant = ThemedButtonVariant.TONAL,
@@ -345,182 +304,196 @@ internal fun ChatDetailInspector(
                         liveRoster = liveRoster,
                     )
                 }
-                GroupRosterStateCollector(
-                    lines = groupLines,
-                    friendsFlow = host.session.friends,
-                    nearbyFlow = host.visibleNearby,
-                    contactsFlow = host.contacts,
-                    mutedIds = mutedIds,
-                    selfId = selfId,
-                    liveParticipants = liveRoster,
-                    knownNamesFlow = host.session.knownNames,
-                    groupId = thread.groupId,
-                    groupMembersFlow = host.session.groupMembers,
-                    voiceParticipantsFlow = host.session.voice.participants,
-                    isSpatialVoiceFlow = host.session.voice.isSpatialChannel,
-                ) { rosterParticipants ->
-                    val moderatorCount = rosterParticipants.count { it.isModerator }
-                    val mutedCount = rosterParticipants.count { it.isTextMuted || it.isVoiceMuted || it.isBlocked }
-                    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
-                        val cs = MaterialTheme.colorScheme
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.social_chat_group_roster),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.testTag("detail_chat_group_roster_section"),
-                            )
-                            DetailMetadataRow(
-                                label = stringResource(R.string.chat_conference_roster),
-                                value = LocaleFormatters.formatInteger(rosterParticipants.size),
-                            )
-                            DetailMetadataRow(
-                                label = stringResource(R.string.social_chat_group_roster_filter_moderators),
-                                value = LocaleFormatters.formatInteger(moderatorCount),
-                            )
-                            DetailMetadataRow(
-                                label = stringResource(R.string.social_chat_group_roster_filter_muted),
-                                value = LocaleFormatters.formatInteger(mutedCount),
-                            )
-                            ThemedHorizontalDivider()
-                            if (rosterParticipants.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.social_chat_group_roster_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            } else {
-                                rosterParticipants.take(6).forEach { participant ->
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = participant.name.ifBlank { "—" },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = cs.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
+                val rawRosterDisplayPolicy = remember(privacy.displayPrivacyPolicy) {
+                    privacy.displayPrivacyPolicy.copy(hideNames = false)
+                }
+                CompositionLocalProvider(LocalDisplayPrivacyPolicy provides rawRosterDisplayPolicy) {
+                    GroupRosterStateCollector(
+                        lines = groupLines,
+                        friendsFlow = host.session.friends,
+                        nearbyFlow = host.visibleNearby,
+                        contactsFlow = host.contacts,
+                        mutedIds = mutedIds,
+                        selfId = selfId,
+                        liveParticipants = liveRoster,
+                        knownNamesFlow = host.session.knownNames,
+                        groupId = thread.groupId,
+                        groupMembersFlow = host.session.groupMembers,
+                        voiceParticipantsFlow = host.session.voice.participants,
+                        isSpatialVoiceFlow = host.session.voice.isSpatialChannel,
+                    ) { rosterParticipants ->
+                        CompositionLocalProvider(LocalDisplayPrivacyPolicy provides privacy.displayPrivacyPolicy) {
+                            val moderatorCount = rosterParticipants.count { it.isModerator }
+                            val mutedCount = rosterParticipants.count { it.isTextMuted || it.isVoiceMuted || it.isBlocked }
+                            ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+                                val cs = MaterialTheme.colorScheme
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.social_chat_group_roster),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.testTag("detail_chat_group_roster_section"),
+                                    )
+                                    DetailMetadataRow(
+                                        label = stringResource(R.string.chat_conference_roster),
+                                        value = LocaleFormatters.formatInteger(rosterParticipants.size),
+                                    )
+                                    DetailMetadataRow(
+                                        label = stringResource(R.string.social_chat_group_roster_filter_moderators),
+                                        value = LocaleFormatters.formatInteger(moderatorCount),
+                                    )
+                                    DetailMetadataRow(
+                                        label = stringResource(R.string.social_chat_group_roster_filter_muted),
+                                        value = LocaleFormatters.formatInteger(mutedCount),
+                                    )
+                                    ThemedHorizontalDivider()
+                                    if (rosterParticipants.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.social_chat_group_roster_empty),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        rosterParticipants.take(6).forEach { participant ->
+                                            val displayParticipantName = privacy.redactResidentName(
+                                                rawName = participant.name,
+                                                avatarId = participant.id,
+                                                fallback = redactedResidentLabel,
                                             )
-                                            if (participant.isModerator) {
-                                                ThemedStatusBadge(
-                                                    label = stringResource(R.string.social_chat_group_roster_status_moderator),
-                                                    tone = StatusBadgeTone.PRIMARY,
-                                                )
-                                            }
-                                            if (participant.isTextMuted || participant.isVoiceMuted) {
-                                                ThemedStatusBadge(
-                                                    label = stringResource(
-                                                        if (participant.isTextMuted) {
-                                                            R.string.social_chat_group_roster_status_text_muted
-                                                        } else {
-                                                            R.string.social_chat_group_roster_status_voice_muted
-                                                        },
-                                                    ),
-                                                    tone = StatusBadgeTone.WARNING,
-                                                )
-                                            }
-                                        }
-                                        if (!participant.isSelf) {
-                                            ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
-                                                ThemedButton(
-                                                    onClick = { host.openProfile(participant.id, participant.name) },
-                                                    variant = ThemedButtonVariant.TONAL,
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                        .testTag("detail_chat_group_profile_${participant.id}"),
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Text(stringResource(R.string.social_people_profile))
-                                                }
-                                                if (canModerate) {
-                                                    val isModerationPending = participant.id in pendingModerationIds
-                                                    ThemedButton(
-                                                        onClick = {
-                                                            if (!isConnected || isModerationPending) return@ThemedButton
-                                                            pendingModerationIds = pendingModerationIds + participant.id
-                                                            scope.launch {
-                                                                try {
-                                                                    val result = host.session.setGroupParticipantMute(
-                                                                        groupId = thread.groupId,
-                                                                        targetAgentId = participant.id,
-                                                                        muteText = !participant.isTextMuted,
-                                                                        muteVoice = participant.isVoiceMuted,
-                                                                    )
-                                                                    if (!result.ok) {
-                                                                        result.diagnosticDetail?.let { detail ->
-                                                                            val _ = Log.w(
-                                                                                "GroupModeration",
-                                                                                "Group mute rejected by simulator: $detail",
-                                                                            )
-                                                                        }
-                                                                        actionCoordinator.showError(
-                                                                            result.failureReason?.formatLocalized(context)
-                                                                                ?: moderationFallbackError,
-                                                                        )
-                                                                    }
-                                                                } catch (e: CancellationException) {
-                                                                    throw e
-                                                                } catch (e: Exception) {
-                                                                    actionCoordinator.showError(
-                                                                        e.toUserFacingError(
-                                                                            context,
-                                                                            fallbackResId = FeatureSocialR.string.social_chat_group_roster_moderation_failed,
-                                                                        ),
-                                                                    )
-                                                                } finally {
-                                                                    pendingModerationIds = pendingModerationIds - participant.id
-                                                                }
-                                                            }
-                                                        },
-                                                        enabled = isConnected && !isModerationPending,
-                                                        variant = ThemedButtonVariant.TONAL,
-                                                        modifier = Modifier
-                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                            .testTag("detail_chat_group_mute_${participant.id}"),
-                                                    ) {
-                                                        Text(
-                                                            stringResource(
-                                                                if (participant.isTextMuted) {
-                                                                    R.string.group_mute_option_unmute
-                                                                } else {
-                                                                    R.string.group_mute_chip_label
-                                                                },
-                                                            ),
+                                                    Text(
+                                                        text = displayParticipantName,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    if (participant.isModerator) {
+                                                        ThemedStatusBadge(
+                                                            label = stringResource(R.string.social_chat_group_roster_status_moderator),
+                                                            tone = StatusBadgeTone.PRIMARY,
                                                         )
                                                     }
-                                                } else {
-                                                    ThemedButton(
-                                                        onClick = {
-                                                            togglePersonalMute(
-                                                                participant.id,
-                                                                participant.name,
-                                                                participant.isBlocked,
-                                                            )
-                                                        },
-                                                        enabled = isConnected && participant.id !in pendingMuteTargetIds,
-                                                        variant = ThemedButtonVariant.TONAL,
-                                                        modifier = Modifier
-                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                            .testTag("detail_chat_group_block_${participant.id}"),
-                                                    ) {
-                                                        Text(
-                                                            stringResource(
-                                                                if (participant.isBlocked) {
-                                                                    R.string.chat_action_unblock
+                                                    if (participant.isTextMuted || participant.isVoiceMuted) {
+                                                        ThemedStatusBadge(
+                                                            label = stringResource(
+                                                                if (participant.isTextMuted) {
+                                                                    R.string.social_chat_group_roster_status_text_muted
                                                                 } else {
-                                                                    R.string.chat_action_block
+                                                                    R.string.social_chat_group_roster_status_voice_muted
                                                                 },
                                                             ),
+                                                            tone = StatusBadgeTone.WARNING,
                                                         )
+                                                    }
+                                                }
+                                                if (!participant.isSelf) {
+                                                    ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                                                        if (privacy.canOpenProfile(participant.id)) {
+                                                            ThemedButton(
+                                                                onClick = { host.openProfile(participant.id, displayParticipantName) },
+                                                                variant = ThemedButtonVariant.TONAL,
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTag("detail_chat_group_profile_${participant.id}"),
+                                                            ) {
+                                                                Text(stringResource(R.string.social_people_profile))
+                                                            }
+                                                        }
+                                                        if (canModerate) {
+                                                            val isModerationPending = participant.id in pendingModerationIds
+                                                            ThemedButton(
+                                                                onClick = {
+                                                                    if (!isConnected || isModerationPending) return@ThemedButton
+                                                                    pendingModerationIds = pendingModerationIds + participant.id
+                                                                    scope.launch {
+                                                                        try {
+                                                                            val result = host.session.setGroupParticipantMute(
+                                                                                groupId = thread.groupId,
+                                                                                targetAgentId = participant.id,
+                                                                                muteText = !participant.isTextMuted,
+                                                                                muteVoice = participant.isVoiceMuted,
+                                                                            )
+                                                                            if (!result.ok) {
+                                                                                result.diagnosticDetail?.let { detail ->
+                                                                                    val _ = Log.w(
+                                                                                        "GroupModeration",
+                                                                                        "Group mute rejected by simulator: $detail",
+                                                                                    )
+                                                                                }
+                                                                                actionCoordinator.showError(
+                                                                                    result.failureReason?.formatLocalized(context)
+                                                                                        ?: moderationFallbackError,
+                                                                                )
+                                                                            }
+                                                                        } catch (e: CancellationException) {
+                                                                            throw e
+                                                                        } catch (e: Exception) {
+                                                                            actionCoordinator.showError(
+                                                                                e.toUserFacingError(
+                                                                                    context,
+                                                                                    fallbackResId = FeatureSocialR.string.social_chat_group_roster_moderation_failed,
+                                                                                ),
+                                                                            )
+                                                                        } finally {
+                                                                            pendingModerationIds = pendingModerationIds - participant.id
+                                                                        }
+                                                                    }
+                                                                },
+                                                                enabled = isConnected && !isModerationPending,
+                                                                variant = ThemedButtonVariant.TONAL,
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTag("detail_chat_group_mute_${participant.id}"),
+                                                            ) {
+                                                                Text(
+                                                                    stringResource(
+                                                                        if (participant.isTextMuted) {
+                                                                            R.string.group_mute_option_unmute
+                                                                        } else {
+                                                                            R.string.group_mute_chip_label
+                                                                        },
+                                                                    ),
+                                                                )
+                                                            }
+                                                        } else {
+                                                            ThemedButton(
+                                                                onClick = {
+                                                                    togglePersonalMute(
+                                                                        participant.id,
+                                                                        participant.name,
+                                                                        participant.isBlocked,
+                                                                    )
+                                                                },
+                                                                enabled = isConnected && participant.id !in pendingMuteTargetIds,
+                                                                variant = ThemedButtonVariant.TONAL,
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTag("detail_chat_group_block_${participant.id}"),
+                                                            ) {
+                                                                Text(
+                                                                    stringResource(
+                                                                        if (participant.isBlocked) {
+                                                                            R.string.chat_action_unblock
+                                                                        } else {
+                                                                            R.string.chat_action_block
+                                                                        },
+                                                                    ),
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -533,90 +506,19 @@ internal fun ChatDetailInspector(
                 }
             }
 
-            is ChatDetailSelection.Conference -> {
-                val conferenceLines = remember(conferenceChat, thread.sessionId) {
+            is ChatDetailSelection.Conference -> ChatDetailConferenceContextCard(
+                conferenceLines = remember(conferenceChat, thread.sessionId) {
                     conferenceChat[thread.sessionId].orEmpty()
-                }
-                val participants = remember(conferenceLines, selfId) {
-                    conferenceLines
-                        .asSequence()
-                        .mapNotNull { entry ->
-                            val id = entry.fromId ?: return@mapNotNull null
-                            val name = entry.fromName.trim().ifEmpty { return@mapNotNull null }
-                            id to name
-                        }
-                        .distinctBy { it.first }
-                        .toList()
-                }
-                ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
-                    val cs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        DetailMetadataRow(
-                            label = stringResource(R.string.split_detail_label_type),
-                            value = stringResource(R.string.quick_reply_channel_conference_im),
-                        )
-                        DetailMetadataRow(
-                            label = stringResource(R.string.chat_conference_roster),
-                            value = LocaleFormatters.formatInteger(participants.size),
-                        )
-                        if (participants.isNotEmpty()) {
-                            ThemedHorizontalDivider()
-                            participants.take(6).forEach { (participantId, participantName) ->
-                                val isMuted = participantId in mutedIds
-                                val isSelf = selfId != null && participantId == selfId
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
-                                ) {
-                                    Text(
-                                        text = participantName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (!isSelf) {
-                                        ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
-                                            ThemedButton(
-                                                onClick = { host.openProfile(participantId, participantName) },
-                                                variant = ThemedButtonVariant.TONAL,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("detail_chat_conf_profile_$participantId"),
-                                            ) {
-                                                Text(stringResource(R.string.social_people_profile))
-                                            }
-                                            ThemedButton(
-                                                onClick = {
-                                                    togglePersonalMute(participantId, participantName, isMuted)
-                                                },
-                                                enabled = isConnected && participantId !in pendingMuteTargetIds,
-                                                variant = ThemedButtonVariant.TONAL,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("detail_chat_conf_mute_$participantId"),
-                                            ) {
-                                                Text(
-                                                    stringResource(
-                                                        if (isMuted) {
-                                                            R.string.group_mute_option_unmute
-                                                        } else {
-                                                            R.string.group_mute_chip_label
-                                                        },
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                selfId = selfId,
+                mutedIds = mutedIds,
+                pendingMuteTargetIds = pendingMuteTargetIds,
+                isConnected = isConnected,
+                privacy = privacy,
+                redactedResidentLabel = redactedResidentLabel,
+                onOpenProfile = host::openProfile,
+                onTogglePersonalMute = togglePersonalMute,
+            )
         }
     }
 
@@ -666,5 +568,205 @@ internal fun ChatDetailInspector(
             },
             onDismiss = { pendingTeleportPrompt = null },
         )
+    }
+}
+
+@Composable
+private fun ChatDetailLocalContextCard(
+    chat: List<ChatEntry>,
+    nearby: List<NearbyAvatar>,
+    isConnected: Boolean,
+    privacy: DetailInspectorPrivacyPolicy,
+    redactedResidentLabel: String,
+    onOpenProfile: (UUID, String) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val recentSpeakerNames = remember(chat, privacy, redactedResidentLabel) {
+        chat
+            .asSequence()
+            .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM }
+            .map { privacy.redactChatSpeaker(it, fallback = redactedResidentLabel) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(5)
+            .toList()
+    }
+    val nearbyPreview = remember(nearby) { nearby.sortedBy { it.distance }.take(5) }
+    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            DetailMetadataRow(
+                label = stringResource(R.string.transactions_receipt_label_status),
+                value = stringResource(
+                    if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
+                ),
+            )
+            DetailMetadataRow(
+                label = stringResource(R.string.chat_conference_roster),
+                value = LocaleFormatters.formatInteger(maxOf(nearby.size, recentSpeakerNames.size)),
+            )
+            if (nearbyPreview.isNotEmpty()) {
+                ThemedHorizontalDivider()
+                nearbyPreview.forEach { avatar ->
+                    val avatarName = privacy.redactResidentName(
+                        rawName = avatar.name,
+                        avatarId = avatar.id,
+                        fallback = redactedResidentLabel,
+                    )
+                    val distanceText = privacy.redactDistanceMeters(
+                        distanceMeters = avatar.distance?.toFloat(),
+                        formatMeters = LocaleFormatters::formatMeters,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = avatarName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = distanceText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (privacy.canOpenProfile(avatar.id)) {
+                            ThemedButton(
+                                onClick = { onOpenProfile(avatar.id, avatarName) },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("detail_chat_nearby_profile_${avatar.id}"),
+                            ) {
+                                Text(stringResource(R.string.social_people_profile))
+                            }
+                        }
+                    }
+                }
+            } else if (recentSpeakerNames.isNotEmpty()) {
+                ThemedHorizontalDivider()
+                recentSpeakerNames.forEach { speakerName ->
+                    Text(
+                        text = speakerName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatDetailConferenceContextCard(
+    conferenceLines: List<ConferenceChatEntry>,
+    selfId: UUID?,
+    mutedIds: Set<UUID>,
+    pendingMuteTargetIds: Set<UUID>,
+    isConnected: Boolean,
+    privacy: DetailInspectorPrivacyPolicy,
+    redactedResidentLabel: String,
+    onOpenProfile: (UUID, String) -> Unit,
+    onTogglePersonalMute: (UUID, String, Boolean) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val participants = remember(conferenceLines, selfId) {
+        conferenceLines
+            .asSequence()
+            .mapNotNull { entry ->
+                val id = entry.fromId ?: return@mapNotNull null
+                val name = entry.fromName.trim().ifEmpty { return@mapNotNull null }
+                id to name
+            }
+            .distinctBy { it.first }
+            .toList()
+    }
+    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            DetailMetadataRow(
+                label = stringResource(R.string.split_detail_label_type),
+                value = stringResource(R.string.quick_reply_channel_conference_im),
+            )
+            DetailMetadataRow(
+                label = stringResource(R.string.chat_conference_roster),
+                value = LocaleFormatters.formatInteger(participants.size),
+            )
+            if (participants.isNotEmpty()) {
+                ThemedHorizontalDivider()
+                participants.take(6).forEach { (participantId, participantName) ->
+                    val isMuted = participantId in mutedIds
+                    val isSelf = selfId != null && participantId == selfId
+                    val displayParticipantName = privacy.redactResidentName(
+                        rawName = participantName,
+                        avatarId = participantId,
+                        fallback = redactedResidentLabel,
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
+                    ) {
+                        Text(
+                            text = displayParticipantName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!isSelf) {
+                            ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
+                                if (privacy.canOpenProfile(participantId)) {
+                                    ThemedButton(
+                                        onClick = { onOpenProfile(participantId, displayParticipantName) },
+                                        variant = ThemedButtonVariant.TONAL,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("detail_chat_conf_profile_$participantId"),
+                                    ) {
+                                        Text(stringResource(R.string.social_people_profile))
+                                    }
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        onTogglePersonalMute(participantId, participantName, isMuted)
+                                    },
+                                    enabled = isConnected && participantId !in pendingMuteTargetIds,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("detail_chat_conf_mute_$participantId"),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isMuted) {
+                                                R.string.group_mute_option_unmute
+                                            } else {
+                                                R.string.group_mute_chip_label
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

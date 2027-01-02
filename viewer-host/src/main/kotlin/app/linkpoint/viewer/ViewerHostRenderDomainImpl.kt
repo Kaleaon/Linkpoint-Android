@@ -1080,7 +1080,15 @@ internal class ViewerHostRenderDomainImpl(
         with(host) {
             prefs.showRenderStats = enabled
             showRenderStats.value = enabled
-            _hudClusterVisibility.update { it.copy(showRenderStats = enabled) }
+            if (enabled && !_hudClusterVisibility.value.performanceOverlaysMasterVisible) {
+                prefs.hudShowPerformanceOverlays = true
+            }
+            _hudClusterVisibility.update {
+                it.copy(
+                    showRenderStats = enabled,
+                    performanceOverlaysMasterVisible = if (enabled) true else it.performanceOverlaysMasterVisible,
+                )
+            }
             bugReporter.recordBreadcrumb("settings", "Render stats HUD ${if (enabled) "shown" else "hidden"}")
         }
     }

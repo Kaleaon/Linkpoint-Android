@@ -170,9 +170,11 @@ internal fun WorldHudRestoreControls(
     onToggleQuickPrefs: () -> Unit,
     onRestoreAllHud: () -> Unit,
     minSize: Dp = 48.dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
-    val effectiveMinSize = minSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val effectiveMinSize = maxOf(minSize, computeScaledTouchTargetDp(scale = clampedScale))
     val quickPrefsRestoreCd = stringResource(R.string.world_hud_quick_prefs_restore_cd)
     val restoreHudCd = stringResource(R.string.world_hud_restore_chip_cd)
     ThemedHudIconButton(
@@ -195,6 +197,7 @@ internal fun WorldHudRestoreControls(
         icon = LinkpointIcons.Action.VisibilityOn,
         active = true,
         accent = cs.primary,
+        scale = clampedScale,
         onClick = onRestoreAllHud,
         modifier = Modifier
             .defaultMinSize(minWidth = effectiveMinSize, minHeight = effectiveMinSize)
