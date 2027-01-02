@@ -1319,6 +1319,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun worldTouchCockpitAndLoupeClearOrbitalHudChromeInLandscape() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         lateinit var hostView: View
         var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
         var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
@@ -1546,6 +1547,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun worldTouchCockpitAndLoupeClearLiquidGlassChromeInLandscape() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         lateinit var hostView: View
         var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
         var measuredTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
@@ -5549,6 +5551,202 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 railBounds.bottom.value <= 360f - navBottomDp - expectedPanelGapDp + 1f,
         )
         val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertIsDisplayed()
+    }
+
+    @Test
+    fun wideLiquidGlassErrorBannerSuspendsCanopyClearanceAndClearsZenToggle() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        try {
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var reportedTopInsetDp by mutableStateOf(0.dp)
+            var measuredTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
+            var reportedTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        LocalShellTopCenterClearanceReporter provides { reportedTopCenterClearance = it },
+                    ) {
+                        LiquidGlassShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.LIQUID_GLASS,
+                            ),
+                        ) {
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                            measuredTopCenterClearance = LocalShellTopCenterClearance.current
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .worldHudOverlayInsetPadding(overlayInsets),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp)
+                                        .testTag("world_zen_toggle"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Wide Liquid Glass must report non-zero full-width top inset while error banner is active ($measuredTopOverlayInsetDp)",
+                measuredTopOverlayInsetDp > 0.dp,
+            )
+            assertEquals(measuredTopOverlayInsetDp.value, reportedTopInsetDp.value, 0.5f)
+            assertEquals(ShellTopCenterClearance.Zero, measuredTopCenterClearance)
+            assertEquals(ShellTopCenterClearance.Zero, reportedTopCenterClearance)
+            assertTrue(
+                "world_zen_toggle ($zenToggleBounds) must not overlap error_recovery_banner ($bannerBounds)",
+                !intersects(zenToggleBounds, bannerBounds) &&
+                    zenToggleBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            assertEquals(0f, measuredTopOverlayInsetDp.value, 0.5f)
+            assertEquals(0f, reportedTopInsetDp.value, 0.5f)
+            assertTrue(
+                "Wide Liquid Glass must restore active top-center clearance after error banner dismisses ($measuredTopCenterClearance)",
+                measuredTopCenterClearance.isActive,
+            )
+            assertEquals(measuredTopCenterClearance, reportedTopCenterClearance)
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        }
+    }
+
+    @Test
+    fun wideOrbitalErrorBannerSuspendsCanopyClearanceAndClearsZenToggle() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        try {
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var reportedTopInsetDp by mutableStateOf(0.dp)
+            var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+            var reportedTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        LocalShellTopLeadingClearanceReporter provides { reportedTopLeadingClearance = it },
+                    ) {
+                        OrbitalHudShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                            measuredTopLeadingClearance = LocalShellTopLeadingClearance.current
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .worldHudOverlayInsetPadding(overlayInsets),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp)
+                                        .testTag("world_zen_toggle"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Wide Orbital must report non-zero full-width top inset while error banner is active ($measuredTopOverlayInsetDp)",
+                measuredTopOverlayInsetDp > 0.dp,
+            )
+            assertEquals(measuredTopOverlayInsetDp.value, reportedTopInsetDp.value, 0.5f)
+            assertEquals(ShellTopLeadingClearance.Zero, measuredTopLeadingClearance)
+            assertEquals(ShellTopLeadingClearance.Zero, reportedTopLeadingClearance)
+            assertTrue(
+                "world_zen_toggle ($zenToggleBounds) must not overlap error_recovery_banner ($bannerBounds)",
+                !intersects(zenToggleBounds, bannerBounds) &&
+                    zenToggleBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            assertEquals(0f, measuredTopOverlayInsetDp.value, 0.5f)
+            assertEquals(0f, reportedTopInsetDp.value, 0.5f)
+            assertTrue(
+                "Wide Orbital must restore active top-leading clearance after error banner dismisses ($measuredTopLeadingClearance)",
+                measuredTopLeadingClearance.isActive,
+            )
+            assertEquals(measuredTopLeadingClearance, reportedTopLeadingClearance)
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        }
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

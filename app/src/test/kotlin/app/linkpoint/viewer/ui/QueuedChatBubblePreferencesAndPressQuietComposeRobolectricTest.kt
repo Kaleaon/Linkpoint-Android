@@ -38,7 +38,9 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -63,11 +65,14 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
+    private val artDecoPack by lazy { LayoutPacks.byKey("art_deco") }
+    private val swissPack by lazy { LayoutPacks.SWISS }
     private val pipBoyPack by lazy { LayoutPacks.PIP_BOY }
     private val terminalPack by lazy { LayoutPacks.byKey("terminal") }
     private val nonPressPack by lazy {
         LayoutPacks.ALL.first {
             it.look.card != CardStyle.QUIET &&
+                it.look.card != CardStyle.RULE &&
                 it.navChrome != NavChrome.PIP_BOY &&
                 it.navChrome != NavChrome.BOTTOM_TERMINAL
         }
@@ -537,5 +542,121 @@ class QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest {
             bubbleBorder = extra.warn.copy(alpha = 0.50f),
         )
         assertNotNull("Bottom terminal queued row should resolve contrast-verified border", terminalStyle.border)
+    }
+
+    @Test
+    fun ruledPacksQueuedRowStyleUsesTransparentGroundAndContrastSafeTopHairlineAcrossAllPalettesHighContrastAndStates() {
+        val rulePacks = listOf(artDecoPack, swissPack)
+        for (pack in rulePacks) {
+            for (highContrast in listOf(false, true)) {
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertEquals("${pack.key}/${palette.key}: expected CardStyle.RULE", CardStyle.RULE, look.look.card)
+
+                    for (status in QueuedChatStatus.entries) {
+                        val isFailed = status == QueuedChatStatus.FAILED
+                        val rawAccent = if (isFailed) cs.error else extra.warn
+                        val bubbleBg = if (isFailed) {
+                            cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast)
+                        } else {
+                            cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f, highContrast = highContrast)
+                        }
+                        val style = resolveQueuedChatRowSurfaceStyle(
+                            look = look,
+                            colorScheme = cs,
+                            rawAccentColor = rawAccent,
+                            bubbleBg = bubbleBg,
+                            bubbleBorder = rawAccent.copy(alpha = 0.50f),
+                        )
+                        val ctx = "${pack.key}/${palette.key}/hc=$highContrast/$status"
+
+                        val expectedContainer = if (highContrast) cs.surface.copy(alpha = 1f) else Color.Transparent
+                        assertEquals("$ctx: containerColor", expectedContainer, style.containerColor)
+                        assertEquals("$ctx: containerColor matches look.cardSurface", look.cardSurface, style.containerColor)
+                        assertNull("$ctx: border must be null", style.border)
+                        assertEquals("$ctx: borderColor must preserve semantic accent", rawAccent, style.borderColor)
+                        assertTrue("$ctx: useDefaultBorder must be true for top hairline routing", style.useDefaultBorder)
+                        assertEquals("$ctx: bottomRuleWidth", 0.dp, style.bottomRuleWidth)
+                        assertEquals("$ctx: startAccentBarWidth", 0.dp, style.startAccentBarWidth)
+
+                        val ruleStyle = resolveThemedSurfaceRuleStyle(
+                            look = look,
+                            role = ThemedSurfaceRole.CARD,
+                            useDefaultBorder = style.useDefaultBorder,
+                            border = style.border,
+                            borderColor = style.borderColor,
+                            containerColor = style.containerColor,
+                            colorScheme = cs,
+                        )
+                        assertEquals("$ctx: topRuleWidth", look.cardTopRuleWidth, ruleStyle.topRuleWidth)
+                        assertTrue("$ctx: topRuleWidth must be >= 1.dp", ruleStyle.topRuleWidth >= 1.dp)
+                        assertEquals("$ctx: bottomRuleWidth", 0.dp, ruleStyle.bottomRuleWidth)
+                        assertTrue(
+                            "$ctx: top hairline contrast must be >= ${look.chromeFloor}",
+                            ColorContrast.contrastRatio(ruleStyle.ruleColor, look.cardContrastSurface) >= look.chromeFloor,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun assertRuledPackQueuedChatBubbleRendersFullWidthAndRespectsCancelTouchTarget(
+        pack: app.linkpoint.viewer.theme.LayoutPack,
+    ) {
+        val pending = sampleQueuedMessage(clientId = "${pack.key}_p1", text = "Pending ruled message", status = QueuedChatStatus.PENDING)
+        val sending = sampleQueuedMessage(clientId = "${pack.key}_s1", text = "Sending ruled message", status = QueuedChatStatus.SENDING)
+        val failed = sampleQueuedMessage(clientId = "${pack.key}_f1", text = "Failed ruled message", status = QueuedChatStatus.FAILED)
+        val cancelledIds = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                TranscriptList(
+                    messages = emptyList(),
+                    emptyMessage = "Empty",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "test_row_",
+                    queuedMessages = listOf(pending, sending, failed),
+                    onCancelQueued = { cancelledIds += it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        for (id in listOf("${pack.key}_p1", "${pack.key}_s1", "${pack.key}_f1")) {
+            val rowBounds = composeRule.onNodeWithTag("chat_queued_row_$id", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val surfaceBounds = composeRule.onNodeWithTag("chat_queued_surface_$id", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} ruled queued surface ($id) width (${surfaceBounds.width}) should match row width (${rowBounds.width})",
+                abs(surfaceBounds.width.value - rowBounds.width.value) <= 2f,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("chat_queued_cancel_${pack.key}_p1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        val _ = composeRule.onNodeWithTag("chat_queued_cancel_${pack.key}_f1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithTag("chat_queued_cancel_${pack.key}_s1").assertDoesNotExist()
+        assertEquals(listOf("${pack.key}_p1", "${pack.key}_f1"), cancelledIds)
+    }
+
+    @Test
+    fun artDecoRuledQueuedChatBubbleRendersFullWidthAndRespectsCancelTouchTargetAndSendingState() {
+        assertRuledPackQueuedChatBubbleRendersFullWidthAndRespectsCancelTouchTarget(artDecoPack)
+    }
+
+    @Test
+    fun swissRuledQueuedChatBubbleRendersFullWidthAndRespectsCancelTouchTargetAndSendingState() {
+        assertRuledPackQueuedChatBubbleRendersFullWidthAndRespectsCancelTouchTarget(swissPack)
     }
 }

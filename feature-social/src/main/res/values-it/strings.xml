@@ -954,9 +954,9 @@
     <string name="venue_profile_avatar_budgets_draw">Distanza %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">Dettaglio %1$sx</string>
     <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
-        <item quantity="one">Max %1$d avatar</item>
-        <item quantity="many">Max %1$d avatar</item>
-        <item quantity="other">Max %1$d avatar</item>
+        <item quantity="one">Max %1$d avatar completo</item>
+        <item quantity="many">Max %1$d avatar completi</item>
+        <item quantity="other">Max %1$d avatar completi</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatar illimitati</string>
     <string name="venue_profile_avatar_budgets_pbr">Materiale PBR %1$s</string>
