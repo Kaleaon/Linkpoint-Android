@@ -602,6 +602,7 @@
     <string name="inventory_bulk_past_moved">Перемещено</string>
     <string name="inventory_bulk_past_permissions">Обновлено</string>
     <string name="inventory_bulk_past_restored">Восстановлено</string>
+    <string name="inventory_bulk_past_rezzed">Размещено</string>
     <string name="inventory_bulk_past_shared">Отправлено</string>
     <string name="inventory_bulk_past_trashed">Перемещено в Корзину</string>
     <string name="inventory_bulk_past_worn">Надето/добавлено</string>
@@ -679,6 +680,7 @@
     <string name="inventory_bulk_verb_permissions">Обновление прав</string>
     <string name="inventory_bulk_verb_purging">Безвозвратное удаление</string>
     <string name="inventory_bulk_verb_restoring">Восстановление</string>
+    <string name="inventory_bulk_verb_rezzing">Размещение</string>
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>

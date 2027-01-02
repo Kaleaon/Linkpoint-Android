@@ -533,6 +533,7 @@
     <string name="inventory_bulk_past_moved">移動する</string>
     <string name="inventory_bulk_past_permissions">更新済み</string>
     <string name="inventory_bulk_past_restored">復元しました</string>
+    <string name="inventory_bulk_past_rezzed">配置しました</string>
     <string name="inventory_bulk_past_shared">シェアリング</string>
     <string name="inventory_bulk_past_trashed">ゴミ箱に移動</string>
     <string name="inventory_bulk_past_worn">ウエア/追加</string>
@@ -589,6 +590,7 @@
     <string name="inventory_bulk_verb_permissions">権限を更新中</string>
     <string name="inventory_bulk_verb_purging">完全に削除中</string>
     <string name="inventory_bulk_verb_restoring">復元中</string>
+    <string name="inventory_bulk_verb_rezzing">配置中</string>
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">着用 / 追加</string>

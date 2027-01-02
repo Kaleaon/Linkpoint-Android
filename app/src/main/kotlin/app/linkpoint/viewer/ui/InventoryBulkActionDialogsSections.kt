@@ -46,11 +46,13 @@ internal class InventoryBulkDialogsContext(
     val bulkVerbPurging: String,
     val bulkVerbSharing: String,
     val bulkVerbRestoring: String,
+    val bulkVerbRezzing: String = "Rezzing",
     val bulkPastMoved: String,
     val bulkPastTrashed: String,
     val bulkPastDeleted: String,
     val bulkPastShared: String,
     val bulkPastRestored: String,
+    val bulkPastRezzed: String = "Rezzed",
     val runMutation: ((String, suspend () -> Unit) -> Job?)? = null,
     val runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     val runReversibleBulkOperation: (
@@ -102,26 +104,16 @@ internal fun InventoryNoCopyRestoreGuardDialog(dialogs: InventoryBulkDialogsCont
                                             ?: ctx.getString(R.string.world_drop_rezzed_in_world, single.name)
                                     }
                                 } else {
-                                    var rezzedCount = 0
-                                    var lastError: String? = null
-                                    for (item in requestedItems) {
-                                        when (val res = host.session.rezInventoryItemResult(item)) {
-                                            is app.linkpoint.core.model.OutfitActionResult.Success -> rezzedCount++
-
-                                            else -> {
-                                                if (lastError == null) {
-                                                    lastError = InventoryActionLogic.formatOutfitActionResult(ctx, res) { "" }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    outfitNotice = if (rezzedCount > 0) {
-                                        ctx.getString(
-                                            R.string.world_drop_rezzed_in_world,
-                                            if (rezzedCount == 1) requestedItems.first().name else "$rezzedCount",
+                                    runBulkOperation(
+                                        bulkVerbRezzing,
+                                        bulkPastRezzed,
+                                        requestedItems.size,
+                                        false,
+                                    ) { onProgress ->
+                                        host.session.rezInventoryItemsResult(
+                                            items = requestedItems,
+                                            onProgress = onProgress,
                                         )
-                                    } else {
-                                        lastError
                                     }
                                 }
                             },

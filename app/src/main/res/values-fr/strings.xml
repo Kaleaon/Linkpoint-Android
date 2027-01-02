@@ -579,6 +579,7 @@
     <string name="inventory_bulk_past_moved">Déplacé</string>
     <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
+    <string name="inventory_bulk_past_rezzed">Posés</string>
     <string name="inventory_bulk_past_shared">Partage</string>
     <string name="inventory_bulk_past_trashed">Transféré à la corbeille</string>
     <string name="inventory_bulk_past_worn">Poils/remboursés</string>
@@ -649,6 +650,7 @@
     <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
     <string name="inventory_bulk_verb_restoring">Restauration</string>
+    <string name="inventory_bulk_verb_rezzing">Placement</string>
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>

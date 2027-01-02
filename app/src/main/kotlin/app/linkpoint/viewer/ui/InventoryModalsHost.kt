@@ -1604,11 +1604,13 @@ private fun InventoryBulkActionDialogsHost(
     val bulkVerbPurging = stringResource(R.string.inventory_bulk_verb_purging)
     val bulkVerbSharing = stringResource(R.string.inventory_bulk_verb_sharing)
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
+    val bulkVerbRezzing = stringResource(R.string.inventory_bulk_verb_rezzing)
     val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
     val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
     val bulkPastDeleted = stringResource(R.string.inventory_bulk_past_deleted)
     val bulkPastShared = stringResource(R.string.inventory_bulk_past_shared)
     val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
+    val bulkPastRezzed = stringResource(R.string.inventory_bulk_past_rezzed)
     val dialogs = InventoryBulkDialogsContext(
         host = host,
         ctx = ctx,
@@ -1624,11 +1626,13 @@ private fun InventoryBulkActionDialogsHost(
         bulkVerbPurging = bulkVerbPurging,
         bulkVerbSharing = bulkVerbSharing,
         bulkVerbRestoring = bulkVerbRestoring,
+        bulkVerbRezzing = bulkVerbRezzing,
         bulkPastMoved = bulkPastMoved,
         bulkPastTrashed = bulkPastTrashed,
         bulkPastDeleted = bulkPastDeleted,
         bulkPastShared = bulkPastShared,
         bulkPastRestored = bulkPastRestored,
+        bulkPastRezzed = bulkPastRezzed,
         runMutation = runMutation,
         runBulkOperation = runBulkOperation,
         runReversibleBulkOperation = runReversibleBulkOperation,

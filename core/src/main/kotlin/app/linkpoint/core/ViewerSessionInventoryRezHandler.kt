@@ -145,6 +145,103 @@ internal fun ViewerSession.rezInventoryItemResultImpl(
 }
 
 /**
+ * Batch-rez multiple inventory objects/meshes in front of the avatar using paced `RezObject`
+ * UDP packets ([UDP_BULK_THROTTLE_MS] between sends).
+ *
+ * Reports progress via [onProgress] and returns a [BulkInventoryResult] summarizing rezzed
+ * and skipped/failed items.
+ */
+internal suspend fun ViewerSession.rezInventoryItemsResultImpl(
+    items: List<InventoryItem>,
+    onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+): BulkInventoryResult = run {
+    val uniqueItems = items.distinctBy { it.id }
+    if (!isConnectedForOutfitAction()) {
+        val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+        return BulkInventoryResult(
+            succeeded = 0,
+            failed = uniqueItems.size,
+            failedIds = uniqueItems.mapTo(LinkedHashSet()) { it.id },
+            errors = listOf("Not connected to Second Life"),
+            outfitFailures = listOf(OutfitActionResult.NotConnected),
+        )
+    }
+    val total = uniqueItems.size
+    if (total == 0) {
+        return BulkInventoryResult(succeeded = 0, failed = 0)
+    }
+    var succeeded = 0
+    var failed = 0
+    val errors = ArrayList<String>()
+    val outfitFailures = ArrayList<OutfitActionResult>()
+    val failedIds = LinkedHashSet<UUID>()
+    var sentPackets = 0
+
+    for (index in uniqueItems.indices) {
+        val item = uniqueItems[index]
+        if (sentPackets > 0) {
+            delay(UDP_BULK_THROTTLE_MS)
+        }
+        when (val res = rezInventoryItemResult(item)) {
+            is OutfitActionResult.Success -> {
+                succeeded++
+                sentPackets++
+            }
+
+            is OutfitActionResult.Failed -> {
+                failed++
+                val _ = failedIds.add(item.id)
+                val _ = errors.add(res.reason)
+                val _ = outfitFailures.add(res)
+            }
+
+            is OutfitActionResult.BlockedByRlva -> {
+                failed++
+                val _ = failedIds.add(item.id)
+                res.reason?.let { val _ = errors.add(it) }
+                val _ = outfitFailures.add(res)
+            }
+
+            is OutfitActionResult.UnsupportedItem -> {
+                failed++
+                val _ = failedIds.add(item.id)
+                res.detail?.let { val _ = errors.add(it) }
+                val _ = outfitFailures.add(res)
+            }
+
+            OutfitActionResult.NotConnected -> {
+                val _ = errors.add("Not connected to Second Life")
+                val _ = outfitFailures.add(res)
+                for (remainingIndex in index until total) {
+                    failed++
+                    val _ = failedIds.add(uniqueItems[remainingIndex].id)
+                }
+                onProgress(total, total)
+                break
+            }
+
+            is OutfitActionResult.MandatoryBodyPart,
+            is OutfitActionResult.NotWorn,
+            is OutfitActionResult.AttachmentLimitReached,
+            -> {
+                failed++
+                val _ = failedIds.add(item.id)
+                val _ = outfitFailures.add(res)
+            }
+        }
+        onProgress(index + 1, total)
+    }
+
+    BulkInventoryResult(
+        succeeded = succeeded,
+        failed = failed,
+        failedIds = failedIds,
+        errors = errors,
+        outfitFailures = outfitFailures,
+    )
+}
+
+/**
  * Rez an inventory object at [targetPosition] (or 2 meters in front of our avatar when
  * [targetPosition] is null or non-finite) with authentic metadata and CRC32, returning the target rez position.
  */

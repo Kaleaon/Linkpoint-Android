@@ -533,6 +533,7 @@
     <string name="inventory_bulk_past_moved">已移动</string>
     <string name="inventory_bulk_past_permissions">已更新</string>
     <string name="inventory_bulk_past_restored">已恢复</string>
+    <string name="inventory_bulk_past_rezzed">已放置</string>
     <string name="inventory_bulk_past_shared">共享</string>
     <string name="inventory_bulk_past_trashed">已移至回收站</string>
     <string name="inventory_bulk_past_worn">瓦/加数</string>
@@ -589,6 +590,7 @@
     <string name="inventory_bulk_verb_permissions">正在更新权限</string>
     <string name="inventory_bulk_verb_purging">正在永久删除</string>
     <string name="inventory_bulk_verb_restoring">正在恢复</string>
+    <string name="inventory_bulk_verb_rezzing">正在放置</string>
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
