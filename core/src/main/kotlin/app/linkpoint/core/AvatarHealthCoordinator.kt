@@ -11,8 +11,9 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.scene.SceneStore
 import kotlinx.coroutines.CancellationException
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -604,10 +605,14 @@ class AvatarHealthCoordinator(
 
     companion object {
         private const val MAX_LIBRARY_STARTER_FETCH_PASSES = 6
+        private val CHARACTER_TEST_BACKUP_NAME_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
 
         internal fun defaultCharacterTestBackupName(nowMs: Long = System.currentTimeMillis()): String {
-            val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-            return "Character Test Backup ${formatter.format(Date(nowMs))}"
+            val formatted = Instant.ofEpochMilli(nowMs)
+                .atZone(ZoneId.systemDefault())
+                .format(CHARACTER_TEST_BACKUP_NAME_FORMATTER)
+            return "Character Test Backup $formatted"
         }
     }
 }
