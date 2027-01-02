@@ -34,10 +34,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -54,8 +56,15 @@ import app.linkpoint.feature.social.R as FeatureSocialR
 fun WorldChatDictationStatusBanner(
     listeningState: DictationState.Listening,
     modifier: Modifier = Modifier,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 14.dp,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val micIconSize = scaleTokens.iconSize.coerceIn(12.dp, 20.dp)
     val listeningLabel = if (listeningState.voiceMicTemporarilyMuted) {
         stringResource(FeatureSocialR.string.world_world_chat_bar_dictate_listening_voice_muted)
     } else {
@@ -82,11 +91,13 @@ fun WorldChatDictationStatusBanner(
             Icon(
                 imageVector = LinkpointIcons.Media.VoiceMic,
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier
+                    .size(micIconSize)
+                    .testTag("world_chat_dictate_status_icon"),
             )
             Text(
                 text = listeningLabel,
-                style = MaterialTheme.typography.labelSmall,
+                style = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -130,8 +141,13 @@ fun WorldChatSendButton(
     canSend: Boolean,
     contentColors: WorldChatBarContentColors,
     onSendClick: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val iconSize = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 20.dp,
+    ).iconSize
     ThemedIconButton(
         onClick = onSendClick,
         enabled = canSend,
@@ -144,7 +160,7 @@ fun WorldChatSendButton(
             imageVector = LinkpointIcons.Comms.Send,
             contentDescription = stringResource(FeatureSocialR.string.social_world_chat_send_local_cd),
             tint = if (canSend) contentColors.activeIcon else contentColors.disabledSendIcon,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -170,8 +186,13 @@ fun WorldChatCompactOverflowAction(
     onTranslateToggleClick: () -> Unit,
     onRoleplayToggleClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val iconSize = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 20.dp,
+    ).iconSize
     val historyPrevLabel = stringResource(ViewerResourceBridge.stringResByName("social_chat_history_prev_cd", "Previous sent message"))
     val roleplayToggleLabel = stringResource(ViewerResourceBridge.stringResByName("roleplay_strip_toggle_cd", "Toggle roleplay tools"))
     var compactOverflowExpanded by remember { mutableStateOf(false) }
@@ -195,7 +216,7 @@ fun WorldChatCompactOverflowAction(
                     replyTranslateEnabled -> contentColors.activeIcon
                     else -> contentColors.inactiveIcon
                 },
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
         ThemedDropdownMenu(
@@ -212,7 +233,7 @@ fun WorldChatCompactOverflowAction(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = null,
                             tint = contentCs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(iconSize),
                         )
                     },
                     onClick = {
@@ -231,7 +252,7 @@ fun WorldChatCompactOverflowAction(
                         imageVector = LinkpointIcons.Comms.EmojiGesture,
                         contentDescription = null,
                         tint = if (emojiPickerOpen) contentCs.primary else contentCs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(iconSize),
                     )
                 },
                 selected = emojiPickerOpen,
@@ -251,7 +272,7 @@ fun WorldChatCompactOverflowAction(
                             imageVector = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                             contentDescription = null,
                             tint = if (isListening) contentCs.error else contentCs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(iconSize),
                         )
                     },
                     onClick = {
@@ -273,7 +294,7 @@ fun WorldChatCompactOverflowAction(
                         imageVector = LinkpointIcons.System.Locale,
                         contentDescription = null,
                         tint = if (replyTranslateEnabled) contentCs.primary else contentCs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(iconSize),
                     )
                 },
                 selected = replyTranslateEnabled,
@@ -292,7 +313,7 @@ fun WorldChatCompactOverflowAction(
                         imageVector = LinkpointIcons.System.EffectsSparkle,
                         contentDescription = null,
                         tint = if (roleplayStripExpanded || roleplayOocActive) contentCs.primary else contentCs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(iconSize),
                     )
                 },
                 selected = roleplayStripExpanded,
@@ -334,9 +355,15 @@ fun WorldChatTrailingActions(
     onRoleplayToggleClick: () -> Unit,
     onSendClick: () -> Unit,
     onOverflowOpenHaptic: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val look = LocalLinkpointLook.current
     val resolvedTargetSize = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 20.dp,
+    )
+    val iconSize = scaleTokens.iconSize
     val historyPrevLabel = stringResource(ViewerResourceBridge.stringResByName("social_chat_history_prev_cd", "Previous sent message"))
     val roleplayToggleLabel = stringResource(ViewerResourceBridge.stringResByName("roleplay_strip_toggle_cd", "Toggle roleplay tools"))
 
@@ -347,6 +374,7 @@ fun WorldChatTrailingActions(
         if (text.isNotBlank() && !isListening) {
             WorldChatSendButton(
                 targetSize = resolvedTargetSize,
+                hudScale = scaleTokens.clampedScale,
                 canSend = canSend,
                 contentColors = contentColors,
                 onSendClick = onSendClick,
@@ -354,6 +382,7 @@ fun WorldChatTrailingActions(
         } else {
             WorldChatCompactOverflowAction(
                 targetSize = resolvedTargetSize,
+                hudScale = scaleTokens.clampedScale,
                 isListening = isListening,
                 speechRecognitionAvailable = speechRecognitionAvailable,
                 emojiPickerOpen = emojiPickerOpen,
@@ -387,7 +416,7 @@ fun WorldChatTrailingActions(
                     imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = historyPrevLabel,
                     tint = contentColors.inactiveIcon,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(iconSize),
                 )
             }
         }
@@ -405,7 +434,7 @@ fun WorldChatTrailingActions(
                 imageVector = LinkpointIcons.Comms.EmojiGesture,
                 contentDescription = emojiActionLabel,
                 tint = if (emojiPickerOpen) contentColors.activeIcon else contentColors.inactiveIcon,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
 
@@ -416,7 +445,7 @@ fun WorldChatTrailingActions(
                     imageVector = if (isListening) LinkpointIcons.Media.Stop else LinkpointIcons.Media.VoiceMic,
                     contentDescription = dictateActionLabel,
                     tint = if (isListening) contentColors.listeningIcon else contentColors.inactiveIcon,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(iconSize),
                 )
             }
             if (onDictateLongClick != null) {
@@ -470,7 +499,7 @@ fun WorldChatTrailingActions(
                 imageVector = LinkpointIcons.System.Locale,
                 contentDescription = translateActionLabel,
                 tint = if (replyTranslateEnabled) contentColors.activeIcon else contentColors.inactiveIcon,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
 
@@ -487,13 +516,14 @@ fun WorldChatTrailingActions(
                 imageVector = LinkpointIcons.System.EffectsSparkle,
                 contentDescription = roleplayToggleLabel,
                 tint = if (roleplayStripExpanded || roleplayOocActive) contentColors.activeIcon else contentColors.inactiveIcon,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSize),
             )
         }
 
         // Send button
         WorldChatSendButton(
             targetSize = resolvedTargetSize,
+            hudScale = scaleTokens.clampedScale,
             canSend = canSend,
             contentColors = contentColors,
             onSendClick = onSendClick,
