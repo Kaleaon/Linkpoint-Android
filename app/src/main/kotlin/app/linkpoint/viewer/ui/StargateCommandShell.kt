@@ -185,11 +185,16 @@ internal fun StargateCommandShell(
         fontScale = effectiveFontScale,
     )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
+    val headerLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(
+        lineHeight = MaterialTheme.typography.labelLarge.lineHeight,
+        fallback = 20.dp,
+    )
     val railBudget = resolveStargateRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
         fontScale = effectiveFontScale,
+        headerLabelLineHeight = headerLabelLineHeight,
     )
 
     Row(
