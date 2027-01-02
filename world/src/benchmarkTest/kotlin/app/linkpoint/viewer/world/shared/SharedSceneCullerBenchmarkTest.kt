@@ -243,7 +243,7 @@ class SharedSceneCullerBenchmarkTest {
                 )
                 blackhole.consume(selected.size)
             }
-            budgetSamplesNs[s] = (System.nanoTime() - t1) / budgetBatch
+            budgetSamplesNs[s] = System.nanoTime() - t1
         }
 
         val occlusionScratch = SharedSceneCuller.Scratch()
@@ -490,7 +490,7 @@ class SharedSceneCullerBenchmarkTest {
             suite = "SharedSceneCullerBenchmarkTest",
             metric = "select_draw_budget_250_cap",
             samplesNanos = budgetSamplesNs,
-            unit = "us/pass",
+            unit = "us",
             scaleDivisor = 1_000.0,
         )
         BenchmarkReporter.recordNanos(

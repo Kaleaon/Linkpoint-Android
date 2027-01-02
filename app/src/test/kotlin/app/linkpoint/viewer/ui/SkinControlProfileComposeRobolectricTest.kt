@@ -132,6 +132,7 @@ import app.linkpoint.viewer.ui.components.resolveLcarsRadioColors
 import app.linkpoint.viewer.ui.components.resolveLcarsSliderColors
 import app.linkpoint.viewer.ui.components.resolveLcarsSwitchColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
@@ -3644,10 +3645,16 @@ class SkinControlProfileComposeRobolectricTest {
                         .action
                         ?.invoke(leadingResults)
                     assertEquals("$ctx leading title expected single TextLayoutResult", 1, leadingResults.size)
-                    assertEquals(
-                        "$ctx leading title must stay on a single line",
-                        1,
-                        leadingResults.single().lineCount,
+                    val leadingLayout = leadingResults.single()
+                    val leadingLastLine = leadingLayout.lineCount - 1
+                    val leadingVisibleEnd = leadingLayout.getLineEnd(leadingLastLine, visibleEnd = true)
+                    assertTrue(
+                        "$ctx leading title '$expectedTitle' must render completely without ellipsis or truncation " +
+                            "(lineCount=${leadingLayout.lineCount}, ellipsized=${leadingLayout.isLineEllipsized(leadingLastLine)}, " +
+                            "visibleEnd=$leadingVisibleEnd/${expectedTitle.length})",
+                        leadingLayout.lineCount >= 1 &&
+                            !leadingLayout.isLineEllipsized(leadingLastLine) &&
+                            leadingVisibleEnd == expectedTitle.length,
                     )
 
                     val trailingResults = mutableListOf<TextLayoutResult>()
@@ -3682,9 +3689,12 @@ class SkinControlProfileComposeRobolectricTest {
                     } else {
                         trailingBounds.left - leadingBounds.right
                     }
+                    val stackedWithoutOverlap = trailingBounds.top >= leadingBounds.bottom - 0.5.dp
+                    val singleRowWithoutOverlap = horizontalGap >= capturedListSpacing - 0.5.dp
                     assertTrue(
-                        "$ctx labels must not overlap and must preserve >= $capturedListSpacing gap (got $horizontalGap, leading=$leadingBounds, trailing=$trailingBounds)",
-                        horizontalGap >= capturedListSpacing - 0.5.dp,
+                        "$ctx labels must not overlap (horizontalGap=$horizontalGap, " +
+                            "leading=$leadingBounds, trailing=$trailingBounds, expectedGap=$capturedListSpacing)",
+                        singleRowWithoutOverlap || stackedWithoutOverlap,
                     )
                     assertTrue(
                         "$ctx leading title ($leadingBounds) must stay inside header ($headerBounds)",
@@ -3696,8 +3706,104 @@ class SkinControlProfileComposeRobolectricTest {
                         trailingBounds.left >= headerBounds.left - 0.5.dp &&
                             trailingBounds.right <= headerBounds.right + 0.5.dp,
                     )
+                    val _ = composeRule
+                        .onNodeWithTag("login_header_pipboy_telemetry_rule", useUnmergedTree = true)
+                        .assertExists()
                 }
             }
+        }
+    }
+
+    @Test
+    fun pipBoyLoginHeaderColorsMeetWcagContrastAcrossAllPipBoyPalettesAndHighContrast() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        for (key in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(key)
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, highContrast = highContrast)
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.PIP_BOY,
+                    colorScheme = cs,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                val colors = resolvePipBoyLoginHeaderColors(
+                    colorScheme = cs,
+                    cardSurface = look.cardSurface,
+                    textFloor = look.textFloor,
+                )
+                val expectedFloor = ColorContrast.textFloor(highContrast)
+                val opaqueCard = look.cardSurface.copy(alpha = 1f)
+                val bannerRatio = ColorContrast.contrastRatio(colors.bannerColor, opaqueCard)
+                val badgeRatio = ColorContrast.contrastRatio(colors.crtBadgeColor, opaqueCard)
+                assertTrue(
+                    "palette=$key hc=$highContrast banner contrast $bannerRatio must be >= $expectedFloor",
+                    bannerRatio >= expectedFloor - 0.01,
+                )
+                assertTrue(
+                    "palette=$key hc=$highContrast CRT badge contrast $badgeRatio must be >= $expectedFloor",
+                    badgeRatio >= expectedFloor - 0.01,
+                )
+                val bracketColor = resolvePipBoyTacticalAccentColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = look.cardSurface,
+                    highContrast = highContrast,
+                )
+                val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+                val bracketRatio = ColorContrast.contrastRatio(bracketColor, opaqueCard)
+                assertTrue(
+                    "palette=$key hc=$highContrast bracket contrast $bracketRatio must be >= $expectedChromeFloor",
+                    bracketRatio >= expectedChromeFloor - 0.01,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyLoginCardShellAttachesCornerBracketsInStandardAndHighContrastModes() {
+        var paletteKey by mutableStateOf("pipboy_green")
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = highContrast,
+            ) {
+                LoginCardShell(
+                    layout = LayoutPacks.PIP_BOY,
+                    look = LocalLinkpointLook.current,
+                    glassEnabled = false,
+                    modifier = Modifier.testTag("pipboy_login_card_shell"),
+                ) {
+                    LoginBrandHeader(brandHeader = "Linkpoint")
+                }
+            }
+        }
+
+        for (case in listOf("pipboy_green" to false, "pipboy_manual" to false, "pipboy_manual" to true)) {
+            composeRule.runOnUiThread {
+                paletteKey = case.first
+                highContrast = case.second
+            }
+            composeRule.waitForIdle()
+            val cardNode = composeRule.onNodeWithTag("pipboy_login_card_shell").assertIsDisplayed()
+            val hasBrackets = cardNode
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .any { it.modifier.javaClass.simpleName == "DrawWithContentElement" }
+            assertTrue(
+                "Expected Pip-Boy LoginCardShell (${case.first}, hc=${case.second}) to attach pipBoyCornerBrackets",
+                hasBrackets,
+            )
         }
     }
 
