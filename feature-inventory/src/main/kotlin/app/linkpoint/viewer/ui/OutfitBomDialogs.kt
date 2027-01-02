@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -898,7 +899,16 @@ fun BomWearablesStatusCard(
             containerColor = cs.surfaceContainerLow,
             modifier = modifier.fillMaxWidth(),
         ) {
-            cardBody(PaddingValues(LocalLinkpointDensity.current.cardPadding))
+            val density = LocalLinkpointDensity.current
+            cardBody(
+                PaddingValues(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
+            )
         }
     }
 }

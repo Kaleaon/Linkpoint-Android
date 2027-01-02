@@ -51,6 +51,117 @@ val HUD_BOTTOM_CLUSTER_EDGE_PADDING: Dp = 12.dp
 val HUD_SHORT_JOYSTICK_DIAMETER: Dp = 88.dp
 val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
+val HUD_VEHICLE_COCKPIT_COMPACT_MIN_WIDTH: Dp = 216.dp
+val HUD_VEHICLE_COCKPIT_MAX_WIDTH: Dp = 304.dp
+val HUD_VEHICLE_COCKPIT_ESTIMATED_HEIGHT: Dp = 352.dp
+
+/**
+ * Resolved 2D size budget for [VehicleCockpitOverlay], keeping the cockpit disjoint from
+ * the opposing `ACTION_CLUSTER`, top HUD bar, active top-center banner, and foldable hinge.
+ */
+data class VehicleCockpitBudget(
+    val maxWidthDp: Dp,
+    val maxHeightDp: Dp,
+    val topClearanceDp: Dp,
+)
+
+/**
+ * Computes the maximum width, maximum height, and required top clearance for
+ * `VehicleCockpitOverlay` so it stays disjoint from the seated `ACTION_CLUSTER`, top bar,
+ * active `WorldTopCenterBannerSlot`, side toolbars/drawers, and foldable hinge panes.
+ */
+fun computeVehicleCockpitBudget(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    hudTopClearanceDp: Dp = HUD_MIN_TOP_BAR_HEIGHT,
+    hudBottomClearanceDp: Dp = HUD_MIN_BOTTOM_BAR_HEIGHT,
+    activeTopBanner: Boolean = false,
+    activeTopBannerHeightDp: Dp = 0.dp,
+    actionClusterWidthDp: Dp = 156.dp,
+    actionClusterVisible: Boolean = true,
+    horizontalEdgeInsetDp: Dp = HUD_BOTTOM_CLUSTER_EDGE_PADDING,
+    extraHorizontalInsetDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
+    trailingDrawerClearanceDp: Dp = 0.dp,
+    oneHandedOuterStackWidthDp: Dp? = null,
+    oneHandedPadMaxHeightDp: Dp? = null,
+    foldableSafePanes: WorldHudFoldableSafePaneMetrics? = null,
+    bookLeadingPaneWidthDp: Dp? = null,
+    maxWidthCapDp: Dp = HUD_VEHICLE_COCKPIT_MAX_WIDTH,
+): VehicleCockpitBudget {
+    val safeViewportWidth = viewportWidthDp.takeIf { it.value.isFinite() }?.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        ?: HUD_MIN_TOUCH_TARGET
+    val safeViewportHeight = viewportHeightDp.takeIf { it.value.isFinite() }?.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        ?: HUD_MIN_TOUCH_TARGET
+    val safeTopClearance = hudTopClearanceDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeBottomClearance = hudBottomClearanceDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeBannerHeight = activeTopBannerHeightDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeActionWidth = actionClusterWidthDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeEdgeInset = horizontalEdgeInsetDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeExtraH = extraHorizontalInsetDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeSideStart = sideToolbarStartClearanceDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeSideEnd = sideToolbarEndClearanceDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeTrailing = trailingDrawerClearanceDp.takeIf { it.value.isFinite() }?.coerceAtLeast(0.dp) ?: 0.dp
+    val safeMaxWidthCap = maxWidthCapDp.takeIf { it.value.isFinite() }?.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+        ?: HUD_VEHICLE_COCKPIT_MAX_WIDTH
+
+    val explicitBookWidth = bookLeadingPaneWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    val foldableBookWidth = foldableSafePanes?.takeIf { it.isBookConstrained && it.bottomPaneWidthDp > 0.dp }?.bottomPaneWidthDp
+    val isBookConstrained = explicitBookWidth != null || foldableBookWidth != null
+    val activePaneWidth = listOfNotNull(safeViewportWidth, explicitBookWidth, foldableBookWidth).min()
+
+    val activePaneHeight = if (foldableSafePanes?.isTabletopConstrained == true && foldableSafePanes.bottomPaneHeightDp > 0.dp) {
+        foldableSafePanes.bottomPaneHeightDp
+    } else {
+        safeViewportHeight
+    }
+
+    val baseHorizontalInset = safeEdgeInset + safeExtraH
+    val startClearance = maxOf(baseHorizontalInset, safeSideStart)
+    val endClearance = if (isBookConstrained) {
+        maxOf(baseHorizontalInset, safeSideEnd)
+    } else {
+        maxOf(baseHorizontalInset, safeTrailing, safeSideEnd)
+    }
+
+    val safeOneHandedWidth = oneHandedOuterStackWidthDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    val availableWidth = if (safeOneHandedWidth != null) {
+        minOf(
+            (activePaneWidth - startClearance - endClearance).coerceAtLeast(HUD_MIN_TOUCH_TARGET),
+            safeOneHandedWidth,
+        )
+    } else {
+        val actionReserve = if (actionClusterVisible && safeActionWidth > 0.dp) {
+            safeActionWidth + HUD_SLOT_HORIZONTAL_GUTTER
+        } else {
+            0.dp
+        }
+        (activePaneWidth - startClearance - endClearance - actionReserve).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    }
+    val maxWidthDp = minOf(availableWidth, safeMaxWidthCap).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+
+    val effectiveBannerHeight = if (activeTopBanner || safeBannerHeight > 0.dp) {
+        maxOf(safeBannerHeight, HUD_MIN_TOP_BANNER_HEIGHT)
+    } else {
+        0.dp
+    }
+    val topClearanceDp = safeTopClearance + effectiveBannerHeight + HUD_SLOT_VERTICAL_GUTTER
+    val availableHeight = (activePaneHeight - topClearanceDp - safeBottomClearance)
+        .coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val safeOneHandedHeight = oneHandedPadMaxHeightDp?.takeIf { it.value.isFinite() && it > 0.dp }
+    val maxHeightDp = if (safeOneHandedHeight != null) {
+        minOf(availableHeight, safeOneHandedHeight).coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    } else {
+        availableHeight
+    }
+
+    return VehicleCockpitBudget(
+        maxWidthDp = maxWidthDp,
+        maxHeightDp = maxHeightDp,
+        topClearanceDp = topClearanceDp,
+    )
+}
 
 const val HUD_CHIP_ICON_SIZE_DP: Float = 16f
 const val HUD_SLT_CLOCK_BOTH_LABEL_WIDTH_DP: Float = 106f

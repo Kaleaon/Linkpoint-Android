@@ -33,6 +33,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -360,7 +361,7 @@ fun ParcelScriptInfoSection(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
@@ -368,9 +369,7 @@ fun ParcelScriptInfoSection(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
