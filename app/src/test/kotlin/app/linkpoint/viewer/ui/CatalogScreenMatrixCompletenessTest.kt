@@ -384,8 +384,8 @@ class CatalogScreenMatrixCompletenessTest {
         )
         val unmodeledCatalogIds = catalog.androidUnmodeledScreens.map { it.id }
         assertEquals(
-            "Expected screen-catalog.json to declare all 10 androidUnmodeledScreens entries",
-            10,
+            "Expected screen-catalog.json to declare all 11 androidUnmodeledScreens entries",
+            11,
             unmodeledCatalogIds.size,
         )
         assertEquals(

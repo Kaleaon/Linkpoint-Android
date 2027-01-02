@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -51,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -214,6 +218,8 @@ fun OfflineLslScriptEditorModal(
     var replaceQuery by remember { mutableStateOf("") }
     var matchCase by remember { mutableStateOf(false) }
     var activeMatchIndex by remember { mutableIntStateOf(0) }
+    var searchFocusRequestToken by remember { mutableIntStateOf(0) }
+    val editorFocusRequester = remember { FocusRequester() }
     var showSnippetsMenu by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -251,6 +257,22 @@ fun OfflineLslScriptEditorModal(
         errorMessage = null
     }
 
+    fun openSearch() {
+        showSearchBar = true
+        searchFocusRequestToken += 1
+    }
+
+    fun closeSearch() {
+        showSearchBar = false
+        searchQuery = ""
+        activeMatchIndex = 0
+        try {
+            editorFocusRequester.requestFocus()
+        } catch (_: Exception) {
+            // Focus target may not be attached yet in headless tests.
+        }
+    }
+
     fun requestDismiss() {
         when (LslScriptEditorLogic.dismissAction(saving = false, isDirty = isDirty)) {
             LslEditorDismissAction.DISMISS -> onDismiss()
@@ -261,12 +283,18 @@ fun OfflineLslScriptEditorModal(
 
     ThemedDialog(
         title = scriptName,
-        onDismissRequest = ::requestDismiss,
+        onDismissRequest = { requestDismiss() },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
-        modifier = Modifier.testTag("offline_script_editor_dialog"),
+        modifier = Modifier
+            .testTag("offline_script_editor_dialog")
+            .transcriptSearchKeyShortcuts(
+                isOpen = showSearchBar,
+                onOpen = { openSearch() },
+                onClose = { closeSearch() },
+            ),
         dismissButton = {
             ThemedButton(
-                onClick = ::requestDismiss,
+                onClick = { requestDismiss() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -352,7 +380,7 @@ fun OfflineLslScriptEditorModal(
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 ThemedIconButton(
-                    onClick = { showSearchBar = !showSearchBar },
+                    onClick = { if (showSearchBar) closeSearch() else openSearch() },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("offline_script_editor_find_toggle"),
@@ -445,6 +473,7 @@ fun OfflineLslScriptEditorModal(
                 OfflineScriptSearchBar(
                     readOnly = readOnly,
                     searchQuery = searchQuery,
+                    findFocusRequestToken = searchFocusRequestToken,
                     onSearchQueryChange = {
                         searchQuery = it
                         activeMatchIndex = 0
@@ -531,6 +560,7 @@ fun OfflineLslScriptEditorModal(
                 maxLines = editorLineBounds.maxLines,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(editorFocusRequester)
                     .then(if (isCompactEditor) Modifier else Modifier.heightIn(min = 180.dp))
                     .testTag("offline_script_editor_input"),
             )
@@ -733,6 +763,7 @@ fun OfflineNotecardEditorModal(
 private fun OfflineScriptSearchBar(
     readOnly: Boolean,
     searchQuery: String,
+    findFocusRequestToken: Int = 0,
     onSearchQueryChange: (String) -> Unit,
     matchCase: Boolean,
     onToggleMatchCase: () -> Unit,
@@ -746,6 +777,14 @@ private fun OfflineScriptSearchBar(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
+    val findFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(findFocusRequestToken) {
+        try {
+            findFocusRequester.requestFocus()
+        } catch (_: Exception) {
+            // Focus target may not be attached yet in headless tests.
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -763,6 +802,7 @@ private fun OfflineScriptSearchBar(
             placeholder = { Text(viewerStringResource("world_lsl_script_editor_find_placeholder", "Find…")) },
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(findFocusRequester)
                 .testTag("offline_script_editor_find_input"),
         )
         FlowRow(
