@@ -34,6 +34,8 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BulkContentPermissionsSessionTest {
@@ -47,13 +49,19 @@ class BulkContentPermissionsSessionTest {
      * parks forever, hitting the 30s test timeout.
      */
     private fun advanceVirtualTimeUntilComplete(scheduler: TestCoroutineScheduler, deferred: Deferred<*>) {
-        repeat(100) {
-            if (deferred.isCompleted) return
-            scheduler.advanceTimeBy(100L)
+        val completed = CountDownLatch(1)
+        val completionHandle = deferred.invokeOnCompletion { completed.countDown() }
+        try {
+            repeat(100) {
+                if (deferred.isCompleted) return
+                scheduler.advanceTimeBy(100L)
+                scheduler.runCurrent()
+                if (completed.await(10L, TimeUnit.MILLISECONDS)) return
+            }
             scheduler.runCurrent()
-            Thread.sleep(10L)
+        } finally {
+            completionHandle.dispose()
         }
-        scheduler.runCurrent()
     }
 
     private fun stubHttp(): Http = object : Http {
