@@ -214,8 +214,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             (customActions?.size ?: 0) >= 4,
         )
 
-        // Verify >=48.dp controls and Move Up behavior + polite live announcement
-        // Default index of groups is 5; moving up places it at index 4 (swapping with inventory).
+        // Verify >=48.dp controls and Move Up behavior + polite live announcement Default index of groups is 5; moving up places it at index 4 (swapping with inventory).
         val groupsMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups")
         val _ = groupsMoveUp.performScrollTo()
         val _ = groupsMoveUp.assertWidthIsAtLeast(48.dp)

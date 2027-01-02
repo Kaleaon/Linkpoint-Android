@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.adaptivePanelListHeight
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -91,8 +92,6 @@ import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1063,7 +1062,7 @@ private fun BodyShapeStudioTwoPaneContainer(
                 modifier = if (unifiedScroll && !useTwoColumnLayout) {
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .adaptivePanelListHeight(fallbackMaxHeight = 360.dp)
                         .testTag("shape_studio_list")
                 } else {
                     Modifier.testTag("shape_studio_list")
@@ -1327,10 +1326,9 @@ private fun BodyShapePrimaryHeaderBar(
                 .testTag("shape_sync_grid"),
         ) {
             if (isSyncInProgress) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
+                    contentDescription = null,
                 )
             } else {
                 Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1496,10 +1494,9 @@ private fun BodyShapeStatusBanner(
                 .testTag("shape_hydrating_status")
                 .linkpointPoliteStatus(hydratingText, mergeDescendants = true),
         ) {
-            CrystalLoader(
+            ThemedCircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
-                variant = CrystalLoaderVariant.Inline,
-                bounded = true,
+                contentDescription = null,
             )
             Text(
                 text = hydratingText,
@@ -1522,10 +1519,9 @@ private fun BodyShapeStatusBanner(
                 tone = StatusBadgeTone.PRIMARY,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
+                        contentDescription = null,
                     )
                 },
                 liveRegionAnnouncement = progressText,

@@ -2079,8 +2079,7 @@ class BoxUnpackCoordinatorTest {
         )
 
         coordinator.unpackBoxItem(sampleBoxItem("Rez Poll Cancelled Box", ownerMask = 0x00082000L))
-        // Advance partway through the first rez poll delay (100ms) so rezInventoryItem has run
-        // and the coroutine is suspended inside delay(timing.rezPollDelayMs).
+        // Advance partway through the first rez poll delay (100ms) so rezInventoryItem has run and the coroutine is suspended inside delay(timing.rezPollDelayMs).
         advanceTimeBy(50L)
         assertTrue(coordinator.isBusy())
         assertTrue(gateway.takeCalls.isEmpty())
@@ -3474,8 +3473,7 @@ class BoxUnpackCoordinatorTest {
             }
         }
         gateway.onTakeObject = {
-            // Live delivery emitted synchronously when simulator responds to DeRezObject;
-            // coordinator must already be subscribed before calling takeObject.
+            // Live delivery emitted synchronously when simulator responds to DeRezObject; coordinator must already be subscribed before calling takeObject.
             val _ = gateway.deliveriesFlow.tryEmit(
                 InventoryDeliveryEvent(
                     folderIds = setOf(objectsFolderId),

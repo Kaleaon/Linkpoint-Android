@@ -27,10 +27,12 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -43,6 +45,7 @@ fun AutomationRuleCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onSimulate: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val triggerText = formatTriggerDescription(rule, availableContactSets)
@@ -96,11 +99,34 @@ fun AutomationRuleCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (rule.mirrorToOutboundBridge) {
+                ThemedStatusBadge(
+                    label = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_badge),
+                    tone = StatusBadgeTone.PRIMARY,
+                    modifier = Modifier.testTag("automation_rule_mirror_badge_${rule.id}"),
+                )
+            }
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onSimulate != null) {
+                    ThemedButton(
+                        onClick = onSimulate,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_rule_simulate_${rule.id}"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Checklist, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(UiComponentsR.string.automation_rule_simulate_button))
+                    }
+                }
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
