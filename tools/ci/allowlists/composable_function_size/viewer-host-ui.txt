@@ -9,7 +9,7 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 834
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 636
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 647
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::RoutinesAndRulesContent 554
