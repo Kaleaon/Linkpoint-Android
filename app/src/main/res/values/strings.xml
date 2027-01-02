@@ -1203,6 +1203,7 @@
     <string name="phototools_backend_filament_full">Filament · Full Parity</string>
     <string name="phototools_backend_gles2_direct">%1$s · Direct Mode</string>
     <string name="phototools_backend_gles_full">%1$s · Full Parity</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Conserve Mode</string>
     <string name="phototools_backend_thermal_limit">%1$s · Thermal Limit</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Thermal Pre-Throttle</string>
     <string name="phototools_camera_rail_clear">Clear</string>
@@ -1258,6 +1259,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Color grading and bokeh are paused while Battery Saver is enabled. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_constrained">Color grading, depth of field, and vignette are paused on constrained devices. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading and bokeh require OpenGL ES 3.0+. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Depth of field and vignette are paused while the frame governor is in Conserve mode. Color grading, studio backdrops, avatar isolation, and dynamic weather remain active.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Color grading, depth of field, and vignette are paused while the frame governor is in Conserve mode. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Color grading, depth of field, and vignette are paused during thermal pre-throttle. Studio backdrops, avatar isolation, and dynamic weather remain active.</string>
     <string name="phototools_show_hud_label">Show HUDs</string>

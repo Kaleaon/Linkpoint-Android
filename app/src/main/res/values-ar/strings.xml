@@ -1393,6 +1393,7 @@
     <string name="phototools_backend_filament_full">Filament · التكافؤ الكامل</string>
     <string name="phototools_backend_gles2_direct">%1$s · الوضع المباشر</string>
     <string name="phototools_backend_gles_full">%1$s · التكافؤ الكامل</string>
+    <string name="phototools_backend_governor_conserve">%1$s · وضع التوفير</string>
     <string name="phototools_backend_thermal_limit">%1$s · حدّ الحرارة</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · تحذير حراري مسبق</string>
     <string name="phototools_camera_rail_clear">مسح</string>
@@ -1448,6 +1449,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">وتُعَبَّل درجة الملوِّثات والبوكه في حين تُمكَّن مُنعِدَة بُتَرِيَة، وتُعَوَّلُ الأُسْتُوَلَة، والعزلةَ الفاطرية، والطقس الديناميكية ما زالت نشطة.</string>
     <string name="phototools_offscreen_disabled_constrained">تُوقَف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً على الأجهزة محدودة القدرات. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_es2">يتطلب تدرج الألوان وتأثير البوكيه OpenGL ES 3.0+. تظل خلفيات الاستوديو وعزل الصورة الرمزية والطقس الديناميكي نشطة.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">يتوقف عمق المجال والتظليل الطرفي مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير. وتبقى تدرّجات الألوان وخلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">تتوقف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_thermal">تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">تُوقَف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً أثناء التحذير الحراري المسبق. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_show_hud_label">إظهار شاشات HUD</string>

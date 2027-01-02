@@ -583,6 +583,7 @@ private fun formatUnifiedPresetNotice(result: UnifiedPresetApplyResult): String 
             UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE -> stringResource(ViewerResourceBridge.stringResByName("phototools_scene_preset_skip_thermal_pre_throttle"))
             UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER -> stringResource(ViewerResourceBridge.stringResByName("phototools_scene_preset_skip_constrained_tier"))
             UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_gles2)
+            UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_governor_conserve)
             UnifiedPresetSkipReason.DOMAIN_NOT_IN_PRESET -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_not_saved)
         }
         "$domainLabel ($reasonLabel)"

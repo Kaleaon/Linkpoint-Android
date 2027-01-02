@@ -114,78 +114,30 @@ internal fun PhototoolsLookTabContent(
     val backendCap = controlCap.backend
     val cs = MaterialTheme.colorScheme
     val currentFilterLabel = stringResource(cinematicLook.lookFilter.labelRes())
-    val lookControlsEnabled = offscreenPostEnabled && !envLockedByRlva
+    val colorGradingControlsEnabled = backendCapability.colorGradingEnabled && !envLockedByRlva
+    val optionalPostFxControlsEnabled = backendCapability.optionalPostFxEnabled && offscreenPostEnabled && !envLockedByRlva
     val studioControlsEnabled = !envLockedByRlva
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(
-                title = stringResource(R.string.world_phototools_cinematic_look_studio),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            backendCap.cinematicLookBadge?.let { BackendCapabilityBadge(it) }
-        }
-        PhototoolsLookCompareBarHost(
-            host = host,
-            backendCapability = backendCapability,
-            liveSplitAvailability = liveSplitAvailability,
-            currentFilterLabel = currentFilterLabel,
-            snackbarHostState = snackbarHostState,
-            snackbarScope = snackbarScope,
-        )
+    val conserveBadgeLabel = if (backendCapability.mode == PhototoolsCapabilityMode.GOVERNOR_CONSERVE) {
+        GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE.localizedLabel()
+    } else {
+        null
     }
-    if (envLockedByRlva) {
-        ThemedInlineStatusBanner(
-            message = stringResource(R.string.world_phototools_sky_env_locked_rlva),
-            tone = StatusBadgeTone.WARNING,
-            icon = LinkpointIcons.Status.Info,
-            modifier = Modifier.testTag("phototools_look_rlva_env_locked"),
-        )
-    }
-    if (!offscreenPostEnabled) {
-        val disabledReason =
-            when (backendCapability.mode) {
-                PhototoolsCapabilityMode.BATTERY_SAVER -> {
-                    stringResource(R.string.phototools_offscreen_disabled_battery_saver)
-                }
-
-                PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
-                    stringResource(R.string.phototools_offscreen_disabled_thermal)
-                }
-
-                PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE -> {
-                    stringResource(R.string.phototools_offscreen_disabled_thermal_pre_throttle)
-                }
-
-                PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
-                    stringResource(R.string.phototools_offscreen_disabled_constrained)
-                }
-
-                PhototoolsCapabilityMode.GLES2_DIRECT,
-                PhototoolsCapabilityMode.FILAMENT_FULL,
-                PhototoolsCapabilityMode.GLES3_FULL,
-                -> {
-                    stringResource(R.string.phototools_offscreen_disabled_es2)
-                }
-            }
-        Text(
-            text = disabledReason,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("phototools_offscreen_disabled_note"),
-        )
-    }
+    PhototoolsLookTabHeader(
+        host = host,
+        backendCapability = backendCapability,
+        liveSplitAvailability = liveSplitAvailability,
+        currentFilterLabel = currentFilterLabel,
+        statusBadgeLabel = conserveBadgeLabel ?: backendCap.cinematicLookBadge,
+        envLockedByRlva = envLockedByRlva,
+        offscreenPostEnabled = offscreenPostEnabled,
+        snackbarHostState = snackbarHostState,
+        snackbarScope = snackbarScope,
+    )
     Column(
         modifier =
         Modifier
             .fillMaxWidth()
-            .themedEnabledState(lookControlsEnabled),
+            .themedEnabledState(colorGradingControlsEnabled),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(
@@ -195,9 +147,9 @@ internal fun PhototoolsLookTabContent(
             for (filter in PhotoLookFilter.entries) {
                 ThemedChip(
                     selected = cinematicLook.lookFilter == filter,
-                    enabled = lookControlsEnabled,
+                    enabled = colorGradingControlsEnabled,
                     onClick = {
-                        if (!envLockedByRlva) {
+                        if (colorGradingControlsEnabled) {
                             host.auroraWeather.updateCinematicLook(cinematicLook.copy(lookFilter = filter))
                         }
                     },
@@ -224,13 +176,23 @@ internal fun PhototoolsLookTabContent(
         onToggle = { onToggleAccordion("look_grading") },
         hasActiveOverride = gradingOverride,
         activeBadgeTestTag = "phototools_accordion_active_look_grading",
+        headerAccessory = if (conserveBadgeLabel != null && !backendCapability.colorGradingEnabled) {
+            {
+                BackendCapabilityBadge(
+                    label = conserveBadgeLabel,
+                    modifier = Modifier.testTag("phototools_grading_conserve_badge"),
+                )
+            }
+        } else {
+            null
+        },
         modifier = Modifier.testTag("phototools_accordion_look_grading"),
     ) {
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .themedEnabledState(lookControlsEnabled),
+                .themedEnabledState(colorGradingControlsEnabled),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedFlowActionRow(
@@ -240,9 +202,9 @@ internal fun PhototoolsLookTabContent(
                 for (tm in ToneMapperCurve.entries) {
                     ThemedChip(
                         selected = cinematicLook.toneMapper == tm,
-                        enabled = lookControlsEnabled,
+                        enabled = colorGradingControlsEnabled,
                         onClick = {
-                            if (!envLockedByRlva) {
+                            if (colorGradingControlsEnabled) {
                                 host.auroraWeather.updateCinematicLook(cinematicLook.copy(toneMapper = tm))
                             }
                         },
@@ -256,12 +218,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_exposure_label),
                 value = cinematicLook.exposureEv,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(exposureEv = it))
                     }
                 },
                 valueRange = -2.0f..2.0f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> LocaleFormatters.formatSignedDecimal(v, decimals = 2, template = evUnitTemplate) },
                 sliderModifier = Modifier.testTag("phototools_exposure"),
             )
@@ -269,12 +231,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_contrast_label),
                 value = cinematicLook.contrast,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(contrast = it))
                     }
                 },
                 valueRange = 0.5f..1.6f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 unit = SliderValueUnit.MULTIPLIER,
                 sliderModifier = Modifier.testTag("phototools_contrast"),
             )
@@ -282,12 +244,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_saturation_label),
                 value = cinematicLook.saturation,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(saturation = it))
                     }
                 },
                 valueRange = 0f..1.8f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 unit = SliderValueUnit.MULTIPLIER,
                 sliderModifier = Modifier.testTag("phototools_saturation"),
             )
@@ -300,12 +262,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_temperature),
                 value = cinematicLook.temperature,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(temperature = it))
                     }
                 },
                 valueRange = -1f..1f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> formatSignedPercent(v) },
                 sliderModifier = Modifier.testTag("phototools_temperature"),
             )
@@ -313,12 +275,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_tint),
                 value = cinematicLook.tint,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(tint = it))
                     }
                 },
                 valueRange = -1f..1f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> formatSignedPercent(v) },
                 sliderModifier = Modifier.testTag("phototools_tint"),
             )
@@ -331,12 +293,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_shadows),
                 value = cinematicLook.shadowsBalance,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(shadowsBalance = it))
                     }
                 },
                 valueRange = -1f..1f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> formatSignedPercent(v) },
                 sliderModifier = Modifier.testTag("phototools_shadows"),
             )
@@ -344,12 +306,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_midtones),
                 value = cinematicLook.midtonesBalance,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(midtonesBalance = it))
                     }
                 },
                 valueRange = -1f..1f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> formatSignedPercent(v) },
                 sliderModifier = Modifier.testTag("phototools_midtones"),
             )
@@ -357,12 +319,12 @@ internal fun PhototoolsLookTabContent(
                 label = stringResource(R.string.world_phototools_highlights),
                 value = cinematicLook.highlightsBalance,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (colorGradingControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(highlightsBalance = it))
                     }
                 },
                 valueRange = -1f..1f,
-                enabled = lookControlsEnabled,
+                enabled = colorGradingControlsEnabled,
                 valueFormatter = { v -> formatSignedPercent(v) },
                 sliderModifier = Modifier.testTag("phototools_highlights"),
             )
@@ -414,9 +376,9 @@ internal fun PhototoolsLookTabContent(
                 ThemedChip(
                     label = preset.name,
                     selected = cinematicLook == preset.settings,
-                    enabled = lookControlsEnabled,
+                    enabled = optionalPostFxControlsEnabled,
                     onClick = {
-                        if (lookControlsEnabled) {
+                        if (optionalPostFxControlsEnabled) {
                             host.auroraWeather.applySavedLookPreset(preset)
                         }
                     },
@@ -442,22 +404,30 @@ internal fun PhototoolsLookTabContent(
         onToggle = { onToggleAccordion("look_dof") },
         hasActiveOverride = cinematicLook.dofEnabled,
         activeBadgeTestTag = "phototools_accordion_active_look_dof",
+        headerAccessory = conserveBadgeLabel?.let { label ->
+            {
+                BackendCapabilityBadge(
+                    label = label,
+                    modifier = Modifier.testTag("phototools_dof_conserve_badge"),
+                )
+            }
+        },
         modifier = Modifier.testTag("phototools_accordion_look_dof"),
     ) {
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .themedEnabledState(lookControlsEnabled),
+                .themedEnabledState(optionalPostFxControlsEnabled),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.world_phototools_dof_bokeh_title),
                 summary = stringResource(R.string.phototools_dof_summary),
                 checked = cinematicLook.dofEnabled,
-                enabled = lookControlsEnabled,
+                enabled = optionalPostFxControlsEnabled,
                 onCheckedChange = {
-                    if (!envLockedByRlva) {
+                    if (optionalPostFxControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(cinematicLook.copy(dofEnabled = it))
                     }
                 },
@@ -468,9 +438,9 @@ internal fun PhototoolsLookTabContent(
                     cinematicLook = cinematicLook,
                     liveDofFocusDistanceMeters = liveDofFocusDistanceMeters,
                     liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
-                    enabled = lookControlsEnabled,
+                    enabled = optionalPostFxControlsEnabled,
                     onUpdateLook = {
-                        if (!envLockedByRlva) {
+                        if (optionalPostFxControlsEnabled) {
                             host.auroraWeather.updateCinematicLook(it)
                         }
                     },
@@ -487,20 +457,28 @@ internal fun PhototoolsLookTabContent(
         onToggle = { onToggleAccordion("look_vignette") },
         hasActiveOverride = cinematicLook.vignetteEnabled,
         activeBadgeTestTag = "phototools_accordion_active_look_vignette",
+        headerAccessory = conserveBadgeLabel?.let { label ->
+            {
+                BackendCapabilityBadge(
+                    label = label,
+                    modifier = Modifier.testTag("phototools_vignette_conserve_badge"),
+                )
+            }
+        },
         modifier = Modifier.testTag("phototools_accordion_look_vignette"),
     ) {
         Column(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .themedEnabledState(lookControlsEnabled),
+                .themedEnabledState(optionalPostFxControlsEnabled),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             PhototoolsLensVignetteControls(
                 cinematicLook = cinematicLook,
-                offscreenPostEnabled = lookControlsEnabled,
+                offscreenPostEnabled = optionalPostFxControlsEnabled,
                 onUpdateCinematicLook = {
-                    if (!envLockedByRlva) {
+                    if (optionalPostFxControlsEnabled) {
                         host.auroraWeather.updateCinematicLook(it)
                     }
                 },
@@ -690,6 +668,66 @@ internal fun PhototoolsLookTabContent(
         expanded = "look_quality" in expandedAccordions,
         onToggle = { onToggleAccordion("look_quality") },
     )
+}
+
+@Composable
+private fun PhototoolsLookTabHeader(
+    host: ViewerHost,
+    backendCapability: PhototoolsBackendCapability,
+    liveSplitAvailability: LiveSplitWipeAvailability,
+    currentFilterLabel: String,
+    statusBadgeLabel: String?,
+    envLockedByRlva: Boolean,
+    offscreenPostEnabled: Boolean,
+    snackbarHostState: SnackbarHostState?,
+    snackbarScope: CoroutineScope,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.world_phototools_cinematic_look_studio),
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            statusBadgeLabel?.let {
+                BackendCapabilityBadge(
+                    label = it,
+                    modifier = Modifier.testTag("phototools_look_status_badge"),
+                )
+            }
+        }
+        PhototoolsLookCompareBarHost(
+            host = host,
+            backendCapability = backendCapability,
+            liveSplitAvailability = liveSplitAvailability,
+            currentFilterLabel = currentFilterLabel,
+            snackbarHostState = snackbarHostState,
+            snackbarScope = snackbarScope,
+        )
+    }
+    if (envLockedByRlva) {
+        ThemedInlineStatusBanner(
+            message = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+            tone = StatusBadgeTone.WARNING,
+            icon = LinkpointIcons.Status.Info,
+            modifier = Modifier.testTag("phototools_look_rlva_env_locked"),
+        )
+    }
+    if (!backendCapability.colorGradingEnabled || !backendCapability.optionalPostFxEnabled || !offscreenPostEnabled) {
+        Text(
+            text = phototoolsOffscreenDisabledNotice(backendCapability),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("phototools_offscreen_disabled_note"),
+        )
+    }
 }
 
 @Composable
@@ -930,6 +968,40 @@ private val PHOTOTOOLS_LOD_FACTOR_STEPS: Int =
         (RenderSettingBounds.MAX_LOD_FACTOR - RenderSettingBounds.MIN_LOD_FACTOR) /
             PHOTOTOOLS_LOD_FACTOR_STEP
         ).roundToInt() - 1
+
+@Composable
+private fun phototoolsOffscreenDisabledNotice(backendCapability: PhototoolsBackendCapability): String = when (backendCapability.mode) {
+    PhototoolsCapabilityMode.BATTERY_SAVER -> {
+        stringResource(R.string.phototools_offscreen_disabled_battery_saver)
+    }
+
+    PhototoolsCapabilityMode.THERMAL_THROTTLING -> {
+        stringResource(R.string.phototools_offscreen_disabled_thermal)
+    }
+
+    PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE -> {
+        stringResource(R.string.phototools_offscreen_disabled_thermal_pre_throttle)
+    }
+
+    PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
+        stringResource(R.string.phototools_offscreen_disabled_constrained)
+    }
+
+    PhototoolsCapabilityMode.GOVERNOR_CONSERVE -> {
+        if (backendCapability.colorGradingEnabled) {
+            stringResource(R.string.phototools_offscreen_disabled_governor_conserve_filament)
+        } else {
+            stringResource(R.string.phototools_offscreen_disabled_governor_conserve_gles)
+        }
+    }
+
+    PhototoolsCapabilityMode.GLES2_DIRECT,
+    PhototoolsCapabilityMode.FILAMENT_FULL,
+    PhototoolsCapabilityMode.GLES3_FULL,
+    -> {
+        stringResource(R.string.phototools_offscreen_disabled_es2)
+    }
+}
 
 @Composable
 internal fun PhototoolsLensVignetteControls(
