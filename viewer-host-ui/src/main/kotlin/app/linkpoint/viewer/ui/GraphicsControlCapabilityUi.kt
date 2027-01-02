@@ -676,6 +676,7 @@ fun adaptiveExposureSummaryRes(summaryKey: AdaptiveExposureSummaryKey): Int = wh
 @StringRes
 fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = when (summaryKey) {
     AntiAliasingSummaryKey.GLES -> UiComponentsR.string.settings_graphics_aa_summary_gles
+    AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK -> UiComponentsR.string.settings_graphics_aa_summary_gles3_depth_fallback
     AntiAliasingSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_aa_summary_battery_saver
     AntiAliasingSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_aa_summary_thermal
     AntiAliasingSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_aa_summary_constrained

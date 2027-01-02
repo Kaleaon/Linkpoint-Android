@@ -129,6 +129,7 @@ enum class AnisotropySummaryKey {
 
 enum class AntiAliasingSummaryKey {
     GLES,
+    GLES3_DEPTH_POSTFX_FALLBACK,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
@@ -875,6 +876,19 @@ data class GraphicsControlCapabilities(
 
     fun effectiveSkyAuroraChecked(rawEnabled: Boolean): Boolean = skyAuroraEnabled && rawEnabled
 
+    fun isGles3DepthPostFxActive(
+        ssaoQuality: SsaoQuality,
+        ssrEnabled: Boolean,
+        dynamicSkyIbl: Boolean,
+        dofEnabled: Boolean,
+    ): Boolean = !filamentQualityEnabled &&
+        !backend.isGles2Only &&
+        (
+            effectiveSsaoQuality(ssaoQuality) != SsaoQuality.OFF ||
+                effectiveSsrChecked(ssrEnabled, dynamicSkyIbl) ||
+                (optionalPostFxEnabled && dofEnabled)
+            )
+
     /**
      * Returns `true` when Filament's spatial upscaler (SGSR 1.0 / FSR1) is active for
      * [dynamicResolutionEnabled] under the current device tier, power, and governor policy,
@@ -895,6 +909,7 @@ data class GraphicsControlCapabilities(
     fun isAntiAliasingModeEnabled(
         mode: AntiAliasingMode,
         spatialUpscalingActive: Boolean = false,
+        depthPostFxActive: Boolean = false,
     ): Boolean = when {
         filamentQualityEnabled -> when (mode) {
             AntiAliasingMode.TAA,
@@ -922,15 +937,13 @@ data class GraphicsControlCapabilities(
 
         else -> when (mode) {
             AntiAliasingMode.NONE -> true
-
             AntiAliasingMode.FXAA ->
                 !batterySaverEnabled &&
                     !thermalProtectionActive &&
                     !tierPolicy.capOptionalPostFx &&
                     governorBudgetTier != BudgetTier.CONSERVE
 
-            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled
-
+            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled && !depthPostFxActive
             AntiAliasingMode.TAA -> false
         }
     }
@@ -938,17 +951,40 @@ data class GraphicsControlCapabilities(
     fun effectiveAntiAliasingMode(
         rawMode: AntiAliasingMode,
         spatialUpscalingActive: Boolean = false,
+        depthPostFxActive: Boolean = false,
     ): AntiAliasingMode = when {
-        !filamentQualityEnabled && !backend.isGles2Only && rawMode == AntiAliasingMode.TAA ->
-            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive)) {
+        !filamentQualityEnabled &&
+            !backend.isGles2Only &&
+            (rawMode == AntiAliasingMode.TAA || (rawMode == AntiAliasingMode.MSAA_4X && depthPostFxActive)) ->
+            if (
+                isAntiAliasingModeEnabled(
+                    AntiAliasingMode.FXAA,
+                    spatialUpscalingActive = spatialUpscalingActive,
+                    depthPostFxActive = depthPostFxActive,
+                )
+            ) {
                 AntiAliasingMode.FXAA
             } else {
                 AntiAliasingMode.NONE
             }
 
-        !isAntiAliasingModeEnabled(rawMode, spatialUpscalingActive) -> AntiAliasingMode.NONE
+        !isAntiAliasingModeEnabled(
+            rawMode,
+            spatialUpscalingActive = spatialUpscalingActive,
+            depthPostFxActive = depthPostFxActive,
+        ) -> AntiAliasingMode.NONE
 
         else -> rawMode
+    }
+
+    fun antiAliasingSummaryKey(depthPostFxActive: Boolean): AntiAliasingSummaryKey = when {
+        depthPostFxActive &&
+            !filamentQualityEnabled &&
+            !backend.isGles2Only &&
+            antiAliasingSummaryKey == AntiAliasingSummaryKey.GLES ->
+            AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK
+
+        else -> antiAliasingSummaryKey
     }
 
     fun effectiveSsaoQuality(rawQuality: SsaoQuality): SsaoQuality = if (ssaoEnabled) {
