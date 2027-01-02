@@ -93,6 +93,26 @@ internal class GlesDrawnObject(
     val appliedDiffuseTransmissionIds = arrayOfNulls<UUID>(faces.size)
     val appliedDiffuseTransmissionColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
+
+    inline fun forEachAppliedTextureId(action: (UUID) -> Unit) {
+        for (id in appliedTextureIds) if (id != null) action(id)
+        for (id in appliedNormalIds) if (id != null) action(id)
+        for (id in appliedMrIds) if (id != null) action(id)
+        for (id in appliedEmissiveIds) if (id != null) action(id)
+        for (id in appliedOcclusionIds) if (id != null) action(id)
+        for (id in appliedSpecularIds) if (id != null) action(id)
+        for (id in appliedSpecularColorIds) if (id != null) action(id)
+        for (id in appliedTransmissionIds) if (id != null) action(id)
+        for (id in appliedThicknessIds) if (id != null) action(id)
+        for (id in appliedClearcoatIds) if (id != null) action(id)
+        for (id in appliedClearcoatRoughnessIds) if (id != null) action(id)
+        for (id in appliedClearcoatNormalIds) if (id != null) action(id)
+        for (id in appliedSheenColorIds) if (id != null) action(id)
+        for (id in appliedSheenRoughnessIds) if (id != null) action(id)
+        for (id in appliedAnisotropyIds) if (id != null) action(id)
+        for (id in appliedDiffuseTransmissionIds) if (id != null) action(id)
+        for (id in appliedDiffuseTransmissionColorIds) if (id != null) action(id)
+    }
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
     var occludedFramesRetained: Int = 0

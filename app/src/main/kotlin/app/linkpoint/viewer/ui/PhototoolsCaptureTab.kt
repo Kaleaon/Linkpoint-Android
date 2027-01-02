@@ -185,6 +185,13 @@ internal fun PhototoolsCaptureTabContent(
                     backendCapability.backendLabel,
                 )
             }
+
+            PhototoolsCapabilityMode.GOVERNOR_CONSERVE -> {
+                stringResource(
+                    R.string.phototools_backend_governor_conserve,
+                    backendCapability.backendLabel,
+                )
+            }
         }
     // Snapshot & video capture settings
     AdaptiveCompactEntityHeader(

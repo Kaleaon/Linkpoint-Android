@@ -121,11 +121,13 @@ data class ThemedDashedBorderSpec(
  *   [ResolvedLook.controlBorderWidth] when [enforceMinWidth] is `true`).
  * - Border color defaults to [ResolvedLook.wireframeInactiveBorderColor] for [colorScheme]
  *   ([ColorScheme.primary] under [ChromeProfile.TERMINAL_CRT] and [ColorScheme.outlineVariant]
- *   elsewhere), then contrast-clamps via [ResolvedLook.resolveInteractiveBorderColor] against
- *   [containerColor] and look surfaces when [enforceContrast] is `true`.
- * - Under [ChromeProfile.TERMINAL_CRT] and High Contrast mode, structural dashed borders switch
- *   to solid strokes unless [preserveDashAsNonColorCue] is `true` (for example, color-vision
- *   preview badges where dashing is a required non-color distinction).
+ *   elsewhere), then routes through [ResolvedLook.resolveInteractiveBorderColor] (which clamps
+ *   translucent wireframe borders to opaque even when [enforceContrast] is `false`, and
+ *   contrast-clamps against [containerColor] and look surfaces when [enforceContrast] is `true`).
+ * - Under wireframe chrome packs ([ResolvedLook.usesWireframeChromePolicy]:
+ *   [ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]) and High Contrast mode, structural
+ *   dashed borders switch to solid strokes unless [preserveDashAsNonColorCue] is `true` (for
+ *   example, color-vision preview badges where dashing is a required non-color distinction).
  */
 fun resolveThemedDashedBorderSpec(
     look: ResolvedLook,
@@ -140,24 +142,19 @@ fun resolveThemedDashedBorderSpec(
     preserveDashAsNonColorCue: Boolean = false,
 ): ThemedDashedBorderSpec {
     val baseColor = color ?: look.wireframeInactiveBorderColor(colorScheme)
-    val resolvedColor = if (enforceContrast) {
-        look.resolveInteractiveBorderColor(
-            color = baseColor,
-            enforceContrast = true,
-            containerColor = containerColor,
-            clampOpaque = true,
-        )
-    } else {
-        baseColor
-    }
+    val resolvedColor = look.resolveInteractiveBorderColor(
+        color = baseColor,
+        enforceContrast = enforceContrast,
+        containerColor = containerColor,
+        clampOpaque = true,
+    )
     val rawWidth = width ?: look.controlBorderWidth
     val resolvedWidth = if (enforceMinWidth && rawWidth > 0.dp && resolvedColor != Color.Transparent) {
         rawWidth.coerceAtLeast(look.controlBorderWidth)
     } else {
         rawWidth
     }
-    val isTerminalCrt = look.chromeProfile == ChromeProfile.TERMINAL_CRT
-    val dashed = preserveDashAsNonColorCue || (!isTerminalCrt && !look.highContrast)
+    val dashed = preserveDashAsNonColorCue || (!look.usesWireframeChromePolicy && !look.highContrast)
     return ThemedDashedBorderSpec(
         color = resolvedColor,
         strokeWidth = resolvedWidth,
