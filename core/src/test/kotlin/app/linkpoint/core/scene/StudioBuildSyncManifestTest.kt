@@ -267,6 +267,63 @@ class StudioBuildSyncManifestTest {
     }
 
     @Test
+    fun syncHashesTrackCanonicalFoliagePCodeSpeciesAndRetainV5Compatibility() {
+        val pos = Vec3(10f, 20f, 30f)
+        val primTreeOak = LocalScenePrim(
+            localId = 1L,
+            name = "Park Tree",
+            x = 10f,
+            y = 20f,
+            z = 30f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val primNewTreeOak = primTreeOak.copy(pcode = PCode.NEW_TREE, treeSpecies = 1)
+        val primTreePine = primTreeOak.copy(pcode = PCode.TREE, treeSpecies = 0)
+        val primTreeUnknownSpecies = primTreeOak.copy(pcode = PCode.TREE, treeSpecies = 999)
+        val primGrass = primTreeOak.copy(pcode = PCode.GRASS, treeSpecies = 0)
+        val primBox = primTreeOak.copy(pcode = PCode.PRIM, treeSpecies = null)
+        val primBoxStaleSpecies = primTreeOak.copy(pcode = PCode.PRIM, treeSpecies = 5)
+
+        // TREE and NEW_TREE normalize identically; unknown species collapses onto default.
+        assertEquals(computeProjectPrimHash(primTreeOak, pos), computeProjectPrimHash(primNewTreeOak, pos))
+        assertEquals(computeProjectPrimHash(primTreePine, pos), computeProjectPrimHash(primTreeUnknownSpecies, pos))
+        assertEquals(computeProjectPrimHash(primBox, pos), computeProjectPrimHash(primBoxStaleSpecies, pos))
+
+        // Species and pcode changes invalidate the project hash.
+        assertNotEquals(computeProjectPrimHash(primTreeOak, pos), computeProjectPrimHash(primTreePine, pos))
+        assertNotEquals(computeProjectPrimHash(primTreePine, pos), computeProjectPrimHash(primGrass, pos))
+        assertNotEquals(computeProjectPrimHash(primTreePine, pos), computeProjectPrimHash(primBox, pos))
+
+        val scene = SceneStore()
+        val fullId = UUID(0L, 40L)
+        val props = ObjectPropertiesInfo(objectId = fullId, name = "Park Tree", description = "")
+        val liveTreeOak = SimObject(
+            localId = 40L,
+            fullId = fullId,
+            position = pos,
+            scale = Vec3(4f, 4f, 8f),
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val liveNewTreeOak = liveTreeOak.copy(pcode = PCode.NEW_TREE, treeSpecies = 1)
+        val liveTreePine = liveTreeOak.copy(pcode = PCode.TREE, treeSpecies = 0)
+        val liveGrass = liveTreeOak.copy(pcode = PCode.GRASS, treeSpecies = 0)
+
+        assertEquals(computeLiveObjectHash(liveTreeOak, scene, props), computeLiveObjectHash(liveNewTreeOak, scene, props))
+        assertNotEquals(computeLiveObjectHash(liveTreeOak, scene, props), computeLiveObjectHash(liveTreePine, scene, props))
+        assertNotEquals(computeLiveObjectHash(liveTreePine, scene, props), computeLiveObjectHash(liveGrass, scene, props))
+
+        // Legacy v5 hash omits pcode and treeSpecies so persisted v5 manifests do not trigger false drift.
+        assertEquals(computeLiveObjectHashV5(liveTreeOak, scene, props), computeLiveObjectHashV5(liveTreePine, scene, props))
+        assertEquals(computeLiveObjectHashV5(liveTreeOak, scene, props), computeLiveObjectHashV5(liveGrass, scene, props))
+        assertNotEquals(computeLiveObjectHash(liveTreeOak, scene, props), computeLiveObjectHashV5(liveTreeOak, scene, props))
+    }
+
+    @Test
     fun provenanceTokenVerificationAndLegacyManifestDeserialization() {
         // Legacy on-disk manifest JSON without provenanceToken deserializes cleanly with "".
         val legacyJson = """

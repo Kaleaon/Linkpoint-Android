@@ -157,6 +157,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Spend cap hard block is active in checkout.</string>
     <string name="commerce_wishlist_buy_tour_started">Buy Tour started · Stops (%1$d)</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Clean Demos (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Clean Demos</string>
     <string name="commerce_wishlist_close_cd">Close Shopping Wishlist</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Compare Demos</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Daily spend cap hard block is active in checkout.</string>
@@ -172,6 +174,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Unlink Demo</string>
     <string name="commerce_wishlist_empty_body">Pin vendors from World or Area Search to compare demos, track planned spend, and launch a Buy Tour.</string>
     <string name="commerce_wishlist_empty_title">No pinned vendors yet</string>
+    <string name="commerce_wishlist_expiring_soon_title">Expiring Soon</string>
     <string name="commerce_wishlist_launch_buy_tour">Launch Buy Tour (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Link Demo</string>
     <string name="commerce_wishlist_mark_purchased_body">You just bought \"%1$s\". Mark it as Purchased on your Shopping Wishlist?</string>
@@ -184,6 +187,9 @@
     <string name="commerce_wishlist_planned_total">%1$s planned</string>
     <string name="commerce_wishlist_price_less">%1$s less</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Remind</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Enable notifications to schedule sale reminders.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Sale reminder set for %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remove %1$s from wishlist</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Est. balance runway: %1$d day</item>
@@ -193,6 +199,9 @@
         <item quantity="one">Reduces balance runway by %1$d day (%2$d left)</item>
         <item quantity="other">Reduces balance runway by %1$d days (%2$d left)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Sale ended</string>
+    <string name="commerce_wishlist_sale_ends_in">Ends in %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Sale deadline</string>
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>
@@ -205,7 +214,7 @@
     <string name="core_notice_rlva_share_restricted">Sharing inventory is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_viewnote_restricted">Viewing or editing notecards is blocked by RLVa restrictions.</string>
     <string name="inventory_action_change_thumbnail">Change Thumbnail</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Set or clear synced AISv3 thumbnail</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Set or clear synced cloud thumbnail</string>
     <string name="inventory_action_cleanup_broken_links">Clean Up Broken Links…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspect and remove dangling outfit or inventory links</string>
     <string name="inventory_action_copy">Copy</string>
@@ -727,7 +736,7 @@
     <string name="inventory_settings_apply_local">Apply Only to Myself</string>
     <string name="inventory_settings_apply_local_desc">Preview this environment locally without changing parcel settings</string>
     <string name="inventory_settings_apply_parcel">Apply to Parcel</string>
-    <string name="inventory_settings_apply_parcel_desc">Push this environment to the current parcel via ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Apply this environment to the current parcel</string>
     <string name="inventory_settings_confirm_parcel_body">Apply \"%1$s\" to %2$s? Visitors on this parcel will see this environment.</string>
     <string name="inventory_settings_confirm_parcel_title">Apply Settings Asset to Parcel?</string>
     <string name="inventory_settings_open_eep">Open in EEP Editor</string>
@@ -1062,6 +1071,8 @@
     <string name="outfits_worn_attachment_edit">Edit in Build Studio</string>
     <string name="outfits_worn_attachment_edit_desc">Open in 3D World viewport to adjust position and scale</string>
     <string name="outfits_worn_attachment_find_original_desc">Reveal source item in Inventory</string>
+    <string name="outfits_worn_attachment_fit">Fit Attachment</string>
+    <string name="outfits_worn_attachment_fit_desc">Fine-tune position, rotation, scale, symmetry mirror, and presets</string>
     <string name="outfits_worn_attachment_scene_unavailable">Attachment is not loaded in the current scene yet.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Worn on %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Detach from avatar</string>
@@ -1292,7 +1303,7 @@
     <string name="thumbnail_clear_confirm_body">Remove the current thumbnail for %1$s? This cannot be undone.</string>
     <string name="thumbnail_clear_confirm_title">Clear Thumbnail?</string>
     <string name="thumbnail_picker_dialog_title">Choose Thumbnail Texture</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">AISv3 thumbnail sync unavailable on this grid · Local preview only</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Cloud thumbnail sync is unavailable on this grid · Local preview only</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D viewport or device photo · L$10 upload fee</string>
     <string name="thumbnail_sheet_capture_upload_title">Capture &amp; Upload Snapshot</string>
     <string name="thumbnail_sheet_clear_action">Clear Thumbnail</string>
@@ -1303,8 +1314,8 @@
     <string name="thumbnail_sheet_save_local_title">Save Local Preview Only</string>
     <string name="thumbnail_sheet_synced_caption">Synced across Second Life viewers</string>
     <string name="thumbnail_sheet_title">Change Thumbnail: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">AISv3 thumbnail sync is unavailable on this grid. Local preview capture still works.</string>
-    <string name="thumbnail_status_cleared_local_only">Cleared local thumbnail for %1$s (AISv3 sync unavailable on this grid).</string>
+    <string name="thumbnail_status_ais_unavailable">Cloud thumbnail sync is unavailable on this grid. You can still save a local preview.</string>
+    <string name="thumbnail_status_cleared_local_only">Cleared local thumbnail for %1$s (cloud sync is unavailable on this grid).</string>
     <string name="thumbnail_status_synced">Synced thumbnail for %1$s.</string>
     <string name="thumbnail_upload_asset_description">Thumbnail for %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s Thumbnail</string>

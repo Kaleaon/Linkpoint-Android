@@ -1056,6 +1056,34 @@ data class ResolvedDesktopCameraHudChrome(
 )
 
 /**
+ * Resolved, clamped palette drop-shadow tokens derived from [PaletteEffects.shadows].
+ *
+ * Disabled (`enabled = false`, `elevation = 0.dp`, `blurRadius = 0.dp`) whenever the palette
+ * omits shadows, disables shadows, or high-contrast mode is active.
+ */
+@Immutable
+data class ResolvedPaletteShadowTokens(
+    val enabled: Boolean = false,
+    val elevation: Dp = 0.dp,
+    val blurRadius: Dp = 0.dp,
+    val color: Color = Color.Unspecified,
+)
+
+/**
+ * Resolved, clamped palette shimmer tokens derived from [PaletteEffects.shimmer].
+ *
+ * Disabled (`enabled = false`, `intensity = 0f`) whenever the palette omits shimmer,
+ * disables shimmer, or high-contrast mode is active.
+ */
+@Immutable
+data class ResolvedPaletteShimmerTokens(
+    val enabled: Boolean = false,
+    val speed: Float = 0f,
+    val intensity: Float = 0f,
+    val angleDegrees: Float = 0f,
+)
+
+/**
  * Precomputed four-state desktop floater chrome lookup table stored on [ResolvedLook]
  * so [ResolvedLook.resolveFloaterChrome] executes in O(1) with zero per-frame allocations.
  */
@@ -1238,6 +1266,8 @@ data class ResolvedLook(
     val paletteOverlayColor: Color = Color.Unspecified,
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
+    val paletteShadow: ResolvedPaletteShadowTokens = ResolvedPaletteShadowTokens(),
+    val paletteShimmer: ResolvedPaletteShimmerTokens = ResolvedPaletteShimmerTokens(),
     val isLight: Boolean = false,
     val highContrast: Boolean = false,
     val textFloor: Double = ColorContrast.WCAG_AA_TEXT,

@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlin.math.roundToInt
@@ -165,6 +166,7 @@ fun SimulatorPhysicsBreakdownCard(
         title = stringResource(FeatureSettingsR.string.diagnostics_physics_panel_title),
         subtitle = stringResource(FeatureSettingsR.string.diagnostics_physics_panel_subtitle),
         accentColor = if (isLive) cs.primary else mutedColor,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         modifier = modifier.testTag("diagnostics_physics_panel"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
@@ -293,6 +295,7 @@ fun NetworkProtocolBreakdownCard(
         title = stringResource(FeatureSettingsR.string.diagnostics_network_panel_title),
         subtitle = stringResource(FeatureSettingsR.string.diagnostics_network_panel_subtitle),
         accentColor = if (isLive) cs.primary else mutedColor,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         modifier = modifier.testTag("diagnostics_network_panel"),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {

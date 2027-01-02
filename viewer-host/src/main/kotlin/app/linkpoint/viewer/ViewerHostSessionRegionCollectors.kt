@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.loadAoProfile
 import app.linkpoint.viewer.data.loadAssetBlacklist
 import app.linkpoint.viewer.data.loadContactSets
 import app.linkpoint.viewer.data.loadMediaFilterRules
+import app.linkpoint.viewer.data.loadSafetyWatchlist
 import app.linkpoint.viewer.data.loadVipFriendIds
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.DevicePowerState
@@ -229,6 +231,9 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
     if (prefs.mcpEnabled || prefs.externalRoutineIntentEnabled) {
         ensureMcpTokensLoadedAsync()
     }
+    if (prefs.outboundEventBridgeEnabled) {
+        mcpController.ensureOutboundBroadcastSecretLoadedAsync()
+    }
     val _ = scope.launch(Dispatchers.IO) {
         val activeUpload = pendingInboundUpload.value
         val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -243,6 +248,7 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
             cacheDir = app.cacheDir,
             keepDirPath = activeBulkUploadSpoolDirPath,
         )
+        val _ = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         val _ = OfflineColladaExportHelper.cleanupStaleFiles(
             cacheDir = app.cacheDir,
@@ -254,6 +260,16 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
         val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
     }
     McpRuntime.quickRoutineRunner = quickRoutineRunner
+    quickRoutineRunner.outboundStepDispatcher = { step, stepContext ->
+        outboundEventBridge.dispatchRoutineStepAsync(step, stepContext)
+    }
+    val _ = scope.launch {
+        automationRuleEngine.events.collect { event ->
+            if (event is app.linkpoint.core.mcp.AutomationRuleEvent.Fired) {
+                outboundEventBridge.mirrorRuleFiredAsync(event)
+            }
+        }
+    }
     McpRuntime.routinesProvider = { allRoutinesState.value }
     McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
     McpRuntime.externalRoutineIntentEnabledProvider = { externalRoutineIntentEnabled.value }
@@ -1074,6 +1090,11 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
+                    safetyWatchlistStore.load(
+                        newEntries = prefs.loadSafetyWatchlist(accountKey, legacyAccount),
+                        selfAvatarId = session.selfId,
+                    )
+                    latestWatchlistAlert.value = null
                     mediaDomainFilterStore.loadPermanent(
                         rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
                         clearSession = true,

@@ -986,4 +986,74 @@ class WornAttachmentActionSheetRobolectricTest {
         composeRule.waitForIdle()
         assertTrue(dismissed)
     }
+
+    @Test
+    fun requestAttachmentFitterQueuesRequestAndNavigatesToWorldWithoutTouchingBuildStudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.pendingAttachmentFitter.value = null
+        host.pendingBuildStudioEdit.value = null
+        host.pendingTabNavigation.value = null
+
+        host.requestAttachmentFitter(localId = 5150L)
+
+        val pending = host.pendingAttachmentFitter.value
+        assertNotNull(pending)
+        assertEquals(5150L, pending?.localId)
+        assertNull(host.pendingBuildStudioEdit.value)
+        assertEquals("WORLD", host.pendingTabNavigation.value?.second)
+
+        host.consumeAttachmentFitter(requestId = (pending?.requestId ?: 0L) + 1L)
+        assertNotNull(host.pendingAttachmentFitter.value)
+
+        host.consumeAttachmentFitter(requestId = requireNotNull(pending).requestId)
+        assertNull(host.pendingAttachmentFitter.value)
+    }
+
+    @Test
+    fun outfitsRowFitAttachmentActionRoutesToAttachmentFitterStudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        host.pendingAttachmentFitter.value = null
+        host.pendingBuildStudioEdit.value = null
+        host.pendingTabNavigation.value = null
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_isOutfitMutationBusy", false)
+        setStateFlow(host.session, "_inventory", buildInventory())
+        setWornAttachmentIds(host.session, setOf(hairItemId))
+
+        val hairLocalId = 5509L
+        host.session.scene.clear()
+        host.session.scene.putForTest(
+            SimObject(
+                localId = hairLocalId,
+                fullId = UUID.randomUUID(),
+                parentId = 1L,
+                attachmentPoint = 2, // Skull
+                attachItemId = hairItemId,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OutfitsAppearanceScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("cof_attachment_row_$hairCofLinkId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("worn_attachment_action_fit")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(hairLocalId, host.pendingAttachmentFitter.value?.localId)
+        assertNull(host.pendingBuildStudioEdit.value)
+        assertEquals("WORLD", host.pendingTabNavigation.value?.second)
+    }
 }

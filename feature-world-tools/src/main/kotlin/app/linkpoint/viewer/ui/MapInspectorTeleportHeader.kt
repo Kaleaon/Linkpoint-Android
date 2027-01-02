@@ -372,6 +372,7 @@ fun MapInspectorTeleportHeader(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("map_share_button"),
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(density.compactSpacing))
@@ -423,6 +424,7 @@ fun MapInspectorTeleportHeader(
                             .fillMaxWidth()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_show_qr_button"),
+                        playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(density.compactSpacing))

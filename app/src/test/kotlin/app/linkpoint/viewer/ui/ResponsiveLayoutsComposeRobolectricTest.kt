@@ -320,8 +320,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        // Inventory is a dual-pane surface: it deliberately opts out of the Press
-        // 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
+        // Inventory is a dual-pane surface: it deliberately opts out of the Press 520dp reading measure (respectLookMeasure = false) and caps at 840dp.
         assertNodeWidthAtMost("inventory_screen_content", 840f)
     }
 
@@ -3047,7 +3046,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAreaSearchScreenToReadingMeasureOn1024dpViewport() {
+    fun pressMeasureAllowsAreaSearchScreenToExpandForWideGridOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -3062,7 +3061,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            assertNodeWidthAtMost("area_search_panel", 520f)
+            assertNodeWidthInRange("area_search_panel", 600f, 1024f)
         } finally {
             app.host.pendingMoreNavigation.value = null
         }

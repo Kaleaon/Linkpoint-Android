@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,11 +71,13 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -870,6 +873,7 @@ fun BugReportCard(
         title = report.title,
         subtitle = "${stringResource(report.severity.labelRes())} · ${stringResource(report.status.labelRes())} · x${report.occurrenceCount} · ${formatReportTime(report.timestampMs, locale = activeLocale)}",
         accentColor = accent,
+        widthPolicy = PanelContentWidthPolicy.READING,
         modifier = Modifier.fillMaxWidth().testTag("bug_report_card_${report.fingerprint}"),
     ) {
         Text(
@@ -878,6 +882,7 @@ fun BugReportCard(
             color = cs.onSurface,
             maxLines = if (expanded) 20 else 3,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH),
         )
         if (hasScene || hasSnapshot) {
             val badgeLine = buildList {
@@ -915,7 +920,11 @@ fun BugReportCard(
                 color = cs.onSurfaceVariant,
             )
             if (report.userNotes.isNotBlank()) {
-                Text(stringResource(FeatureSettingsR.string.shell_bug_report_notes, report.userNotes), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = stringResource(FeatureSettingsR.string.shell_bug_report_notes, report.userNotes),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.widthIn(max = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH),
+                )
             }
             if (hasSnapshot) {
                 val cardPreviewMaxPx = with(LocalDensity.current) { 200.dp.roundToPx().coerceAtLeast(1) }
@@ -1271,6 +1280,7 @@ fun LiveSimulatorTelemetryPanel(
         title = stringResource(FeatureSettingsR.string.diagnostics_live_telemetry_title),
         subtitle = freshnessSubtitle,
         accentColor = cs.primary,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         headerActions = if (isPaused) {
             {
                 TelemetryPausedBadge(

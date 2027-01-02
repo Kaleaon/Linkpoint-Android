@@ -6,9 +6,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 
 /**
- * Pure dispatcher for [Root]'s preview key handler covering `Key.Escape` top-overlay dismissal,
- * `Ctrl+Shift+K` side-pane cycling, and global desktop shortcuts, emitting semantic [UiInteractionSound]
- * cues without double-firing on destination-backed actions routed through `handleSelectDestination`.
+ * Pure dispatcher for [Root]'s preview key handler covering `Ctrl+Shift+K` side-pane cycling and
+ * global desktop shortcuts, emitting semantic [UiInteractionSound] cues without double-firing on
+ * destination-backed actions routed through `handleSelectDestination`.
  */
 fun dispatchRootPreviewKeyEvent(
     key: Key,
@@ -27,8 +27,6 @@ fun dispatchRootPreviewKeyEvent(
     hasOpenWorldOverlay: Boolean = false,
     isDesktopModeEnabled: Boolean = isDesktopFloatersMode,
     repeatCount: Int = 0,
-    hasActiveTopOverlay: Boolean = false,
-    onDismissTopOverlay: () -> Boolean = { false },
     isMetaPressed: Boolean = false,
 ): Boolean {
     val gating = DesktopShortcutGatingState(
@@ -36,23 +34,6 @@ fun dispatchRootPreviewKeyEvent(
         hasOpenShellModal = hasOpenModal,
         hasOpenWorldOverlay = hasOpenWorldOverlay,
     )
-    if (
-        key == Key.Escape &&
-        type == KeyEventType.KeyDown &&
-        !isCtrlPressed &&
-        !isShiftPressed &&
-        !isAltPressed &&
-        !isMetaPressed &&
-        !gating.hasBlockingOverlay &&
-        hasActiveTopOverlay
-    ) {
-        if (repeatCount > 0) return true
-        val dismissed = onDismissTopOverlay()
-        if (dismissed) {
-            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-        }
-        return dismissed
-    }
     return when (
         val outcome = resolveShellPreviewShortcut(
             key = key,

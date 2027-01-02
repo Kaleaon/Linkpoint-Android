@@ -175,7 +175,7 @@
         <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connect to a region that supports uploads to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Swap</string>
@@ -1190,7 +1190,10 @@
         <item quantity="one">%1$s · %2$d friend</item>
         <item quantity="other">%1$s · %2$d friends</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d of %4$d friends usually online</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">%1$s local, %2$s SLT, %3$d of %4$d friend usually online</item>
+        <item quantity="other">%1$s local, %2$s SLT, %3$d of %4$d friends usually online</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">Invite friends after arrival</string>
     <string name="social_meetup_invite_copied_feedback">SLT invite copied to clipboard.</string>
     <string name="social_meetup_invite_sent_feedback">SLT invite sent and copied to clipboard.</string>
