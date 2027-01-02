@@ -40,6 +40,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -508,6 +509,9 @@ private fun JoinAccountWebView(
     var focusLeaseBinding by remember(url, retryCount, gridCacheKey, appLanguageTag) {
         mutableStateOf<WorldTextInputFocusViewBinding?>(null)
     }
+    var boundWorldInput by remember(url, retryCount, gridCacheKey, appLanguageTag) {
+        mutableStateOf<TextInputFocusController?>(null)
+    }
 
     DisposableEffect(controller, url, retryCount, gridCacheKey, appLanguageTag) {
         controller.onGoBack = {
@@ -539,6 +543,7 @@ private fun JoinAccountWebView(
         onDispose {
             focusLeaseBinding?.release()
             focusLeaseBinding = null
+            boundWorldInput = null
             webViewRef?.let { wv ->
                 val _ = runCatching {
                     wv.stopLoading()
@@ -605,6 +610,7 @@ private fun JoinAccountWebView(
                         applyThemedWebViewSurface(this, surfaceColor, isDark)
                         val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                         focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
                         focusLeaseBinding = worldInput?.let { attachWorldTextInputFocusLease(it) }
                         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
                         settings.javaScriptEnabled = true
@@ -695,6 +701,7 @@ private fun JoinAccountWebView(
                                 if (view == null || webViewRef === view) {
                                     focusLeaseBinding?.release()
                                     focusLeaseBinding = null
+                                    boundWorldInput = null
                                 }
                                 if (view != null) {
                                     (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -713,6 +720,11 @@ private fun JoinAccountWebView(
                 update = { webView ->
                     webView.contentDescription = contentDescription
                     applyThemedWebViewSurface(webView, surfaceColor, isDark)
+                    if (boundWorldInput !== worldInput) {
+                        focusLeaseBinding?.release()
+                        boundWorldInput = worldInput
+                        focusLeaseBinding = worldInput?.let { webView.attachWorldTextInputFocusLease(it) }
+                    }
                     val loadKey = "$url|$retryCount|$gridCacheKey|$appLanguageTag"
                     if (lastLoaded != loadKey && !shouldBlockSplashNavigation(url)) {
                         lastLoaded = loadKey
@@ -726,6 +738,7 @@ private fun JoinAccountWebView(
                 onRelease = {
                     focusLeaseBinding?.release()
                     focusLeaseBinding = null
+                    boundWorldInput = null
                 },
             )
         }

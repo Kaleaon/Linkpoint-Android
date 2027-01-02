@@ -35,6 +35,11 @@ sealed interface VoiceFailure {
         override val detail: String? = null,
     ) : VoiceFailure
 
+    /** The voice call action was blocked by an active RLVa instant message restriction. */
+    data class RlvaRestricted(
+        override val detail: String? = null,
+    ) : VoiceFailure
+
     /** Core-layer diagnostic fallback message suitable for [VoiceController.reportFailure]. */
     fun toStatusMessage(): String = detail?.takeIf { it.isNotBlank() } ?: when (this) {
         is MissingCapability -> "$capability capability is not available in this region"
@@ -42,6 +47,7 @@ sealed interface VoiceFailure {
         is NoActiveSession -> "No active voice session"
         is MissingVoiceEngine -> "No voice engine installed"
         is ListenOnlyFallback -> "Microphone capture unavailable; staying in listen-only mode"
+        is RlvaRestricted -> "Voice calls are restricted by RLVa"
     }
 }
 
