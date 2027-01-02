@@ -438,7 +438,6 @@ fun BuildStudioSitTargetTab(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         useDefaultBorder = false,
-                        allowBorderlessInBrutalist = true,
                         containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()

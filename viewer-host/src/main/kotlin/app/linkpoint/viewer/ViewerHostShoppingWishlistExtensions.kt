@@ -48,6 +48,9 @@ fun ViewerHost.pinVendorToWishlist(
     worldZ: Float? = null,
     vendorObjectId: String? = null,
     category: String? = null,
+    saleEndsAtMs: Long? = null,
+    reminderLeadTimeMinutes: Int? = null,
+    linkedHuntStopId: String? = null,
 ): ShoppingWishlistItem {
     val regionName = session.region.value?.name?.trim().orEmpty()
     val selfPos = session.agentPosition.value
@@ -79,6 +82,9 @@ fun ViewerHost.pinVendorToWishlist(
         gridScope = gridScope,
         category = category,
         vendorObjectId = vendorObjectId,
+        saleEndsAtMs = saleEndsAtMs,
+        reminderLeadTimeMinutes = reminderLeadTimeMinutes,
+        linkedHuntStopId = linkedHuntStopId,
     )
 }
 
