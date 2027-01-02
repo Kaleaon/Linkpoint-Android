@@ -158,28 +158,6 @@ sealed interface OutfitThumbnailProvenance {
 object CachedOutfitMetadataCodec {
     const val MAX_CACHED_OUTFITS = 128
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\").replace("|", "\\p").replace("\r", "").replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     private fun escTagValue(s: String): String = s
         .replace("\\", "\\\\")
         .replace("|", "\\p")
@@ -239,21 +217,22 @@ object CachedOutfitMetadataCodec {
             val colorsStr = OutfitColorPalette.encodeHexList(entry.dominantColors)
             val wearCountStr = entry.wearCount.takeIf { it > 0 }?.toString().orEmpty()
             val lastWornStr = entry.lastWornAtMs?.takeIf { it > 0L }?.toString().orEmpty()
+            val escapedName = DelimitedTextCodec.escapePipeSingleLine(entry.name)
             when {
                 lastWornStr.isNotEmpty() ->
-                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr|$wearCountStr|$lastWornStr"
+                    "${entry.folderId}|$escapedName|$countStr|$tagsStr|$colorsStr|$wearCountStr|$lastWornStr"
 
                 wearCountStr.isNotEmpty() ->
-                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr|$wearCountStr"
+                    "${entry.folderId}|$escapedName|$countStr|$tagsStr|$colorsStr|$wearCountStr"
 
                 colorsStr.isNotEmpty() ->
-                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr|$colorsStr"
+                    "${entry.folderId}|$escapedName|$countStr|$tagsStr|$colorsStr"
 
                 tagsStr.isNotEmpty() ->
-                    "${entry.folderId}|${esc(entry.name)}|$countStr|$tagsStr"
+                    "${entry.folderId}|$escapedName|$countStr|$tagsStr"
 
                 else ->
-                    "${entry.folderId}|${esc(entry.name)}|$countStr"
+                    "${entry.folderId}|$escapedName|$countStr"
             }
         }
 
@@ -266,7 +245,7 @@ object CachedOutfitMetadataCodec {
             val parts = line.split('|')
             if (parts.size < 2) continue
             val folderId = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
-            val name = unesc(parts[1]).trim()
+            val name = DelimitedTextCodec.unescapePipeSingleLine(parts[1]).trim()
             val itemCount = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()?.coerceAtLeast(0)
             val tags = decodeTags(parts.getOrNull(3))
             val dominantColors = OutfitColorPalette.decodeHexList(parts.getOrNull(4))

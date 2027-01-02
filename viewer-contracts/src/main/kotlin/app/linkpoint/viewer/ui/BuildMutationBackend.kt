@@ -81,6 +81,7 @@ data class ProceduralArrayCreateResult(
 data class ParticleScriptDeployResult(
     val success: Boolean,
     val errorMessage: String? = null,
+    val deployedItem: TaskInventoryItem? = null,
 )
 
 /**
@@ -475,6 +476,34 @@ interface BuildMutationBackend {
         name: String,
         source: String,
         particles: ParticleParams? = null,
+        onError: (String) -> Unit = {},
+    ): ParticleScriptDeployResult = ParticleScriptDeployResult(
+        success = false,
+        errorMessage = disconnectedMessage,
+    )
+
+    /**
+     * Optional revision counter incremented when offline/in-place task script text changes without
+     * changing the item's asset UUID, allowing observers like the Contents tab to re-scan scripts.
+     */
+    val taskScriptContentRevision: kotlinx.coroutines.flow.StateFlow<Long>?
+        get() = null
+
+    /**
+     * Reads the UTF-8 source text of an existing task script [item], or returns `null` when
+     * unavailable (e.g. disconnected, zero asset UUID, or RLVa-restricted).
+     */
+    suspend fun readTaskScriptSource(item: TaskInventoryItem): String? = null
+
+    /**
+     * Updates an existing task script [itemId] inside prim [localId] with [source] as a running
+     * Mono LSL script.
+     */
+    suspend fun updateExistingTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        itemId: UUID,
+        source: String,
         onError: (String) -> Unit = {},
     ): ParticleScriptDeployResult = ParticleScriptDeployResult(
         success = false,

@@ -72,6 +72,7 @@ internal fun ImOfflineRecipientBanner(
                 .linkpointPoliteStatus(mergeDescendants = false)
                 .testTag("im_offline_recipient_banner"),
         ) {
+            val cardCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -80,13 +81,13 @@ internal fun ImOfflineRecipientBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = cardCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = bannerMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = cardCs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 ThemedButton(
