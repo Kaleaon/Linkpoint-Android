@@ -76,6 +76,7 @@ internal fun BuildStudioLegacyBumpChannelSection(
         tagPrefix = "build_legacy_normal",
         worldInput = materialEnv.worldInput,
         enabled = state.canEditLegacyMaterial,
+        syncMaterials = state.isMaterialUvSyncActive,
         repU = state.normRepU,
         repV = state.normRepV,
         repUError = state.normRepUError,
@@ -83,17 +84,11 @@ internal fun BuildStudioLegacyBumpChannelSection(
         offU = state.normOffU,
         offV = state.normOffV,
         rotDeg = state.normRotDeg,
-        onRepUChange = {
-            state.normRepU = it
-            state.normRepUError = null
-        },
-        onRepVChange = {
-            state.normRepV = it
-            state.normRepVError = null
-        },
-        onOffUChange = { state.normOffU = it },
-        onOffVChange = { state.normOffV = it },
-        onRotDegChange = { state.normRotDeg = it },
+        onRepUChange = state::updateNormalRepU,
+        onRepVChange = state::updateNormalRepV,
+        onOffUChange = state::updateNormalOffU,
+        onOffVChange = state::updateNormalOffV,
+        onRotDegChange = state::updateNormalRotationDeg,
         onSyncWithDiffuse = state::syncNormalUvWithDiffuse,
         textureId = remember(state.normMapUuidStr) {
             BuildStudioTextureLogic.parseRequiredUuid(state.normMapUuidStr)
@@ -113,10 +108,10 @@ internal fun BuildStudioLegacyBumpChannelSection(
                 axes = state.activeFaceAxes,
                 repeatsPerMeter = rpm,
             )
-            state.normRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
-            state.normRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
-            state.normRepUError = null
-            state.normRepVError = null
+            state.updateNormalRepeats(
+                repeatU = LocaleFormatters.formatDecimal(nextU, decimals = 2),
+                repeatV = LocaleFormatters.formatDecimal(nextV, decimals = 2),
+            )
         },
     )
     if (state.normMapUuidStr.isBlank()) {
@@ -183,6 +178,7 @@ internal fun BuildStudioLegacySpecularChannelSection(
         tagPrefix = "build_legacy_specular",
         worldInput = materialEnv.worldInput,
         enabled = state.canEditLegacyMaterial,
+        syncMaterials = state.isMaterialUvSyncActive,
         repU = state.specRepU,
         repV = state.specRepV,
         repUError = state.specRepUError,
@@ -190,17 +186,11 @@ internal fun BuildStudioLegacySpecularChannelSection(
         offU = state.specOffU,
         offV = state.specOffV,
         rotDeg = state.specRotDeg,
-        onRepUChange = {
-            state.specRepU = it
-            state.specRepUError = null
-        },
-        onRepVChange = {
-            state.specRepV = it
-            state.specRepVError = null
-        },
-        onOffUChange = { state.specOffU = it },
-        onOffVChange = { state.specOffV = it },
-        onRotDegChange = { state.specRotDeg = it },
+        onRepUChange = state::updateSpecularRepU,
+        onRepVChange = state::updateSpecularRepV,
+        onOffUChange = state::updateSpecularOffU,
+        onOffVChange = state::updateSpecularOffV,
+        onRotDegChange = state::updateSpecularRotationDeg,
         onSyncWithDiffuse = state::syncSpecularUvWithDiffuse,
         textureId = remember(state.specMapUuidStr) {
             BuildStudioTextureLogic.parseRequiredUuid(state.specMapUuidStr)
@@ -220,10 +210,10 @@ internal fun BuildStudioLegacySpecularChannelSection(
                 axes = state.activeFaceAxes,
                 repeatsPerMeter = rpm,
             )
-            state.specRepU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
-            state.specRepV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
-            state.specRepUError = null
-            state.specRepVError = null
+            state.updateSpecularRepeats(
+                repeatU = LocaleFormatters.formatDecimal(nextU, decimals = 2),
+                repeatV = LocaleFormatters.formatDecimal(nextV, decimals = 2),
+            )
         },
     )
     BuildStudioLegacyReflectanceCard(

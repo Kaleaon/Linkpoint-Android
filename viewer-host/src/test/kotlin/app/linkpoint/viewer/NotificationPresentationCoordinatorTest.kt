@@ -451,4 +451,72 @@ class NotificationPresentationCoordinatorTest {
         assertEquals(listOf("a2"), coordinator.activeAlertToasts.value.map { it.id })
         assertEquals(2, soundedRecords.size)
     }
+
+    @Test
+    fun rlvaOnlyPolicyRedactsNamesAndSlurlsWithoutSuppressingUnrelatedAlertTextOrSounds() = runTest {
+        var privacyShieldActive = false
+        var policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false)
+        val soundedRecords = mutableListOf<NotificationRecord>()
+        val coordinator = NotificationPresentationCoordinator(
+            scope = backgroundScope,
+            isDoNotDisturb = { false },
+            onPlayAlertSound = { soundedRecords.add(it) },
+            onMarkNotificationRead = {},
+            toastAutoDismissMs = 5_000L,
+            isPrivacyShieldActive = { privacyShieldActive },
+            notificationPrivacyPolicy = { policy },
+        )
+
+        val friendOnline = NotificationRecord(
+            id = "fp_rlva_1",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.FRIEND_PRESENCE,
+            title = "Maya Lin",
+            body = "is now online",
+            timestampMs = 1_000L,
+            status = NotificationStatus.UNREAD,
+            senderId = "00000000-0000-0000-0000-000000000001",
+            senderName = "Maya Lin",
+            referenceId = NotificationRecord.FRIEND_PRESENCE_ONLINE,
+        )
+        coordinator.onLiveNotification(friendOnline)
+
+        val presentedFriend = coordinator.activeAlertToasts.value.single()
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME, presentedFriend.title)
+        assertEquals("is now online", presentedFriend.body)
+        assertNull(presentedFriend.senderId)
+        assertNull(presentedFriend.senderName)
+        assertEquals(1, soundedRecords.size)
+
+        // Unrelated simulator alert retains its normal text and sound under RLVa without Privacy Shield.
+        val unrelatedAlert = alertRecord(id = "sim_plain", body = "Region restart in 5 minutes")
+        coordinator.onLiveNotification(unrelatedAlert)
+        val presentedUnrelated = coordinator.activeAlertToasts.value.last()
+        assertEquals("Simulator Alert", presentedUnrelated.title)
+        assertEquals("Region restart in 5 minutes", presentedUnrelated.body)
+        assertEquals(2, soundedRecords.size)
+
+        // Under @showloc=n only, SLURLs are redacted while sound still plays.
+        coordinator.reset()
+        policy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true)
+        val slurlAlert = alertRecord(
+            id = "sim_slurl",
+            body = "Teleport to secondlife://Secret%20Sim/128/128/25",
+        )
+        coordinator.onLiveNotification(slurlAlert)
+        val presentedSlurl = coordinator.activeAlertToasts.value.single()
+        assertEquals("Simulator Alert", presentedSlurl.title)
+        assertEquals("Teleport to Location Hidden", presentedSlurl.body)
+        assertEquals(3, soundedRecords.size)
+
+        // When Privacy Shield is active, full Privacy Shield copy and sound suppression still apply.
+        coordinator.reset()
+        privacyShieldActive = true
+        policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = true)
+        coordinator.onLiveNotification(alertRecord(id = "sim_shield", body = "Secret alert text"))
+        val presentedShield = coordinator.activeAlertToasts.value.single()
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_TITLE, presentedShield.title)
+        assertEquals(PrivacyShieldPolicy.DEFAULT_REDACTED_NOTIFICATION_BODY, presentedShield.body)
+        assertEquals(3, soundedRecords.size)
+    }
 }

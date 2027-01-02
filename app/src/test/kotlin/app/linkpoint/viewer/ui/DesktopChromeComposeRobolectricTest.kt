@@ -11,9 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -279,10 +282,10 @@ class DesktopChromeComposeRobolectricTest : DesktopChromeComposeRobolectricTestB
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun win95ClassicShell_rendersInteractiveMenusAndDesktopTaskbarInDesktopMode() {
         val actions = mutableListOf<DesktopMenuAction>()
         var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var inputModeManager: InputModeManager? = null
         val floaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
                 floater.copy(isOpen = true, isMinimized = false, isFocused = true)
@@ -292,6 +295,7 @@ class DesktopChromeComposeRobolectricTest : DesktopChromeComposeRobolectricTestB
         }
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(
                 palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
@@ -336,6 +340,9 @@ class DesktopChromeComposeRobolectricTest : DesktopChromeComposeRobolectricTestB
         assertTrue("win95_start_button must use doubleBevel", startIdleBevels.single().doubleBevel)
         assertFalse("Unselected win95_start_button bevel must be raised", startIdleBevels.single().sunken)
 
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val _ = startNode.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = startNode.assertIsFocused()
