@@ -393,6 +393,7 @@ fun ThemedRadioRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
     leadingPreview: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
@@ -403,9 +404,9 @@ fun ThemedRadioRow(
     val performUiAudio = rememberUiAudioPerformer()
     val rowShape = look.tileShape
     val rowVerticalPadding = look.densityTokens.rowVerticalPadding
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isHovered by resolvedInteractionSource.collectIsHoveredAsState()
+    val isPressed by resolvedInteractionSource.collectIsPressedAsState()
     val stateTokens = rememberThemedControlStateTokens()
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
@@ -414,7 +415,7 @@ fun ThemedRadioRow(
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
                 .themedInteractiveState(
-                    interactionSource = interactionSource,
+                    interactionSource = resolvedInteractionSource,
                     enabled = enabled,
                     shape = rowShape,
                     stateTokens = stateTokens,
@@ -422,7 +423,7 @@ fun ThemedRadioRow(
                 // ui-audio-primitive: AccessibleRadioRow wraps selectable with UI audio
                 .selectable(
                     selected = selected,
-                    interactionSource = interactionSource,
+                    interactionSource = resolvedInteractionSource,
                     indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.RadioButton,

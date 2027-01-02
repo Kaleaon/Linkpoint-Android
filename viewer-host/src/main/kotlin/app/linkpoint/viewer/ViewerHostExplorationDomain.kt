@@ -22,6 +22,8 @@ internal class ViewerHostExplorationDomainImpl(
 ) : ViewerHostExplorationDomain {
     override val explorationPassportStore: ExplorationPassportStore = ExplorationPassportStore(
         rootDir = File(runtime.app.filesDir, ExplorationPassportStore.DIRECTORY_NAME),
+        maxEntriesPerAccount = runtime.prefs.deviceTierDefaults.explorationPassportMaxEntriesPerAccount,
+        maxTotalBytes = runtime.prefs.deviceTierDefaults.explorationPassportMaxBytes,
     ).also { runtime.explorationPassportStoreRef = it }
 
     private val _activeContiguousRoute = MutableStateFlow<ContiguousRoute?>(null)

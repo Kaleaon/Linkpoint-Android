@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import app.linkpoint.viewer.theme.CardStyle
@@ -9,6 +10,8 @@ import app.linkpoint.viewer.theme.MetallicEffect
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.ArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
+import app.linkpoint.viewer.ui.components.PipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 
@@ -98,6 +101,31 @@ internal fun resolveNonWorldSplitArtDecoStyle(
     )
 } else {
     null
+}
+
+internal fun resolveNonWorldSplitPipBoyColors(
+    navChrome: NavChrome,
+    colorScheme: ColorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
+): PipBoyTelemetryColors? = if (navChrome == NavChrome.PIP_BOY) {
+    pipBoyTelemetryColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
+} else {
+    null
+}
+
+internal fun resolveNonWorldSplitPipBoyHingeTelemetryIndex(
+    destination: NavDestination,
+    segmentCount: Int = 8,
+): Int {
+    require(segmentCount > 0) { "segmentCount must be positive, was $segmentCount" }
+    return ((destination.ordinal % segmentCount) + segmentCount) % segmentCount
 }
 
 /**
