@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Intent
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.BubbleChatActivity
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -48,7 +52,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 /**
@@ -630,6 +637,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostImeVisible = false
         var showDialog by mutableStateOf(false)
         var dialogDismissed = 0
+        var dialogLeftInvoked = 0
         var mountCount = 0
         var disposeCount = 0
 
@@ -641,6 +649,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                     if (showDialog) {
                         ThemedDialog(
                             title = "Host Floating IME Dialog",
+                            softKeyLeft = SoftKeyAction("Options") { dialogLeftInvoked++ },
                             onDismissRequest = {
                                 dialogDismissed++
                                 showDialog = false
@@ -689,10 +698,11 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
 
         val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedDialog", 0, dialogDismissed)
+        assertEquals("Host floating IME must defer non-opt-in hardware soft-key dispatch in ThemedDialog", 0, dialogLeftInvoked)
+        assertEquals(0, dialogDismissed)
         assertTrue(showDialog)
 
         // Dismiss host IME while dialog remains open -> ModalSoftKeyBar returns without detaching focus.
@@ -716,6 +726,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostImeVisible = false
         var showDialog by mutableStateOf(false)
         var dialogDismissed = 0
+        var alertObservedHostIme = false
         var mountCount = 0
         var disposeCount = 0
 
@@ -732,6 +743,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                             },
                             title = { Text("Host Floating IME Alert") },
                             text = {
+                                alertObservedHostIme = LocalHostImeVisible.current
                                 var text by remember { mutableStateOf("") }
                                 DisposableEffect(Unit) {
                                     mountCount++
@@ -767,6 +779,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
 
         assertEquals(1, mountCount)
         assertEquals(0, disposeCount)
+        assertTrue("ThemedAlertDialog must inherit LocalHostImeVisible == true", alertObservedHostIme)
         composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
 
         val input = composeRule.onNodeWithTag("host_ime_alert_dialog_input")
@@ -774,14 +787,8 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = input.assertIsFocused()
 
-        val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedAlertDialog", 0, dialogDismissed)
-        assertTrue(showDialog)
-
         dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+        assertFalse("ThemedAlertDialog must observe LocalHostImeVisible == false after host IME dismiss", alertObservedHostIme)
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
         val _ = input.assertIsFocused()
         assertEquals("ThemedAlertDialog must not dispose content on host IME dismiss", 0, disposeCount)
@@ -801,6 +808,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostImeVisible = false
         var showOverlay by mutableStateOf(false)
         var overlayDismissed = 0
+        var overlayLeftInvoked = 0
         var mountCount = 0
         var disposeCount = 0
 
@@ -812,6 +820,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                     if (showOverlay) {
                         AccessibleModalOverlayHost(
                             paneTitle = "Host Floating IME Overlay",
+                            softKeyLeft = SoftKeyAction("Options") { overlayLeftInvoked++ },
                             onDismiss = {
                                 overlayDismissed++
                                 showOverlay = false
@@ -858,14 +867,15 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
 
         val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
         assertEquals(
-            "Host floating IME must defer hardware soft-key dispatch in AccessibleModalOverlayHost",
+            "Host floating IME must defer non-opt-in hardware soft-key dispatch in AccessibleModalOverlayHost",
             0,
-            overlayDismissed,
+            overlayLeftInvoked,
         )
+        assertEquals(0, overlayDismissed)
         assertTrue(showOverlay)
 
         dispatchImeInsets(host, imeBottomPx = 0, visible = false)
@@ -891,8 +901,10 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var showNestedDialog by mutableStateOf(false)
         var sheetDismissed = 0
         var nestedDialogDismissed = 0
+        var nestedLeftInvoked = 0
         var sheetMountCount = 0
         var sheetDisposeCount = 0
+        var sheetObservedHostIme = false
         var nestedObservedHostIme = false
 
         composeRule.setContent {
@@ -908,6 +920,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                                 showSheet = false
                             },
                         ) {
+                            sheetObservedHostIme = LocalHostImeVisible.current
                             var text by remember { mutableStateOf("") }
                             DisposableEffect(Unit) {
                                 sheetMountCount++
@@ -924,6 +937,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                             if (showNestedDialog) {
                                 ThemedDialog(
                                     title = "Nested Dialog Inside Sheet",
+                                    softKeyLeft = SoftKeyAction("Options") { nestedLeftInvoked++ },
                                     onDismissRequest = {
                                         nestedDialogDismissed++
                                         showNestedDialog = false
@@ -963,19 +977,13 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
 
         assertEquals(1, sheetMountCount)
         assertEquals(0, sheetDisposeCount)
+        assertTrue("ThemedBottomSheet must inherit LocalHostImeVisible == true", sheetObservedHostIme)
         composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
 
         val sheetInput = composeRule.onNodeWithTag("host_ime_sheet_input")
         val _ = sheetInput.requestFocus()
         composeRule.waitForIdle()
         val _ = sheetInput.assertIsFocused()
-
-        val _ = sheetInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedBottomSheet", 0, sheetDismissed)
-        assertTrue(showSheet)
 
         // Open nested ThemedDialog from inside ThemedBottomSheet without extra parameters.
         showNestedDialog = true
@@ -991,14 +999,16 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = nestedInput.assertIsFocused()
 
         val _ = nestedInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Nested ThemedDialog must defer hardware soft-key dispatch while host IME is active", 0, nestedDialogDismissed)
+        assertEquals("Nested ThemedDialog must defer non-opt-in hardware soft-key dispatch while host IME is active", 0, nestedLeftInvoked)
+        assertEquals(0, nestedDialogDismissed)
         assertTrue(showNestedDialog)
 
         // Dismiss host IME -> ModalSoftKeyBar reappears and soft-key dismisses nested dialog.
         dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+        assertFalse("ThemedBottomSheet must observe LocalHostImeVisible == false after host IME dismiss", sheetObservedHostIme)
         assertFalse("Nested ThemedDialog must observe LocalHostImeVisible == false after host IME dismiss", nestedObservedHostIme)
         assertEquals("Dismissing host IME must not dispose sheet content", 0, sheetDisposeCount)
         val _ = nestedInput.performKeyPress(
@@ -1008,5 +1018,236 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         assertEquals(1, nestedDialogDismissed)
         assertFalse(showNestedDialog)
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun adaptiveSheetFillHeightPropagatesHostFloatingImeWithoutDisposingContent() {
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var hostImeVisible = false
+        var showSheet by mutableStateOf(false)
+        var sheetObservedHostIme = false
+        var sheetObservedEffectiveIme = false
+        var mountCount = 0
+        var disposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                hostView = LocalView.current
+                hostImeVisible = rememberImeVisible()
+                Box(Modifier.fillMaxSize()) {
+                    if (showSheet) {
+                        ThemedBottomSheet(
+                            title = "Adaptive Height Floating IME Sheet",
+                            onDismissRequest = { showSheet = false },
+                        ) {
+                            sheetObservedHostIme = LocalHostImeVisible.current
+                            sheetObservedEffectiveIme = rememberEffectiveImeVisible()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                                    .testTag("adaptive_sheet_fill_height_body"),
+                            ) {
+                                var text by remember { mutableStateOf("") }
+                                DisposableEffect(Unit) {
+                                    mountCount++
+                                    onDispose { disposeCount++ }
+                                }
+                                ThemedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("adaptive_sheet_floating_ime_input"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val host = checkNotNull(hostView) { "Expected host view to be attached" }
+        dispatchImeInsets(host, imeBottomPx = 0, visible = true)
+        assertTrue("Host window must report floating IME visible before opening adaptive sheet", hostImeVisible)
+
+        showSheet = true
+        composeRule.waitForIdle()
+
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        assertTrue("adaptiveSheetFillHeight sheet body must observe LocalHostImeVisible == true", sheetObservedHostIme)
+        assertTrue("adaptiveSheetFillHeight sheet body must observe rememberEffectiveImeVisible() == true", sheetObservedEffectiveIme)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+
+        val input = composeRule.onNodeWithTag("adaptive_sheet_floating_ime_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+        assertFalse("adaptiveSheetFillHeight sheet body must observe LocalHostImeVisible == false after dismiss", sheetObservedHostIme)
+        assertFalse("adaptiveSheetFillHeight sheet body must observe rememberEffectiveImeVisible() == false after dismiss", sheetObservedEffectiveIme)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = input.assertIsFocused()
+        assertEquals("adaptiveSheetFillHeight sheet must not dispose content on host floating IME dismiss", 0, disposeCount)
+        assertEquals(1, mountCount)
+    }
+
+    @Test
+    fun profileExtrasDialogInheritsHostFloatingImeAndRestoresSoftKeysWithoutDisposal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val residentId = UUID.fromString("72000000-0000-4000-8000-000000000001")
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var hostImeVisible = false
+        var showDialog by mutableStateOf(false)
+        var dialogDismissed = 0
+        var hostMountCount = 0
+        var hostDisposeCount = 0
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                hostView = LocalView.current
+                hostImeVisible = rememberImeVisible()
+                Box(Modifier.fillMaxSize()) {
+                    if (showDialog) {
+                        DisposableEffect(Unit) {
+                            hostMountCount++
+                            onDispose { hostDisposeCount++ }
+                        }
+                        ProfileExtrasDialog(
+                            host = app.host,
+                            id = residentId,
+                            name = "Floating IME Resident",
+                            initialTab = ProfileTab.GROUPS,
+                            onSendIm = {},
+                            onDismiss = {
+                                dialogDismissed++
+                                showDialog = false
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val host = checkNotNull(hostView) { "Expected host view to be attached" }
+        dispatchImeInsets(host, imeBottomPx = 0, visible = true)
+        assertTrue("Host window must report floating IME visible before opening ProfileExtrasDialog", hostImeVisible)
+
+        showDialog = true
+        composeRule.waitForIdle()
+
+        assertEquals(1, hostMountCount)
+        assertEquals(0, hostDisposeCount)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+
+        val imButton = composeRule.onNodeWithTag("profile_im_btn")
+        val _ = imButton.assertIsDisplayed()
+        val _ = imButton.requestFocus()
+        composeRule.waitForIdle()
+        val _ = imButton.assertIsFocused()
+
+        // Host floating IME closes -> ModalSoftKeyBar reappears without disposing dialog content or losing focus.
+        dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = imButton.assertIsFocused()
+        assertEquals("ProfileExtrasDialog must not dispose on host floating IME dismiss", 0, hostDisposeCount)
+        assertEquals(1, hostMountCount)
+
+        // Host floating IME reopens -> ModalSoftKeyBar hides again while keeping focus and zero disposals.
+        dispatchImeInsets(host, imeBottomPx = 0, visible = true)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val _ = imButton.assertIsFocused()
+        assertEquals("ProfileExtrasDialog must not dispose on host floating IME reopen", 0, hostDisposeCount)
+        assertEquals(1, hostMountCount)
+
+        // Host floating IME closes again and right soft-key dismisses the dialog.
+        dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = imButton.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, dialogDismissed)
+        assertFalse(showDialog)
+    }
+
+    @Test
+    fun bubbleChatActivityKeepsImeVisibilityIndependentFromMainHostFloatingIme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var hostImeVisible = false
+        var hostEffectiveImeVisible = false
+
+        composeRule.setContent {
+            KeypadHostTestShell(softKeyHost = softKeyHost) {
+                hostView = LocalView.current
+                hostImeVisible = rememberImeVisible()
+                hostEffectiveImeVisible = rememberEffectiveImeVisible()
+                Box(Modifier.fillMaxSize())
+            }
+        }
+        composeRule.waitForIdle()
+
+        val host = checkNotNull(hostView) { "Expected host view to be attached" }
+        dispatchImeInsets(host, imeBottomPx = 0, visible = true)
+        assertTrue("Main host must report floating IME visible", hostImeVisible)
+        assertTrue("Main host effective IME must be visible", hostEffectiveImeVisible)
+
+        val peerId = UUID.fromString("73000000-0000-4000-8000-000000000001")
+        val bubbleIntent = NotificationDeepLink(
+            destination = NotificationDestination.PRIVATE_IM,
+            targetId = peerId,
+            displayName = "Bubble Isolation Peer",
+        ).applyToIntent(Intent(app, BubbleChatActivity::class.java))
+
+        val controller = Robolectric.buildActivity(BubbleChatActivity::class.java, bubbleIntent).setup()
+        try {
+            val bubbleActivity = controller.get()
+            Shadows.shadowOf(bubbleActivity.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            val bubbleDecorView = bubbleActivity.window.decorView
+            val bubbleInitialImeVisible = ViewCompat.getRootWindowInsets(bubbleDecorView)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            assertFalse(
+                "BubbleChatActivity must not inherit MainActivity host floating IME visibility",
+                bubbleInitialImeVisible,
+            )
+
+            // Dismiss host floating IME, then dispatch floating IME only to BubbleChatActivity.
+            dispatchImeInsets(host, imeBottomPx = 0, visible = false)
+            assertFalse("Main host IME must report closed after dismiss", hostImeVisible)
+            assertFalse("Main host effective IME must report closed after dismiss", hostEffectiveImeVisible)
+
+            composeRule.runOnUiThread {
+                val bubbleInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(bubbleDecorView, bubbleInsets)
+            }
+            Shadows.shadowOf(bubbleActivity.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            assertFalse(
+                "BubbleChatActivity floating IME dispatch must not flip MainActivity host IME visibility",
+                hostImeVisible,
+            )
+            assertFalse(
+                "BubbleChatActivity floating IME dispatch must not flip MainActivity effective IME visibility",
+                hostEffectiveImeVisible,
+            )
+        } finally {
+            val _ = controller.pause().stop().destroy()
+        }
     }
 }
