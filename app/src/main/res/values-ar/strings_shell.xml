@@ -561,7 +561,7 @@
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_empty_content">أدخل محتوى قبل الحفظ.</string>
-    <string name="offline_outbox_encryption_unavailable">تشفير Keystore الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر غير المتصلة كنص عادي.</string>
+    <string name="offline_outbox_encryption_unavailable">التشفير الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر دون اتصال بدون تشفير.</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>

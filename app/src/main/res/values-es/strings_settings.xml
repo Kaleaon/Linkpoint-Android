@@ -370,9 +370,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Elimina todos los archivos en caché en %1$s. Los activos serán recargados según sea necesario.</string>
     <string name="settings_cache_confirm_clear_bucket_title">¿Despejado %1$s Cache?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d contraseña de cuenta cifrada guardada en Android Keystore.</item>
-        <item quantity="many">%1$d contraseñas de cuenta cifradas guardadas en Android Keystore.</item>
-        <item quantity="other">%1$d contraseñas de cuenta cifradas guardadas en Android Keystore.</item>
+        <item quantity="one">%1$d contraseña de cuenta cifrada guardada en este dispositivo.</item>
+        <item quantity="many">%1$d contraseñas de cuenta cifradas guardadas en este dispositivo.</item>
+        <item quantity="other">%1$d contraseñas de cuenta cifradas guardadas en este dispositivo.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Se purgó %1$d archivo en caché más antiguo (%2$s).</item>

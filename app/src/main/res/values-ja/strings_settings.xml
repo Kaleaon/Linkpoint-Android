@@ -338,7 +338,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s ですべてのキャッシュされたファイルを削除します。必要に応じてアセットを再ダウンロードします。</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$sキャッシュをクリア?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Androidキーストアに%1$d件の暗号化済みアカウントパスワードを保存中。</item>
+        <item quantity="other">このデバイスに暗号化されたアカウントパスワードが %1$d 件保存されています。</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">古いキャッシュファイル %1$d 件を削除しました（%2$s）。</item>

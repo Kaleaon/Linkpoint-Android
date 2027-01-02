@@ -976,11 +976,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflito de espaço: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Substituir um anexo temporário o destrói permanentemente porque não existe cópia no inventário.</string>
-    <string name="core_disconnect_capabilities_expired">Sessão da região expirada — o endpoint de capacidades retornou HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">As capacidades da região estão inacessíveis</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">As capacidades da região estão inacessíveis (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">A fila de eventos da região expirou (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">A fila de eventos da região parou de responder</string>
+    <string name="core_disconnect_capabilities_expired">A sessão da região expirou. Reconecte-se para continuar.</string>
+    <string name="core_disconnect_capabilities_unreachable">Não foi possível alcançar os serviços da região. Verifique sua conexão e tente reconectar.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">Não foi possível alcançar os serviços da região (%1$s). Verifique sua conexão e tente reconectar.</string>
+    <string name="core_disconnect_event_queue_expired">A sessão da região expirou. Reconecte-se para retomar.</string>
+    <string name="core_disconnect_event_queue_unresponsive">As atualizações da região pararam de responder. Reconecte-se para retomar.</string>
     <string name="core_disconnect_in_region">%1$s em %2$s.</string>
     <string name="core_disconnect_kicked_detail">Desconectado pelo simulador: %1$s</string>
     <string name="core_disconnect_kicked_generic">Você foi desconectado pelo simulador</string>
@@ -1015,7 +1015,7 @@
     <string name="core_login_tos_not_accepted">Aceite os Termos de Serviço de %1$s antes de entrar</string>
     <string name="core_login_tos_required">Você precisa aceitar os Termos de Serviço da grade antes de entrar</string>
     <string name="core_login_update_required">Esta grade exige uma versão mais recente do visualizador</string>
-    <string name="core_login_xmlrpc_fault">Falha XML-RPC do servidor de login: %1$s</string>
+    <string name="core_login_xmlrpc_fault">O servidor de login retornou um erro: %1$s. Tente novamente em instantes.</string>
     <string name="core_notice_ancestor_contains_protected_folder">A pasta %1$s contém a pasta protegida %2$s e não pode ser modificada.</string>
     <string name="core_notice_ancestor_contains_worn_item">A pasta %1$s contém o item vestido %2$s e não pode ser movida para a Lixeira. Remova-o ou desanexe-o primeiro.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">A pasta %1$s contém o item vestido sem cópia %2$s e não pode ser adicionada a um objeto. Remova-o ou desanexe-o primeiro.</string>
@@ -1053,8 +1053,8 @@
     <string name="core_notice_cannot_target_avatar_take">Não é possível pegar um avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">Não é possível pegar uma cópia de um avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">Não é possível mover um avatar para a Lixeira.</string>
-    <string name="core_notice_capabilities_expired_restoring">As capacidades da sessão expiraram. Restaurando conexão…</string>
-    <string name="core_notice_circuit_unanswered">O simulador não respondeu à solicitação de circuito</string>
+    <string name="core_notice_capabilities_expired_restoring">A sessão da região expirou. Restaurando a conexão…</string>
+    <string name="core_notice_circuit_unanswered">A região não respondeu à sua solicitação de conexão. Tente reconectar.</string>
     <string name="core_notice_cof_folder_cannot_remove">Não é possível remover a pasta Traje Atual.</string>
     <string name="core_notice_cof_folder_cannot_update">Não é possível atualizar diretamente a pasta Traje Atual.</string>
     <string name="core_notice_cof_folder_cannot_wear">Não é possível vestir diretamente a pasta Traje Atual.</string>
@@ -1570,7 +1570,7 @@
         <item quantity="many">Permissões de conteúdo atualizadas para %1$d itens em %2$s</item>
         <item quantity="other">Permissões de conteúdo atualizadas para %1$d itens em %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Configurações da propriedade atualizadas via EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">Configurações do estate atualizadas.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Lista de banidos do grupo atualizada (%1$d banido)</item>
         <item quantity="many">Lista de banidos do grupo atualizada (%1$d banidos)</item>
@@ -1593,7 +1593,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Venda atualizada para o terreno \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Materiais de terreno PBR da região atualizados</string>
-    <string name="core_syschat_updated_region_combat">Configurações de combate da região atualizadas via DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">Configurações de combate da região atualizadas.</string>
     <string name="core_syschat_updated_resident_profile">Perfil do residente atualizado</string>
     <string name="core_syschat_updated_wearable_layer_order">Ordem de camadas atualizada para %1$s</string>
     <string name="core_syschat_uploaded_asset">%1$s \"%2$s\" enviado</string>
@@ -1778,7 +1778,7 @@
     <string name="enum_bom_channel_skirt">Saia</string>
     <string name="enum_bom_channel_upper_body">Parte superior</string>
     <string name="enum_bug_report_severity_fatal_crash">Falha fatal</string>
-    <string name="enum_bug_report_severity_native_or_anr">Nativo / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">Travamento / Falha</string>
     <string name="enum_bug_report_severity_network_error">Rede / Grade</string>
     <string name="enum_bug_report_severity_non_fatal_error">Erro não fatal</string>
     <string name="enum_bug_report_severity_user_feedback">Relatório de usuário</string>
@@ -2669,7 +2669,7 @@
     <string name="script_dialog_shortcuts_heading">Atalhos para este objeto</string>
     <string name="script_dialog_unpin_action_cd">Desafixar %1$s</string>
     <string name="settings_auto_replace_import_empty">O arquivo selecionado está vazio.</string>
-    <string name="settings_auto_replace_import_invalid_schema">O arquivo não é um documento LLSD autoreplace.xml válido do Firestorm.</string>
+    <string name="settings_auto_replace_import_invalid_schema">O arquivo selecionado não é um arquivo XML de substituição automática válido do Firestorm. Escolha um arquivo autoreplace.xml exportado e tente novamente.</string>
     <string name="settings_auto_replace_import_malformed_generic">O arquivo de substituição automática não é um XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">Nenhuma lista de substituição válida encontrada no arquivo selecionado.</string>
     <string name="settings_automation_default_rule_name">Regra automática</string>
@@ -2998,7 +2998,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">O arquivo XML selecionado está vazio.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">O arquivo XML selecionado não contém parâmetros de forma reconhecidos.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Expandir %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">O arquivo XML selecionado não é uma forma Firestorm linden_genepool válida.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">O arquivo selecionado não é um arquivo XML de forma corporal válido do Firestorm. Escolha um arquivo de forma exportado e tente novamente.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">O arquivo selecionado não é um XML válido.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">Todos os controles deslizantes de forma neste arquivo XML já correspondem ao seu rascunho atual.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">A forma vestida não pode ser modificada. Aplique para pré-visualizar e depois use Salvar como nova forma.</string>
@@ -3013,7 +3013,7 @@
         <item quantity="many">%1$d controles inalterados</item>
         <item quantity="other">%1$d controles inalterados</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versão XML linden_genepool incompatível. Esperada a versão 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versão XML de forma corporal não suportada. Exporte a forma no formato versão 1.0 e tente novamente.</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
     <string name="settings_outfits_restored_shape_edits">Edições anteriores de forma restauradas</string>
     <string name="settings_outfits_restored_slot_edits">Edições de %1$s restauradas</string>
