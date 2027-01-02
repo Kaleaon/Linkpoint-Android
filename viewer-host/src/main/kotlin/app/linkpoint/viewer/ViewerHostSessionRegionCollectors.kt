@@ -63,6 +63,7 @@ import app.linkpoint.viewer.net.CoilImageHttpGuard
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.DevicePowerState
@@ -243,6 +244,7 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
             cacheDir = app.cacheDir,
             keepDirPath = activeBulkUploadSpoolDirPath,
         )
+        val _ = SoundStudioChunkStager.cleanupStaleFiles(cacheDir = app.cacheDir)
         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         val _ = OfflineColladaExportHelper.cleanupStaleFiles(
             cacheDir = app.cacheDir,

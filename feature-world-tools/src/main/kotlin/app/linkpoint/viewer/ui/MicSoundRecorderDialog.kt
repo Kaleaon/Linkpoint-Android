@@ -232,7 +232,7 @@ private fun mapRecorderErrorMessage(
     else -> ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized."))
 }
 
-const val SOUND_STUDIO_CHUNKS_DIR: String = "sound_studio_chunks"
+const val SOUND_STUDIO_CHUNKS_DIR: String = SoundStudioChunkStager.STAGING_DIR_NAME
 
 internal fun resolveSoundStudioMaxDurationSec(
     host: ViewerHost?,
@@ -1103,7 +1103,7 @@ private suspend fun exportMultiChunkSoundToDisk(
             pcm
         }
         val coroutineContext = currentCoroutineContext()
-        val stagingDir = File(cacheDir, SOUND_STUDIO_CHUNKS_DIR)
+        val stagingDir = SoundStudioChunkStager.stagingDir(cacheDir)
         val split = SoundChunkSplicer.splitToWavFilesAndGenerateLsl(
             pcm16Mono = processed,
             baseName = exportBaseName,
@@ -1112,6 +1112,9 @@ private suspend fun exportMultiChunkSoundToDisk(
             loopPlayback = exportLoop,
             onBeforeWriteChunk = { coroutineContext.ensureActive() },
         )
+        split.chunks.forEach { chunk ->
+            SoundStudioChunkStager.registerActivePath(chunk.filePath)
+        }
         Result.success(
             SoundStudioMultiChunkExport(
                 baseName = exportBaseName,

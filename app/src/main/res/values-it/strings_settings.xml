@@ -395,6 +395,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Liste acquisti</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Area temporanea di Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>

@@ -286,6 +286,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_cache_shared_shopping_wishlists_label" -> R.string.settings_cache_shared_shopping_wishlists_label
     "settings_cache_shared_snapshot_journal_index_label" -> R.string.settings_cache_shared_snapshot_journal_index_label
     "settings_cache_shared_snapshot_journal_thumbnails_label" -> R.string.settings_cache_shared_snapshot_journal_thumbnails_label
+    "settings_cache_shared_sound_studio_chunks_label" -> R.string.settings_cache_shared_sound_studio_chunks_label
     "settings_cache_shared_spatial_pins_label" -> R.string.settings_cache_shared_spatial_pins_label
     "settings_cache_shared_studio_build_sync_label" -> R.string.settings_cache_shared_studio_build_sync_label
     "settings_cache_shared_studio_local_textures_label" -> R.string.settings_cache_shared_studio_local_textures_label

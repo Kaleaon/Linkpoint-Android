@@ -14,6 +14,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.ViewportVideoRecorder
@@ -206,6 +207,24 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                             cacheDir = app.cacheDir,
                             bytesToFree = bytesToFree,
                             keepDirPath = activeBulkUploadSpoolDirPath,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS,
+                purgePriority = -4,
+                bytesUsedProvider = {
+                    with(runtime.host) {
+                        SoundStudioChunkStager.stagedBytesUsed(app.cacheDir)
+                    }
+                },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        SoundStudioChunkStager.reclaimStaleBytes(
+                            cacheDir = app.cacheDir,
+                            bytesToFree = bytesToFree,
                         )
                     }
                 },

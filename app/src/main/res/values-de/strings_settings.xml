@@ -376,6 +376,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Einkaufswunschlisten</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Zwischenspeicher für Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
     <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>

@@ -357,6 +357,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">ショッピングほしい物リスト</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">サウンドスタジオ一時領域</string>
     <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
     <string name="settings_cache_shared_studio_local_textures_label">ビルドスタジオローカルテクスチャ</string>
