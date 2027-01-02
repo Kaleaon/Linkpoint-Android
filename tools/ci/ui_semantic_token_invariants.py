@@ -179,6 +179,7 @@ class UiTokenExemptionManifest:
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, BrutalistUiWashCanvasExemption] = None  # type: ignore[assignment]
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
     unshaped_modal_exempt_files: frozenset[str] = frozenset()
+    raw_modal_surface_container_high_allowlist: Mapping[str, str] = None  # type: ignore[assignment]
     brutalist_wireframe_chrome_identity_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
@@ -186,6 +187,8 @@ class UiTokenExemptionManifest:
             object.__setattr__(self, "non_spacing_inline_exemption_allowlists", {})
         if self.brutalist_ui_wash_exempt_canvas_overlays is None:
             object.__setattr__(self, "brutalist_ui_wash_exempt_canvas_overlays", {})
+        if self.raw_modal_surface_container_high_allowlist is None:
+            object.__setattr__(self, "raw_modal_surface_container_high_allowlist", {})
 
 
 _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
@@ -483,6 +486,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             }
         ),
         unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
+        raw_modal_surface_container_high_allowlist={
+            "AltMonitorSheet.kt": "Legacy nested card/composer raw surfaceContainerHigh fills inside AltMonitorSheet (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+            "AppearanceEditorSupport.kt": "Legacy bordered texture preview swatch using conditional surfaceContainerHigh/surfaceContainerLow (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+            "BlockedListScreen.kt": "Legacy selected-suggestion highlight rows inside BlockedListScreen dialog list (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+            "LslScriptEditorDialog.kt": "Read-only lock badge rendered inside surfaceContainerLowest code pane rather than directly on the dialog surface.",
+            "LslScriptRevisionHistorySheet.kt": "Legacy revision target badge inside RevisionRowItem card (out of scope for initial 5-modal migration; migrate to ThemedSurface to remove).",
+        },
         brutalist_wireframe_chrome_identity_exempt_files=frozenset(
             {"components/ThemedDialogChromeTokens.kt"}
         ),
@@ -674,6 +684,19 @@ def load_ui_token_exemption_manifest(
     else:
         unshaped_modal_exempt = list(unshaped_modal_exempt_raw)
 
+    raw_modal_sch_raw = raw.get("raw_modal_surface_container_high_allowlist", {})
+    raw_modal_sch_allowlist: dict[str, str] = {}
+    if not isinstance(raw_modal_sch_raw, dict):
+        errors.append(f"{rel}:1: 'raw_modal_surface_container_high_allowlist' must be an object")
+    else:
+        for k, v in raw_modal_sch_raw.items():
+            if not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip():
+                errors.append(
+                    f"{rel}:1: invalid raw_modal_surface_container_high_allowlist entry {k!r}: {v!r}"
+                )
+            else:
+                raw_modal_sch_allowlist[k] = v
+
     brutalist_wireframe_exempt_raw = raw.get("brutalist_wireframe_chrome_identity_exempt_files", [])
     brutalist_wireframe_exempt: list[str] = []
     if not isinstance(brutalist_wireframe_exempt_raw, list) or not all(
@@ -730,6 +753,7 @@ def load_ui_token_exemption_manifest(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
         unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
+        raw_modal_surface_container_high_allowlist=raw_modal_sch_allowlist,
         brutalist_wireframe_chrome_identity_exempt_files=frozenset(brutalist_wireframe_exempt),
     )
     return manifest, errors
@@ -1752,6 +1776,116 @@ def find_raw_safe_area_inset_and_redundant_sheet_inset_violations(
                 violations.append(
                     f"{display_path}:{line_idx + 1}: redundant {inset_m.group(1)} inside ThemedBottomSheet body "
                     f"(let ThemedBottomSheet own sheet insets): {raw_line}"
+                )
+    return violations
+
+
+_MODAL_HOST_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:ThemedBottomSheet|ThemedDialog)\s*\(")
+_MODAL_NAMED_CONTENT_LAMBDA_RE = re.compile(r"\bcontent\s*=\s*\{")
+_CAPITALIZED_FUN_DEF_RE = re.compile(r"\bfun\s+([A-Z][A-Za-z0-9_]*)\s*\(")
+_CAPITALIZED_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])([A-Z][A-Za-z0-9_]*)\s*(?:<[^>]*>\s*)?\(")
+_MODIFIER_BACKGROUND_CALL_RE = re.compile(r"\.background\s*\(")
+_SURFACE_CONTAINER_HIGH_TOKEN_RE = re.compile(r"\bsurfaceContainerHigh\b")
+
+
+def find_raw_modal_surface_container_high_violations(
+    source: str,
+    display_path: str,
+    *,
+    rel_ui: str = "",
+) -> list[str]:
+    """Reject raw .background(...surfaceContainerHigh) inside ThemedBottomSheet/ThemedDialog subtrees."""
+    if rel_ui in ("components/ThemedBottomSheet.kt", "components/ThemedDialog.kt"):
+        return []
+    if "surfaceContainerHigh" not in source:
+        return []
+    if "ThemedBottomSheet" not in source and "ThemedDialog" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedBottomSheet" not in masked and "ThemedDialog" not in masked:
+        return []
+    if "surfaceContainerHigh" not in masked:
+        return []
+
+    fun_bodies: dict[str, list[tuple[int, int]]] = {}
+    for fun_m in _CAPITALIZED_FUN_DEF_RE.finditer(masked):
+        name = fun_m.group(1)
+        open_p = fun_m.end() - 1
+        close_p = _find_matching_delimiter(masked, open_p, "(", ")")
+        if close_p < 0:
+            continue
+        pos = close_p + 1
+        while pos < len(masked) and masked[pos] not in "{=":
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            close_b = _find_matching_delimiter(masked, pos, "{", "}")
+            if close_b > pos:
+                fun_bodies.setdefault(name, []).append((pos + 1, close_b))
+
+    regions: list[tuple[int, int]] = []
+    for modal_m in _MODAL_HOST_CALL_RE.finditer(masked):
+        open_p = modal_m.end() - 1
+        close_p = _find_matching_delimiter(masked, open_p, "(", ")")
+        if close_p < 0:
+            continue
+        args_chunk = masked[open_p + 1 : close_p]
+        for content_m in _MODAL_NAMED_CONTENT_LAMBDA_RE.finditer(args_chunk):
+            abs_open_b = open_p + 1 + content_m.end() - 1
+            abs_close_b = _find_matching_delimiter(masked, abs_open_b, "{", "}")
+            if abs_close_b > abs_open_b:
+                regions.append((abs_open_b + 1, abs_close_b))
+        pos = close_p + 1
+        while pos < len(masked) and masked[pos].isspace():
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            close_b = _find_matching_delimiter(masked, pos, "{", "}")
+            if close_b > pos:
+                regions.append((pos + 1, close_b))
+
+    if not regions:
+        return []
+
+    visited_funs: set[str] = set()
+    queue: list[tuple[int, int]] = list(regions)
+    while queue:
+        start, end = queue.pop()
+        chunk = masked[start:end]
+        for call_m in _CAPITALIZED_CALL_RE.finditer(chunk):
+            callee = call_m.group(1)
+            if callee in fun_bodies and callee not in visited_funs:
+                visited_funs.add(callee)
+                for fb in fun_bodies[callee]:
+                    regions.append(fb)
+                    queue.append(fb)
+
+    line_starts = _get_line_starts(source)
+    raw_lines = _get_raw_lines(source)
+    seen_lines: set[int] = set()
+    violations: list[str] = []
+    for start, end in regions:
+        chunk = masked[start:end]
+        if "surfaceContainerHigh" not in chunk:
+            continue
+        for bg_m in _MODIFIER_BACKGROUND_CALL_RE.finditer(chunk):
+            abs_open = start + bg_m.end() - 1
+            abs_close = _find_matching_delimiter(masked, abs_open, "(", ")")
+            if abs_close < 0:
+                continue
+            arg = masked[abs_open + 1 : abs_close]
+            if (
+                _SURFACE_CONTAINER_HIGH_TOKEN_RE.search(arg)
+                and "themedSurfaceTint" not in arg
+                and "ColorContrast.blend" not in arg
+            ):
+                line_idx = _line_index_for_offset(line_starts, start + bg_m.start())
+                if line_idx in seen_lines:
+                    continue
+                seen_lines.add(line_idx)
+                raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: raw .background(...surfaceContainerHigh) inside "
+                    f"ThemedBottomSheet/ThemedDialog subtree (use ThemedSurface so LocalTonalContainerTier "
+                    f"steps fills automatically): {raw_line}"
                 )
     return violations
 
@@ -4388,7 +4522,9 @@ def check_ui_semantic_token_invariants(
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
     matched_unshaped_modal: set[str] = set()
+    matched_raw_modal_surface_container_high: set[str] = set()
     matched_brutalist_wireframe_exempt: set[str] = set()
+    seen_rel_ui: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
@@ -4407,6 +4543,7 @@ def check_ui_semantic_token_invariants(
             ui_roots=manifest.ui_kotlin_source_roots,
         )
         rel_ui = _strip_ui_root_prefix(ui_key, manifest.ui_kotlin_source_roots)
+        seen_rel_ui.add(rel_ui)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -4502,6 +4639,15 @@ def check_ui_semantic_token_invariants(
                 source, display, rel_ui=rel_ui
             )
         )
+
+        # 11b. Raw .background(...surfaceContainerHigh) inside ThemedBottomSheet / ThemedDialog subtrees
+        if rel_ui in manifest.raw_modal_surface_container_high_allowlist:
+            if find_raw_modal_surface_container_high_violations(source, display, rel_ui=rel_ui):
+                matched_raw_modal_surface_container_high.add(rel_ui)
+        else:
+            violations.extend(
+                find_raw_modal_surface_container_high_violations(source, display, rel_ui=rel_ui)
+            )
 
         # 12. Mid-alpha container fills
         allow_inline_alpha = rel_ui in manifest.verified_container_alpha_exemption_files
@@ -5022,6 +5168,22 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{stale_display}:1: stale unshaped_modal_exempt_files entry (0 remaining unshaped modal calls; remove exemption)"
             )
+        for rel in sorted(manifest.raw_modal_surface_container_high_allowlist):
+            if rel not in seen_rel_ui:
+                violations.append(
+                    f"{_UI_PREFIX}{rel}:1: stale raw_modal_surface_container_high_allowlist entry (file not found)"
+                )
+            elif rel not in matched_raw_modal_surface_container_high:
+                stale_display = _resolve_ui_display_path(
+                    repo_root,
+                    rel,
+                    ui_display_paths,
+                    ui_roots=manifest.ui_kotlin_source_roots,
+                )
+                violations.append(
+                    f"{stale_display}:1: stale raw_modal_surface_container_high_allowlist entry "
+                    f"(0 remaining raw .background(...surfaceContainerHigh) calls inside modal subtrees; remove exemption)"
+                )
         for rel in sorted(
             manifest.brutalist_wireframe_chrome_identity_exempt_files
             - matched_brutalist_wireframe_exempt
