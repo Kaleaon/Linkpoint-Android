@@ -18,6 +18,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.skinningSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.tangentFrameSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.transformNormalSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.uvTransformSnippet
 import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0Snippet
@@ -31,6 +32,17 @@ internal object GlesLitShaders {
         val viewProjDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
         val rawUvDecl = if (isEs3) "\n                ${d.vOut} vec2 vRawUv;" else ""
         val rawUvAssign = if (isEs3) "\n                    vRawUv = aUv;" else ""
+        val tangentOutDecl = if (isEs3) "\n                ${d.vOut} vec4 vTangent;" else ""
+        val tangentAssign =
+            if (isEs3) {
+                """
+                    vec3 worldTan = mat3(uModel) * aTangent.xyz;
+                    float worldTanLen = length(worldTan);
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
+                """.trimIndent().prependIndent("                    ").let { "\n$it" }
+            } else {
+                ""
+            }
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -40,18 +52,19 @@ internal object GlesLitShaders {
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec3 aNormal;
                 ${d.attr} vec2 aUv;
+                ${d.attr} vec4 aTangent;
                 $viewProjDecl
                 uniform mat4 uModel;
                 uniform vec4 uUvTransform;
                 uniform vec2 uUvRot;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
-                ${d.vOut} vec2 vUv;$rawUvDecl
+                ${d.vOut} vec2 vUv;$rawUvDecl$tangentOutDecl
                 ${transformNormalSnippet("                ")}
                 void main() {
                     vec4 wp = uModel * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
-                    vNormal = transformNormal(uModel, aNormal);
+                    vNormal = transformNormal(uModel, aNormal);$tangentAssign
                     ${uvTransformSnippet("                    ")}$rawUvAssign
                     gl_Position = uViewProj * wp;
                 }
@@ -73,6 +86,7 @@ internal object GlesLitShaders {
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec3 aNormal;
                 ${d.attr} vec2 aUv;
+                ${d.attr} vec4 aTangent;
                 ${frameUniformsBlock("                ")}
                 ${instanceUniformsBlock("                ")}
                 uniform vec4 uUvTransform;
@@ -81,6 +95,7 @@ internal object GlesLitShaders {
                 ${d.vOut} vec3 vNormal;
                 ${d.vOut} vec2 vUv;
                 ${d.vOut} vec2 vRawUv;
+                ${d.vOut} vec4 vTangent;
                 flat ${d.vOut} vec4 vInstanceColor;
                 ${transformNormalSnippet("                ")}
                 void main() {
@@ -88,6 +103,9 @@ internal object GlesLitShaders {
                     vec4 wp = model * vec4(aPosition, 1.0);
                     vWorldPos = wp.xyz;
                     vNormal = transformNormal(model, aNormal);
+                    vec3 worldTan = mat3(model) * aTangent.xyz;
+                    float worldTanLen = length(worldTan);
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
                     ${uvTransformSnippet("                    ")}
                     vRawUv = aUv;
                     vInstanceColor = uInstanceColors[gl_InstanceID];
@@ -331,6 +349,18 @@ internal object GlesLitShaders {
             }
         val rawUvDecl = if (isEs3) "\n                ${d.vOut} vec2 vRawUv;" else ""
         val rawUvAssign = if (isEs3) "\n                    vRawUv = aUv;" else ""
+        val tangentOutDecl = if (isEs3) "\n                ${d.vOut} vec4 vTangent;" else ""
+        val tangentAssign =
+            if (isEs3) {
+                """
+                    vec3 skinnedTan = mat3(skinMat) * aTangent.xyz;
+                    vec3 worldTan = mat3(uModel) * skinnedTan;
+                    float worldTanLen = length(worldTan);
+                    vTangent = vec4(worldTanLen > 1e-5 ? (worldTan / worldTanLen) : vec3(0.0), aTangent.w);
+                """.trimIndent().prependIndent("                    ").let { "\n$it" }
+            } else {
+                ""
+            }
         return GlesShaderPair(
             glslVersionLabel = d.label,
             vertexSource =
@@ -342,20 +372,21 @@ internal object GlesLitShaders {
                 ${d.attr} vec2 aUv;
                 ${d.attr} vec4 aJoints;
                 ${d.attr} vec4 aWeights;
+                ${d.attr} vec4 aTangent;
                 $viewProjAndBoneDecls
                 uniform mat4 uModel;
                 uniform vec4 uUvTransform;
                 uniform vec2 uUvRot;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
-                ${d.vOut} vec2 vUv;$rawUvDecl
+                ${d.vOut} vec2 vUv;$rawUvDecl$tangentOutDecl
                 ${transformNormalSnippet("                ")}
                 void main() {
                     ${skinningSnippet(maxBones, "                    ")}
                     vec3 skinnedNrm = transformNormal(skinMat, aNormal);
                     vec4 wp = uModel * vec4(skinnedPos, 1.0);
                     vWorldPos = wp.xyz;
-                    vNormal = transformNormal(uModel, skinnedNrm);
+                    vNormal = transformNormal(uModel, skinnedNrm);$tangentAssign
                     ${uvTransformSnippet("                    ")}$rawUvAssign
                     gl_Position = uViewProj * wp;
                 }
@@ -1105,7 +1136,8 @@ internal object GlesLitShaders {
             ${d.vIn} ${d.highp} vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
-            ${d.vIn} vec2 vRawUv;$instanceColorInDecl
+            ${d.vIn} vec2 vRawUv;
+            ${d.vIn} vec4 vTangent;$instanceColorInDecl
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -1171,18 +1203,7 @@ internal object GlesLitShaders {
 
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true, useFogInscatterAlpha = true)}
 
-            mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
-                highp vec3 dp1 = dFdx(p);
-                highp vec3 dp2 = dFdy(p);
-                highp vec2 duv1 = dFdx(uv);
-                highp vec2 duv2 = dFdy(uv);
-                highp vec3 dp2perp = cross(dp2, N);
-                highp vec3 dp1perp = cross(N, dp1);
-                highp vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-                highp vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-                highp float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
-                return mat3(T * invmax, B * invmax, N);
-            }
+            ${tangentFrameSnippet("            ")}
 
             ${sampleShadowPcfSnippet("            ")}
 
@@ -1209,6 +1230,7 @@ internal object GlesLitShaders {
                 vec4 base = tex * $colorVar;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
+                vec4 geomT = vec4(vTangent.xyz, gl_FrontFacing ? vTangent.w : -vTangent.w);
                 vec3 n = geomN;
                 vec3 tangentNormal = vec3(0.0, 0.0, 1.0);
                 float normalAlpha = 1.0;
@@ -1223,7 +1245,10 @@ internal object GlesLitShaders {
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
                     tangentNormal = normalize(mapN);
-                    mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
+                    vec2 normTbnRot = (uLegacyNormalUv > 0.5)
+                        ? vec2(uKhrNormalRot.x, -uKhrNormalRot.y)
+                        : uKhrNormalRot;
+                    mat3 tbn = tangentFrame(geomN, geomT, normTbnRot);
                     n = normalize(tbn * mapN);
                 }
 

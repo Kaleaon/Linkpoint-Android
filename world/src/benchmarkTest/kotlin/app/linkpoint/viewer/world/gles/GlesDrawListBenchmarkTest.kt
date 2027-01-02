@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
+import app.linkpoint.viewer.world.shared.RegionObjectKey
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -240,6 +242,191 @@ class GlesDrawListBenchmarkTest {
             suite = "GlesDrawListBenchmarkTest",
             metric = "rebind_uploaded_textures_600_items_30_passes",
             samplesNanos = rebindSamplesNs,
+        )
+    }
+
+    @Test
+    fun benchmarkMultiObjectBatchPatchingAndScratchSplicing() {
+        val itemCount = 600
+        val patchedObjectCount = 32
+        val identityModel = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            128f, 128f, 25f, 1f,
+        )
+        val baseItems = ArrayList<GlesDrawItem<Int>>(itemCount)
+        for (i in 0 until itemCount) {
+            val isTransparent = (i % 6) == 0
+            val isPbr = (i % 3) == 0
+            val isMasked = !isTransparent && (i % 8) == 3
+            val depthBand = i % 7
+            val distSq = ((depthBand + 1) * (depthBand + 1) * 28f) + (i % 19) * 3.5f
+            baseItems += GlesDrawItem(
+                localId = 1_000L + i.toLong(),
+                mesh = 1 + (i % 20),
+                modelMatrix = identityModel,
+                textureGlId = 100 + (i % 48),
+                colorR = 0.8f,
+                colorG = 0.85f,
+                colorB = 0.9f,
+                colorA = if (isTransparent) 0.55f else 1f,
+                alphaCutoff = if (isMasked) 0.5f else 0f,
+                isTransparent = isTransparent,
+                distSq = distSq,
+                isPbr = isPbr,
+                metallic = if (isPbr) 0.25f else 0f,
+                roughness = if (isPbr) 0.65f else 0.85f,
+            )
+        }
+
+        val affectedKeys = LinkedHashSet<RegionObjectKey>(patchedObjectCount)
+        val perObjectUpdatesA = ArrayList<Pair<RegionObjectKey, List<GlesDrawItem<Int>>>>(patchedObjectCount)
+        val perObjectUpdatesB = ArrayList<Pair<RegionObjectKey, List<GlesDrawItem<Int>>>>(patchedObjectCount)
+        val batchItemsA = ArrayList<GlesDrawItem<Int>>(patchedObjectCount)
+        val batchItemsB = ArrayList<GlesDrawItem<Int>>(patchedObjectCount)
+        for (k in 0 until patchedObjectCount) {
+            val idx = k * (itemCount / patchedObjectCount)
+            val base = baseItems[idx]
+            val key = RegionObjectKey(0L, base.localId)
+            val _ = affectedKeys.add(key)
+            val itemA = base.copy(textureGlId = 600 + k)
+            val itemB = base.copy(textureGlId = 700 + k)
+            perObjectUpdatesA += key to listOf(itemA)
+            perObjectUpdatesB += key to listOf(itemB)
+            batchItemsA += itemA
+            batchItemsB += itemB
+        }
+
+        val perObjectCache = RetainedGlesDrawCache<Int>()
+        val batchCache = RetainedGlesDrawCache<Int>()
+        val perObjectBuckets = perObjectCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) { baseItems }
+        val batchBuckets = batchCache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) { baseItems }
+
+        // Verify exact equivalence between per-object and batched patching before timing.
+        for ((key, items) in perObjectUpdatesA) {
+            assertTrue(perObjectCache.replaceObjectItems(key, items))
+        }
+        assertTrue(batchCache.replaceObjectsBatch(affectedKeys, batchItemsA))
+        assertEquals(perObjectBuckets.opaque, batchBuckets.opaque)
+        assertEquals(perObjectBuckets.transmissive, batchBuckets.transmissive)
+        assertEquals(perObjectBuckets.transparent, batchBuckets.transparent)
+        assertEquals(perObjectBuckets.opaqueBatches, batchBuckets.opaqueBatches)
+
+        val perObjectScratch = ArrayList(baseItems)
+        val batchScratch = ArrayList(baseItems)
+        val blackhole = BenchmarkBlackhole()
+
+        fun runPerObjectCachePatch(iterations: Int): Long {
+            var acc = 0L
+            for (iter in 0 until iterations) {
+                val updates = if ((iter and 1) == 0) perObjectUpdatesA else perObjectUpdatesB
+                for (i in updates.indices) {
+                    val (key, items) = updates[i]
+                    val _ = perObjectCache.replaceObjectItems(key, items)
+                }
+                acc += perObjectBuckets.opaqueBatches.size.toLong()
+            }
+            return acc
+        }
+
+        fun runBatchCachePatch(iterations: Int): Long {
+            var acc = 0L
+            for (iter in 0 until iterations) {
+                val items = if ((iter and 1) == 0) batchItemsA else batchItemsB
+                val _ = batchCache.replaceObjectsBatch(affectedKeys, items)
+                acc += batchBuckets.opaqueBatches.size.toLong()
+            }
+            return acc
+        }
+
+        fun runPerObjectScratchSplice(iterations: Int): Long {
+            var acc = 0L
+            for (iter in 0 until iterations) {
+                val updates = if ((iter and 1) == 0) perObjectUpdatesA else perObjectUpdatesB
+                for (i in updates.indices) {
+                    val (key, items) = updates[i]
+                    spliceObjectItemsInScratch(perObjectScratch, key, items)
+                }
+                acc += perObjectScratch.size.toLong()
+            }
+            return acc
+        }
+
+        fun runBatchScratchSplice(iterations: Int): Long {
+            var acc = 0L
+            for (iter in 0 until iterations) {
+                val items = if ((iter and 1) == 0) batchItemsA else batchItemsB
+                spliceObjectsBatchInScratch(batchScratch, affectedKeys, items)
+                acc += batchScratch.size.toLong()
+            }
+            return acc
+        }
+
+        // Warmup JIT
+        repeat(25) {
+            blackhole.consume(runPerObjectCachePatch(iterations = 4))
+            blackhole.consume(runBatchCachePatch(iterations = 4))
+            blackhole.consume(runPerObjectScratchSplice(iterations = 10))
+            blackhole.consume(runBatchScratchSplice(iterations = 10))
+        }
+
+        val samples = 30
+        val perObjectPatchNs = LongArray(samples)
+        val batchPatchNs = LongArray(samples)
+        val perObjectSpliceNs = LongArray(samples)
+        val batchSpliceNs = LongArray(samples)
+
+        for (s in 0 until samples) {
+            val t0 = System.nanoTime()
+            blackhole.consume(runPerObjectCachePatch(iterations = 4))
+            perObjectPatchNs[s] = System.nanoTime() - t0
+
+            val t1 = System.nanoTime()
+            blackhole.consume(runBatchCachePatch(iterations = 4))
+            batchPatchNs[s] = System.nanoTime() - t1
+
+            val t2 = System.nanoTime()
+            blackhole.consume(runPerObjectScratchSplice(iterations = 10))
+            perObjectSpliceNs[s] = System.nanoTime() - t2
+
+            val t3 = System.nanoTime()
+            blackhole.consume(runBatchScratchSplice(iterations = 10))
+            batchSpliceNs[s] = System.nanoTime() - t3
+        }
+
+        BenchmarkReporter.recordNanos(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "replace_object_items_per_object_32_of_600_4_frames",
+            samplesNanos = perObjectPatchNs,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "replace_objects_batch_32_of_600_4_frames",
+            samplesNanos = batchPatchNs,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "splice_object_items_per_object_32_of_600_10_passes",
+            samplesNanos = perObjectSpliceNs,
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "splice_objects_batch_32_of_600_10_passes",
+            samplesNanos = batchSpliceNs,
+        )
+
+        val medianPerObjectPatch = perObjectPatchNs.sorted()[samples / 2]
+        val medianBatchPatch = batchPatchNs.sorted()[samples / 2]
+        val medianPerObjectSplice = perObjectSpliceNs.sorted()[samples / 2]
+        val medianBatchSplice = batchSpliceNs.sorted()[samples / 2]
+        assertTrue(
+            "Expected batch cache patch (${medianBatchPatch}ns) to be faster than per-object (${medianPerObjectPatch}ns)",
+            medianBatchPatch < medianPerObjectPatch,
+        )
+        assertTrue(
+            "Expected batch scratch splice (${medianBatchSplice}ns) to be faster than per-object (${medianPerObjectSplice}ns)",
+            medianBatchSplice < medianPerObjectSplice,
         )
     }
 }

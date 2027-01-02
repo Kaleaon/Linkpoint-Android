@@ -10,15 +10,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.RadialHudPerimeterStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.ArtDecoRadialHudColors
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.StargateRadialChevronColors
+import app.linkpoint.viewer.ui.components.drawArtDecoRadialDoubleRulePerimeter
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.drawStargateRadialPieChrome
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
@@ -33,6 +38,7 @@ internal data class RadialWheelPerimeterChromeState(
     val cyberpunkColors: CyberpunkRadialColors?,
     val pipBoyTokens: PipBoyRuntimeContrastTokens?,
     val stargateChevronColors: StargateRadialChevronColors?,
+    val artDecoColors: ArtDecoRadialHudColors?,
     val aeroGlossColors: FrutigerAeroGlossColors,
     val aquaPorcelainHighlight: Color,
     val isGlossSurface: Boolean,
@@ -42,6 +48,8 @@ internal data class RadialWheelPerimeterChromeState(
     val sliceStroke: Stroke,
     val perimeterHaloStroke: Stroke,
     val perimeterRimStroke: Stroke,
+    val artDecoInnerHaloStroke: Stroke,
+    val artDecoInnerRuleStroke: Stroke,
 )
 
 @Composable
@@ -64,6 +72,8 @@ internal fun rememberRadialWheelPerimeterChromeState(
     val isCyberpunk = effectivePerimeterStyle == RadialHudPerimeterStyle.CYBERPUNK_OCTAGON
     val isPipBoy = effectivePerimeterStyle == RadialHudPerimeterStyle.PIP_BOY_SCOPE
     val isStargate = effectivePerimeterStyle == RadialHudPerimeterStyle.STARGATE_CHEVRONS
+    val isArtDeco = effectivePerimeterStyle == RadialHudPerimeterStyle.ART_DECO_STEPPED
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val aeroGlossColors = remember(colorScheme, extra) {
@@ -97,6 +107,22 @@ internal fun rememberRadialWheelPerimeterChromeState(
             null
         }
     }
+    val artDecoColors = remember(isArtDeco, colorScheme, extra, reducedMotion, highContrast) {
+        if (isArtDeco) {
+            resolveArtDecoRadialHudColors(
+                metallic = extra.metallic,
+                primary = colorScheme.primary,
+                secondary = colorScheme.secondary,
+                tertiary = colorScheme.tertiary,
+                reticleHalo = extra.reticleHalo,
+                alternateHalo = colorScheme.onSurface,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
     val aquaPorcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight
     val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
     val perimeterHaloStroke = remember(sliceStrokeWidthPx) {
@@ -105,11 +131,18 @@ internal fun rememberRadialWheelPerimeterChromeState(
     val perimeterRimStroke = remember(sliceStrokeWidthPx) {
         Stroke(width = sliceStrokeWidthPx * 1.25f)
     }
+    val artDecoInnerHaloStroke = remember(sliceStrokeWidthPx) {
+        Stroke(width = sliceStrokeWidthPx * 2.2f)
+    }
+    val artDecoInnerRuleStroke = remember(sliceStrokeWidthPx) {
+        Stroke(width = (sliceStrokeWidthPx * 0.85f).coerceAtLeast(1f))
+    }
     return RadialWheelPerimeterChromeState(
         perimeterStyle = effectivePerimeterStyle,
         cyberpunkColors = cyberpunkColors,
         pipBoyTokens = pipBoyTokens,
         stargateChevronColors = stargateChevronColors,
+        artDecoColors = artDecoColors,
         aeroGlossColors = aeroGlossColors,
         aquaPorcelainHighlight = aquaPorcelainHighlight,
         isGlossSurface = isGlossSurface,
@@ -119,6 +152,8 @@ internal fun rememberRadialWheelPerimeterChromeState(
         sliceStroke = sliceStroke,
         perimeterHaloStroke = perimeterHaloStroke,
         perimeterRimStroke = perimeterRimStroke,
+        artDecoInnerHaloStroke = artDecoInnerHaloStroke,
+        artDecoInnerRuleStroke = artDecoInnerRuleStroke,
     )
 }
 
@@ -180,6 +215,20 @@ internal fun DrawScope.drawRadialWheelPerimeterChrome(
                 chevronColors = chevronColors,
                 perimeterHaloStroke = state.perimeterHaloStroke,
                 perimeterRimStroke = state.perimeterRimStroke,
+                activeSliceMidAngleDeg = activeSliceMidAngleDeg,
+            )
+        }
+
+        RadialHudPerimeterStyle.ART_DECO_STEPPED -> {
+            val artDecoColors = state.artDecoColors ?: return
+            drawArtDecoRadialDoubleRulePerimeter(
+                center = center,
+                outerRadius = outerRadiusPx,
+                colors = artDecoColors,
+                outerHaloStroke = state.perimeterHaloStroke,
+                outerRuleStroke = state.perimeterRimStroke,
+                innerHaloStroke = state.artDecoInnerHaloStroke,
+                innerRuleStroke = state.artDecoInnerRuleStroke,
                 activeSliceMidAngleDeg = activeSliceMidAngleDeg,
             )
         }

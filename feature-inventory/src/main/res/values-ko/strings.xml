@@ -259,7 +259,9 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">하위 폴더가 없는 단일 Stock 폴더를 버전 폴더 바로 아래에 배치하세요.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">잘못된 Stock 폴더 위치</string>
     <string name="inventory_marketplace_check_loading">리스팅 폴더 확인 중…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">%1$d단계 폴더 이후 검사를 중지했습니다. 깊은 폴더 구조를 단순화하세요.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="other">%1$d단계 폴더 이후 검사를 중지했습니다. 깊은 폴더 구조를 단순화하세요.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">폴더 깊이 제한 도달</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stock 폴더 외부의 복사 불가 아이템: %1$d (%2$s); 한정 재고용으로 Stock 폴더 안에 넣으세요.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">복사 불가 재고 확인</string>

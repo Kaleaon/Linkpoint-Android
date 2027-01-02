@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1655,5 +1656,217 @@ class BodyShapeEditorStateTest {
             expectedOuterBottomByte,
             afterReset.params[bottomSpec.paramIndex],
         )
+    }
+
+    @Test
+    fun onAppearanceUpdateClearsHistoryAndMorphBlendWhenCleanShapeChangesAfterRevertOrUndo() {
+        val avatarId = UUID.fromString("aaaaaaaa-4444-4444-8444-111111111101")
+        val shapeId = UUID.fromString("bbbbbbbb-4444-4444-8444-111111111101")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val baseParams = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.40f)
+        val newServerParams = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.85f)
+        val morphTargetParams = VisualParams.writeSlider(VisualParams.defaultParams(), heightSpec, 0.95f)
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Shape v1")
+            .withSliderNormalized(heightSpec, 0.40f)
+        val morphTarget = LLWearable.createDefault(WearableType.SHAPE, "Morph Target")
+            .withSliderNormalized(heightSpec, 0.95f)
+
+        // 1. Revert to clean leaves undoStack populated; activate morphBlend as well.
+        val revertedWithHistory = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+            .onSliderCommitted(heightSpec, 0.70f, shapeId)
+            .onRevert()
+            .onMorphTargetLoaded(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Morph Target",
+                wearable = morphTarget,
+                targetParams = morphTargetParams,
+                initialBlendFactor = 0.5f,
+            )
+        assertFalse(revertedWithHistory.hasAnyDirty)
+        assertTrue(revertedWithHistory.undoStack.isNotEmpty())
+        assertTrue(revertedWithHistory.morphBlend.active)
+
+        // Unchanged SHAPE bytes with a new revision must preserve undoStack and morphBlend.
+        val afterEcho = revertedWithHistory.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams.copyOf(), revision = 2L),
+        )
+        assertEquals(revertedWithHistory.undoStack, afterEcho.undoStack)
+        assertEquals(revertedWithHistory.morphBlend, afterEcho.morphBlend)
+        assertTrue(afterEcho.canUndo)
+
+        // Changed SHAPE bytes must clear undoStack, redoStack, dragStartSnapshot, and morphBlend.
+        val afterShapeReplaced = afterEcho.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = newServerParams, revision = 3L),
+        )
+        assertTrue(afterShapeReplaced.undoStack.isEmpty())
+        assertTrue(afterShapeReplaced.redoStack.isEmpty())
+        assertNull(afterShapeReplaced.dragStartSnapshot)
+        assertFalse(afterShapeReplaced.comparingBaseline)
+        assertEquals(BodyShapeMorphBlendState(), afterShapeReplaced.morphBlend)
+        assertFalse(afterShapeReplaced.canUndo)
+        assertArrayEquals(newServerParams, afterShapeReplaced.onUndo().params)
+
+        // 2. Undo back to clean leaves redoStack populated; also seed a stale dragStartSnapshot.
+        val undoneToClean = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+            .onSliderCommitted(heightSpec, 0.75f, shapeId)
+            .onUndo()
+            .copy(
+                dragStartSnapshot = ShapeHistorySnapshot(
+                    shapeParams = baseParams.copyOf(),
+                    shapeDraftKey = WearableType.SHAPE to shapeId,
+                    shapeDraft = baseShape,
+                    shapeDirtyKey = null,
+                ),
+            )
+            .onMorphTargetLoaded(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Morph Target",
+                wearable = morphTarget,
+                targetParams = morphTargetParams,
+                initialBlendFactor = 0.6f,
+            )
+        assertFalse(undoneToClean.hasAnyDirty)
+        assertTrue(undoneToClean.redoStack.isNotEmpty())
+        assertNotNull(undoneToClean.dragStartSnapshot)
+        assertTrue(undoneToClean.morphBlend.active)
+
+        val afterUndoCleanEcho = undoneToClean.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams.copyOf(), revision = 2L),
+        )
+        assertEquals(undoneToClean.redoStack, afterUndoCleanEcho.redoStack)
+        assertEquals(undoneToClean.dragStartSnapshot, afterUndoCleanEcho.dragStartSnapshot)
+        assertEquals(undoneToClean.morphBlend, afterUndoCleanEcho.morphBlend)
+
+        val afterUndoCleanReplaced = afterUndoCleanEcho.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = newServerParams, revision = 3L),
+        )
+        assertTrue(afterUndoCleanReplaced.undoStack.isEmpty())
+        assertTrue(afterUndoCleanReplaced.redoStack.isEmpty())
+        assertNull(afterUndoCleanReplaced.dragStartSnapshot)
+        assertEquals(BodyShapeMorphBlendState(), afterUndoCleanReplaced.morphBlend)
+        assertFalse(afterUndoCleanReplaced.canRedo)
+        assertArrayEquals(newServerParams, afterUndoCleanReplaced.onRedo().params)
+    }
+
+    @Test
+    fun onAppearanceUpdatePartialDirtyClearsCleanShapeHistoryWithoutDisturbingDirtyShirtAndPreservesDirtyShape() {
+        val avatarId = UUID.fromString("aaaaaaaa-5555-4555-8555-111111111101")
+        val shapeId = UUID.fromString("bbbbbbbb-5555-4555-8555-111111111101")
+        val shirtId = UUID.fromString("cccccccc-5555-4555-8555-111111111101")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val shirtSpec = VisualParams.slidersFor(WearableType.SHIRT).first { it.paramIndex >= 0 }
+
+        var baseParams = VisualParams.defaultParams()
+        baseParams = VisualParams.writeSlider(baseParams, heightSpec, 0.45f)
+        baseParams = VisualParams.writeSlider(baseParams, shirtSpec, 0.30f)
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Shape v1")
+            .withSliderNormalized(heightSpec, 0.45f)
+        val baseShirt = LLWearable.createDefault(WearableType.SHIRT, "Shirt v1")
+            .withSliderNormalized(shirtSpec, 0.30f)
+        val morphTargetParams = VisualParams.writeSlider(baseParams, heightSpec, 0.90f)
+        val morphTarget = LLWearable.createDefault(WearableType.SHAPE, "Morph Target")
+            .withSliderNormalized(heightSpec, 0.90f)
+
+        // Make SHIRT dirty, edit SHAPE and revert SHAPE so SHAPE is clean with undo history + active morphBlend.
+        val partialDirty = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+            .onWearableLoaded(WearableType.SHIRT, baseShirt, shirtId)
+            .onSliderCommitted(shirtSpec, 0.80f, shirtId)
+            .onSliderCommitted(heightSpec, 0.70f, shapeId)
+            .onRevert()
+            .onMorphTargetLoaded(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Morph Target",
+                wearable = morphTarget,
+                targetParams = morphTargetParams,
+                initialBlendFactor = 0.5f,
+            )
+        val dirtyShirtByte = partialDirty.params[shirtSpec.paramIndex]
+        val dirtyShirtDraft = partialDirty.activeWearableFor(WearableType.SHIRT, shirtId)
+        assertTrue(partialDirty.isSlotDirty(WearableType.SHIRT, shirtId))
+        assertFalse(partialDirty.hasDirtyLayerInSlot(WearableType.SHAPE))
+        assertTrue(partialDirty.undoStack.isNotEmpty())
+        assertTrue(partialDirty.morphBlend.active)
+
+        // Unchanged SHAPE bytes in partial-dirty mode preserve shape history and morphBlend.
+        val afterUnchangedShape = partialDirty.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams.copyOf(), revision = 2L),
+        )
+        assertEquals(partialDirty.undoStack, afterUnchangedShape.undoStack)
+        assertEquals(partialDirty.morphBlend, afterUnchangedShape.morphBlend)
+        assertTrue(afterUnchangedShape.isSlotDirty(WearableType.SHIRT, shirtId))
+
+        // Changed SHAPE bytes clear shape history and morphBlend while preserving dirty SHIRT.
+        val changedShapeParams = VisualParams.writeSlider(baseParams, heightSpec, 0.15f)
+        val afterChangedShape = afterUnchangedShape.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = changedShapeParams, revision = 3L),
+        )
+        assertTrue(afterChangedShape.undoStack.isEmpty())
+        assertTrue(afterChangedShape.redoStack.isEmpty())
+        assertNull(afterChangedShape.dragStartSnapshot)
+        assertFalse(afterChangedShape.comparingBaseline)
+        assertEquals(BodyShapeMorphBlendState(), afterChangedShape.morphBlend)
+        assertTrue(afterChangedShape.isSlotDirty(WearableType.SHIRT, shirtId))
+        assertEquals(dirtyShirtByte, afterChangedShape.params[shirtSpec.paramIndex])
+        assertEquals(dirtyShirtDraft, afterChangedShape.activeWearableFor(WearableType.SHIRT, shirtId))
+        assertEquals(changedShapeParams[heightSpec.paramIndex], afterChangedShape.params[heightSpec.paramIndex])
+
+        // When SHAPE itself is dirty, an appearance update changing SHAPE keeps dirty SHAPE history and morphBlend.
+        val dirtyShape = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = baseParams, revision = 1L),
+        )
+            .onWearableLoaded(WearableType.SHAPE, baseShape, shapeId)
+            .onSliderCommitted(heightSpec, 0.72f, shapeId)
+            .onMorphTargetLoaded(
+                itemId = UUID.randomUUID(),
+                assetId = UUID.randomUUID(),
+                name = "Morph Target",
+                wearable = morphTarget,
+                targetParams = morphTargetParams,
+                initialBlendFactor = 0.4f,
+            )
+        val afterExternalWhileShapeDirty = dirtyShape.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = changedShapeParams, revision = 2L),
+        )
+        assertTrue(afterExternalWhileShapeDirty.isSlotDirty(WearableType.SHAPE, shapeId))
+        assertEquals(dirtyShape.undoStack, afterExternalWhileShapeDirty.undoStack)
+        assertEquals(dirtyShape.morphBlend, afterExternalWhileShapeDirty.morphBlend)
+        assertEquals(dirtyShape.params[heightSpec.paramIndex], afterExternalWhileShapeDirty.params[heightSpec.paramIndex])
+    }
+
+    @Test
+    fun onAppearanceUpdateInitialHydrationResetsMorphBlend() {
+        val avatarId = UUID.fromString("aaaaaaaa-6666-4666-8666-111111111101")
+        val targetParams = VisualParams.defaultParams().apply {
+            this[VisualParams.IDX_HEIGHT] = 220.toByte()
+        }
+        val unhydratedWithMorph = BodyShapeEditorState.initial(null).copy(
+            morphBlend = BodyShapeMorphBlendState(
+                active = true,
+                targetName = "Pre-hydration Morph",
+                targetParams = targetParams,
+                blendFactor = 0.5f,
+            ),
+        )
+
+        val hydrated = unhydratedWithMorph.onAppearanceUpdate(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = VisualParams.defaultParams(), revision = 1L),
+        )
+        assertTrue(hydrated.hydrated)
+        assertEquals(BodyShapeMorphBlendState(), hydrated.morphBlend)
+        assertTrue(hydrated.undoStack.isEmpty())
+        assertTrue(hydrated.redoStack.isEmpty())
+        assertNull(hydrated.dragStartSnapshot)
     }
 }

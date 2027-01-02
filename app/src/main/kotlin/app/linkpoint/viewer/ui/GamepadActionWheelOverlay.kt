@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -585,6 +587,48 @@ internal fun resolveActionWheelSubSlices(
     )
 }
 
+private fun resolveCurrentActionWheelSlices(
+    host: ViewerHost,
+    categoryIndex: Int?,
+    strings: ActionWheelStrings,
+): List<ActionWheelSliceSpec> {
+    val session = host.session
+    val normalizedSlots = ActionWheelCategory.normalizeSlots(host.worldInput.config.value.actionWheelSlots)
+    val rlvaPolicy = resolveActionWheelRlvaPolicy(
+        rlvaEnabled = host.rlvaEnabled.value,
+        session = session,
+    )
+    val favoriteLandmarks = session.favoriteLandmarks.value
+    val landmarks = if (favoriteLandmarks.isNotEmpty()) favoriteLandmarks else session.allLandmarks.value
+    val isSeated = session.isSeated.value
+    val masterMuted = host.audioSettings.value.masterMuted
+    val voiceMicMuted = session.voice.microphoneMuted.value
+    return if (categoryIndex == null) {
+        resolveActionWheelTopSlices(
+            slots = normalizedSlots,
+            isSeated = isSeated,
+            masterMuted = masterMuted,
+            micMuted = voiceMicMuted,
+            rlva = rlvaPolicy,
+            strings = strings,
+        )
+    } else {
+        val activeCategory = normalizedSlots.getOrNull(categoryIndex) ?: return emptyList()
+        resolveActionWheelSubSlices(
+            category = activeCategory,
+            gestures = session.activeGestures.value,
+            outfits = session.outfitsInventorySnapshot.value.savedOutfitFolders,
+            cameraBookmarks = host.cameraBookmarks.value,
+            landmarks = landmarks,
+            micMuted = voiceMicMuted,
+            isSeated = isSeated,
+            masterMuted = masterMuted,
+            rlva = rlvaPolicy,
+            strings = strings,
+        )
+    }
+}
+
 /**
  * Target-free gamepad radial Action Wheel overlay mounted over the 3D world viewport.
  *
@@ -600,12 +644,158 @@ internal fun GamepadActionWheelOverlay(
     onToggleTool: (ActiveWorldTool) -> Unit,
     modifier: Modifier = Modifier,
     horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+    wearOutfitFolder: suspend (UUID) -> Unit = { folderId ->
+        val _ = host.session.wearOutfitFolderResult(
+            folderId = folderId,
+            replace = true,
+        )
+    },
 ) {
     val wheelState by host.worldInput.actionWheelState.collectAsStateWithLifecycle()
+    val session = host.session
+    val strings = rememberActionWheelStrings()
+    val scope = rememberCoroutineScope()
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+
+    val latestOnToggleTool by rememberUpdatedState(onToggleTool)
+    val latestWearOutfitFolder by rememberUpdatedState(wearOutfitFolder)
+    val latestStrings by rememberUpdatedState(strings)
+    val latestPerformHaptic by rememberUpdatedState(performHaptic)
+    val latestPerformUiAudio by rememberUpdatedState(performUiAudio)
+
+    val dispatchSlice: (ActionWheelSliceSpec) -> Unit = remember(
+        host,
+        session,
+        renderer,
+        scope,
+    ) {
+        { slice ->
+            if (!slice.enabled) {
+                latestPerformHaptic(HapticEffect.VIEWPORT_PICK)
+            } else {
+                latestPerformHaptic(HapticEffect.VIEWPORT_PICK)
+                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                when (val target = slice.target) {
+                    is ActionWheelSliceTarget.OpenCategory -> {
+                        val normalizedSlots = ActionWheelCategory.normalizeSlots(
+                            host.worldInput.config.value.actionWheelSlots,
+                        )
+                        val categoryIndex = normalizedSlots.indexOf(target.category)
+                        if (categoryIndex >= 0) {
+                            host.worldInput.openActionWheelSubRing(categoryIndex)
+                        }
+                    }
+
+                    ActionWheelSliceTarget.BackToTopLevel -> {
+                        host.worldInput.exitActionWheelSubRing()
+                    }
+
+                    is ActionWheelSliceTarget.PlayGesture -> {
+                        session.playGesture(target.gesture)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.WearOutfit -> {
+                        host.worldInput.closeActionWheel()
+                        scope.launch {
+                            latestWearOutfitFolder(target.folderId)
+                        }
+                    }
+
+                    is ActionWheelSliceTarget.ApplyCameraBookmark -> {
+                        renderer.cameraRig.applyBookmark(target.bookmark)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.SnapCameraPreset -> {
+                        renderer.cameraRig.snapToPreset(target.preset, session.bodyYawRadians)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.ResetCamera -> {
+                        renderer.cameraRig.resetToDefault(session.bodyYawRadians)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.TeleportLandmark -> {
+                        session.teleportToLandmark(target.assetId, target.name)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.TeleportHome -> {
+                        session.teleportHome()
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    is ActionWheelSliceTarget.ToggleTool -> {
+                        host.worldInput.closeActionWheel()
+                        latestOnToggleTool(target.tool)
+                    }
+
+                    ActionWheelSliceTarget.ToggleVoiceMic -> {
+                        session.voice.setMicrophoneMuted(!session.voice.microphoneMuted.value)
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.OpenVoiceControls -> {
+                        host.worldInput.closeActionWheel()
+                        latestOnToggleTool(ActiveWorldTool.VOICE_MIXER)
+                    }
+
+                    ActionWheelSliceTarget.ToggleSitStand -> {
+                        if (session.isSeated.value) {
+                            session.standUp()
+                        } else {
+                            val hit = renderer.pickCenter()
+                            val sitTargetId = hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
+                            if (sitTargetId != null) {
+                                session.sitOn(sitTargetId)
+                            } else {
+                                val _ = session.sitOnGround()
+                            }
+                        }
+                        host.worldInput.closeActionWheel()
+                    }
+
+                    ActionWheelSliceTarget.ToggleAudioMute -> {
+                        host.toggleMasterMute()
+                        host.worldInput.closeActionWheel()
+                    }
+                }
+            }
+        }
+    }
+
+    val latestDispatch by rememberUpdatedState(dispatchSlice)
+
+    LaunchedEffect(host.worldInput) {
+        host.worldInput.actionWheelEvents.collect { event ->
+            when (event) {
+                is ActionWheelEvent.Confirm -> {
+                    val resolvedSlices = resolveCurrentActionWheelSlices(
+                        host = host,
+                        categoryIndex = event.categoryIndex,
+                        strings = latestStrings,
+                    )
+                    val slice = resolvedSlices.getOrNull(event.sliceIndex)
+                    if (slice != null) {
+                        latestDispatch(slice)
+                    } else {
+                        host.worldInput.closeActionWheel()
+                    }
+                }
+
+                ActionWheelEvent.Dismissed -> {
+                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+            }
+        }
+    }
+
     if (!wheelState.isOpen) return
 
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
-    val session = host.session
     val activeGestures by session.activeGestures.collectAsStateWithLifecycle()
     val outfitsSnapshot by session.outfitsInventorySnapshot.collectAsStateWithLifecycle()
     val cameraBookmarks by host.cameraBookmarks.collectAsStateWithLifecycle()
@@ -617,7 +807,6 @@ internal fun GamepadActionWheelOverlay(
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
 
-    val strings = rememberActionWheelStrings()
     val rlvaPolicy = remember(rlvaEnabled, rlvaRestrictions) {
         resolveActionWheelRlvaPolicy(rlvaEnabled = rlvaEnabled, session = session)
     }
@@ -663,141 +852,6 @@ internal fun GamepadActionWheelOverlay(
                 rlva = rlvaPolicy,
                 strings = strings,
             )
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    val performHaptic = rememberHapticPerformer()
-    val performUiAudio = rememberUiAudioPerformer()
-
-    val dispatchSlice: (ActionWheelSliceSpec) -> Unit = remember(
-        host,
-        session,
-        renderer,
-        onToggleTool,
-        normalizedSlots,
-        isSeated,
-        voiceMicMuted,
-        rlvaPolicy,
-        performHaptic,
-        performUiAudio,
-    ) {
-        { slice ->
-            if (!slice.enabled) {
-                performHaptic(HapticEffect.VIEWPORT_PICK)
-            } else {
-                performHaptic(HapticEffect.VIEWPORT_PICK)
-                performUiAudio(UiInteractionSound.BUTTON_TAP)
-                when (val target = slice.target) {
-                    is ActionWheelSliceTarget.OpenCategory -> {
-                        val categoryIndex = normalizedSlots.indexOf(target.category)
-                        if (categoryIndex >= 0) {
-                            host.worldInput.openActionWheelSubRing(categoryIndex)
-                        }
-                    }
-
-                    ActionWheelSliceTarget.BackToTopLevel -> {
-                        host.worldInput.exitActionWheelSubRing()
-                    }
-
-                    is ActionWheelSliceTarget.PlayGesture -> {
-                        session.playGesture(target.gesture)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.WearOutfit -> {
-                        host.worldInput.closeActionWheel()
-                        scope.launch {
-                            val _ = session.wearOutfitFolderResult(
-                                folderId = target.folderId,
-                                replace = true,
-                            )
-                        }
-                    }
-
-                    is ActionWheelSliceTarget.ApplyCameraBookmark -> {
-                        renderer.cameraRig.applyBookmark(target.bookmark)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.SnapCameraPreset -> {
-                        renderer.cameraRig.snapToPreset(target.preset, session.bodyYawRadians)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.ResetCamera -> {
-                        renderer.cameraRig.resetToDefault(session.bodyYawRadians)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.TeleportLandmark -> {
-                        session.teleportToLandmark(target.assetId, target.name)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.TeleportHome -> {
-                        session.teleportHome()
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    is ActionWheelSliceTarget.ToggleTool -> {
-                        host.worldInput.closeActionWheel()
-                        onToggleTool(target.tool)
-                    }
-
-                    ActionWheelSliceTarget.ToggleVoiceMic -> {
-                        session.voice.setMicrophoneMuted(!voiceMicMuted)
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.OpenVoiceControls -> {
-                        host.worldInput.closeActionWheel()
-                        onToggleTool(ActiveWorldTool.VOICE_MIXER)
-                    }
-
-                    ActionWheelSliceTarget.ToggleSitStand -> {
-                        if (isSeated) {
-                            session.standUp()
-                        } else {
-                            val hit = renderer.pickCenter()
-                            val sitTargetId = hit?.takeUnless { it.isAvatar }?.let { it.fullId ?: it.obj.fullId }
-                            if (sitTargetId != null) {
-                                session.sitOn(sitTargetId)
-                            } else {
-                                val _ = session.sitOnGround()
-                            }
-                        }
-                        host.worldInput.closeActionWheel()
-                    }
-
-                    ActionWheelSliceTarget.ToggleAudioMute -> {
-                        host.toggleMasterMute()
-                        host.worldInput.closeActionWheel()
-                    }
-                }
-            }
-        }
-    }
-
-    val latestSlices by rememberUpdatedState(slices)
-    val latestDispatch by rememberUpdatedState(dispatchSlice)
-
-    LaunchedEffect(host.worldInput) {
-        host.worldInput.actionWheelEvents.collect { event ->
-            when (event) {
-                is ActionWheelEvent.Confirm -> {
-                    val slice = latestSlices.getOrNull(event.sliceIndex)
-                    if (slice != null) {
-                        latestDispatch(slice)
-                    } else {
-                        host.worldInput.closeActionWheel()
-                    }
-                }
-
-                ActionWheelEvent.Dismissed -> {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
-                }
-            }
         }
     }
 
@@ -931,48 +985,36 @@ internal fun GamepadActionWheelContent(
             contentAlignment = Alignment.Center,
         ) {
             val effectiveFontScale = currentEffectiveFontScale()
-            val geometry = computeRadialPieGeometry(
+            val metrics = computeActionWheelRingMetrics(
                 viewportWidthDp = maxWidth.value,
                 viewportHeightDp = maxHeight.value,
-                fontScale = effectiveFontScale,
+                effectiveFontScale = effectiveFontScale,
+                density = density,
             )
-            val availableDiameterDp = minOf(
-                maxWidth.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
-                maxHeight.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f - 72f,
-            ).coerceAtLeast(geometry.ringDiameterDp.value)
-            val ringDiameterDp = availableDiameterDp.coerceIn(
-                geometry.ringDiameterDp.value,
-                maxOf(geometry.ringDiameterDp.value, 304f),
-            ).dp
-            val outerRadiusDp = ringDiameterDp * 0.5f
-            val innerRadiusDp = (outerRadiusDp * 0.32f).coerceIn(42.dp, 48.dp)
-            val hubDiameterDp = (innerRadiusDp * 1.6f).coerceIn(48.dp, 76.dp)
-            val sliceWidthDp = ((outerRadiusDp - innerRadiusDp) * 0.72f).coerceIn(56.dp, 72.dp)
-            val sliceHeightDp = 48.dp
-
-            val outerRadiusPx = with(density) { outerRadiusDp.toPx() }
-            val innerRadiusPx = with(density) { innerRadiusDp.toPx() }
-            val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
-            val sliceWidthPx = with(density) { sliceWidthDp.toPx() }
-            val hubDiameterPx = with(density) { hubDiameterDp.toPx() }
-            val minDiagonalRadiusPx =
-                ((hubDiameterPx + sliceWidthPx) * 0.5f) / 0.7071f + with(density) { 2.dp.toPx() }
-            val maxLabelRadiusPx = (outerRadiusPx - sliceWidthPx * 0.5f).coerceAtLeast(midRadiusPx)
-            val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
+            val ringDiameterDp = metrics.ringDiameterDp
+            val outerRadiusDp = metrics.outerRadiusDp
+            val hubDiameterDp = metrics.hubDiameterDp
+            val sliceWidthDp = metrics.sliceWidthDp
+            val sliceHeightDp = metrics.sliceHeightDp
+            val outerRadiusPx = metrics.outerRadiusPx
+            val innerRadiusPx = metrics.innerRadiusPx
+            val labelRadiusPx = metrics.labelRadiusPx
             val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
             val trackedSliceLabelStyle = if (look.radialHudChrome.tightSliceLabelTracking) {
                 baseSliceLabelStyle.copy(letterSpacing = 0.sp)
             } else {
                 baseSliceLabelStyle
             }
-            val compactSliceLabelStyle = if (ringDiameterDp < 280.dp) {
+            val compactSliceLabelStyle = if (metrics.labelFontScaleMultiplier < 1f) {
                 trackedSliceLabelStyle.copy(
-                    fontSize = trackedSliceLabelStyle.fontSize * 0.86f,
-                    lineHeight = trackedSliceLabelStyle.lineHeight * 0.86f,
+                    fontSize = trackedSliceLabelStyle.fontSize * metrics.labelFontScaleMultiplier,
+                    lineHeight = trackedSliceLabelStyle.lineHeight * metrics.labelFontScaleMultiplier,
                 )
             } else {
                 trackedSliceLabelStyle
             }
+            val sliceContentPaddingDp = metrics.sliceContentPaddingDp
+            val sliceIconSizeDp = metrics.sliceIconSizeDp
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1194,7 +1236,7 @@ internal fun GamepadActionWheelContent(
                                 .testTag("gamepad_action_wheel_slice_$i"),
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                modifier = Modifier.fillMaxSize().padding(sliceContentPaddingDp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -1202,19 +1244,17 @@ internal fun GamepadActionWheelContent(
                                     imageVector = slice.icon,
                                     contentDescription = null,
                                     tint = inkColor,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(sliceIconSizeDp),
                                 )
-                                if (effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) {
-                                    Text(
-                                        text = slice.label,
-                                        style = compactSliceLabelStyle,
-                                        fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
-                                        color = inkColor,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
+                                Text(
+                                    text = slice.label,
+                                    style = compactSliceLabelStyle,
+                                    fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
+                                    color = inkColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
@@ -1359,4 +1399,111 @@ private fun GamepadActionWheelHintPill(
             )
         }
     }
+}
+
+private data class ActionWheelRingMetrics(
+    val ringDiameterDp: Dp,
+    val outerRadiusDp: Dp,
+    val hubDiameterDp: Dp,
+    val sliceWidthDp: Dp,
+    val sliceHeightDp: Dp,
+    val outerRadiusPx: Float,
+    val innerRadiusPx: Float,
+    val labelRadiusPx: Float,
+    val labelFontScaleMultiplier: Float,
+    val sliceContentPaddingDp: Dp,
+    val sliceIconSizeDp: Dp,
+)
+
+private fun computeActionWheelRingMetrics(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    effectiveFontScale: Float,
+    density: Density,
+): ActionWheelRingMetrics {
+    val clampedFontScale = effectiveFontScale.coerceIn(1.0f, 2.0f)
+    val isLargeFontScale = effectiveFontScale > 1.25f
+    val geometry = computeRadialPieGeometry(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        fontScale = effectiveFontScale,
+    )
+    val hintPillAllowanceDp = if (isLargeFontScale) {
+        RADIAL_PIE_MORE_PILL_GAP_DP.value + RADIAL_PIE_MORE_PILL_HEIGHT_DP.value * clampedFontScale
+    } else {
+        72f
+    }
+    val availableDiameterDp = minOf(
+        viewportWidthDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
+        viewportHeightDp - RADIAL_PIE_EDGE_PAD_DP.value * 2f - hintPillAllowanceDp,
+    ).coerceAtLeast(geometry.ringDiameterDp.value)
+    val maxRingDiameterDp = maxOf(
+        geometry.ringDiameterDp.value,
+        304f * geometry.scaleFactor.coerceAtLeast(1.0f),
+    )
+    val ringDiameterDp = availableDiameterDp.coerceIn(
+        geometry.ringDiameterDp.value,
+        maxRingDiameterDp,
+    ).dp
+    val outerRadiusDp = ringDiameterDp * 0.5f
+    val innerRadiusDp = (outerRadiusDp * 0.32f).coerceIn(42.dp, 48.dp)
+    val hubDiameterDp = (innerRadiusDp * 1.6f).coerceIn(48.dp, 76.dp)
+    val baseSliceWidthDp = ((outerRadiusDp - innerRadiusDp) * 0.72f).coerceIn(56.dp, 72.dp)
+    val maxNonOverlappingSliceDp = minOf(
+        (0.7071f * outerRadiusDp.value - 2f) / 1.3536f,
+        (0.7071f * outerRadiusDp.value - hubDiameterDp.value * 0.5f - 2f) / 0.8536f,
+    ).coerceAtLeast(48f)
+    val sliceWidthDp = if (isLargeFontScale || geometry.scaleFactor > 1.0f) {
+        maxOf(baseSliceWidthDp.value, geometry.sliceTargetDp.value)
+            .coerceIn(48f, maxNonOverlappingSliceDp)
+            .dp
+    } else {
+        baseSliceWidthDp
+    }
+    val sliceHeightDp = if (isLargeFontScale || geometry.scaleFactor > 1.0f) {
+        maxOf(48f, geometry.sliceTargetDp.value)
+            .coerceIn(48f, maxNonOverlappingSliceDp)
+            .dp
+    } else {
+        48.dp
+    }
+
+    val outerRadiusPx = with(density) { outerRadiusDp.toPx() }
+    val innerRadiusPx = with(density) { innerRadiusDp.toPx() }
+    val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
+    val sliceWidthPx = with(density) { sliceWidthDp.toPx() }
+    val sliceHeightPx = with(density) { sliceHeightDp.toPx() }
+    val maxSliceExtentPx = maxOf(sliceWidthPx, sliceHeightPx)
+    val hubDiameterPx = with(density) { hubDiameterDp.toPx() }
+    val clearancePx = with(density) { 2.dp.toPx() }
+    val minHubDiagonalRadiusPx =
+        ((hubDiameterPx + maxSliceExtentPx) * 0.5f) / 0.7071f + clearancePx
+    val minAdjacentSliceRadiusPx =
+        (maxSliceExtentPx + clearancePx) / 0.7071f
+    val minDiagonalRadiusPx = maxOf(minHubDiagonalRadiusPx, minAdjacentSliceRadiusPx)
+    val maxLabelRadiusPx = (outerRadiusPx - maxSliceExtentPx * 0.5f).coerceAtLeast(midRadiusPx)
+    val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
+    val labelFontScaleMultiplier = when {
+        isLargeFontScale -> {
+            val maxEffectiveVisualScale = (sliceWidthDp.value / 62f).coerceIn(0.86f, 1.35f)
+            (maxEffectiveVisualScale / effectiveFontScale).coerceAtMost(1f)
+        }
+
+        ringDiameterDp < 280.dp -> 0.86f
+
+        else -> 1f
+    }
+    return ActionWheelRingMetrics(
+        ringDiameterDp = ringDiameterDp,
+        outerRadiusDp = outerRadiusDp,
+        hubDiameterDp = hubDiameterDp,
+        sliceWidthDp = sliceWidthDp,
+        sliceHeightDp = sliceHeightDp,
+        outerRadiusPx = outerRadiusPx,
+        innerRadiusPx = innerRadiusPx,
+        labelRadiusPx = labelRadiusPx,
+        labelFontScaleMultiplier = labelFontScaleMultiplier,
+        sliceContentPaddingDp = if (isLargeFontScale) 1.dp else 2.dp,
+        sliceIconSizeDp = if (isLargeFontScale) 14.dp else 16.dp,
+    )
 }

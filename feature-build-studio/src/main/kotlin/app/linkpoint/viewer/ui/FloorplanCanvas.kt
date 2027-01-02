@@ -153,7 +153,7 @@ fun FloorplanCanvas(
                     .fillMaxSize()
                     .edgeDragGestureExclusion()
                     .linkpointDpadCapture(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.cardShape,
                         onCaptureChanged = { isCanvasCaptured = it },
                         onCapturedKeyEvent = { event ->
                             when (classifyKeypadZoomKey(event.key, event.type)) {

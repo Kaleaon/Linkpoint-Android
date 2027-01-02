@@ -334,23 +334,25 @@ private fun OutfitsAndWornTab(
         prefetchJob =
             scope.launch {
                 try {
-                    for (folderId in toPrefetch) {
-                        if (!isActive) break
-                        if (
-                            folderId in host.session.inventory.value.loaded ||
-                            folderId in loadingOutfitIds ||
-                            folderId in failedOutfitIds
-                        ) {
-                            continue
-                        }
-                        attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + folderId
-                        loadingOutfitIds = loadingOutfitIds + folderId
-                        try {
-                            val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
-                                host.session.fetchInventoryFolders(listOf(folderId))
+                    if (isActive) {
+                        val loadedNow = host.session.inventory.value.loaded
+                        val batchToFetch =
+                            toPrefetch.filter { folderId ->
+                                folderId !in loadedNow &&
+                                    folderId !in loadingOutfitIds &&
+                                    folderId !in failedOutfitIds
                             }
-                        } finally {
-                            loadingOutfitIds = loadingOutfitIds - folderId
+                        if (batchToFetch.isNotEmpty()) {
+                            val batchSet = batchToFetch.toSet()
+                            attemptedPrefetchOutfitIds = attemptedPrefetchOutfitIds + batchSet
+                            loadingOutfitIds = loadingOutfitIds + batchSet
+                            try {
+                                val _ = executeInventoryFolderFetch(loadContentsFailedMsg, context = ctx) {
+                                    host.session.fetchInventoryFolders(batchToFetch)
+                                }
+                            } finally {
+                                loadingOutfitIds = loadingOutfitIds - batchSet
+                            }
                         }
                     }
                 } finally {

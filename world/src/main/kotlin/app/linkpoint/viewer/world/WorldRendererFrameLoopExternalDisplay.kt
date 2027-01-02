@@ -294,7 +294,13 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
             WorldFrameTrace.frame {
                 try {
-                    update(dt, frameTimeNanos)
+                    update(
+                        dt = dt,
+                        now = frameTimeNanos,
+                        activeWidth = extW,
+                        activeHeight = extH,
+                        activeAspect = extAspect,
+                    )
                     val preparedOffscreen = prepareOffscreenPassFrame(
                         renderer = renderer,
                         includeMonoPasses = true,

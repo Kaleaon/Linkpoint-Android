@@ -4545,9 +4545,12 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             rootTag = "world_touch_cockpit_drive_deck",
             content = { _ ->
                 val driveInteractions = remember { TouchCockpitDriveInteractions() }
-                Box(
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+                    paneContentAlignment = Alignment.BottomStart,
+                    paneTestTag = "world_touch_cockpit_drive_deck_hinge_pane",
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.BottomStart,
                 ) {
                     TouchCockpitDrivePadColumn(
                         driveState = TouchCockpitDriveState(
@@ -4707,9 +4710,12 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "vehicle_cockpit_overlay",
             content = { _ ->
-                Box(
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "vehicle_cockpit_overlay_hinge_pane",
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.BottomCenter,
                 ) {
                     VehicleCockpitOverlay(
                         controlState = VehicleCockpitControlState(),

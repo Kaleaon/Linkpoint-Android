@@ -42,7 +42,9 @@ import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1351,6 +1353,20 @@ private fun HudOverlayLayoutPreview(
             .semantics(mergeDescendants = true) { contentDescription = previewCd },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val highContrast = LocalHighContrastEnabled.current || look.highContrast
+        val previewBackdrop = previewStyle.frameFillColor
+        val soundRadarColor = ColorContrast.resolveNonTextAccent(
+            candidate = contentCs.secondary,
+            backdrop = previewBackdrop,
+            preferredTintWeight = 0.55f,
+            highContrast = highContrast,
+        )
+        val perfLagBlockColor = ColorContrast.resolveNonTextAccent(
+            candidate = contentCs.outline,
+            backdrop = previewBackdrop,
+            preferredTintWeight = 0.72f,
+            highContrast = highContrast,
+        )
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1417,7 +1433,7 @@ private fun HudOverlayLayoutPreview(
                 when (indicator.kind) {
                     HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
                         drawOval(
-                            color = contentCs.secondary.copy(alpha = 0.55f),
+                            color = soundRadarColor,
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
                             style = indicatorStroke,
@@ -1466,7 +1482,7 @@ private fun HudOverlayLayoutPreview(
                 val blockColor = when (block.clusterId) {
                     Hud2dClusterId.TOP_ESSENTIALS -> contentCs.primary.copy(alpha = 0.88f)
 
-                    Hud2dClusterId.PERF_LAG -> contentCs.outline.copy(alpha = 0.72f)
+                    Hud2dClusterId.PERF_LAG -> perfLagBlockColor
 
                     Hud2dClusterId.MINIMAP -> contentCs.tertiary.copy(alpha = 0.85f)
 

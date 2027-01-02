@@ -605,8 +605,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     override fun onActivityStarted() {
         with(host) {
             lifecycleTracker.onActivityStarted()
+            val hadMediaPromotion = backgroundMediaPromotionState().pending
+            if (hadMediaPromotion) {
+                clearBackgroundMediaPromotion()
+            }
             if (
                 backgroundTelecomPromotionPending ||
+                hadMediaPromotion ||
                 isLiveVoiceSession(
                     voiceState = session.voice.state.value,
                     voiceContinuityActive = session.voice.voiceContinuityActive.value,

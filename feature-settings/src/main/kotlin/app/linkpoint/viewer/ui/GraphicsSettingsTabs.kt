@@ -72,6 +72,7 @@ internal fun GraphicsSavedPresetsSection(
     activeSavedPreset: SavedGraphicsPreset?,
     presetApplyScope: GraphicsPresetApplyScope,
     savedPresetAvatarDiffers: Boolean,
+    savedPresetWorldDiffers: Boolean = false,
     panelAccent: Color,
     disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
@@ -167,6 +168,17 @@ internal fun GraphicsSavedPresetsSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
+        }
+        if (savedPresetWorldDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_world_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_world_differs_notice"),
             )
         }
     }
@@ -683,6 +695,8 @@ private fun predictivePreloadSummaryText(
     PredictivePreloadSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_predictive_preload_summary_thermal", "Paused while thermal protection is active to reduce background texture uploads")
 
     PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget")
+
+    PredictivePreloadSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_predictive_preload_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to reduce background texture uploads")
 
     PredictivePreloadSummaryKey.ENABLED -> {
         val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
