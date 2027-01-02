@@ -35,7 +35,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt::ParcelBound
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt::FriendsScreen 576
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarAvatarCard 716
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarObjectListSection 547
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 663
+app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 659
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 765
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt::PhototoolsDrawer 698
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLookTabContent 622
@@ -65,7 +65,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapC
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 514
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 560
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 597
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensHost.kt::VisualLensHost 525
@@ -138,7 +138,6 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScreen.kt::PerformanceDeckScreen 504
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt::RegionDebugConsoleSheet 516
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt::VirtualTouchJoystick 660
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt::WorldCamFlyActionCluster 778
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 586
@@ -163,4 +162,4 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDi
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 881
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 639
-wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 699
+wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 689

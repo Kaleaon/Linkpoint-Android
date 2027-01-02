@@ -22,7 +22,7 @@
             if (useTransmissionMap && useThicknessMap) {
                 vec2 transUv = khrUv(uv, materialParams.uKhrTransmissionXform, materialParams.uKhrTransmissionRotation);
                 if (all(equal(materialParams.uKhrTransmissionXform, materialParams.uKhrThicknessXform)) &&
-                    materialParams.uKhrTransmissionRotation == materialParams.uKhrThicknessRotation) {
+                    all(equal(materialParams.uKhrTransmissionRotation, materialParams.uKhrThicknessRotation))) {
                     vec2 ttTex = texture(materialParams_uTransmissionThicknessMap, transUv).rg;
                     transmission *= ttTex.r;
                     thickness *= ttTex.g;

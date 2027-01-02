@@ -41,7 +41,6 @@ val SHELL_ADAPTIVE_RAIL_MAX_WIDTH: Dp = 148.dp
 const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 val SHELL_PACK_RAIL_MIN_WIDTH: Dp = 68.dp
 val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
-val SHELL_RULE_RAIL_BASE_WIDTH: Dp = 104.dp
 val SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD: Dp = 320.dp
 val ORBITAL_WIDE_CANOPY_MAX_WIDTH: Dp = 360.dp
 val LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH: Dp = 400.dp
@@ -677,12 +676,6 @@ fun rememberAdaptiveRailWidth(
  * `[SHELL_PACK_RAIL_MIN_WIDTH, SHELL_PACK_RAIL_MAX_BASE_WIDTH]`.
  */
 fun resolvePackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
-    if (packGeometry.packKey == "rule_rail") {
-        return SHELL_RULE_RAIL_BASE_WIDTH.coerceIn(
-            SHELL_PACK_RAIL_MIN_WIDTH,
-            SHELL_PACK_RAIL_MAX_BASE_WIDTH,
-        )
-    }
     val declared = packGeometry.dockRailWidthDp
     if (declared <= SHELL_ADAPTIVE_RAIL_MAX_WIDTH.value.toInt()) {
         return declared.dp.coerceIn(SHELL_PACK_RAIL_MIN_WIDTH, SHELL_ADAPTIVE_RAIL_MAX_WIDTH)

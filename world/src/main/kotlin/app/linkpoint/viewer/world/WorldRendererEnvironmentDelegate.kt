@@ -348,7 +348,8 @@ internal class WorldRendererEnvironmentDelegate(
             // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
             syncGlow()
             syncQualityPostOptions()
-            // Sync directional sun light direction, color, and EEP v2 intensity.
+            // Sync directional sun light direction, color, and EEP v2 intensity, fading smoothly
+            // toward zero across sunDir[2] == 0.0 so the single CSM light swaps between sun and moon invisibly.
             appliedSunIntensity = applyDirectionalSunLight(
                 lm = lm,
                 sunEntity = sunEntity,
@@ -359,6 +360,7 @@ internal class WorldRendererEnvironmentDelegate(
                 lighting = lighting,
                 visualComfort = effectiveVisualComfortSettings(),
                 dtSeconds = 1f,
+                horizonIntensityFactor = sample.state.horizonLightIntensityFactor.toFloat(),
             )
             if (!reflections.installed) {
                 reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
