@@ -30,9 +30,18 @@ class SliderTrackStyleResolverTest {
     }
 
     @Test
+    fun orbitalHudUsesGeneratedSegmentedPillsSliderTrackStyle() {
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, LayoutPacks.ORBITAL.sliderTrackStyle)
+        assertEquals(SliderTrackStyle.SEGMENTED_PILLS, resolveSliderTrackStyle(LayoutPacks.ORBITAL))
+        assertEquals(
+            SliderTrackStyle.CHAMFERED,
+            resolveSliderTrackStyle(LayoutPacks.ORBITAL.copy(sliderTrackStyle = SliderTrackStyle.CHAMFERED)),
+        )
+    }
+
+    @Test
     fun nonExemptedPacksConsumeLayoutPackSliderTrackStyle() {
         val legacyExempted = setOf(
-            NavChrome.ORBITAL_HUD,
             NavChrome.PSP_XMB,
             NavChrome.WIN95_CLASSIC,
         )
@@ -59,7 +68,6 @@ class SliderTrackStyleResolverTest {
     @Test
     fun legacyExemptedPacksKeepExplicitOverrides() {
         assertEquals(SliderTrackStyle.SHARP, resolveSliderTrackStyle(LayoutPacks.WIN95))
-        assertEquals(SliderTrackStyle.ROUNDED, resolveSliderTrackStyle(LayoutPacks.ORBITAL))
         assertEquals(SliderTrackStyle.ROUNDED, resolveSliderTrackStyle(LayoutPacks.PSP_XMB))
     }
 }

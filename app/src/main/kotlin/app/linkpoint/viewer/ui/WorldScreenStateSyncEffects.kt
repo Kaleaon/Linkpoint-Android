@@ -1109,6 +1109,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
         }
     }
     val pendingBuildStudioEditState by host.pendingBuildStudioEdit.collectAsStateWithLifecycle()
+    val pendingAttachmentFitterState by host.pendingAttachmentFitter.collectAsStateWithLifecycle()
     val pendingDesktopBuildCommandState by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     val connectionStateVal by host.session.state.collectAsStateWithLifecycle()
     val currentRegionVal by host.session.region.collectAsStateWithLifecycle()
@@ -1140,6 +1141,7 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     worldSubView = subViewSelections[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
     mcpWorldToolReq = mcpWorldToolReqState
     pendingBuildStudioEdit = pendingBuildStudioEditState
+    pendingAttachmentFitter = pendingAttachmentFitterState
     pendingDesktopBuildCommand = pendingDesktopBuildCommandState
     connectionState = connectionStateVal
     currentRegion = currentRegionVal

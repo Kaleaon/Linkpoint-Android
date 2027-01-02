@@ -638,7 +638,6 @@ private fun ThemedScreenHeaderFrostedContainer(
             glassAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
             containerTint = resolvedStyle.containerColor,
-            tintOverride = resolvedStyle.containerColor,
             rawContentColor = resolvedStyle.contentColor,
             drawRim = false,
             modifier = Modifier
