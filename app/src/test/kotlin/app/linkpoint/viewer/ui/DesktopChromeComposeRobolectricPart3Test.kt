@@ -1006,9 +1006,9 @@ class DesktopChromeComposeRobolectricPart3Test : DesktopChromeComposeRobolectric
         )
 
         // Interactions remain wired
-        val _ = activePillNode.performClick()
+        val _ = activePillNode.performScrollTo().performClick()
         val _ = camHudNode.performClick()
-        val _ = activeDockNode.performClick()
+        val _ = activeDockNode.performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("chat"), clickedPills)
         assertFalse(camHudActive)
