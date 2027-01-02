@@ -148,6 +148,23 @@ class TypedCoreReasonsTest {
             )
         }
         assertEquals(LoginFailureReason.RedirectInvalidTarget, invalidTarget.typedReason)
+
+        val cleartextCapsDowngrade = runBlocking {
+            val redirectHttp = fakeHttp { _, _ ->
+                HttpResponse(
+                    200,
+                    """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                        <member><name>login</name><value><string>indeterminate</string></value></member>
+                        <member><name>next_url</name><value><string>http://login.osgrid.org/</string></value></member>
+                    </struct></value></param></params></methodResponse>""".toByteArray(),
+                )
+            }
+            runCatching {
+                LoginClient.login(redirectHttp, baseReq.copy(grid = Grid.OSGRID))
+            }.exceptionOrNull() as LoginFailure
+        }
+        assertEquals("redirect_blocked", cleartextCapsDowngrade.code)
+        assertEquals(LoginFailureReason.RedirectHttpsDowngrade, cleartextCapsDowngrade.typedReason)
     }
 
     @Test

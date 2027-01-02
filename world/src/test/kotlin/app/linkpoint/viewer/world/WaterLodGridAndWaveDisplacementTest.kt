@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
+import app.linkpoint.core.env.RegionWaterMeshConfig
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.scene.DisplacerCut
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
@@ -447,6 +450,192 @@ class WaterLodGridAndWaveDisplacementTest {
         assertEquals(DeviceTier.STANDARD, state.currentDeviceTier)
         assertTrue("usesLodGrid must remain true when swap fails", state.usesLodGrid)
         assertTrue("waterCameraFollow must remain true when swap fails", state.waterCameraFollow)
+    }
+
+    @Test
+    fun regionWaterPolicyDowngradesImmediatelyAndDebouncesUpgradeAcrossLoadSpikes() {
+        data class FakeBuffers(val id: Int, val vertexCount: Int, val indexCount: Int)
+
+        var nextId = 1
+        val uploaded = mutableListOf<FakeBuffers>()
+        val bound = mutableListOf<Pair<FakeBuffers, Int>>()
+        val destroyed = mutableListOf<FakeBuffers>()
+        fun upload(mesh: WaterLodGrid.Mesh): FakeBuffers = FakeBuffers(nextId++, mesh.vertexCount, mesh.indexCount).also { uploaded.add(it) }
+
+        val state = RegionWaterMeshTierState<FakeBuffers>(
+            initialTier = DeviceTier.HIGH_END,
+            upgradeHysteresisFrames = 3,
+        )
+        val initialLod = state.initialize(::upload)
+        assertTrue(state.usesLodGrid)
+        assertTrue(state.waterCameraFollow)
+        assertEquals(0.22f, state.waveDisplacementScale, 1e-6f)
+
+        // Unconstrained HIGH_END -> no-op.
+        val unconstrainedHigh = RegionWaterMeshPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+        )
+        assertFalse(
+            state.updatePolicy(
+                config = unconstrainedHigh,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertEquals(1, uploaded.size)
+
+        // Runtime GPU overload downgrades immediately to flat quad and frees LOD buffers.
+        val overloaded = RegionWaterMeshPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+            gpuOverloaded = true,
+        )
+        assertTrue(
+            state.updatePolicy(
+                config = overloaded,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertFalse(state.usesLodGrid)
+        assertFalse(state.waterCameraFollow)
+        assertEquals(0f, state.waveDisplacementScale, 0f)
+        val flatBuffers = state.buffers!!
+        assertEquals(4, flatBuffers.vertexCount)
+        assertEquals(6, state.indexCount)
+        assertEquals(listOf(initialLod), destroyed)
+
+        // Two unconstrained frames (< hysteresis=3) followed by a transient conserve spike must NOT upload.
+        repeat(2) {
+            assertFalse(
+                state.updatePolicy(
+                    config = unconstrainedHigh,
+                    canSwapGeometry = true,
+                    upload = ::upload,
+                    bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                    destroy = { destroyed.add(it) },
+                ),
+            )
+            assertFalse(state.usesLodGrid)
+            assertFalse(state.waterCameraFollow)
+            assertEquals(0f, state.waveDisplacementScale, 0f)
+        }
+        assertFalse(
+            state.updatePolicy(
+                config = RegionWaterMeshConfig.FLAT_QUAD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertEquals("Transient recovery must not allocate LOD buffers", 2, uploaded.size)
+
+        // After spike reset, 2 more unconstrained frames still wait; 3rd consecutive frame upgrades.
+        repeat(2) {
+            assertFalse(
+                state.updatePolicy(
+                    config = unconstrainedHigh,
+                    canSwapGeometry = true,
+                    upload = ::upload,
+                    bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                    destroy = { destroyed.add(it) },
+                ),
+            )
+        }
+        assertTrue(
+            state.updatePolicy(
+                config = unconstrainedHigh,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertTrue(state.usesLodGrid)
+        assertTrue(state.waterCameraFollow)
+        assertEquals(0.22f, state.waveDisplacementScale, 1e-6f)
+        assertEquals(3, uploaded.size)
+        assertEquals(listOf(initialLod, flatBuffers), destroyed)
+
+        // Scale-only change while on LOD_GRID updates waveDisplacementScale without swapping buffers.
+        assertTrue(
+            state.updatePolicy(
+                config = RegionWaterMeshConfig.STANDARD_LOD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertTrue(state.usesLodGrid)
+        assertEquals(0.14f, state.waveDisplacementScale, 1e-6f)
+        assertEquals(3, uploaded.size)
+    }
+
+    @Test
+    fun regionWaterPolicyUpgradeBindFailureDestroysNewBuffersAndResetsHysteresis() {
+        data class FakeBuffers(val id: Int, val vertexCount: Int, val indexCount: Int)
+
+        var nextId = 1
+        val destroyed = mutableListOf<FakeBuffers>()
+        fun upload(mesh: WaterLodGrid.Mesh): FakeBuffers = FakeBuffers(nextId++, mesh.vertexCount, mesh.indexCount)
+
+        val state = RegionWaterMeshTierState<FakeBuffers>(
+            initialTier = DeviceTier.CONSTRAINED,
+            upgradeHysteresisFrames = 2,
+        )
+        val initialFlat = state.initialize(::upload)
+
+        // Frame 1: debounced.
+        assertFalse(
+            state.updatePolicy(
+                config = RegionWaterMeshConfig.STANDARD_LOD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { _, _ -> },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+
+        // Frame 2: swap attempted and fails during bind.
+        var caught: IllegalStateException? = null
+        try {
+            val _ = state.updatePolicy(
+                config = RegionWaterMeshConfig.STANDARD_LOD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { _, _ -> throw IllegalStateException("upgrade bind failed") },
+                destroy = { destroyed.add(it) },
+            )
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull(caught)
+        assertEquals(1, destroyed.size)
+        assertTrue("Newly uploaded LOD buffers must be destroyed on bind failure", destroyed.single().vertexCount > 4)
+        assertEquals(initialFlat, state.buffers)
+        assertFalse(state.usesLodGrid)
+        assertFalse(state.waterCameraFollow)
+        assertEquals(0f, state.waveDisplacementScale, 0f)
+
+        // Cooldown reset: next unconstrained frame must wait again before retrying.
+        assertFalse(
+            state.updatePolicy(
+                config = RegionWaterMeshConfig.STANDARD_LOD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { _, _ -> },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertFalse(state.usesLodGrid)
     }
 
     @Test
