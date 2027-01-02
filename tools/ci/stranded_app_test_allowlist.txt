@@ -41,7 +41,6 @@ app/src/test/kotlin/app/linkpoint/viewer/theme/UiEffectsPolicyTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/theme/ViewportOverlayCalibratedTokensComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AccountMaturityUiContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AdaptiveHeightCapsComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/AltMonitorSheetRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AppThemedSurfaceEnabledForwardingComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueueTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AttachmentUiControlsTest.kt

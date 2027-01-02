@@ -834,19 +834,78 @@ fun InventoryPropertiesSheet(
         }
 
     val dismissAction = InventoryPropertiesEditorLogic.dismissAction(saving = saving, isDirty = isDirty)
+    val itemSubtitle = "${InventoryActionLogic.assetTypeLabel(inv, item, context)} · ${inv.folderBreadcrumb(item.parentId)}"
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
+        title = item.name,
+        subtitle = itemSubtitle,
         sheetState = sheetState,
-        paneTitleText = item.name,
         canDismiss = dismissAction == InventoryPropertiesDismissAction.DISMISS,
         onDismissBlocked = if (dismissAction == InventoryPropertiesDismissAction.CONFIRM_DISCARD) {
             { showDiscardConfirm = true }
         } else {
             null
         },
+        scrollableBody = false,
         modifier = Modifier.testTag("inventory_properties_sheet"),
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            ThemedFlowActionRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
+            ) {
+                ThemedButton(
+                    onClick = requestDismiss,
+                    enabled = !saving,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            if (effectiveReadOnly) UiComponentsR.string.social_info_close else UiComponentsR.string.action_cancel,
+                        ),
+                    )
+                }
+                if (!effectiveReadOnly) {
+                    val saveEnabled = !saving && mutationGate.canMutate
+                    ThemedButton(
+                        onClick = {
+                            if (!saveEnabled) return@ThemedButton
+                            val parsedPrice =
+                                if (saleType == InventorySaleType.NOT_FOR_SALE) {
+                                    0
+                                } else {
+                                    salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                }
+                            onSave(
+                                InventoryItemPropertiesUpdate(
+                                    description = if (item.canOwnerModify) description else null,
+                                    nextOwnerMask = nextOwnerMask,
+                                    groupMask = groupMask,
+                                    everyoneMask = everyoneMask,
+                                    saleType = saleType,
+                                    salePrice = parsedPrice,
+                                ),
+                            )
+                        },
+                        enabled = saveEnabled,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_properties_save"),
+                    ) {
+                        Text(stringResource(FeatureInventoryR.string.inventory_properties_save))
+                    }
+                }
+            }
+        },
     ) {
         Column(
             modifier =
@@ -857,26 +916,11 @@ fun InventoryPropertiesSheet(
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                Text(
-                    text = stringResource(FeatureInventoryR.string.inventory_properties_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${InventoryActionLogic.assetTypeLabel(inv, item, context)} · ${inv.folderBreadcrumb(item.parentId)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = stringResource(FeatureInventoryR.string.inventory_properties_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
 
             if (effectiveReadOnly) {
                 val readOnlyNoticeRes = when (computedReadOnlyReason) {
@@ -1099,55 +1143,6 @@ fun InventoryPropertiesSheet(
 
             if (!effectiveReadOnly && !mutationGate.canMutate) {
                 InventoryMutationGateNotice(gateState = mutationGate)
-            }
-
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            ) {
-                ThemedButton(
-                    onClick = requestDismiss,
-                    enabled = !saving,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(
-                        stringResource(
-                            if (effectiveReadOnly) UiComponentsR.string.social_info_close else UiComponentsR.string.action_cancel,
-                        ),
-                    )
-                }
-                if (!effectiveReadOnly) {
-                    val saveEnabled = !saving && mutationGate.canMutate
-                    ThemedButton(
-                        onClick = {
-                            if (!saveEnabled) return@ThemedButton
-                            val parsedPrice =
-                                if (saleType == InventorySaleType.NOT_FOR_SALE) {
-                                    0
-                                } else {
-                                    salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                                }
-                            onSave(
-                                InventoryItemPropertiesUpdate(
-                                    description = if (item.canOwnerModify) description else null,
-                                    nextOwnerMask = nextOwnerMask,
-                                    groupMask = groupMask,
-                                    everyoneMask = everyoneMask,
-                                    saleType = saleType,
-                                    salePrice = parsedPrice,
-                                ),
-                            )
-                        },
-                        enabled = saveEnabled,
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_properties_save"),
-                    ) {
-                        Text(stringResource(FeatureInventoryR.string.inventory_properties_save))
-                    }
-                }
             }
         }
     }

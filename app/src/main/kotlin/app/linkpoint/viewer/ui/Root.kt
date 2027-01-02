@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.rememberSystemHighContrastEnabled
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -104,6 +105,8 @@ import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.update.UpdateGate
+import app.linkpoint.viewer.wear.WearPresencePublisher
+import app.linkpoint.viewer.widgets.PresenceGlanceWidget
 import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -185,6 +188,16 @@ fun LinkpointApp(
     val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
     val colorVisionMode = remember(colorVisionModeKey) {
         app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
+    }
+    val systemHighContrast = rememberSystemHighContrastEnabled()
+    var lastObservedHighContrast by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(systemHighContrast) {
+        val previous = lastObservedHighContrast
+        lastObservedHighContrast = systemHighContrast
+        if (previous != null && previous != systemHighContrast) {
+            PresenceGlanceWidget.pushUpdate(host.app)
+            val _ = WearPresencePublisher.publishPaletteUpdate(host.app)
+        }
     }
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
@@ -829,6 +842,7 @@ internal fun Main(
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
     val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
     var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
+    var suppressWorldFloatingOverlays by remember(host) { mutableStateOf(false) }
     val worldViewportFocusController = remember(host, worldViewportOverride) { MovableFocusController(initialKey = null) }
     val worldViewportNestedFocusCoordinator = remember(host, worldViewportOverride) { NestedMovableFocusCoordinator() }
     val worldViewport =
@@ -895,6 +909,7 @@ internal fun Main(
                             desktopCameraHudOverlayBridge = camHudBridge,
                             desktopDockedToolOverlayBridge = dockedToolBridge,
                             onHud2dEditLayoutModeChanged = { active -> hud2dEditLayoutMode = active },
+                            onSuppressWorldFloatingOverlaysChanged = { suppressWorldFloatingOverlays = it },
                         )
                     }
                 }
@@ -1273,6 +1288,7 @@ internal fun Main(
                     hasOpenModal = hasOpenModal,
                     hasOpenModalState = hasOpenModalState,
                     hasOpenWorldOverlay = hasOpenWorldOverlay,
+                    suppressWorldFloatingOverlays = suppressWorldFloatingOverlays,
                     desktopMenuBarActivationNonce = desktopMenuBarActivationNonce,
                     subscreenHeaderController = subscreenHeaderController,
                     onSetDesktopTaskbarActive = { desktopTaskbarActive = it },
@@ -1305,17 +1321,12 @@ internal fun Main(
                     shellTopCenterClearance = shellTopCenterClearance,
                     dismissedRestartId = dismissedTopOverlayRestartId,
                     onDismissRestartId = { dismissedTopOverlayRestartId = it },
-                    onOpenOptions = if (!zenMode) {
-                        {
-                            if (destination != NavDestination.MORE) {
-                                handleSelectDestination(NavDestination.MORE)
-                            } else {
-                                showAppearanceSheet = true
-                            }
-                        }
-                    } else {
-                        null
-                    },
+                    onOpenOptions = resolveTopOverlayOpenOptions(
+                        zenMode = zenMode,
+                        destination = destination,
+                        onSelectMore = { handleSelectDestination(NavDestination.MORE) },
+                        onOpenAppearanceSheet = { showAppearanceSheet = true },
+                    ),
                 )
             }
         }
@@ -1338,6 +1349,23 @@ internal fun Main(
             onOpenSettingsDestination = openSettingsDestination,
         )
     }
+}
+
+private fun resolveTopOverlayOpenOptions(
+    zenMode: Boolean,
+    destination: NavDestination,
+    onSelectMore: () -> Unit,
+    onOpenAppearanceSheet: () -> Unit,
+): (() -> Unit)? = if (!zenMode) {
+    {
+        if (destination != NavDestination.MORE) {
+            onSelectMore()
+        } else {
+            onOpenAppearanceSheet()
+        }
+    }
+} else {
+    null
 }
 
 @Composable

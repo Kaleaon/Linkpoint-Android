@@ -56,8 +56,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetOptions
@@ -237,10 +235,14 @@ fun ContactSheetStudioSheet(
 
     ThemedBottomSheet(
         onDismissRequest = dismissSheet,
-        paneTitleText = sheetTitle,
+        title = sheetTitle,
+        subtitle = sheetSubtitle,
+        subtitleTestTag = "contact_sheet_subtitle",
+        closeTestTag = "contact_sheet_close",
+        closeContentDescription = stringResource(UiComponentsR.string.action_close),
         modifier = modifier.testTag("contact_sheet_studio"),
         canDismiss = canDismiss,
-        delegateHeaderFocus = true,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = 220.dp,
         headerFocusRequester = headerFocusRequester,
@@ -254,45 +256,6 @@ fun ContactSheetStudioSheet(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // Header row: Title + Subtitle + Close icon button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sheetTitle,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                    )
-                    Text(
-                        text = sheetSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("contact_sheet_subtitle"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = dismissSheet,
-                    enabled = canDismiss,
-                    modifier = Modifier.testTag("contact_sheet_close"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(UiComponentsR.string.action_close),
-                        tint = contentCs.onSurfaceVariant,
-                    )
-                }
-            }
-
             // Scrollable studio canvas, grid layout chips, and toggles
             Column(
                 modifier = Modifier

@@ -634,6 +634,7 @@ private fun PhototoolsWaterPresetSection(
             ),
             enabled = !envLockedByRlva,
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
@@ -641,7 +642,7 @@ private fun PhototoolsWaterPresetSection(
                 Text(
                     text = stringResource(waterPresetLabelRes(activeWaterPreset)),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (envLockedByRlva) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
+                    color = if (envLockedByRlva) surfaceCs.onSurfaceVariant else surfaceCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("phototools_water_active_label"),

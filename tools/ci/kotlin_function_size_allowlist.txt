@@ -23,7 +23,7 @@ core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezFinalizationPhaseRunn
 core/src/main/kotlin/app/linkpoint/core/sim/LocalGridUdpDispatcher.kt::handlePacket 715
 core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processCommandHelper 510
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 672
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 636
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 706
 viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 520

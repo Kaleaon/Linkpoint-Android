@@ -14,7 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -386,12 +385,11 @@ fun WorldMapControlsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureWorldToolsR.string.world_map_controls_title),
         sheetState = sheetState,
         scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
-        paneTitleText = stringResource(FeatureWorldToolsR.string.world_map_controls_title),
     ) {
-        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,11 +398,6 @@ fun WorldMapControlsSheet(
                 .testTag("map_controls_sheet"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_map_controls_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = contentCs.onSurface,
-            )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -478,7 +471,7 @@ fun WorldMapControlsSheet(
             Text(
                 text = stringResource(FeatureWorldToolsR.string.enum_movement_control_style_dpad),
                 style = MaterialTheme.typography.labelMedium,
-                color = contentCs.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             WorldMapDirectionalPanBar(
                 onPanWest = onPanWest,

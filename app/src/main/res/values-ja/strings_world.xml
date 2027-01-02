@@ -1649,7 +1649,9 @@
     <string name="world_render_metadata_range_label">メタデータ範囲</string>
     <string name="world_render_metadata_section_title">レンダーメタデータ</string>
     <string name="world_render_metadata_texture_density">%1$d ピクセル/m</string>
-    <string name="world_render_metadata_tris">%1$d 三角形</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="other">%1$d 三角形</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk 三角形</string>
     <string name="world_rlva_texture_view_locked_message">現在、有効なRLVaセッションによりテクスチャのプレビューが制限されています。</string>
     <string name="world_screen_banner_focused_on">%1$sにフォーカスしました</string>

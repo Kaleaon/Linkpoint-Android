@@ -1817,7 +1817,10 @@
     <string name="world_render_metadata_range_label">Metadata Range</string>
     <string name="world_render_metadata_section_title">Render Metadata</string>
     <string name="world_render_metadata_texture_density">%1$d px/m</string>
-    <string name="world_render_metadata_tris">%1$d tris</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d tri</item>
+        <item quantity="other">%1$d tris</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk tris</string>
     <string name="world_rlva_texture_view_locked_message">Texture previews are currently restricted by an active RLVa session.</string>
     <string name="world_screen_banner_focused_on">Focused on %1$s</string>

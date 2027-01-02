@@ -1809,7 +1809,10 @@
     <string name="world_render_metadata_range_label">Metadaten-Reichweite</string>
     <string name="world_render_metadata_section_title">Render-Metadaten</string>
     <string name="world_render_metadata_texture_density">%1$d Pixel/m</string>
-    <string name="world_render_metadata_tris">%1$d Dreiecke</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d Dreieck</item>
+        <item quantity="other">%1$d Dreiecke</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk Dreiecke</string>
     <string name="world_rlva_texture_view_locked_message">Die Texturvorschau ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
     <string name="world_screen_banner_focused_on">Fokussiert auf %1$s</string>

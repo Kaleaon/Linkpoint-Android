@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +43,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -52,7 +50,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -171,67 +168,23 @@ fun PostUnpackTriageSheet(
 
     ThemedBottomSheet(
         onDismissRequest = { if (!isApplying) onDismiss() },
+        title = stringResource(FeatureInventoryR.string.unpack_triage_sheet_title),
+        subtitle = plan.folder.name,
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureInventoryR.string.unpack_triage_sheet_title),
+        closeTestTag = "post_unpack_triage_close",
+        closeContentDescription = stringResource(UiComponentsR.string.action_close),
         canDismiss = !isApplying,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         ViewportBoundedSheetBody(
             modifier = Modifier
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("post_unpack_triage_sheet"),
             horizontalPadding = 0.dp,
-            header = {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.unpack_triage_sheet_title),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = contentCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = plan.folder.name,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = {
-                            if (!isApplying) {
-                                emitModalCloseAudio?.invoke()
-                                onDismiss()
-                            }
-                        },
-                        enabled = !isApplying,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("post_unpack_triage_close"),
-                        // ui-audio-quiet: closing modal sheet emits sheet close transition audio
-                        playInteractionSound = false,
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(UiComponentsR.string.action_close),
-                            tint = contentCs.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                ThemedHorizontalDivider()
-            },
+            header = {},
             body = { listModifier ->
                 Column(
                     modifier = listModifier

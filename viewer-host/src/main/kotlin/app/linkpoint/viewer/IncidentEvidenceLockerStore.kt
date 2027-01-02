@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
@@ -705,6 +706,48 @@ class IncidentEvidenceLockerStore(
             bumpRevisionLocked()
         }
         cleared || hadCached
+    }
+
+    /** Per-grid bytes across canonical `<rootDir>/<gridCacheKey>/<accountHash>/` directories. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perCanonicalGridBytesOnDisk(rootDir = rootDir)
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under [rootDir]. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.sharedLegacyBytesOnDisk(rootDir)
+    }
+
+    /** Total bytes occupied by all persisted evidence files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
+    /** Reclaims at least [bytesToFree] bytes, prioritizing inactive account scopes. */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val result = AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { AccountGridStorageHelper.resolveAccountKey(rootDir, it)?.dir },
+                allowProtectedFallback = true,
+                includeRootLevelFiles = true,
+                onBeforeDeleteAccountDir = { victim ->
+                    val accountKey = victim.dir.relativeTo(rootDir).invariantSeparatorsPath
+                    invalidateAccountCacheLocked(accountKey)
+                },
+            )
+            if (result.filesRemoved > 0 || result.bytesFreed > 0L) {
+                bumpRevisionLocked()
+            }
+            result
+        }
     }
 
     private fun loadOrGetCachedLocked(

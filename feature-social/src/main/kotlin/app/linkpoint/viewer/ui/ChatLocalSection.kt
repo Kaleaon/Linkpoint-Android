@@ -493,6 +493,7 @@ private fun LocalChatLookAtActionRow(
                         }
                         .testTag("local_chat_look_at_last_chatter_button"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier.padding(
                             horizontal = density.listSpacing,
@@ -504,13 +505,13 @@ private fun LocalChatLookAtActionRow(
                         Icon(
                             imageVector = LinkpointIcons.World.FocusCamera,
                             contentDescription = null,
-                            tint = if (enabled) cs.secondary else cs.onSurfaceVariant,
+                            tint = if (enabled) contentCs.secondary else contentCs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (enabled) cs.secondary else cs.onSurfaceVariant,
+                            color = if (enabled) contentCs.secondary else contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

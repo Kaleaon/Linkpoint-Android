@@ -1120,17 +1120,18 @@ private fun TouchCockpitHeader(
             val hudToggleSlot = rememberMovableSlot<Boolean>(
                 transitionKey = compactHeight,
             ) { isCompactTile, focusModifier ->
+                val hudToggleShape = if (isCompactTile) look.chipShape else look.tileShape
                 ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                     role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
+                    shape = hudToggleShape,
                     containerColor = contentCs.surfaceContainerHigh,
                     modifier = focusModifier
                         .then(if (isCompactTile) Modifier else Modifier.fillMaxWidth())
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(look.chipShape)
+                        .clip(hudToggleShape)
                         .themedInteractiveState(
                             interactionSource = hudToggleInteractionSource,
-                            shape = look.chipShape,
+                            shape = hudToggleShape,
                         )
                         .audioToggleable(
                             value = presentationState.showWornHudsOnExternalDisplay,
@@ -1323,8 +1324,8 @@ private fun TouchCockpitHeader(
 private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
-    compactHeight: Boolean = false,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     val density = LocalLinkpointDensity.current
     ThemedSegmentedSelector(

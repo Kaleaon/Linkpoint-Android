@@ -929,7 +929,6 @@ private fun CompanionSoundLslBanner(
     onCopyScript: (String) -> Unit,
     onSaveToInventory: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     var showPreview by remember { mutableStateOf(false) }
     val resolvedSource = remember(state.chunkNames, state.chunkDurationsSec, state.uploadedUuidByChunkName, state.loopPlayback) {
@@ -940,6 +939,7 @@ private fun CompanionSoundLslBanner(
             .fillMaxWidth()
             .testTag("bulk_companion_lsl_banner"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()

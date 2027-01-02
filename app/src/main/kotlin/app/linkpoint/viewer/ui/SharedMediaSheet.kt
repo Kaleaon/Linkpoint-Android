@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.Dispatchers
@@ -1238,6 +1240,7 @@ private fun SharedMediaTransportRow(
             testTag = "shared_media_stop",
         )
 
+        val performUiAudio = rememberUiAudioPerformer()
         TransportCircleButton(
             icon = if (isMuted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
             contentDescription = stringResource(if (isMuted) FeatureSocialR.string.voice_action_unmute else R.string.voice_action_mute),
@@ -1247,8 +1250,12 @@ private fun SharedMediaTransportRow(
                 stringResource(R.string.shell_master_audio_mute_state_unmuted),
             ),
             enabled = true,
-            onClick = onToggleMute,
+            onClick = {
+                LinkpointUiAudio.performToggle(performUiAudio, isMuted)
+                onToggleMute()
+            },
             testTag = "shared_media_mute",
+            playInteractionSound = false,
         )
 
         castButton()

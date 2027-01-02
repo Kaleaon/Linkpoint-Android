@@ -1969,7 +1969,11 @@
     <string name="world_render_metadata_range_label">Portée des métadonnées</string>
     <string name="world_render_metadata_section_title">Métadonnées de rendu</string>
     <string name="world_render_metadata_texture_density">%1$d pix/m</string>
-    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d triangle</item>
+        <item quantity="many">%1$d triangles</item>
+        <item quantity="other">%1$d triangles</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$s k tri.</string>
     <string name="world_rlva_texture_view_locked_message">L’aperçu des textures est actuellement restreint par une session RLVa active.</string>
     <string name="world_screen_banner_focused_on">Centré sur %1$s</string>

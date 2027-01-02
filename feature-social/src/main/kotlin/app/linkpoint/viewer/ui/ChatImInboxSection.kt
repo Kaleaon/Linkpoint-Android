@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.matchesConferenceInboxQuery
 import app.linkpoint.viewer.ui.components.matchesConferenceInviteInboxQuery
@@ -880,6 +881,7 @@ private fun ImInboxThreadRowCard(
                                 menuExpanded = false
                                 onTogglePin()
                             },
+                            sound = if (isPinned) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.TOGGLE_ON,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("im_thread_pin_row_${thread.peerId}"),
@@ -906,6 +908,7 @@ private fun ImInboxThreadRowCard(
                                     onRequestSnooze()
                                 }
                             },
+                            sound = if (snooze != null) UiInteractionSound.TOGGLE_OFF else UiInteractionSound.BUTTON_TAP,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("im_thread_snooze_row_${thread.peerId}"),
@@ -947,7 +950,6 @@ private fun ImBookmarkRowCard(
     onRemove: () -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
-    val cs = MaterialTheme.colorScheme
     val visibleSender = redactPeerDisplayName(
         name = bookmark.senderName.ifBlank { bookmark.peerName },
         peerId = bookmark.senderId ?: bookmark.peerId,
@@ -967,6 +969,7 @@ private fun ImBookmarkRowCard(
             .testTag("im_bookmark_row_${bookmark.id}"),
         onClick = onOpenThread,
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -1114,9 +1117,10 @@ private fun ImSnoozePresetSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                         ) {

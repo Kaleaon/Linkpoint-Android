@@ -1542,9 +1542,9 @@ private fun RadarAvatarCard(
                                                 )
                                             }
                                             if (markPickerExpanded) {
-                                                AvatarMarkColorPickerStrip(
-                                                    selectedColor = activeMarkColor,
-                                                    onSelectColor = { color -> host.setAvatarMarkColor(a.id, color) },
+                                                RadarAvatarMarkPickerBlock(
+                                                    activeMarkColor = activeMarkColor,
+                                                    onSelectColor = { host.setAvatarMarkColor(a.id, it) },
                                                     onClearColor = { host.clearAvatarMarkColor(a.id) },
                                                     testTagPrefix = "radar_mark",
                                                 )
@@ -1579,4 +1579,20 @@ private fun RadarAvatarCard(
             }
         }
     }
+}
+
+@Composable
+private fun RadarAvatarMarkPickerBlock(
+    activeMarkColor: MiniMapMarkColor?,
+    onSelectColor: (MiniMapMarkColor) -> Unit,
+    onClearColor: () -> Unit,
+    testTagPrefix: String,
+) {
+    AvatarMarkColorPickerStrip(
+        selectedColor = activeMarkColor,
+        onSelectColor = onSelectColor,
+        onClearColor = onClearColor,
+        testTagPrefix = testTagPrefix,
+        embeddedInAccordion = true,
+    )
 }
