@@ -1163,6 +1163,7 @@ internal class ViewerHostRuntime(
                 soundController.cancelStereoPanTest()
                 notificationTonePreview.stop()
                 inventorySoundPreview.stop()
+                backgroundNotifications.onAppBackgrounded()
                 scheduleBackgroundWorldTeardown()
             }
             if (inForeground) {
