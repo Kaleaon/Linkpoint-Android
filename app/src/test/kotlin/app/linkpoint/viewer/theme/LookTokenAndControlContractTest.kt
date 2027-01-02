@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.ui.NotificationAlertSeverity
+import app.linkpoint.viewer.ui.components.AeroControlSurfaceMode
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
 import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveAeroControlSurfaceMode
 import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
@@ -4869,6 +4871,12 @@ class LookTokenAndControlContractTest {
                     }
 
                     pack.key == "frutiger_aero" && !highContrast -> {
+                        val standaloneAeroMode = resolveAeroControlSurfaceMode(
+                            surfaceTreatment = look.surfaceTreatment,
+                            glassEnabled = true,
+                            inAeroGlossHost = false,
+                        )
+                        assertEquals("$tag standalone Aero mode must be STANDALONE_GLOSS", AeroControlSurfaceMode.STANDALONE_GLOSS, standaloneAeroMode)
                         val gloss = resolveThemedIconButtonSurfaceSpec(
                             look = look,
                             colorScheme = scheme,
@@ -4881,6 +4889,7 @@ class LookTokenAndControlContractTest {
                             frostedMode = FrostedControlSurfaceMode.NONE,
                             specularHighlight = extra.specularHighlight,
                             isLight = extra.isLight,
+                            aeroMode = standaloneAeroMode,
                         )
                         assertEquals("$tag FRUTIGER_AERO must route to GLOSS", ThemedIconButtonSurfaceKind.GLOSS, gloss.kind)
                         assertEquals("$tag GLOSS M3 container must be transparent", Color.Transparent, gloss.effectiveColors.containerColor)
@@ -4889,6 +4898,124 @@ class LookTokenAndControlContractTest {
                             gloss.effectiveColors.contentColor,
                             ColorContrast.aeroGlossCompositedSurface(gloss.baseContainer, extra.specularHighlight),
                             textFloor,
+                        )
+
+                        val nestedAeroMode = resolveAeroControlSurfaceMode(
+                            surfaceTreatment = look.surfaceTreatment,
+                            glassEnabled = true,
+                            inAeroGlossHost = true,
+                        )
+                        assertEquals("$tag nested Aero mode must be NESTED_INSET", AeroControlSurfaceMode.NESTED_INSET, nestedAeroMode)
+                        val nestedGloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                            aeroMode = nestedAeroMode,
+                        )
+                        assertEquals("$tag nested FRUTIGER_AERO must route to GLOSS_NESTED_INSET", ThemedIconButtonSurfaceKind.GLOSS_NESTED_INSET, nestedGloss.kind)
+                        assertTrue("$tag nested Aero inset fill must be specified", nestedGloss.nestedInsetFill != Color.Unspecified)
+                        assertEquals("$tag nested Aero containerColor must use inset fill", nestedGloss.nestedInsetFill, nestedGloss.effectiveColors.containerColor)
+                        assertMinContrast(
+                            "$tag nested Aero fg vs inset fill",
+                            nestedGloss.effectiveColors.contentColor,
+                            nestedGloss.nestedInsetFill,
+                            textFloor,
+                        )
+                        assertTrue("$tag nested Aero rim must be specified", nestedGloss.nestedAeroRimColor != Color.Unspecified)
+                        assertMinContrast(
+                            "$tag nested Aero rim vs inset fill",
+                            nestedGloss.nestedAeroRimColor,
+                            nestedGloss.nestedInsetFill,
+                            chromeFloor,
+                        )
+                        assertMinContrast(
+                            "$tag nested Aero rim vs glossed host surface",
+                            nestedGloss.nestedAeroRimColor,
+                            ColorContrast.aeroGlossCompositedSurface(look.cardSurface.copy(alpha = 1f), extra.specularHighlight),
+                            chromeFloor,
+                        )
+
+                        val glassDisabledAeroMode = resolveAeroControlSurfaceMode(
+                            surfaceTreatment = look.surfaceTreatment,
+                            glassEnabled = false,
+                            inAeroGlossHost = false,
+                        )
+                        assertEquals("$tag glass-disabled Aero mode must be NONE", AeroControlSurfaceMode.NONE, glassDisabledAeroMode)
+                        val glassDisabledGloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = false,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            aeroMode = glassDisabledAeroMode,
+                        )
+                        assertEquals("$tag glass-disabled FRUTIGER_AERO must route to STANDARD", ThemedIconButtonSurfaceKind.STANDARD, glassDisabledGloss.kind)
+
+                        val disabledStandaloneGloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = false,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            aeroMode = standaloneAeroMode,
+                        )
+                        assertEquals("$tag disabled standalone FRUTIGER_AERO must route to STANDARD", ThemedIconButtonSurfaceKind.STANDARD, disabledStandaloneGloss.kind)
+
+                        val disabledNestedGloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = false,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            aeroMode = nestedAeroMode,
+                        )
+                        assertEquals("$tag disabled nested FRUTIGER_AERO must route to STANDARD", ThemedIconButtonSurfaceKind.STANDARD, disabledNestedGloss.kind)
+
+                        assertEquals(
+                            "$tag retro bevel must force Aero mode to NONE",
+                            AeroControlSurfaceMode.NONE,
+                            resolveAeroControlSurfaceMode(
+                                surfaceTreatment = SurfaceTreatment.GLOSS,
+                                glassEnabled = true,
+                                inAeroGlossHost = false,
+                                isRetroBevel = true,
+                            ),
+                        )
+                        assertEquals(
+                            "$tag non-gloss treatment must force Aero mode to NONE",
+                            AeroControlSurfaceMode.NONE,
+                            resolveAeroControlSurfaceMode(
+                                surfaceTreatment = SurfaceTreatment.STANDARD,
+                                glassEnabled = true,
+                                inAeroGlossHost = false,
+                            ),
                         )
                     }
 

@@ -315,6 +315,7 @@ internal fun resolveEffectiveThemedFilterChipBorder(
     useAeroGloss: Boolean,
     useAquaSelectedGel: Boolean,
     useNestedFrostedInset: Boolean,
+    useNestedAeroInset: Boolean = false,
 ): BorderStroke? = when {
     shouldSuppressThemedFilterChipBorder(
         isRetroBevel = isRetroBevel,
@@ -351,6 +352,61 @@ internal fun resolveEffectiveThemedFilterChipBorder(
         else -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
     }
 
+    useNestedAeroInset -> when {
+        !enabled -> FilterChipDefaults.filterChipBorder(
+            enabled = false,
+            selected = selected,
+            borderColor = look.chipBorderColor,
+            selectedBorderColor = look.chipActiveContainer,
+            disabledBorderColor = stateTokens.chipDisabledBorderColor,
+            disabledSelectedBorderColor = stateTokens.chipDisabledSelectedBorderColor,
+            borderWidth = look.controlBorderWidth,
+            selectedBorderWidth = look.controlBorderWidth,
+        )
+
+        selected -> {
+            val activeFill = resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipActiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+            FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = true,
+                borderColor = look.chipBorderColor,
+                selectedBorderColor = resolveAeroNestedInsetRimColor(
+                    preferredRim = colorScheme.primary,
+                    insetContainer = activeFill,
+                    hostSurface = look.cardSurface,
+                    look = look,
+                ),
+                borderWidth = look.controlBorderWidth,
+                selectedBorderWidth = look.controlBorderWidth,
+            )
+        }
+
+        else -> {
+            val inactiveFill = resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipInactiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+            FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = false,
+                borderColor = resolveAeroNestedInsetRimColor(
+                    preferredRim = look.chipBorderColor,
+                    insetContainer = inactiveFill,
+                    hostSurface = look.cardSurface,
+                    look = look,
+                ),
+                selectedBorderColor = look.chipActiveContainer,
+                borderWidth = look.controlBorderWidth,
+                selectedBorderWidth = look.controlBorderWidth,
+            )
+        }
+    }
+
     else -> resolveThemedFilterChipBorder(
         enabled = enabled,
         selected = selected,
@@ -372,6 +428,7 @@ internal fun resolveEffectiveThemedAssistChipBorder(
     useAeroGloss: Boolean,
     useAquaSelectedGel: Boolean,
     useNestedFrostedInset: Boolean,
+    useNestedAeroInset: Boolean = false,
 ): BorderStroke? = when {
     shouldSuppressThemedFilterChipBorder(
         isRetroBevel = isRetroBevel,
@@ -405,6 +462,55 @@ internal fun resolveEffectiveThemedAssistChipBorder(
         else -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
     }
 
+    useNestedAeroInset -> when {
+        !enabled -> AssistChipDefaults.assistChipBorder(
+            enabled = false,
+            borderColor = if (active) look.chipActiveContainer else look.chipBorderColor,
+            disabledBorderColor = if (active) {
+                stateTokens.chipDisabledSelectedBorderColor
+            } else {
+                stateTokens.chipDisabledBorderColor
+            },
+            borderWidth = look.controlBorderWidth,
+        )
+
+        active -> {
+            val activeFill = resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipActiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+            AssistChipDefaults.assistChipBorder(
+                enabled = true,
+                borderColor = resolveAeroNestedInsetRimColor(
+                    preferredRim = colorScheme.primary,
+                    insetContainer = activeFill,
+                    hostSurface = look.cardSurface,
+                    look = look,
+                ),
+                borderWidth = look.controlBorderWidth,
+            )
+        }
+
+        else -> {
+            val inactiveFill = resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipInactiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+            AssistChipDefaults.assistChipBorder(
+                enabled = true,
+                borderColor = resolveAeroNestedInsetRimColor(
+                    preferredRim = look.chipBorderColor,
+                    insetContainer = inactiveFill,
+                    hostSurface = look.cardSurface,
+                    look = look,
+                ),
+                borderWidth = look.controlBorderWidth,
+            )
+        }
+    }
+
     else -> resolveThemedAssistChipBorder(
         enabled = enabled,
         look = look,
@@ -430,6 +536,7 @@ internal fun ThemedCombinedClickableChip(
     frostedChipSurface: FrostedControlSurfaceSpec?,
     applyRetroBevel: Boolean,
     useNestedFrostedInset: Boolean,
+    useNestedAeroInset: Boolean = false,
     border: BorderStroke?,
     minHeight: Dp,
     resolvedShape: Shape,
@@ -466,6 +573,7 @@ internal fun ThemedCombinedClickableChip(
         frostedSurface = frostedChipSurface,
         useRetroBevelContainer = applyRetroBevel,
         useNestedFrostedInset = useNestedFrostedInset,
+        useNestedAeroInset = useNestedAeroInset,
     )
     val densityTokens = look.densityTokens
     val combinedModifier = modifier
@@ -549,6 +657,7 @@ private fun resolveThemedCombinedChipColors(
     frostedSurface: FrostedControlSurfaceSpec?,
     useRetroBevelContainer: Boolean,
     useNestedFrostedInset: Boolean,
+    useNestedAeroInset: Boolean = false,
 ): Pair<Color, Color> {
     val nestedInsetFill = if (useNestedFrostedInset) {
         resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
@@ -572,15 +681,33 @@ private fun resolveThemedCombinedChipColors(
 
         isActive -> when {
             useRetroBevelContainer || useFrostedGlass || useAquaSelectedGel || useAeroGloss -> Color.Transparent
+
             useNestedFrostedInset -> look.chipActiveContainer.copy(alpha = 0.88f)
+
+            useNestedAeroInset -> resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipActiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+
             forceOpaqueContainer -> look.chipActiveContainer.copy(alpha = 1f)
+
             else -> look.chipActiveContainer
         }
 
         else -> when {
             useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
+
             useNestedFrostedInset -> nestedInsetFill
+
+            useNestedAeroInset -> resolveAeroNestedInsetContainerColor(
+                baseContainer = look.chipInactiveContainer,
+                hostSurface = look.cardSurface,
+                fallbackSurface = colorScheme.surface,
+            )
+
             forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
+
             else -> look.chipInactiveContainer
         }
     }
@@ -596,6 +723,13 @@ private fun resolveThemedCombinedChipColors(
                 colorScheme = colorScheme,
                 isLight = look.isLight,
                 insetColor = containerColor,
+            )
+
+            useNestedAeroInset -> resolveAeroNestedInsetForeground(
+                containerColor = containerColor,
+                preferred = look.chipActiveContent,
+                alternate = colorScheme.onPrimaryContainer,
+                look = look,
             )
 
             useAquaSelectedGel && aquaSelectedGelContentColor != null -> aquaSelectedGelContentColor
@@ -619,6 +753,13 @@ private fun resolveThemedCombinedChipColors(
                 colorScheme = colorScheme,
                 isLight = look.isLight,
                 insetColor = nestedInsetFill,
+            )
+
+            useNestedAeroInset -> resolveAeroNestedInsetForeground(
+                containerColor = containerColor,
+                preferred = look.chipInactiveContent,
+                alternate = colorScheme.onSurface,
+                look = look,
             )
 
             useAquaUnselectedPorcelain -> {
