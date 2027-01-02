@@ -57,6 +57,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportVideoRecorderTest {
@@ -1601,7 +1602,7 @@ class ViewportVideoRecorderTest {
             errorMessage = "   ",
         )
         assertEquals(
-            context.getString(R.string.phototools_error_unknown),
+            context.getString(FeatureSocialR.string.phototools_error_unknown),
             resolveVideoRecordingErrorReason(context, unknownErrorSnapshot),
         )
     }
