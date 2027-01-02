@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -931,5 +932,130 @@ class GamepadActionWheelComposeRobolectricTest {
         assertFalse(host.worldInput.actionWheelState.value.isOpen)
         assertTrue("Out-of-range slice index must not dispatch any tool", toggledTools.isEmpty())
         assertTrue("Out-of-range slice index must not play confirmation audio", playedSounds.isEmpty())
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    fun wheelSlicesScaleWithoutClippingOrOverlapAt1_5xFontScale() {
+        assertWheelSlicesCleanAtFontScale(
+            fontScale = 1.5f,
+            configName = "gamepad_action_wheel_font_scale_1.5x",
+        )
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h800dp", fontScale = 2.0f)
+    fun wheelSlicesScaleWithoutClippingOrOverlapAt2_0xFontScale() {
+        assertWheelSlicesCleanAtFontScale(
+            fontScale = 2.0f,
+            configName = "gamepad_action_wheel_font_scale_2.0x",
+        )
+    }
+
+    private fun assertWheelSlicesCleanAtFontScale(
+        fontScale: Float,
+        configName: String,
+    ) {
+        val strings = testStrings()
+        val slices = resolveActionWheelTopSlices(
+            slots = ActionWheelCategory.DEFAULT_SLOTS,
+            isSeated = false,
+            masterMuted = false,
+            micMuted = false,
+            rlva = ActionWheelRlvaPolicy(),
+            strings = strings,
+        )
+        assertEquals(8, slices.size)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GamepadActionWheelContent(
+                    wheelState = ActionWheelState(isOpen = true, highlightedSliceIndex = 0),
+                    activeCategory = null,
+                    activationMode = ActionWheelActivationMode.HOLD,
+                    slices = slices,
+                    strings = strings,
+                    onSelectSlice = {},
+                    onBackOrClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val ringBounds = composeRule.onNodeWithTag("gamepad_action_wheel_ring")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hubBounds = composeRule.onNodeWithTag("gamepad_action_wheel_hub")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val sliceBoundsList = (0 until 8).map { index ->
+            val bounds = composeRule.onNodeWithTag("gamepad_action_wheel_slice_$index")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Slice $index width (${bounds.right - bounds.left}) must be >= 48.dp at ${fontScale}x",
+                bounds.right - bounds.left >= 47.5.dp,
+            )
+            assertTrue(
+                "Slice $index height (${bounds.bottom - bounds.top}) must be >= 48.dp at ${fontScale}x",
+                bounds.bottom - bounds.top >= 47.5.dp,
+            )
+            assertTrue(
+                "Slice $index must stay inside ring bounds at ${fontScale}x (slice=$bounds, ring=$ringBounds)",
+                bounds.left >= ringBounds.left - 1.dp &&
+                    bounds.top >= ringBounds.top - 1.dp &&
+                    bounds.right <= ringBounds.right + 1.dp &&
+                    bounds.bottom <= ringBounds.bottom + 1.dp,
+            )
+            val overlapsHub = bounds.left < hubBounds.right - 1.dp &&
+                bounds.right > hubBounds.left + 1.dp &&
+                bounds.top < hubBounds.bottom - 1.dp &&
+                bounds.bottom > hubBounds.top + 1.dp
+            assertFalse(
+                "Slice $index must not overlap center hub at ${fontScale}x (slice=$bounds, hub=$hubBounds)",
+                overlapsHub,
+            )
+            bounds
+        }
+
+        for (i in sliceBoundsList.indices) {
+            for (j in i + 1 until sliceBoundsList.size) {
+                val a = sliceBoundsList[i]
+                val b = sliceBoundsList[j]
+                val overlaps = a.left < b.right - 1.dp &&
+                    a.right > b.left + 1.dp &&
+                    a.top < b.bottom - 1.dp &&
+                    a.bottom > b.top + 1.dp
+                assertFalse(
+                    "Slices $i and $j must not overlap at ${fontScale}x ($a vs $b)",
+                    overlaps,
+                )
+            }
+        }
+
+        for (slice in slices) {
+            val matchingNodes = composeRule.onAllNodesWithText(slice.label, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            assertTrue(
+                "Expected slice label '${slice.label}' to be rendered at ${fontScale}x",
+                matchingNodes.isNotEmpty(),
+            )
+        }
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "gamepad_action_wheel_overlay",
+            surfaceDisplayName = "Gamepad Action Wheel Overlay",
+            configName = configName,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScale = fontScale,
+        )
+        assertTrue(
+            "Expected zero layout invariant violations at ${fontScale}x, got:\n" +
+                violations.joinToString("\n") { "${it.baselineKey}: ${it.detail}" },
+            violations.isEmpty(),
+        )
     }
 }

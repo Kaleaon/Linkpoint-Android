@@ -60,6 +60,7 @@ internal class WorldRendererMaterialTextureDelegate(
         prioTier: Int,
         distMeters: Float,
         targetDim: Int,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): GpuTexture? = with(host) {
         resolveFilamentFaceTextureSlot(
             textureId = effectiveId,
@@ -72,6 +73,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     targetMaxDimension = targetDim,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             },
             isPreviewMip = { it.isPreviewMip },
@@ -84,6 +86,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     highPriority = prioritize,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             },
         )
@@ -97,6 +100,7 @@ internal class WorldRendererMaterialTextureDelegate(
         prioTier: Int,
         distMeters: Float,
         targetDim: Int,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): GpuTexture? {
         with(host) {
             if (isBaseMedia) {
@@ -108,6 +112,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 targetMaxDimension = targetDim,
                 colorSpace = colorSpace,
                 allowCompactRgb565 = true,
+                usage = usage,
             )
             if (res == null || res.isPreviewMip) {
                 gpuTextures.enqueuePriority(
@@ -118,6 +123,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     highPriority = prioritize,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             }
             return res

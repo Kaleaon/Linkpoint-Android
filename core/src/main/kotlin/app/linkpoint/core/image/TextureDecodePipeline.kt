@@ -668,7 +668,7 @@ private fun resolveCompressedCacheTierTag(
     highPriority: Boolean,
     distantOrPressured: Boolean,
 ): String {
-    if (!profile.hasAdaptiveDiffuseTiers || usage != TextureUsage.SRGB_COLOR) return ""
+    if (!profile.hasAdaptiveDiffuseTiers || !usage.isSrgbColor) return ""
     return when {
         highPriority -> "hp"
         distantOrPressured -> "dp"
