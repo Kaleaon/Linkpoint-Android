@@ -52,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -62,6 +63,7 @@ import java.util.UUID
  * while maintaining `>= 48.dp` touch target height.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class ChipAndActionRowWrappingComposeRobolectricTest {
     @get:Rule
@@ -204,9 +206,11 @@ class ChipAndActionRowWrappingComposeRobolectricTest {
             "phototools_mode_video",
             "phototools_mode_lens",
         )
+        tags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        }
         val boundsByTag = tags.associateWith { tag ->
             val node = composeRule.onNodeWithTag(tag)
-            val _ = node.performScrollTo().assertIsDisplayed()
             assertWithinBoundsAndMinTouchHeight(tag, node, minLeft = viewport.left, maxRight = viewport.right)
         }
         assertNoOverlappingBounds(boundsByTag)
@@ -271,9 +275,11 @@ class ChipAndActionRowWrappingComposeRobolectricTest {
             "avatar_override_always_render",
             "avatar_override_always_jellydoll",
         )
+        tags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        }
         val boundsByTag = tags.associateWith { tag ->
             val node = composeRule.onNodeWithTag(tag)
-            val _ = node.performScrollTo().assertIsDisplayed()
             assertWithinBoundsAndMinTouchHeight(tag, node, minLeft = viewport.left, maxRight = viewport.right)
         }
         assertNoOverlappingBounds(boundsByTag)

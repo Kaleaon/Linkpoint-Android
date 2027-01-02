@@ -122,7 +122,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
      at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
-     ceilings; stale allowlist entries emit informational notices only).
+     ceilings; stale allowlist entries fail CI).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
@@ -2636,14 +2636,15 @@ def check_repo(
                 legacy_allowlist=effective_native_graphics_allowlist,
             )
         )
-    if stale_notices is not None and effective_native_graphics_allowlist:
-        stale_notices.extend(
-            find_stale_robolectric_native_graphics_allowlist_notices(
-                repo_root,
-                test_sources,
-                effective_native_graphics_allowlist,
-            )
+    if effective_native_graphics_allowlist:
+        stale_allowlist_violations = find_stale_robolectric_native_graphics_allowlist_notices(
+            repo_root,
+            test_sources,
+            effective_native_graphics_allowlist,
         )
+        violations.extend(stale_allowlist_violations)
+        if stale_notices is not None:
+            stale_notices.extend(stale_allowlist_violations)
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
@@ -2687,11 +2688,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    stale_notices: list[str] = []
-    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
-    if stale_notices:
-        for notice in stale_notices:
-            print(f"[check_kotlin_source_invariants] info: {notice}")
+    violations, ui_count, main_count = check_repo(repo_root)
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2947,7 +2944,7 @@ def find_stale_robolectric_native_graphics_allowlist_notices(
     test_sources: Mapping[str, str],
     allowlist: Collection[str],
 ) -> list[str]:
-    """Return informational notices for allowlisted files that were migrated or deleted."""
+    """Return violations for allowlisted files that were migrated or deleted."""
     notices: list[str] = []
     allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path in sorted(set(allowlist)):

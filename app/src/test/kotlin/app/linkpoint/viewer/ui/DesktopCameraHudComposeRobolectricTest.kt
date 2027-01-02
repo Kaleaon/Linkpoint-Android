@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -39,6 +40,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -122,6 +124,7 @@ import kotlin.math.roundToInt
 import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DesktopCameraHudComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -483,7 +486,6 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudOmitsFlatBorderUnderBevelAndTaskbarToggleRendersCleanSingleBevel() {
         val palette = Palettes.byKey("retro_os")
@@ -886,7 +888,6 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun desktopTaskbarToggleAndThemedHudIconButtonRenderWithBackingInMetroAndLiquidGlass() {
         var currentPack by mutableStateOf(LayoutPacks.METRO)
         var glassEnabled by mutableStateOf(true)
@@ -1569,7 +1570,6 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHud_rendersHardOffsetDesktopShadowForWin95AndWinampAndSuppressesWhenFlat() {
         var activePack by mutableStateOf(LayoutPacks.WIN95)
@@ -1946,6 +1946,8 @@ class DesktopCameraHudComposeRobolectricTest {
         var parentEscapeCount = 0
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
                     Box(
@@ -2009,6 +2011,8 @@ class DesktopCameraHudComposeRobolectricTest {
         var hostView: View? = null
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             hostView = LocalView.current
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
                 CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
@@ -2365,7 +2369,6 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudRenders3x3SpatialCrossAboveFullWidthUnclippedModeToggle() {
         var camMode by mutableStateOf(CameraMode.ORBIT)

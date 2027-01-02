@@ -114,6 +114,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -122,6 +123,7 @@ import java.util.UUID
  * across dark, light, high-contrast, sharp, beveled, and translucent themes.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedControlStatesComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -724,6 +726,10 @@ class ThemedControlStatesComposeRobolectricTest {
         var disabledClicks = 0
 
         composeRule.setContent {
+            val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
             LinkpointTheme(
                 palette = Palettes.requireByKey("cyberv"),
                 layout = LayoutPacks.byKey("cyberpunk"),
@@ -784,6 +790,10 @@ class ThemedControlStatesComposeRobolectricTest {
 
         var resolvedLook: ResolvedLook? = null
         composeRule.setContent {
+            val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
             LinkpointTheme(
                 palette = win95Palette,
                 layout = win95Layout,
@@ -1051,19 +1061,28 @@ class ThemedControlStatesComposeRobolectricTest {
             assertEquals(stateTokens.buttonOutlinedDisabledBorderColor, disabledTokens.underlineColor)
 
             composeRule.onNodeWithTag("swiss_decorative_chip").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("swiss_functional_filter_tab")
+            val filterTab = composeRule.onNodeWithTag("swiss_functional_filter_tab")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
-            val _ = composeRule.onNodeWithTag("swiss_functional_assist_tab")
+            assertTrue(
+                "swiss_functional_filter_tab touch height must be >= 48.dp",
+                with(composeRule.density) { filterTab.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val assistTab = composeRule.onNodeWithTag("swiss_functional_assist_tab")
                 .assertIsDisplayed()
                 .assertIsEnabled()
-                .assertHeightIsAtLeast(48.dp)
-            val _ = composeRule.onNodeWithTag("swiss_disabled_filter_tab")
+            assertTrue(
+                "swiss_functional_assist_tab touch height must be >= 48.dp",
+                with(composeRule.density) { assistTab.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val disabledTab = composeRule.onNodeWithTag("swiss_disabled_filter_tab")
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
                 .assertIsSelected()
-                .assertHeightIsAtLeast(48.dp)
+            assertTrue(
+                "swiss_disabled_filter_tab touch height must be >= 48.dp",
+                with(composeRule.density) { disabledTab.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
         }
 
         val filterNode = composeRule.onNodeWithTag("swiss_functional_filter_tab").fetchSemanticsNode()

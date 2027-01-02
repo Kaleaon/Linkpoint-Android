@@ -69,6 +69,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PoseStandComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -100,10 +101,13 @@ class PoseStandComposeRobolectricTest {
         composeRule.onNodeWithTag("shape_studio_list")
             .performScrollToNode(hasTestTag("shape_studio_pose_stand_card"))
         composeRule.onNodeWithTag("shape_studio_pose_stand_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("shape_studio_pose_stand_toggle")
+        val poseStandToggle = composeRule.onNodeWithTag("shape_studio_pose_stand_toggle")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "shape_studio_pose_stand_toggle touch height must be >= 48.dp",
+            with(composeRule.density) { poseStandToggle.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
         composeRule.onNodeWithTag("shape_studio_pose_stand_auto_stand")
             .performScrollTo()
             .assertIsDisplayed()
@@ -118,10 +122,14 @@ class PoseStandComposeRobolectricTest {
 
         // Switch stance to Arms Forward
         composeRule.onNodeWithTag("shape_studio_pose_stand_stances")
+            .performScrollTo()
             .performScrollToNode(hasTestTag("shape_studio_pose_stand_stance_arms_forward"))
-        composeRule.onNodeWithTag("shape_studio_pose_stand_stance_arms_forward")
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        val armsForwardNode = composeRule.onNodeWithTag("shape_studio_pose_stand_stance_arms_forward")
+        assertTrue(
+            "shape_studio_pose_stand_stance_arms_forward touch height must be >= 48.dp",
+            with(composeRule.density) { armsForwardNode.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
+        armsForwardNode.performClick()
         composeRule.waitForIdle()
         assertEquals(PoseStandStance.ARMS_FORWARD, host.poseStandState.value.selectedStance)
         assertEquals("arms_forward", host.prefs.poseStandSelectedStance)
@@ -294,7 +302,6 @@ class PoseStandComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun poseStandControlCardUsesThemedSurfaceShapeAndRaisedBevelInWin95() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -346,7 +353,6 @@ class PoseStandComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun poseStandActiveStatusDotUsesSquareCornersInArtDecoAndCircularInLiquidGlass() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -435,9 +441,12 @@ class PoseStandComposeRobolectricTest {
         val toggleNode = composeRule.onNodeWithTag("semantics_check_pose_stand_toggle")
         toggleNode
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
             .assert(switchRoleMatcher)
             .assertIsOff()
+        assertTrue(
+            "semantics_check_pose_stand_toggle touch height must be >= 48.dp",
+            with(composeRule.density) { toggleNode.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
         assertNull(
             "Pose Stand toggle should use ToggleableState instead of Selected",
             toggleNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected),
@@ -486,18 +495,24 @@ class PoseStandComposeRobolectricTest {
         val tPoseChip = composeRule.onNodeWithTag("semantics_check_pose_stand_stance_t_pose")
         tPoseChip
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
             .assert(radioRoleMatcher)
             .assertIsSelected()
+        assertTrue(
+            "tPoseChip touch height must be >= 48.dp",
+            with(composeRule.density) { tPoseChip.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
 
         stancesRow.performScrollToNode(hasTestTag("semantics_check_pose_stand_stance_arms_forward"))
         val armsForwardChip = composeRule.onNodeWithTag("semantics_check_pose_stand_stance_arms_forward")
         armsForwardChip
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
             .assert(radioRoleMatcher)
             .assertIsNotSelected()
-            .performClick()
+        assertTrue(
+            "armsForwardChip touch height must be >= 48.dp",
+            with(composeRule.density) { armsForwardChip.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
+        armsForwardChip.performClick()
         composeRule.waitForIdle()
 
         armsForwardChip.assertIsSelected()
@@ -506,7 +521,6 @@ class PoseStandComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun poseStandControlCardRendersTransparentHairlineTabsInSwissGridWithPreservedSemantics() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

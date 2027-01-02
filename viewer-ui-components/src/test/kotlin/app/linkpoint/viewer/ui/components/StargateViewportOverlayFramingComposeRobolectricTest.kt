@@ -63,6 +63,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StargateViewportOverlayFramingComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -192,7 +193,6 @@ class StargateViewportOverlayFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun themedViewportOverlayAndClickableSurfaceRenderStargateBracketsAndHonorOptOut() {
         val palette = Palettes.byKey("stargate_atlantis")
         var hostView: View? = null
@@ -317,7 +317,6 @@ class StargateViewportOverlayFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun liveLocalHighContrastEnabledUpdatesStargateChromeWrappersDividersSnackbarAndSegmentedBar() {
         val palette = Palettes.byKey("royals")
         var highContrastToggle by mutableStateOf(false)
@@ -530,7 +529,6 @@ class StargateViewportOverlayFramingComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun stargateSideChevronNotchesRenderPreCompositedOpaqueColorInStandardAndFullOpacityInHighContrast() {
         val palette = Palettes.byKey("royals")
         var hostView: View? = null

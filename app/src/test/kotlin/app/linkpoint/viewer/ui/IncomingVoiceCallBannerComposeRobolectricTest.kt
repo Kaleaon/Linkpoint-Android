@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 
@@ -54,6 +55,7 @@ import kotlin.math.abs
  * for [IncomingVoiceCallBanner].
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w720dp-h900dp-port")
 class IncomingVoiceCallBannerComposeRobolectricTest {
     @get:Rule

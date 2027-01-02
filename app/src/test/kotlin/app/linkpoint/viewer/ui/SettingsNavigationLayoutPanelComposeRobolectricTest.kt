@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -77,10 +80,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1539,7 +1544,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val targetKey = initialOrder[2]
         val displacedKey = initialOrder[1]
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val moveUpButton = composeRule.onNodeWithTag("settings_nav_layout_move_up_$targetKey")
         val _ = moveUpButton.performScrollTo()
@@ -1574,7 +1579,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val targetKey = initialOrder[lastIndex - 2]
         val displacedKey = initialOrder[lastIndex - 1]
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val moveDownButton = composeRule.onNodeWithTag("settings_nav_layout_move_down_$targetKey")
         val _ = moveDownButton.performScrollTo()
@@ -1623,6 +1628,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             var index by remember { mutableIntStateOf(1) }
             var totalCount by remember { mutableIntStateOf(2) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -1683,7 +1690,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         host.resetNavigationLayoutSettings()
         host.applyNavigationLayoutPreset(NavigationLayoutPreset.SOCIAL)
 
-        setPanelContent(host)
+        setPanelContent(host, keyboardMode = true)
 
         val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
         val _ = resetButton.performScrollTo()
@@ -1726,6 +1733,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
     @Test
     fun focusedResetWhenButtonStaysEnabledDoesNotStealFocus() {
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalSnackbarHostState provides null) {
                     Box(
@@ -1769,6 +1778,8 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
 
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalSnackbarHostState provides null) {
                     Box(
@@ -1957,8 +1968,15 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         layoutPack: LayoutPack = LayoutPacks.DEFAULT,
         fontScale: Float? = null,
         containerWidthDp: Dp? = null,
+        keyboardMode: Boolean = false,
     ) {
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            LaunchedEffect(keyboardMode) {
+                if (keyboardMode) {
+                    inputModeManager.requestInputMode(InputMode.Keyboard)
+                }
+            }
             val snackbarHost = remember { SnackbarHostState() }
             val baseDensity = LocalDensity.current
             val resolvedDensity = if (fontScale != null) {

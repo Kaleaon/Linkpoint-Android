@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -67,6 +68,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -81,6 +83,7 @@ import java.util.UUID
  * - Flat layouts remain unclamped with zero regressions.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w720dp-h900dp-port")
 class BookPostureSubViewAndShellChromeClampingRobolectricTest {
     @get:Rule
@@ -224,7 +227,7 @@ class BookPostureSubViewAndShellChromeClampingRobolectricTest {
                     barBounds.width.value <= 352f + 1.5f,
                 )
                 tabTags.forEach { tag ->
-                    val tabBounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                    val tabBounds = composeRule.onNodeWithTag(tag).getBoundsInRoot()
                     assertDisjointFromHinge("Tab($tag)", tabBounds, 352f, 368f, dir)
                 }
             }

@@ -64,6 +64,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -72,6 +73,7 @@ import java.util.UUID
  * refactored surfaces at 1.0x and 2.0x font scales.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w640dp-h360dp-land")
 class CompactHeightSheetDialogListsComposeRobolectricTest {
     @get:Rule

@@ -31,6 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -39,6 +41,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -437,10 +440,10 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun win95ClassicShell_rendersInteractiveMenusAndDesktopTaskbarInDesktopMode() {
         val actions = mutableListOf<DesktopMenuAction>()
         var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var inputModeManager: InputModeManager? = null
         val floaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
                 floater.copy(isOpen = true, isMinimized = false, isFocused = true)
@@ -450,6 +453,7 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(
                 palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
@@ -494,6 +498,9 @@ class DesktopChromeComposeRobolectricTest {
         assertTrue("win95_start_button must use doubleBevel", startIdleBevels.single().doubleBevel)
         assertFalse("Unselected win95_start_button bevel must be raised", startIdleBevels.single().sunken)
 
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val _ = startNode.performSemanticsAction(SemanticsActions.RequestFocus)
         composeRule.waitForIdle()
         val _ = startNode.assertIsFocused()
@@ -5573,11 +5580,11 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopMenuBar_keyboardNavigationAndActivationEmitExpectedAudioCuesWithoutPointerDuplicates() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
         val dispatchedActions = mutableListOf<DesktopMenuAction>()
         val toggledFloaters = mutableListOf<String>()
+        var inputModeManager: InputModeManager? = null
         val floaters = defaultDesktopFloaters().map { floater ->
             when (floater.id) {
                 "inventory" -> floater.copy(isOpen = true, isMinimized = false)
@@ -5586,6 +5593,7 @@ class DesktopChromeComposeRobolectricTest {
         }
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
@@ -5698,11 +5706,12 @@ class DesktopChromeComposeRobolectricTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopMenuBar_rtlKeyboardNavigationMatchesVisualMenuOrder() {
         val floaters = defaultDesktopFloaters()
+        var inputModeManager: InputModeManager? = null
 
         composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
                 layout = LayoutPacks.DEFAULT,
@@ -5750,6 +5759,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
 
         // Escape restores focus to File header; DirectionLeft focuses Edit and DirectionRight returns to File.
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
         val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
             pressKey(Key.Escape)
         }
@@ -5769,7 +5781,6 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var splitMode by mutableStateOf(SplitCockpitMode.DESKTOP_FLOATERS)

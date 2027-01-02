@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -536,12 +537,10 @@ private fun ThemedBottomSheetImpl(
         density = density,
         isHingeConstrained = safePane.isConstrained,
     )
-    val anchorToLeadingWorldPane =
-        !slotInModalBottomSheet &&
-            adaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
-            splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
-            !safePane.isConstrained &&
-            splitWorldPaneBounds.hasValidBounds
+    val anchorToLeadingWorldPane = !slotInModalBottomSheet &&
+        adaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
+        splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
+        !safePane.isConstrained && splitWorldPaneBounds.hasValidBounds
 
     val sheetTransitionKey = Triple(slotInModalBottomSheet, adaptiveSpec.presentation, anchorToLeadingWorldPane)
     val hostTransitionInFlight = slotInModalBottomSheet != wantModalBottomSheet || mountModalBottomSheet != wantModalBottomSheet || mountDialogHost == wantModalBottomSheet
@@ -549,6 +548,7 @@ private fun ThemedBottomSheetImpl(
     bodyFocusController?.onDeferRestore(hostTransitionInFlight)
     val currentBodyFocusController by rememberUpdatedState(bodyFocusController)
     val currentHostTransitionInFlight by rememberUpdatedState(hostTransitionInFlight)
+    val currentHostInputModeManager by rememberUpdatedState(LocalInputModeManager.current)
     val movableSheetSurfaceContent = rememberMovableSlot<SheetSurfaceSlotParams>(
         transitionKey = sheetTransitionKey,
         deferRestore = hostTransitionInFlight,
@@ -588,6 +588,7 @@ private fun ThemedBottomSheetImpl(
                 restoreFocusRequester = currentRestoreFocusRequester,
                 focusKey = currentFocusKey,
                 panelHasFocus = { panelHasFocus },
+                restoreInputModeManager = currentHostInputModeManager,
             )
             val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
             val sheetView = LocalView.current

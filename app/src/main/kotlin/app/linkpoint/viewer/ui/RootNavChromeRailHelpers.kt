@@ -172,7 +172,7 @@ internal fun resolveRuleAndRailTitleLetterSpacing(
         return if (isWide && !isSubscreen) 0.35.em else 0.25.em
     }
     return when {
-        safeFontScale >= 2.0f -> 0.04.em
+        safeFontScale >= 2.0f -> 0.em
         safeFontScale >= COMPACT_FONT_SCALE_BREAKPOINT || isUltraCompactWidth -> 0.08.em
         else -> 0.12.em
     }

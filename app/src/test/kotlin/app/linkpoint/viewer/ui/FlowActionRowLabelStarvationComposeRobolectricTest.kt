@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose regression tests at `w320dp-h533dp` (1.0x and 2.0x font scale)
@@ -42,6 +43,7 @@ import org.robolectric.annotation.Config
  * labels to `0.dp` or overflow the 320dp viewport bounds.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w320dp-h533dp")
 class FlowActionRowLabelStarvationComposeRobolectricTest {
     @get:Rule

@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,6 +63,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -137,8 +140,11 @@ fun NonModalPanelFocusEffect(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     panelHasFocus: () -> Boolean = { false },
+    restoreInputModeManager: InputModeManager? = null,
 ) {
     val currentPanelHasFocus by rememberUpdatedState(panelHasFocus)
+    val inputModeManager = LocalInputModeManager.current
+    val effectiveRestoreInputModeManager = restoreInputModeManager ?: inputModeManager
     LaunchedEffect(focusKey) {
         // Sheet/modal containers can attach a few frames after this effect first runs; a single
         // request can be silently lost in that window. Retry across a short bounded window only
@@ -146,6 +152,7 @@ fun NonModalPanelFocusEffect(
         // descendant receives focus.
         repeat(NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS) {
             if (currentPanelHasFocus()) return@LaunchedEffect
+            val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
             val focusGranted = panelFocusRequester.requestFocusSafely(FocusDirection.Enter)
             if (focusGranted || currentPanelHasFocus()) return@LaunchedEffect
             withFrameNanos { }
@@ -154,6 +161,7 @@ fun NonModalPanelFocusEffect(
     DisposableEffect(restoreFocusRequester) {
         onDispose {
             restoreFocusRequester?.let { requester ->
+                val _ = effectiveRestoreInputModeManager.requestInputMode(InputMode.Keyboard)
                 val _ = requester.requestFocusSafely()
             }
         }

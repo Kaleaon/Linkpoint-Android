@@ -96,10 +96,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PipBoyInventoryTerminalUiTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1209,9 +1211,12 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+        val moreBtn = composeRule.onNodeWithTag("inventory_pipboy_action_more")
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "inventory_pipboy_action_more touch height must be >= 48.dp",
+            with(composeRule.density) { moreBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
 
         val listBounds = composeRule.onNodeWithTag("inventory_content_list")
             .assertIsDisplayed()
@@ -2280,6 +2285,10 @@ class PipBoyInventoryTerminalUiTest {
             host.setFolderProtected(outfitsFolderId, true)
             host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
             composeRule.setContent {
+                val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+                }
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
                     Box(Modifier.requiredSize(800.dp, 640.dp)) {
                         InventoryScreen(host = host)

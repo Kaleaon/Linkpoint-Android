@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -326,6 +327,7 @@ internal fun SwissGridShell(
                             modifier = itemModifier
                                 .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                                .heightIn(min = 52.dp)
                                 .clip(navShape)
                                 .background(tabColors.container)
                                 .shellTabSelectable(

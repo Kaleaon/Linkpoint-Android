@@ -47,6 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class XmbSilkWaveBackdropComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -239,7 +240,6 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         return cropped
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun liveDesignPreviewCardForTestRendersStaticXmbSilkWaveBackdrop() {
         var capturedView: View? = null
@@ -290,7 +290,6 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun animatedXmbSilkWaveBackdropChangesPixelsAcrossAnimationClock() {
         var capturedView: View? = null
@@ -335,7 +334,6 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun highContrastXmbSilkWaveBackdropRendersSolidBackgroundAndStaysStatic() {
         var capturedView: View? = null
