@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">聊天记录、私聊、群组草稿</string>
     <string name="settings_backup_store_chat_social_title">聊天与社交记录</string>
     <string name="settings_backup_store_economy_summary">L$ 账本、租金与租户租约</string>

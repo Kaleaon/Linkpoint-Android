@@ -191,4 +191,69 @@ class TextureUsageRoutingTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun twoChannelNormalBindingTreatsBothRg8AndEacRg11AsModeTwo() {
+        assertTrue(TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.RG8))
+        assertTrue(TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.EAC_RG11))
+        assertFalse(TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.RGBA8))
+        assertFalse(TextureRebindLogic.isTwoChannelNormalFormat(null))
+
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveNormalMapUseFlag(
+                hasTexture = true,
+                isTwoChannelNormal = TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.EAC_RG11),
+            ),
+        )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveNormalMapUseFlag(
+                hasTexture = true,
+                isTwoChannelNormal = TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.RG8),
+            ),
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveNormalMapUseFlag(
+                hasTexture = true,
+                isTwoChannelNormal = TextureRebindLogic.isTwoChannelNormalFormat(TexturePixelFormat.RGBA8),
+            ),
+        )
+        assertEquals(
+            0f,
+            TextureRebindLogic.resolveNormalMapUseFlag(hasTexture = false, isTwoChannelNormal = true),
+        )
+
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseNormalMap",
+                replacementRequiresShaderSrgbDecode = false,
+                replacementIsRg8 = TexturePixelFormat.EAC_RG11.isTwoChannel,
+            ),
+        )
+        assertEquals(
+            2f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseClearcoatNormalMap",
+                replacementRequiresShaderSrgbDecode = false,
+                replacementIsRg8 = TexturePixelFormat.EAC_RG11.isTwoChannel,
+            ),
+        )
+        assertEquals(
+            1f,
+            TextureRebindLogic.resolveRebindUseFlag(
+                hasReplacement = true,
+                isLitMaterial = true,
+                useFlagParam = "uUseNormalMap",
+                replacementRequiresShaderSrgbDecode = false,
+                replacementIsRg8 = TexturePixelFormat.RGBA8.isTwoChannel,
+            ),
+        )
+    }
 }

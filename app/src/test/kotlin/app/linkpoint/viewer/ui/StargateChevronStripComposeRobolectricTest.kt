@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -732,6 +733,107 @@ class StargateChevronStripComposeRobolectricTest {
     }
 
     @Test
+    fun resolveStargateHeaderAvailableWidth_clampsToBookLeadingPaneWidthWithAndWithoutStartRail() {
+        val railBaseWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor(CanonicalLayoutPacks.STARGATE.key))
+        val dividerThickness = 1.25.dp
+
+        // Compact-height BOOK foldables below 840dp suppress the start rail and clamp to the leading pane
+        // (292dp at 600dp, 352dp at 720dp, 411.5dp at 839dp with a 16dp hinge), all < 480dp -> COMPACT_HAIRLINE.
+        val bookCases = listOf(
+            600.dp to 292.dp,
+            720.dp to 352.dp,
+            839.dp to 411.5.dp,
+        )
+        for ((viewportWidth, leadingPaneWidth) in bookCases) {
+            val withoutRail = resolveStargateHeaderAvailableWidth(
+                viewportWidth = viewportWidth,
+                useStartRail = false,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+                bookLeadingPaneWidthDp = leadingPaneWidth,
+            )
+            assertEquals(leadingPaneWidth.value, withoutRail.value, 0.01f)
+            val layout = resolveStargateHeaderChevronLayout(
+                collapseHeaderToSingleLine = true,
+                viewportWidth = withoutRail,
+                fontScale = 1.0f,
+            )
+            assertEquals(StargateHeaderChevronMode.COMPACT_HAIRLINE, layout.mode)
+            assertEquals(6.dp, layout.stripHeight)
+
+            // With start rail active, rail width is still computed from safeViewportWidth and deducted from the clamped base.
+            val expectedRailWidth = computeAdaptiveRailWidth(
+                baseWidth = railBaseWidth,
+                fontScale = 1.0f,
+                windowWidthDp = viewportWidth,
+            )
+            val withRail = resolveStargateHeaderAvailableWidth(
+                viewportWidth = viewportWidth,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+                bookLeadingPaneWidthDp = leadingPaneWidth,
+            )
+            assertEquals(
+                (leadingPaneWidth - expectedRailWidth - dividerThickness).coerceAtLeast(0.dp).value,
+                withRail.value,
+                0.01f,
+            )
+        }
+
+        // Edge cases: 0.dp, negative, and > viewportWidth book leading pane widths clamp safely.
+        assertEquals(
+            0.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 720.dp,
+                useStartRail = false,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                bookLeadingPaneWidthDp = 0.dp,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 720.dp,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                bookLeadingPaneWidthDp = (-24).dp,
+            ),
+        )
+        assertEquals(
+            720.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 720.dp,
+                useStartRail = false,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                bookLeadingPaneWidthDp = 900.dp,
+            ),
+        )
+        assertEquals(
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 720.dp,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+            ),
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 720.dp,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+                bookLeadingPaneWidthDp = 900.dp,
+            ),
+        )
+    }
+
+    @Test
     fun resolveStargateChevronPreferredGapAndTip_preserveWideTrapezoidProportionsInCompactInline() {
         assertEquals(6.dp, resolveStargateChevronPreferredGapDp(140.dp))
         assertEquals(6.dp, resolveStargateChevronPreferredGapDp(280.dp))
@@ -1350,5 +1452,128 @@ class StargateChevronStripComposeRobolectricTest {
             "Expected RTL hairline strip anchored at right (start) edge aligned with title slot: strip=$stripBounds title=$titleSlotBounds",
             stripBounds.right in (titleSlotBounds.right - 1.dp)..(titleSlotBounds.right + 1.dp),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun stargateCommandShell_compactBookPostureBelow840dpSwitchesToHairlineInLtrAndRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        val viewportWidthDp = 720
+        val viewportHeightDp = 400
+        val hingeWidthDp = 16f
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val hingeLeftPx = ((viewportWidthDp * 0.5f - hingeWidthDp * 0.5f) * density.density).toInt()
+            val hingeRightPx = ((viewportWidthDp * 0.5f + hingeWidthDp * 0.5f) * density.density).toInt()
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = (viewportHeightDp * density.density).toInt(),
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(viewportWidthDp.dp).height(viewportHeightDp.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Settings",
+                                subtitle = "P3X-888",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidthDp.dp,
+                                layout = CanonicalLayoutPacks.STARGATE,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.MORE,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Book posture body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val expectedLeadingPaneMaxWidth = 352.dp
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { layoutDirection = direction }
+            composeRule.waitForIdle()
+
+            // Separating BOOK foldables below 840dp suppress the start rail.
+            composeRule.onNodeWithTag("shell_stargate_rail").assertDoesNotExist()
+            val _ = composeRule.onNodeWithText("Settings").assertIsDisplayed()
+
+            val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+            val readoutBounds = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed().getBoundsInRoot()
+            val headerBounds = composeRule.onNodeWithTag("shell_stargate_header").getBoundsInRoot()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getBoundsInRoot()
+
+            assertTrue(
+                "Expected COMPACT_HAIRLINE strip height ~6.dp in BOOK $direction, got $stripBounds",
+                stripBounds.height in 5.5.dp..6.5.dp,
+            )
+            assertTrue(
+                "Expected COMPACT_HAIRLINE strip width bounded to ~112.dp in BOOK $direction, got $stripBounds",
+                stripBounds.width in 111.5.dp..112.5.dp,
+            )
+            assertTrue(
+                "Expected header width (${headerBounds.width}) to stay within leading book pane ($expectedLeadingPaneMaxWidth) in $direction",
+                headerBounds.width <= expectedLeadingPaneMaxWidth + 1.dp,
+            )
+            assertTrue(
+                "Expected hairline strip ($stripBounds) to sit above title slot ($titleSlotBounds) in BOOK $direction",
+                titleSlotBounds.top - stripBounds.bottom >= 2.dp - 0.5.dp &&
+                    titleSlotBounds.top >= readoutBounds.bottom - 0.5.dp,
+            )
+            assertTrue(
+                "Expected non-crowded header title slot width in BOOK $direction, got $titleSlotBounds",
+                titleSlotBounds.width >= 80.dp,
+            )
+            if (direction == LayoutDirection.Ltr) {
+                assertTrue(
+                    "Expected LTR hairline strip anchored at start edge aligned with title slot: strip=$stripBounds title=$titleSlotBounds",
+                    stripBounds.left in (titleSlotBounds.left - 1.dp)..(titleSlotBounds.left + 1.dp),
+                )
+                assertTrue(
+                    "Expected LTR readout ($readoutBounds) to sit to the right of hairline strip ($stripBounds)",
+                    readoutBounds.width > 0.dp && stripBounds.right <= readoutBounds.left + 0.5.dp,
+                )
+                assertTrue(
+                    "Expected LTR title slot ($titleSlotBounds) not to overlap mute button ($muteBounds)",
+                    titleSlotBounds.right <= muteBounds.left + 0.5.dp,
+                )
+            } else {
+                assertTrue(
+                    "Expected RTL hairline strip anchored at right (start) edge aligned with title slot: strip=$stripBounds title=$titleSlotBounds",
+                    stripBounds.right in (titleSlotBounds.right - 1.dp)..(titleSlotBounds.right + 1.dp),
+                )
+                assertTrue(
+                    "Expected RTL readout ($readoutBounds) to sit to the left of hairline strip ($stripBounds)",
+                    readoutBounds.width > 0.dp && readoutBounds.right <= stripBounds.left + 0.5.dp,
+                )
+                assertTrue(
+                    "Expected RTL mute button ($muteBounds) not to overlap title slot ($titleSlotBounds)",
+                    muteBounds.right <= titleSlotBounds.left + 0.5.dp,
+                )
+            }
+        }
     }
 }

@@ -11,7 +11,6 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.updateInventoryState
@@ -177,7 +176,7 @@ class BatchEmptyFolderDeleteTest {
                     },
                 )
 
-                val activeSession = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val activeSession = createTestViewerSession(http, scope)
                 session = activeSession
                 val skeleton = listOf(
                     InventoryFolder(id = rootId, parentId = UUID(0, 0), name = "My Inventory", typeDefault = 8, version = 1),
@@ -296,7 +295,7 @@ class BatchEmptyFolderDeleteTest {
                     },
                 )
 
-                val activeSession = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val activeSession = createTestViewerSession(http, scope)
                 session = activeSession
                 val skeleton = listOf(
                     InventoryFolder(id = rootId, parentId = UUID(0, 0), name = "My Inventory", typeDefault = 8, version = 1),

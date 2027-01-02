@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Les mots de passe enregistrés, empreintes d\'appareils MFA, jetons MCP, identifiants d\'appareil, indicateurs de CGU et contrôles de sécurité (biométrie, garde-fous de dépenses, confiance RLVa et Lovense, MCP et points de terminaison d\'envoi de bugs) restent locaux à l\'appareil et ne sont jamais exportés, écrasés ou réinitialisés.</string>
     <string name="settings_backup_select_all">Tout sélectionner</string>
     <string name="settings_backup_select_none">Tout désélectionner</string>
+    <string name="settings_backup_size_unit_bytes">%1$s o</string>
+    <string name="settings_backup_size_unit_kb">%1$s Ko</string>
+    <string name="settings_backup_size_unit_mb">%1$s Mo</string>
     <string name="settings_backup_store_chat_social_summary">Journaux de chat, IM, brouillons de groupe</string>
     <string name="settings_backup_store_chat_social_title">Chat et journaux sociaux</string>
     <string name="settings_backup_store_economy_summary">Grand livre L$, loyers et baux locataires</string>

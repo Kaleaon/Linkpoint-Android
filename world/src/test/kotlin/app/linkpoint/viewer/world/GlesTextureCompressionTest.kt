@@ -535,7 +535,7 @@ class GlesTextureCompressionTest {
             assertTrue("WATER (es3=$useEs3) must flip water normal UVs", waterFs.contains("mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY)"))
         }
 
-        // ES 3.0 litFragmentShader must declare uPbrMapFlipY and pass unflipped normUv to cotangentFrame.
+        // ES 3.0 litFragmentShader must declare uPbrMapFlipY and construct TBN from vertex tangents + uKhrNormalRot.
         for (litId in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
             val es3Fs = GlesShaderCatalog.shaderPair(litId, useEs3 = true).fragmentSource
             assertTrue("${litId.name} ES3 must declare uPbrMapFlipY", es3Fs.contains("uniform vec4 uPbrMapFlipY;"))
@@ -544,8 +544,10 @@ class GlesTextureCompressionTest {
                 es3Fs.contains("texture(uNormalMap, normSampleUv)"),
             )
             assertTrue(
-                "${litId.name} ES3 must keep cotangentFrame derivatives on unflipped normUv",
-                es3Fs.contains("cotangentFrame(geomN, vWorldPos, normUv)"),
+                "${litId.name} ES3 must build normal-map TBN from vertex tangent with uKhrNormalRot",
+                es3Fs.contains("tangentFrame(geomN, geomT, normTbnRot)") &&
+                    es3Fs.contains("uKhrNormalRot") &&
+                    !es3Fs.contains("cotangentFrame("),
             )
         }
     }

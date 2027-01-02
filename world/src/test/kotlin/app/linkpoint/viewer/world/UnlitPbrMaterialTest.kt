@@ -53,13 +53,14 @@ class UnlitPbrMaterialTest {
         for (name in unlitMatNames) {
             val parsed = MatFileParser.parse(expandedMat(name))
             val byName = parsed.parameters.associateBy { it.name }
+            assertEquals("$name: uRotation must be float2", "float2", byName["uRotation"]?.type)
             assertEquals("$name: uBaseColorFactor must be float4", "float4", byName["uBaseColorFactor"]?.type)
             assertEquals("$name: uKhrXform must be float4", "float4", byName["uKhrXform"]?.type)
-            assertEquals("$name: uKhrRotation must be float", "float", byName["uKhrRotation"]?.type)
+            assertEquals("$name: uKhrRotation must be float2", "float2", byName["uKhrRotation"]?.type)
             assertEquals("$name: uEmissive must be float3", "float3", byName["uEmissive"]?.type)
             assertEquals("$name: uUseEmissiveMap must be float", "float", byName["uUseEmissiveMap"]?.type)
             assertEquals("$name: uKhrEmissiveXform must be float4", "float4", byName["uKhrEmissiveXform"]?.type)
-            assertEquals("$name: uKhrEmissiveRotation must be float", "float", byName["uKhrEmissiveRotation"]?.type)
+            assertEquals("$name: uKhrEmissiveRotation must be float2", "float2", byName["uKhrEmissiveRotation"]?.type)
             assertEquals("$name: uEmissiveMap must be sampler2d", "sampler2d", byName["uEmissiveMap"]?.type)
         }
     }
@@ -243,6 +244,7 @@ class UnlitPbrMaterialTest {
         )
 
         val terrainFloats = mutableMapOf<String, Float>()
+        val terrainFloat2s = mutableMapOf<String, List<Float>>()
         val terrainFloat3s = mutableMapOf<String, List<Float>>()
         val terrainFloat4s = mutableMapOf<String, List<Float>>()
         val terrainSamplers = mutableSetOf<String>()
@@ -253,6 +255,7 @@ class UnlitPbrMaterialTest {
             colorA = 1f,
             outputLinear = false,
             setFloat = { name, value -> terrainFloats[name] = value },
+            setFloat2 = { name, x, y -> terrainFloat2s[name] = listOf(x, y) },
             setFloat3 = { name, x, y, z -> terrainFloat3s[name] = listOf(x, y, z) },
             setFloat4 = { name, x, y, z, w -> terrainFloat4s[name] = listOf(x, y, z, w) },
             setFallbackSampler = { name -> terrainSamplers += name },
@@ -262,12 +265,15 @@ class UnlitPbrMaterialTest {
             primSamplers,
             terrainSamplers,
         )
+        assertEquals(listOf(1f, 0f), terrainFloat2s["uRotation"])
+        assertEquals(listOf(1f, 0f), terrainFloat2s["uKhrRotation"])
         assertEquals(listOf(0f, 0f, 0f), terrainFloat3s["uEmissive"])
         assertEquals(0f, terrainFloats["uUseEmissiveMap"])
         assertEquals(listOf(0f, 0f, 1f, 1f), terrainFloat4s["uKhrEmissiveXform"])
-        assertEquals(0f, terrainFloats["uKhrEmissiveRotation"])
+        assertEquals(listOf(1f, 0f), terrainFloat2s["uKhrEmissiveRotation"])
 
         val wallFloats = mutableMapOf<String, Float>()
+        val wallFloat2s = mutableMapOf<String, List<Float>>()
         val wallFloat3s = mutableMapOf<String, List<Float>>()
         val wallFloat4s = mutableMapOf<String, List<Float>>()
         val wallSamplers = mutableSetOf<String>()
@@ -277,6 +283,7 @@ class UnlitPbrMaterialTest {
             colorB = 0.5f,
             wallAlpha = 0.8f,
             setFloat = { name, value -> wallFloats[name] = value },
+            setFloat2 = { name, x, y -> wallFloat2s[name] = listOf(x, y) },
             setFloat3 = { name, x, y, z -> wallFloat3s[name] = listOf(x, y, z) },
             setFloat4 = { name, x, y, z, w -> wallFloat4s[name] = listOf(x, y, z, w) },
             setFallbackSampler = { name -> wallSamplers += name },
@@ -286,10 +293,12 @@ class UnlitPbrMaterialTest {
             primBlendSamplers,
             wallSamplers,
         )
+        assertEquals(listOf(1f, 0f), wallFloat2s["uRotation"])
+        assertEquals(listOf(1f, 0f), wallFloat2s["uKhrRotation"])
         assertEquals(listOf(0f, 0f, 0f), wallFloat3s["uEmissive"])
         assertEquals(0f, wallFloats["uUseEmissiveMap"])
         assertEquals(listOf(0f, 0f, 1f, 1f), wallFloat4s["uKhrEmissiveXform"])
-        assertEquals(0f, wallFloats["uKhrEmissiveRotation"])
+        assertEquals(listOf(1f, 0f), wallFloat2s["uKhrEmissiveRotation"])
     }
 
     @Test
@@ -483,6 +492,7 @@ class UnlitPbrMaterialTest {
             colorB = 0.5f,
             wallAlpha = 0.8f,
             setFloat = { _, _ -> },
+            setFloat2 = { _, _, _ -> },
             setFloat3 = { _, _, _, _ -> },
             setFloat4 = { name, x, y, z, w -> float4s[name] = listOf(x, y, z, w) },
             setFallbackSampler = { _ -> },
