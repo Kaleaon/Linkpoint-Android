@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -528,6 +529,7 @@ fun VipDndOverrideStatusBanner(
     onOpenChannelSettings: () -> Unit,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -554,16 +556,16 @@ fun VipDndOverrideStatusBanner(
             )
         }
     } else {
-        ThemedCard(
-            accentBarColor = lp.warn,
-            modifier = modifier
-                .fillMaxWidth()
-                .linkpointPoliteStatus()
-                .testTag("${testTagPrefix}_required"),
-        ) {
+        val bannerModifier = modifier
+            .fillMaxWidth()
+            .linkpointPoliteStatus()
+            .testTag("${testTagPrefix}_required")
+        val bannerBody: @Composable (PaddingValues) -> Unit = { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 Row(
@@ -599,6 +601,21 @@ fun VipDndOverrideStatusBanner(
                 ) {
                     Text(text = stringResource(FeatureSettingsR.string.notif_vip_dnd_override_open_settings))
                 }
+            }
+        }
+        if (embeddedInAccordion) {
+            ThemedAccordionBodyContainer(
+                borderColor = lp.warn,
+                modifier = bannerModifier,
+            ) { contentPadding ->
+                bannerBody(contentPadding)
+            }
+        } else {
+            ThemedCard(
+                accentBarColor = lp.warn,
+                modifier = bannerModifier,
+            ) {
+                bannerBody(PaddingValues(0.dp))
             }
         }
     }
