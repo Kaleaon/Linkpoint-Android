@@ -1236,6 +1236,8 @@
     <string name="outfits_worn_attachment_edit">تحرير في استوديو البناء</string>
     <string name="outfits_worn_attachment_edit_desc">فتح في عرض العالم ثلاثي الأبعاد لضبط الموضع والحجم</string>
     <string name="outfits_worn_attachment_find_original_desc">إظهار العنصر الأصلي في المخزون</string>
+    <string name="outfits_worn_attachment_fit">ضبط الملحق</string>
+    <string name="outfits_worn_attachment_fit_desc">افتح أستوديو الضبط والمرآة التناظرية باللمس</string>
     <string name="outfits_worn_attachment_scene_unavailable">لم يتم تحميل الملحق في المشهد الحالي بعد.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">مرتدى على %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">فصل عن الصورة الرمزية</string>

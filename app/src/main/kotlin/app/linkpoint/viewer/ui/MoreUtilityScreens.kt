@@ -382,7 +382,6 @@ internal fun MoreProfileCard(
         glassAlpha = profileFrostedAlpha,
         refractionStrength = profileFrostedRefraction,
         containerTint = profileFrostedTintOverride ?: cs.surfaceContainerHigh,
-        tintOverride = profileFrostedTintOverride,
         rawContentColor = look.liquidGlassForeground,
         modifier = Modifier
             .fillMaxWidth()

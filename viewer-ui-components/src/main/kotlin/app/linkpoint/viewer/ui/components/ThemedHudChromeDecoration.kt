@@ -203,14 +203,16 @@ fun rememberChromeArtDecoMetallicStyle(
         return null
     }
     val metallic = LocalLinkpoint.current.metallic
+    val shimmer = LocalLinkpoint.current.shimmer
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
+    return remember(metallic, shimmer, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = accentColor,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
             surfaceBackground = surfaceBackground,
+            shimmer = shimmer,
         )
     }
 }

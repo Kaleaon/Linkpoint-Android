@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
@@ -75,8 +76,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
@@ -570,6 +570,7 @@ fun ColumnScope.LoginStartLocationSection(
     onQrScanNoticeChange: ((String?) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
     val startLabel = LoginStartSelectorLogic.resolveStartLabel(
         start = start,
         customStartMode = customStartMode,
@@ -687,8 +688,9 @@ fun ColumnScope.LoginStartLocationSection(
             )
             if (favoriteOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
+                val favoritesHeader = stringResource(FeatureSettingsR.string.shell_login_start_favorites)
                 Text(
-                    text = stringResource(FeatureSettingsR.string.shell_login_start_favorites).uppercase(),
+                    text = if (layout.uppercaseHeaders) favoritesHeader.uppercase(Locale.getDefault()) else favoritesHeader,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
@@ -749,8 +751,9 @@ fun ColumnScope.LoginStartLocationSection(
             }
             if (recentOptions.isNotEmpty()) {
                 ThemedHorizontalDivider()
+                val recentHeader = stringResource(FeatureSettingsR.string.shell_login_start_recent_locations)
                 Text(
-                    text = stringResource(FeatureSettingsR.string.shell_login_start_recent_locations).uppercase(),
+                    text = if (layout.uppercaseHeaders) recentHeader.uppercase(Locale.getDefault()) else recentHeader,
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
@@ -862,7 +865,9 @@ fun ColumnScope.LoginStartLocationSection(
                     updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_mcp_hint))
                 }
 
-                is PairingPayload.RoutineTrigger -> {
+                is PairingPayload.RoutineTrigger,
+                is PairingPayload.RoutineRecipe,
+                -> {
                     updateQrScanNotice(qrContext.getString(FeatureSettingsR.string.shell_login_qr_routine_hint))
                 }
 
@@ -1153,7 +1158,7 @@ fun ColumnScope.LoginTermsAndLocalStatusSection(
         ) {
             when {
                 localGridStatus is LocalGridStatus.Starting ->
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
 
                 localStatusIsError ->
                     Icon(

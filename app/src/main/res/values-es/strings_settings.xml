@@ -243,7 +243,7 @@
     <string name="outbound_bridge_deliveries_clear">Borrar</string>
     <string name="outbound_bridge_deliveries_title">Entregas recientes</string>
     <string name="outbound_bridge_delivery_test_tag">PRUEBA</string>
-    <string name="outbound_bridge_hmac_secret_label">Secreto de firma HMAC guardado en el dispositivo</string>
+    <string name="outbound_bridge_hmac_secret_label">Secreto de firma HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">El interruptor de emergencia está activado. Las difusiones y webhooks salientes están bloqueados hasta restablecerlo.</string>
     <string name="outbound_bridge_package_label_input">Etiqueta visible (opcional)</string>
     <string name="outbound_bridge_package_name_label">Nombre del paquete Android</string>
@@ -258,7 +258,7 @@
     <string name="outbound_bridge_webhook_auth_label">Autenticación</string>
     <string name="outbound_bridge_webhook_auth_none">Ninguna</string>
     <string name="outbound_bridge_webhook_label_input">Etiqueta del punto final</string>
-    <string name="outbound_bridge_webhook_secret_input">Secreto del dispositivo / token Bearer (opcional)</string>
+    <string name="outbound_bridge_webhook_secret_input">Secreto de firma / token Bearer (opcional)</string>
     <string name="outbound_bridge_webhook_url_input">URL del webhook (HTTPS o LAN local)</string>
     <string name="outbound_bridge_webhooks_empty">Aún no hay puntos finales de webhook guardados.</string>
     <string name="outbound_bridge_webhooks_title">Puntos finales de webhook guardados</string>
@@ -407,6 +407,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Listas de compras</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Almacenamiento temporal de Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Pines espaciales</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifiestos de sincronización de Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texturas locales de Build Studio</string>

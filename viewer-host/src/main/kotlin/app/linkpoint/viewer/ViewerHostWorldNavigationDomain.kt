@@ -105,6 +105,7 @@ interface ViewerHostWorldNavigationDomain {
     fun releaseUnreferencedSafReadGrant(uriString: String?): Boolean
     val pendingTabReturnPreserve: MutableStateFlow<Long?>
     val pendingBuildStudioEdit: MutableStateFlow<PendingBuildStudioEditRequest?>
+    val pendingAttachmentFitter: MutableStateFlow<PendingAttachmentFitterRequest?>
     val pendingDesktopBuildCommand: MutableStateFlow<PendingDesktopBuildCommand?>
     val buildUndoRedoAvailability: MutableStateFlow<BuildUndoRedoAvailability>
     val activeWorldToolName: MutableStateFlow<String>
@@ -186,6 +187,8 @@ interface ViewerHostWorldNavigationDomain {
         initialTab: BuildStudioTab = BuildStudioTab.OBJECT,
     )
     fun consumeBuildStudioEdit(requestId: Long)
+    fun requestAttachmentFitter(localId: Long)
+    fun consumeAttachmentFitter(requestId: Long)
     fun requestDesktopBuildCommand(command: DesktopBuildCommand)
     fun consumeDesktopBuildCommand(requestId: Long)
     fun reportBuildUndoRedoAvailability(canUndo: Boolean, canRedo: Boolean)
@@ -690,6 +693,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     override val pendingTabReturnPreserve = MutableStateFlow<Long?>(null)
 
     override val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
+    override val pendingAttachmentFitter = MutableStateFlow<PendingAttachmentFitterRequest?>(null)
 
     override val pendingDesktopBuildCommand = MutableStateFlow<PendingDesktopBuildCommand?>(null)
 
@@ -1205,6 +1209,27 @@ internal class ViewerHostWorldNavigationDomainImpl(
     override fun consumeBuildStudioEdit(requestId: Long) {
         with(host) {
             if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
+        }
+    }
+
+    /**
+     * Queues a one-shot request to open `AttachmentFitterStudioSheet` for the live worn attachment
+     * [localId] and switches the app destination to `WORLD` without opening `BuildStudioTab.OBJECT`.
+     */
+    override fun requestAttachmentFitter(localId: Long) {
+        with(host) {
+            val stamp = System.nanoTime()
+            pendingAttachmentFitter.value = PendingAttachmentFitterRequest(
+                requestId = stamp,
+                localId = localId,
+            )
+            val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+        }
+    }
+
+    override fun consumeAttachmentFitter(requestId: Long) {
+        with(host) {
+            if (pendingAttachmentFitter.value?.requestId == requestId) pendingAttachmentFitter.value = null
         }
     }
 

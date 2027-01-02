@@ -236,7 +236,7 @@
     <string name="outbound_bridge_deliveries_clear">Leeren</string>
     <string name="outbound_bridge_deliveries_title">Letzte Zustellungen</string>
     <string name="outbound_bridge_delivery_test_tag">PROBELAUF</string>
-    <string name="outbound_bridge_hmac_secret_label">Auf dem Gerät gespeicherter HMAC-Signaturschlüssel</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC-Signaturschlüssel</string>
     <string name="outbound_bridge_kill_switch_blocked">Kill Switch ist aktiv. Ausgehende Broadcasts und Webhooks sind bis zum Zurücksetzen blockiert.</string>
     <string name="outbound_bridge_package_label_input">Anzeigename (optional)</string>
     <string name="outbound_bridge_package_name_label">Android-Paketname</string>
@@ -251,7 +251,7 @@
     <string name="outbound_bridge_webhook_auth_label">Authentifizierung</string>
     <string name="outbound_bridge_webhook_auth_none">Keine</string>
     <string name="outbound_bridge_webhook_label_input">Endpunkt-Bezeichnung</string>
-    <string name="outbound_bridge_webhook_secret_input">Geräteschlüssel / Bearer-Token (optional)</string>
+    <string name="outbound_bridge_webhook_secret_input">Signaturschlüssel / Bearer-Token (optional)</string>
     <string name="outbound_bridge_webhook_url_input">Webhook-URL (HTTPS oder lokales LAN)</string>
     <string name="outbound_bridge_webhooks_empty">Noch keine Webhook-Endpunkte gespeichert.</string>
     <string name="outbound_bridge_webhooks_title">Gespeicherte Webhook-Endpunkte</string>
@@ -388,6 +388,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Einkaufswunschlisten</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Zwischenspeicher für Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
     <string name="settings_cache_shared_studio_local_textures_label">Lokale Build-Studio-Texturen</string>

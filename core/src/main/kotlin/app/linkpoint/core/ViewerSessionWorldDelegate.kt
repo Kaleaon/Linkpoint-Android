@@ -412,6 +412,7 @@ internal class ViewerSessionWorldDelegate(
     override suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> = with(session) { requestCurrentParcelLandResourcesImpl() }
     override suspend fun fetchAssetText(assetId: UUID, assetType: Int): String = with(session) { fetchAssetTextImpl(assetId, assetType) }
     override suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? = with(session) { fetchRawTextureBytesForExportImpl(textureId) }
+    override suspend fun fetchRawMeshBytesForExport(meshId: UUID): ByteArray? = with(session) { fetchRawMeshBytesForExportImpl(meshId) }
     override suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? = with(session) { fetchRawAssetBytesForExportImpl(assetId, assetType) }
     override suspend fun fetchTaskAssetBytes(
         taskId: UUID,

@@ -243,7 +243,7 @@
     <string name="outbound_bridge_deliveries_clear">Cancella</string>
     <string name="outbound_bridge_deliveries_title">Consegne recenti</string>
     <string name="outbound_bridge_delivery_test_tag">PROVA</string>
-    <string name="outbound_bridge_hmac_secret_label">Segreto di firma HMAC salvato sul dispositivo</string>
+    <string name="outbound_bridge_hmac_secret_label">Segreto di firma HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">Il kill switch è attivo. Broadcast e webhook in uscita sono bloccati fino al ripristino.</string>
     <string name="outbound_bridge_package_label_input">Etichetta visibile (opzionale)</string>
     <string name="outbound_bridge_package_name_label">Nome pacchetto Android</string>
@@ -258,7 +258,7 @@
     <string name="outbound_bridge_webhook_auth_label">Autenticazione</string>
     <string name="outbound_bridge_webhook_auth_none">Nessuna</string>
     <string name="outbound_bridge_webhook_label_input">Etichetta endpoint</string>
-    <string name="outbound_bridge_webhook_secret_input">Segreto del dispositivo / token Bearer (opzionale)</string>
+    <string name="outbound_bridge_webhook_secret_input">Segreto di firma / token Bearer (opzionale)</string>
     <string name="outbound_bridge_webhook_url_input">URL webhook (HTTPS o LAN locale)</string>
     <string name="outbound_bridge_webhooks_empty">Nessun endpoint webhook salvato.</string>
     <string name="outbound_bridge_webhooks_title">Endpoint webhook salvati</string>
@@ -407,6 +407,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Liste acquisti</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Area temporanea di Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texture locali di Build Studio</string>
