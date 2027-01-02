@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -279,16 +280,8 @@ internal fun DesktopTaskbar(
         useFrostedCapsuleChrome -> chromeElevation
         else -> 0.dp
     }
-    val controlShape = when {
-        useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
-        useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
-        else -> taskbarChrome.buttonShape
-    }
-    val quickChatShape = when {
-        useFrostedCapsuleChrome -> RoundedCornerShape(DESKTOP_FROSTED_CAPSULE_RADIUS)
-        useMacAquaFloatingDock -> LookResolver.buttonShapeFor(state.layout)
-        else -> taskbarChrome.quickChatShape
-    }
+    val controlShape = resolveDesktopTaskbarControlShape(state.look, taskbarChrome.buttonShape)
+    val quickChatShape = taskbarChrome.quickChatShape
     val porcelainOwnsFill = !useFrostedGlass &&
         !useFrostedCapsuleChrome &&
         isAquaPorcelain &&

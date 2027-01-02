@@ -603,13 +603,32 @@ class DesktopChromeComposeRobolectricPart5Test : DesktopChromeComposeRobolectric
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertIsDisplayed()
 
-        // Verify pill shape resolution for FROSTED controls
+        // Verify canonical 14.dp taskbar token shapes for LIQUID_GLASS controls
         val liquidGlassCs = buildLinkpointColorScheme(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS)
         val liquidGlassExtra = buildLinkpointExtraColors(Palettes.byKey("liquid_glass"), LayoutPacks.LIQUID_GLASS, liquidGlassCs)
         val liquidGlassLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, liquidGlassCs, liquidGlassExtra)
+        val expectedLiquidGlassShape = RoundedCornerShape(14.dp)
         assertEquals(
-            RoundedCornerShape(999.dp),
+            expectedLiquidGlassShape,
             resolveDesktopTaskbarControlShape(liquidGlassLook, RectangleShape),
+        )
+        assertTrue(
+            "Expected LIQUID_GLASS desktop_taskbar_chat_form to use $expectedLiquidGlassShape",
+            expectedLiquidGlassShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_taskbar_chat_form").fetchSemanticsNode(),
+            ),
+        )
+        assertTrue(
+            "Expected LIQUID_GLASS desktop_floater_pill_inventory_active to use $expectedLiquidGlassShape",
+            expectedLiquidGlassShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").fetchSemanticsNode(),
+            ),
+        )
+        assertTrue(
+            "Expected LIQUID_GLASS desktop_taskbar_cam_hud_toggle to use $expectedLiquidGlassShape",
+            expectedLiquidGlassShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").fetchSemanticsNode(),
+            ),
         )
 
         composeRule.onNodeWithTag("desktop_taskbar_chat_input").performTextInput("Hello Glass")
@@ -1664,5 +1683,100 @@ class DesktopChromeComposeRobolectricPart5Test : DesktopChromeComposeRobolectric
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(1, camHudClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktopTaskbar_usesCanonicalTokenRadiiForMacAquaLiquidGlassAndOrbitalControls() {
+        val cases = listOf(
+            Triple(LayoutPacks.MAC_AQUA, "aqua_pinstripe", 10.dp),
+            Triple(LayoutPacks.LIQUID_GLASS, "liquid_glass", 14.dp),
+            Triple(LayoutPacks.ORBITAL, "orbital_dark", 999.dp),
+        )
+        var caseIndex by mutableStateOf(0)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            if (btn.id == DesktopDockButtonId.INV) btn.copy(active = true) else btn
+        }
+
+        composeRule.setContent {
+            val (layout, paletteKey, _) = cases[caseIndex]
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = layout,
+                glassEffectsEnabled = true,
+            ) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = layout.navChrome,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                dockButtons = dockButtons,
+                                camHudActive = true,
+                            ),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        cases.forEachIndexed { index, (layout, _, expectedRadius) ->
+            composeRule.runOnIdle { caseIndex = index }
+            composeRule.waitForIdle()
+
+            val expectedShape = RoundedCornerShape(expectedRadius)
+            val fullPillShape = RoundedCornerShape(999.dp)
+            val controlTags = listOf(
+                "desktop_taskbar_chat_form",
+                "desktop_floater_pill_inventory_active",
+                "desktop_taskbar_cam_hud_toggle",
+                "desktop_dock_btn_inv",
+            )
+            controlTags.forEach { tag ->
+                val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+                val shapes = extractModifierShapes(node)
+                assertTrue(
+                    "${layout.key} $tag must use canonical $expectedShape, got $shapes",
+                    expectedShape in shapes,
+                )
+                if (expectedRadius != 999.dp) {
+                    assertFalse(
+                        "${layout.key} $tag must not override shape with $fullPillShape, got $shapes",
+                        fullPillShape in shapes,
+                    )
+                }
+            }
+
+            if (layout == LayoutPacks.MAC_AQUA) {
+                val expectedGelRadius = "cornerRadius=${expectedRadius.value}.dp"
+                listOf(
+                    "desktop_floater_pill_inventory_active",
+                    "desktop_taskbar_cam_hud_toggle",
+                    "desktop_dock_btn_inv",
+                ).forEach { tag ->
+                    val mods = collectModifierNamesAndStrings(
+                        composeRule.onNodeWithTag(tag).fetchSemanticsNode(),
+                    )
+                    assertTrue(
+                        "MAC_AQUA $tag must pass $expectedGelRadius to Modifier.macAquaGel, got $mods",
+                        mods.any { (name, desc) ->
+                            name == "ThemedMacAquaGelElement" && desc.contains(expectedGelRadius)
+                        },
+                    )
+                }
+            }
+        }
     }
 }

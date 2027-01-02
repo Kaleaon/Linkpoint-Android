@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -106,16 +107,46 @@ abstract class DesktopChromeComposeRobolectricTestBase {
         splitMode = splitMode,
     )
 
-    protected fun collectModifierNames(root: SemanticsNode): List<String> {
-        val result = mutableListOf<String>()
+    protected fun collectModifierNames(root: SemanticsNode): List<String> = collectModifierNamesAndStrings(root).map { it.first }
+
+    protected fun collectModifierNamesAndStrings(root: SemanticsNode): List<Pair<String, String>> {
+        val result = mutableListOf<Pair<String, String>>()
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val node = stack.removeFirst()
             node.layoutInfo.getModifierInfo().forEach { info ->
-                result += info.modifier.javaClass.simpleName
+                result += info.modifier.javaClass.simpleName to info.modifier.toString()
             }
             stack.addAll(node.children)
+        }
+        return result
+    }
+
+    protected fun extractModifierShapes(
+        root: SemanticsNode,
+        includeChildren: Boolean = false,
+    ): List<Shape> {
+        val result = mutableListOf<Shape>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                val modifier = info.modifier
+                generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .flatMap { it.declaredFields.asSequence() }
+                    .filter { field ->
+                        field.name == "shape" && Shape::class.java.isAssignableFrom(field.type)
+                    }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(modifier) as? Shape)?.let { result += it }
+                    }
+            }
+            if (includeChildren) {
+                stack.addAll(node.children)
+            }
         }
         return result
     }

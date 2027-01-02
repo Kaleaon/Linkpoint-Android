@@ -365,7 +365,7 @@ fun DesktopTaskbarWindowPill(
                     aquaGel != null -> Modifier.macAquaGel(
                         base = aquaGel.base,
                         highlight = aquaGel.highlight,
-                        cornerRadius = 999.dp,
+                        cornerRadius = look.desktopAdaptation.taskbar.buttonRadius,
                     )
 
                     else -> Modifier
@@ -628,7 +628,7 @@ fun DesktopTaskbarToggleButton(
                     aquaGel != null -> Modifier.macAquaGel(
                         base = aquaGel.base,
                         highlight = aquaGel.highlight,
-                        cornerRadius = 999.dp,
+                        cornerRadius = look.desktopAdaptation.taskbar.buttonRadius,
                     )
 
                     else -> Modifier
