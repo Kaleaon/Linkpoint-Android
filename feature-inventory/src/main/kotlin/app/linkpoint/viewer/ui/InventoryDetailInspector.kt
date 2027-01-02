@@ -17,9 +17,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,9 +84,11 @@ fun InventoryDetailInspector(
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val activeLocaleTags = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
@@ -529,32 +534,21 @@ fun InventoryDetailInspector(
                     }
                 }
                 if (isAttached) {
-                    ThemedButton(
-                        onClick = {
-                            if (canMutateOutfit) {
-                                val itemName = LocaleFormatters.isolateBidi(resolved.name.ifBlank { selectedItem.name })
-                                val pointName = host.session.resolveAttachmentPointName(resolved.id).orEmpty()
-                                val result = host.session.detachInventoryItemResult(resolved.id, pointName)
-                                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
-                                    context = ctx,
-                                    result = result,
-                                ) {
-                                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), itemName)
-                                }
-                                actionCoordinator.showOutcome(
-                                    message = outcome.message,
-                                    isError = outcome.isError,
-                                )
-                            }
+                    InventoryDetailDetachAction(
+                        host = host,
+                        ctx = ctx,
+                        itemId = resolved.id,
+                        itemDisplayName = resolved.name.ifBlank { selectedItem.name },
+                        canMutateOutfit = canMutateOutfit,
+                        rlvaEnabled = rlvaEnabled,
+                        rlvaRestrictions = rlvaRestrictions,
+                        wornAttachmentIds = wornAttachmentIds,
+                        selfAttachmentRevision = selfAttachmentRevision,
+                        activeLocaleTags = activeLocaleTags,
+                        onShowOutcome = { message, isError ->
+                            actionCoordinator.showOutcome(message = message, isError = isError)
                         },
-                        enabled = canMutateOutfit,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_inventory_action_detach"),
-                    ) {
-                        Text(stringResource(FeatureInventoryR.string.outfits_favorites_action_detach))
-                    }
+                    )
                 }
                 if (wornWearable != null) {
                     val canTakeOff = InventoryActionLogic.canTakeOffWearable(
@@ -714,5 +708,82 @@ fun InventoryDetailInspector(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InventoryDetailDetachAction(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    itemId: java.util.UUID,
+    itemDisplayName: String,
+    canMutateOutfit: Boolean,
+    rlvaEnabled: Boolean,
+    rlvaRestrictions: Any?,
+    wornAttachmentIds: Set<java.util.UUID>,
+    selfAttachmentRevision: Long,
+    activeLocaleTags: String,
+    onShowOutcome: (message: String, isError: Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val resolvedPointName = remember(itemId, wornAttachmentIds, selfAttachmentRevision) {
+        host.session.resolveAttachmentPointName(itemId).orEmpty()
+    }
+    val detachGateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = ctx,
+        canMutate = canMutateOutfit,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        detachItemId = itemId,
+        resolvedPointName = resolvedPointName,
+        hasDetachTarget = true,
+    )
+    val detachLabel = stringResource(FeatureInventoryR.string.outfits_favorites_action_detach)
+    val detachContentDescription = detachGateState.detachBlockReason?.let { reason -> "$detachLabel ($reason)" }
+    ThemedButton(
+        onClick = {
+            if (detachGateState.canDetach) {
+                val itemName = LocaleFormatters.isolateBidi(itemDisplayName)
+                val pointName = host.session.resolveAttachmentPointName(itemId).orEmpty()
+                val result = host.session.detachInventoryItemResult(itemId, pointName)
+                val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                    context = ctx,
+                    result = result,
+                ) {
+                    ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), itemName)
+                }
+                onShowOutcome(outcome.message, outcome.isError)
+            }
+        },
+        enabled = detachGateState.canDetach,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .let { mod ->
+                if (detachContentDescription != null) {
+                    mod.semantics { contentDescription = detachContentDescription }
+                } else {
+                    mod
+                }
+            }
+            .testTag("detail_inventory_action_detach"),
+    ) {
+        Text(detachLabel)
+    }
+    if (detachGateState.detachBlockReason != null) {
+        Text(
+            text = detachGateState.detachBlockReason,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.error,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("detail_inventory_detach_lock_reason"),
+        )
     }
 }

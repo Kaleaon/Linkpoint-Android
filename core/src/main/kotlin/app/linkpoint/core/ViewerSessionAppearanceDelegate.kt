@@ -96,6 +96,10 @@ internal class ViewerSessionAppearanceDelegate(
         item: InventoryItem,
         rawPointName: String,
     ): SessionNoticeReason? = with(session) { queryRlvaDetachBlockReasonInternal(item, rawPointName) }
+    override fun queryRlvaDetachObjectBlockReason(
+        localId: Long,
+        rawPointName: String,
+    ): SessionNoticeReason? = with(session) { queryRlvaDetachObjectBlockReasonInternal(localId, rawPointName) }
     override fun queryRlvaAttachInventoryItemBlockReason(
         item: InventoryItem,
         attachmentPt: Int,

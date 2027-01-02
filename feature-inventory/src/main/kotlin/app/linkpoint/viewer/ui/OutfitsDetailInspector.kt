@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,7 +39,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -56,7 +57,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -492,6 +492,8 @@ private fun OutfitsWornDetailContent(
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val attachmentFallbackLabel = stringResource(FeatureInventoryR.string.settings_outfits_appearance_attachment)
@@ -668,11 +670,27 @@ private fun OutfitsWornDetailContent(
                         ownerLocalId = meObj?.localId,
                     )
                 }
+                val gateState = rememberWornAttachmentRlvaGateState(
+                    session = host.session,
+                    context = ctx,
+                    canMutate = canMutateOutfit,
+                    rlvaEnabled = rlvaEnabled,
+                    rlvaRestrictions = rlvaRestrictions,
+                    wornAttachmentIds = wornAttachmentIds,
+                    selfAttachmentRevision = selfAttachmentRevision,
+                    activeLocaleTags = activeLocaleTags,
+                    liveLocalId = liveLocalId,
+                    detachItemId = selectedAttachment.detachItemId,
+                    isTemporary = selectedAttachment.isTemporary,
+                    resolvedPointName = resolvedPointName,
+                    hasDetachTarget = selectedAttachment.detachItemId != null || liveLocalId != null || selectedAttachment.localId != null,
+                )
                 ThemedCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("detail_outfit_worn_attachment"),
                 ) {
+                    val cardCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -695,10 +713,30 @@ private fun OutfitsWornDetailContent(
                             label = stringResource(FeatureInventoryR.string.settings_outfits_appearance_attachment),
                             value = resolvedSlotLabel,
                         )
+                        if (gateState.detachBlockReason != null) {
+                            Text(
+                                text = gateState.detachBlockReason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cardCs.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("detail_worn_detach_lock_reason"),
+                            )
+                        }
+                        if (liveLocalId != null && gateState.touchBlockReason != null && gateState.touchBlockReason != gateState.detachBlockReason) {
+                            Text(
+                                text = gateState.touchBlockReason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cardCs.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("detail_worn_touch_lock_reason"),
+                            )
+                        }
                     }
                 }
                 val performDetach: () -> Unit = {
-                    if (canMutateOutfit) {
+                    if (gateState.canDetach) {
                         val detachId = selectedAttachment.detachItemId
                         val res = when {
                             selectedAttachment.isTemporary && liveLocalId != null ->
@@ -731,45 +769,37 @@ private fun OutfitsWornDetailContent(
                         onClick = { host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name) },
                     )
                 }
+                val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
+                val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach"))
+                val touchContentDescription = gateState.touchBlockReason?.let { reason -> "$touchLabel ($reason)" }
+                val detachContentDescription = gateState.detachBlockReason?.let { reason -> "$detachLabel ($reason)" }
                 if (liveLocalId != null) {
                     OutfitsInspectorActionRow(
-                        primaryLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch),
+                        primaryLabel = touchLabel,
                         primaryTestTag = "detail_worn_action_touch",
-                        primaryEnabled = canMutateOutfit,
+                        primaryEnabled = gateState.canTouch,
+                        primaryContentDescription = touchContentDescription,
                         onPrimaryClick = {
-                            if (!canMutateOutfit) return@OutfitsInspectorActionRow
-                            val touched = try {
-                                host.session.touchObject(
-                                    localId = liveLocalId,
-                                    faceIndex = 0,
-                                    position = Vec3.ZERO,
-                                    uv = Vec3.ZERO,
-                                    st = Vec3.ZERO,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                false
-                            }
+                            if (!gateState.canTouch) return@OutfitsInspectorActionRow
+                            val outcome = executeWornAttachmentTouch(
+                                session = host.session,
+                                context = ctx,
+                                attachmentName = selectedAttachment.name,
+                                localId = liveLocalId,
+                            )
                             actionCoordinator.showOutcome(
-                                ctx.getString(
-                                    if (touched) {
-                                        FeatureInventoryR.string.outfits_worn_attachment_touched
-                                    } else {
-                                        FeatureInventoryR.string.outfits_worn_attachment_touch_failed
-                                    },
-                                    selectedAttachment.name,
-                                ),
-                                isError = !touched,
+                                outcome.text,
+                                isError = outcome.isError,
                             )
                         },
                         overflowActions = listOfNotNull(
                             revealAction,
                             OutfitsInspectorOverflowAction(
-                                label = stringResource(ViewerResourceBridge.stringResByName("social_info_detach")),
+                                label = detachLabel,
                                 testTag = "detail_worn_action_detach",
-                                enabled = canMutateOutfit,
+                                enabled = gateState.canDetach,
                                 isDestructive = true,
+                                contentDescription = detachContentDescription,
                                 onClick = performDetach,
                             ),
                         ),
@@ -778,9 +808,10 @@ private fun OutfitsWornDetailContent(
                     )
                 } else {
                     OutfitsInspectorActionRow(
-                        primaryLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach")),
+                        primaryLabel = detachLabel,
                         primaryTestTag = "detail_worn_action_detach",
-                        primaryEnabled = canMutateOutfit,
+                        primaryEnabled = gateState.canDetach,
+                        primaryContentDescription = detachContentDescription,
                         onPrimaryClick = performDetach,
                         overflowActions = listOfNotNull(revealAction),
                         overflowButtonTestTag = "detail_worn_action_overflow",
@@ -1391,6 +1422,7 @@ private data class OutfitsInspectorOverflowAction(
     val testTag: String,
     val enabled: Boolean = true,
     val isDestructive: Boolean = false,
+    val contentDescription: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -1403,6 +1435,7 @@ private fun OutfitsInspectorActionRow(
     overflowActions: List<OutfitsInspectorOverflowAction>,
     overflowButtonTestTag: String,
     overflowMenuTestTag: String,
+    primaryContentDescription: String? = null,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -1417,6 +1450,13 @@ private fun OutfitsInspectorActionRow(
             variant = ThemedButtonVariant.PRIMARY,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .let { mod ->
+                    if (primaryContentDescription != null) {
+                        mod.semantics { contentDescription = primaryContentDescription }
+                    } else {
+                        mod
+                    }
+                }
                 .testTag(primaryTestTag),
         ) {
             Text(primaryLabel)
@@ -1453,7 +1493,16 @@ private fun OutfitsInspectorActionRow(
                                 overflowExpanded = false
                                 action.onClick()
                             },
-                            modifier = Modifier.testTag(action.testTag),
+                            modifier = Modifier
+                                .let { mod ->
+                                    val cd = action.contentDescription
+                                    if (cd != null) {
+                                        mod.semantics { contentDescription = cd }
+                                    } else {
+                                        mod
+                                    }
+                                }
+                                .testTag(action.testTag),
                         )
                     }
                 }

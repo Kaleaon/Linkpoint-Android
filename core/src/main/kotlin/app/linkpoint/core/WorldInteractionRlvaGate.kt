@@ -125,38 +125,51 @@ internal class WorldInteractionRlvaGate(
     }
 
     /**
+     * Evaluate touch eligibility, emit the corresponding localized [ViewerNotice.Error] if blocked,
+     * and return a typed [Decision].
+     */
+    fun checkTouchAllowedDecision(
+        localId: Long,
+        position: Vec3,
+    ): Decision {
+        val reach = queryTouchReach(localId, position)
+        if (reach.allowed) return Decision.Allowed
+        val typedReason = touchBlockNoticeReason(reach) ?: SessionNoticeReason.RlvaTouchRestricted
+        val message = when (typedReason) {
+            is SessionNoticeReason.RlvaTouchDistanceExceeded ->
+                "Object is too far to touch (RLVa limit: %.1f m)".format(typedReason.maxMeters)
+
+            SessionNoticeReason.RlvaInteractRestricted -> INTERACT_RESTRICTED_MESSAGE
+
+            else -> TOUCH_RESTRICTED_MESSAGE
+        }
+        emitNotice(ViewerNotice.Error(message, typedReason = typedReason))
+        return Decision.Blocked(reason = message, typedReason = typedReason)
+    }
+
+    /**
      * Evaluate touch eligibility and emit the corresponding localized [ViewerNotice.Error] if blocked.
      */
     fun checkTouchAllowed(
         localId: Long,
         position: Vec3,
-    ): Boolean {
-        val reach = queryTouchReach(localId, position)
-        if (reach.allowed) return true
-        when (reach.blockReason) {
-            RlvaTouchBlockReason.DISTANCE_EXCEEDED -> {
-                val maxTouch = reach.maxDistanceMeters ?: 0f
-                emitNotice(
-                    ViewerNotice.Error(
-                        "Object is too far to touch (RLVa limit: %.1f m)".format(maxTouch),
-                        typedReason = SessionNoticeReason.RlvaTouchDistanceExceeded(maxTouch),
-                    ),
-                )
-            }
+    ): Boolean = checkTouchAllowedDecision(localId, position).isAllowed
+
+    fun touchBlockNoticeReason(reach: ViewerSession.RlvaTouchReach): SessionNoticeReason? {
+        if (reach.allowed) return null
+        return when (reach.blockReason) {
+            RlvaTouchBlockReason.DISTANCE_EXCEEDED ->
+                SessionNoticeReason.RlvaTouchDistanceExceeded(reach.maxDistanceMeters ?: 0f)
 
             RlvaTouchBlockReason.MISSING_POSITION,
             RlvaTouchBlockReason.TOUCH_RESTRICTED,
             RlvaTouchBlockReason.NONE,
-            -> {
-                emitNotice(
-                    ViewerNotice.Error(
-                        TOUCH_RESTRICTED_MESSAGE,
-                        typedReason = SessionNoticeReason.RlvaTouchRestricted,
-                    ),
-                )
+            -> if (!rlva.canInteract()) {
+                SessionNoticeReason.RlvaInteractRestricted
+            } else {
+                SessionNoticeReason.RlvaTouchRestricted
             }
         }
-        return false
     }
 
     /**
@@ -390,20 +403,7 @@ internal class WorldInteractionRlvaGate(
     }
 
     private fun touchReachToClickActionDecision(reach: ViewerSession.RlvaTouchReach): RlvaClickActionDecision {
-        if (reach.allowed) return RlvaClickActionDecision.ALLOWED
-        val reason = when (reach.blockReason) {
-            RlvaTouchBlockReason.DISTANCE_EXCEEDED ->
-                SessionNoticeReason.RlvaTouchDistanceExceeded(reach.maxDistanceMeters ?: 0f)
-
-            RlvaTouchBlockReason.MISSING_POSITION,
-            RlvaTouchBlockReason.TOUCH_RESTRICTED,
-            RlvaTouchBlockReason.NONE,
-            -> if (!rlva.canInteract()) {
-                SessionNoticeReason.RlvaInteractRestricted
-            } else {
-                SessionNoticeReason.RlvaTouchRestricted
-            }
-        }
+        val reason = touchBlockNoticeReason(reach) ?: return RlvaClickActionDecision.ALLOWED
         return RlvaClickActionDecision(allowed = false, typedReason = reason)
     }
 

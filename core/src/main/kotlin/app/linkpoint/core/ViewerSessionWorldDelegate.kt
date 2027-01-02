@@ -630,6 +630,15 @@ internal class ViewerSessionWorldDelegate(
         normal: Vec3,
         binormal: Vec3,
     ): Boolean = with(session) { touchObjectImpl(localId, faceIndex, position, uv, st, normal, binormal) }
+    override fun touchObjectResult(
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3,
+        binormal: Vec3,
+    ): SessionActionResult = with(session) { touchObjectResultImpl(localId, faceIndex, position, uv, st, normal, binormal) }
     override fun requestAgentName(id: UUID) = with(session) { requestAgentNameImpl(id) }
     override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) = with(session) { requestObjectPropertiesImpl(localId, fullId, force) }
     override fun objectPropertiesFor(localId: Long, fullId: UUID?): ObjectPropertiesInfo? = with(session) { objectPropertiesForImpl(localId, fullId) }

@@ -194,6 +194,17 @@ interface ViewerSessionAppearanceApi {
     ): SessionNoticeReason?
 
     /**
+     * Read-only RLVa check for whether detaching a scene attachment identified by [localId]
+     * (including temporary or scene-only attachments without an inventory item ID) is blocked,
+     * returning the typed [SessionNoticeReason] or `null` if permitted. Performs no network
+     * round-trips and returns `null` immediately when RLVa is disabled.
+     */
+    fun queryRlvaDetachObjectBlockReason(
+        localId: Long,
+        rawPointName: String = "",
+    ): SessionNoticeReason?
+
+    /**
      * Read-only RLVa check for whether attaching (or replacing when [add] is `false`) inventory
      * [item] at logical [attachmentPt] (`0` = default point, `1..127` = explicit point; any
      * wire-level `0x80` bit is ignored) is blocked, returning the typed [SessionNoticeReason] or

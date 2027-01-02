@@ -794,56 +794,19 @@ fun BomLayerManagerTab(
                 }
             } else {
                 items(attachmentSummaries, key = { it.key }) { att ->
-                    AttachmentSummaryRow(
-                        summary = att,
-                        detachEnabled = canMutateOutfit,
-                        onDetach = {
-                            val detachId = att.detachItemId
-                            val localId = att.localId
-                            if (detachId == null && localId == null) return@AttachmentSummaryRow
-                            val canonicalPointName = if (att.attachmentPoint > 0) {
-                                AttachmentPoints.ALL
-                                    .firstOrNull { it.first == att.attachmentPoint }
-                                    ?.second
-                                    ?.lowercase(Locale.ROOT)
-                                    .orEmpty()
-                            } else {
-                                ""
-                            }
-                            val result = runCatching {
-                                when {
-                                    att.isTemporary && localId != null -> {
-                                        host.session.detachWornObjectResult(localId, canonicalPointName)
-                                    }
-
-                                    detachId != null -> {
-                                        val pointName = canonicalPointName.ifEmpty {
-                                            host.session.resolveAttachmentPointName(detachId).orEmpty()
-                                        }
-                                        host.session.detachInventoryItemResult(detachId, pointName)
-                                    }
-
-                                    localId != null -> {
-                                        host.session.detachWornObjectResult(localId, canonicalPointName)
-                                    }
-
-                                    else -> {
-                                        return@AttachmentSummaryRow
-                                    }
-                                }
-                            }.getOrElse {
-                                if (it is CancellationException) throw it
-                                OutfitActionResult.Failed(
-                                    it.toUserFacingError(
-                                        context,
-                                        fallbackMessage = context.getString(FeatureInventoryR.string.bom_layer_error_detach, att.name),
-                                    ),
-                                )
-                            }
-                            statusIsError = !result.isSuccess
-                            status = InventoryActionLogic.formatOutfitActionResult(context, result) {
-                                context.getString(FeatureInventoryR.string.bom_layer_status_detached, att.name)
-                            }
+                    BomAttachmentSummaryItem(
+                        host = host,
+                        context = context,
+                        att = att,
+                        canMutateOutfit = canMutateOutfit,
+                        rlvaEnabled = rlvaEnabled,
+                        rlvaRestrictions = rlvaRestrictions,
+                        wornAttachmentIds = wornAttachmentIds,
+                        selfAttachmentRevision = selfAttachmentRevision,
+                        activeLocaleTags = activeLocaleTags,
+                        onStatus = { message, isError ->
+                            statusIsError = isError
+                            status = message
                         },
                     )
                 }
@@ -1091,4 +1054,91 @@ private fun BomLayerManagerTwoPaneContainer(
             }
         }
     }
+}
+
+@Composable
+private fun BomAttachmentSummaryItem(
+    host: ViewerHost,
+    context: android.content.Context,
+    att: WornAttachmentSummary,
+    canMutateOutfit: Boolean,
+    rlvaEnabled: Boolean,
+    rlvaRestrictions: Any?,
+    wornAttachmentIds: Set<java.util.UUID>,
+    selfAttachmentRevision: Long,
+    activeLocaleTags: String,
+    onStatus: (message: String, isError: Boolean) -> Unit,
+) {
+    val canonicalPointName = remember(att.attachmentPoint) {
+        if (att.attachmentPoint > 0) {
+            AttachmentPoints.ALL
+                .firstOrNull { it.first == att.attachmentPoint }
+                ?.second
+                ?.lowercase(Locale.ROOT)
+                .orEmpty()
+        } else {
+            ""
+        }
+    }
+    val gateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = context,
+        canMutate = canMutateOutfit,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        liveLocalId = att.localId,
+        detachItemId = att.detachItemId,
+        isTemporary = att.isTemporary,
+        resolvedPointName = canonicalPointName,
+        hasDetachTarget = att.detachItemId != null || att.localId != null,
+    )
+    AttachmentSummaryRow(
+        summary = att,
+        detachEnabled = gateState.canDetach,
+        detachBlockReason = gateState.detachBlockReason,
+        onDetach = {
+            val detachId = att.detachItemId
+            val localId = att.localId
+            if (detachId == null && localId == null) return@AttachmentSummaryRow
+            val result = runCatching {
+                when {
+                    att.isTemporary && localId != null -> {
+                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                    }
+
+                    detachId != null -> {
+                        val pointName = canonicalPointName.ifEmpty {
+                            host.session.resolveAttachmentPointName(detachId).orEmpty()
+                        }
+                        host.session.detachInventoryItemResult(detachId, pointName)
+                    }
+
+                    localId != null -> {
+                        host.session.detachWornObjectResult(localId, canonicalPointName)
+                    }
+
+                    else -> {
+                        return@AttachmentSummaryRow
+                    }
+                }
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                OutfitActionResult.Failed(
+                    it.toUserFacingError(
+                        context,
+                        fallbackMessage = context.getString(FeatureInventoryR.string.bom_layer_error_detach, att.name),
+                    ),
+                )
+            }
+            onStatus(
+                InventoryActionLogic.formatOutfitActionResult(context, result) {
+                    context.getString(FeatureInventoryR.string.bom_layer_status_detached, att.name)
+                },
+                !result.isSuccess,
+            )
+        },
+    )
 }

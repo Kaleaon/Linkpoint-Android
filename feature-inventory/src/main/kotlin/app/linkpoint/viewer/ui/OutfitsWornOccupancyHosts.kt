@@ -84,10 +84,36 @@ fun OutfitsWornSlotsContent(
     onOpenAttachPickerForFreeSlot: (InventoryItem) -> Unit,
     onInspectAttachmentKey: (String) -> Unit,
     onStatus: (OutfitStatusMessage) -> Unit,
+    rlvaEnabled: Boolean = false,
+    rlvaRestrictions: Any? = null,
+    wornAttachmentIds: Set<UUID> = emptySet(),
+    selfAttachmentRevision: Long = 0L,
+    activeLocaleTags: String = "",
 ) {
+    val detachBlockReasonForItem = remember(
+        host.session,
+        ctx,
+        rlvaEnabled,
+        rlvaRestrictions,
+        wornAttachmentIds,
+        selfAttachmentRevision,
+        activeLocaleTags,
+    ) {
+        { entry: app.linkpoint.core.model.OccupiedAttachmentEntry, pointName: String ->
+            resolveWornAttachmentDetachBlockReason(
+                session = host.session,
+                rlvaEnabled = rlvaEnabled,
+                detachItemId = if (entry.isTemporary) null else entry.itemId,
+                liveLocalId = entry.localId,
+                isTemporary = entry.isTemporary,
+                resolvedPointName = pointName,
+            )?.formatLocalized(ctx)
+        }
+    }
     AttachmentSlotsOccupancySection(
         snapshot = occupancySnapshot,
         canMutate = canMutate,
+        detachBlockReasonForItem = detachBlockReasonForItem,
         onMoveItemToFreeSlot = { entry ->
             if (entry.isTemporary) return@AttachmentSlotsOccupancySection
             val invItem = host.session.inventory.value.findItem(entry.itemId)
