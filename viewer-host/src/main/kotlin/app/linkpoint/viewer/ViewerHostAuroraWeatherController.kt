@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.BudgetTier
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -483,12 +484,16 @@ class ViewerHostAuroraWeatherController(
             batterySaverEnabled = host.batterySaverEnabled.value,
             telemetry = telemetry,
         )
+        val stats = host.latestWorldStats.value
+        val rawGovernorTier = stats.thermalGovernor?.budgetTier ?: stats.budgetTier
+        val governorConserveActive = rawGovernorTier?.trim()?.equals(BudgetTier.CONSERVE.name, ignoreCase = true) == true
         return resolvePostFxBlockReason(
             renderBackendStatus = host.renderBackendStatus.value,
             deviceTier = host.deviceTier,
             effectiveBatterySaver = effectiveBatterySaver,
             thermalProtectionActive = telemetry.powerState.isThermalProtectionActive,
             thermalPreThrottle = telemetry.powerState.isThermalPreThrottle,
+            governorConserveActive = governorConserveActive,
         )
     }
 

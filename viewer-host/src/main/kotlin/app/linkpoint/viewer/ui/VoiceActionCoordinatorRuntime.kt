@@ -252,4 +252,6 @@ fun formatVoiceFailure(
     is VoiceFailure.MissingVoiceEngine -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_MISSING_ENGINE))
 
     is VoiceFailure.ListenOnlyFallback -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_LISTEN_ONLY_FALLBACK))
+
+    is VoiceFailure.RlvaRestricted -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.VOICE_ERROR_RLVA_RESTRICTED))
 }.ifBlank { fallbackMessage }

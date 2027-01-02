@@ -3242,7 +3242,8 @@ class ThemeAndLayoutTest {
                         val chrome = resolved.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
                         val stateTag = "$tag active=$isActive shaded=$isShaded"
                         assertTrue("$stateTag isWinampClassicChrome", chrome.isWinampClassicChrome)
-                        assertFalse("$stateTag isBevelFrame", chrome.isBevelFrame)
+                        assertTrue("$stateTag isBevelFrame", chrome.isBevelFrame)
+                        assertEquals("$stateTag elevation", 0.dp, chrome.elevation)
                         assertEquals("$stateTag headerStyle", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
                         assertEquals("$stateTag titleBarHeight", 28.dp, chrome.titleBarHeight)
                         assertEquals("$stateTag panelRadius", 2.dp, chrome.panelRadius)
