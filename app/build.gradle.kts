@@ -567,7 +567,7 @@ android {
         }
     }
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx6g) daemons. On <= 10 GiB
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
     // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
     // worker fork on memory-constrained hosts (evaluated at execution time so
@@ -1084,6 +1084,10 @@ val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
+val generatedLayoutPackShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/layouts",
+    )
 val generatedMotionTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalMotionTokens.kt",
@@ -1104,6 +1108,10 @@ val generatedWearTokensKt =
     isolated.rootProject.projectDirectory.file(
         "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
     )
+val generatedWearPaletteShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes",
+    )
 val generatedDensityAndBevelTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalDensityAndBevelTokens.kt",
@@ -1119,11 +1127,13 @@ val generateDesignTokens =
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            layoutPackShardsOutputDir.set(generatedLayoutPackShardsDir)
             motionTokensOutputFile.set(generatedMotionTokensKt)
             palettesOutputFile.set(generatedPalettesKt)
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
             wearTokensOutputFile.set(generatedWearTokensKt)
+            wearPaletteShardsOutputDir.set(generatedWearPaletteShardsDir)
             densityAndBevelOutputFile.set(generatedDensityAndBevelTokensKt)
         }
     } else {
@@ -1146,11 +1156,13 @@ val verifyDesignTokensParity =
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             declutterContractsFile.set(declutterContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
+            layoutPackShardsDir.set(generatedLayoutPackShardsDir)
             motionTokensFile.set(generatedMotionTokensKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)
             wearTokensFile.set(generatedWearTokensKt)
+            wearPaletteShardsDir.set(generatedWearPaletteShardsDir)
             densityAndBevelTokensFile.set(generatedDensityAndBevelTokensKt)
             upstreamDesignRepoDir.set(
                 providers
@@ -1215,6 +1227,7 @@ if (!isImportBuild) {
             "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        skinContractsV2File.set(skinContractsV2Snapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)

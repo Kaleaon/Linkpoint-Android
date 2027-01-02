@@ -10,7 +10,6 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
 import kotlin.math.roundToInt
 
 internal fun GlesWorldRenderer.effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
@@ -43,10 +42,8 @@ internal fun GlesWorldRenderer.isPbrEnabledForObject(o: SimObject): Boolean {
     }
 }
 
-internal fun GlesWorldRenderer.isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = shouldAllowStereoPreviewForRenderer(
-    stereoPreviewEnabled = stereoPreviewEnabled,
+internal fun GlesWorldRenderer.isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = evaluateEffectiveStereoPreviewActive(
     viewportWidth = width,
-    deviceTier = deviceTier,
     effectiveBatterySaver = effectiveBatterySaver,
     appliedThermalTier = appliedThermalTier,
     powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,

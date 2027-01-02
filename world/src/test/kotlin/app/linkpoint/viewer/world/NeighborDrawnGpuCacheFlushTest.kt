@@ -246,6 +246,7 @@ class NeighborDrawnGpuCacheFlushTest {
             ),
         )
         setField(renderer, "arrayGhostOverlayRenderer", FilamentArrayGhostOverlayRenderer())
+        setField(renderer, "sitTargetGhostOverlayRenderer", FilamentSitTargetGhostOverlayRenderer())
         setField(renderer, "parcelHighlightOverlayRenderer", FilamentParcelHighlightOverlayRenderer(session))
         setField(renderer, "cubemapGgxPrefilterPass", CubemapGgxPrefilterPass(engine = engine, materialProvider = { null }))
         setField(renderer, "avatarSilhouetteOverlays", HashMap<Long, Any>())

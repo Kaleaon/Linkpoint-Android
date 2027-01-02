@@ -53,6 +53,9 @@ val isImportBuild =
     providers.gradleProperty("linkpoint.importBuild").orNull?.toBoolean() == true ||
         !hasLocalTestSuites
 include(":wear-contract")
+if (!isImportBuild && file("test-support/build.gradle.kts").isFile) {
+    include(":test-support")
+}
 include(":core")
 if (!isImportBuild && file("mockgrid/build.gradle.kts").isFile) {
     include(":mockgrid")

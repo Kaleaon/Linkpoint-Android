@@ -6,14 +6,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -22,6 +28,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -43,6 +51,35 @@ internal fun LoginStartupOverlay(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
+    val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val windowClass = currentLinkpointWindowClass()
+    val density = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = if (windowContainerSize.width > 0) {
+        with(density) { windowContainerSize.width.toDp() }
+    } else {
+        windowClass.widthDp.dp
+    }
+    val windowHeightDp = if (windowContainerSize.height > 0) {
+        with(density) { windowContainerSize.height.toDp() }
+    } else {
+        windowClass.heightDp.dp
+    }
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+        viewportWidthDp = windowWidthDp,
+        posture = windowClass.posture,
+    )
+    val renderedNavChromeMode = resolveShellNavChromeState(
+        navChrome = pack.navChrome,
+        windowClass = windowClass,
+        windowWidthDp = windowWidthDp,
+        windowHeightDp = windowHeightDp,
+        desktopFloatersEnabled = desktopFloatersEnabled,
+        keypadActive = keypadActive,
+        hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+    ).renderedNavChromeMode
+    val snackbarHostState = remember { SnackbarHostState() }
     val headerStyle = LookResolver.resolveScreenHeaderStyle(
         layout = pack,
         colorScheme = cs,
@@ -78,7 +115,11 @@ internal fun LoginStartupOverlay(
         StartupOverlay.OFFLINE_HUB, StartupOverlay.OFFLINE_BUILD_STUDIO -> stringResource(R.string.shell_login_overlay_offline_hub)
         StartupOverlay.NONE -> ""
     }
-    CompositionLocalProvider(LocalDockedToolDismissGuardRegistrar provides registerDismissGuard) {
+    CompositionLocalProvider(
+        LocalDockedToolDismissGuardRegistrar provides registerDismissGuard,
+        LocalRenderedNavChromeMode provides renderedNavChromeMode,
+        LocalSnackbarHostState provides snackbarHostState,
+    ) {
         PredictiveBackContentHost(
             enabled = true,
             onBack = navigateStartupOverlayBack,
@@ -165,6 +206,11 @@ internal fun LoginStartupOverlay(
                         StartupOverlay.NONE -> Unit
                     }
                 }
+                LinkpointSnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    windowInsets = safeSnackbarInsets(),
+                )
             }
         }
     }

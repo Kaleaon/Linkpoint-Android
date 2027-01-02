@@ -36,8 +36,8 @@ if (!isImportBuild) {
 }
 
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
-val hasCoreTestFixtures =
-    isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasTestSupport =
+    isolated.rootProject.projectDirectory.file("test-support/build.gradle.kts").asFile.isFile
 val hasComposeTestSupport =
     !isImportBuild && isolated.rootProject.projectDirectory.file("compose-test-support/build.gradle.kts").asFile.isFile
 
@@ -278,8 +278,8 @@ dependencies {
     implementation(libs.wear.complications.data.source.ktx)
 
     if (hasWearUnitTestSources) {
-        if (hasCoreTestFixtures) {
-            testImplementation(testFixtures(project(":core")))
+        if (hasTestSupport) {
+            testImplementation(project(":test-support"))
         }
         if (hasComposeTestSupport) {
             testImplementation(project(":compose-test-support"))

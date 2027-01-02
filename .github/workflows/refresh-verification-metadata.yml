@@ -176,6 +176,7 @@ jobs:
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
             :wear-contract:compileTestKotlin \
+            :test-support:compileTestKotlin \
             :core:compileTestKotlin \
             :core:compileSettingsTestKotlin \
             :core:compileBenchmarkTestKotlin \
@@ -266,6 +267,7 @@ jobs:
             :build-logic:compileKotlin \
             :build-logic:compileTestKotlin \
             :wear-contract:compileTestKotlin \
+            :test-support:compileTestKotlin \
             :core:compileTestKotlin \
             :core:settingsTest \
             :core:compileBenchmarkTestKotlin \
