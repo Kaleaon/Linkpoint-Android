@@ -329,17 +329,17 @@ class LiquidGlassDrawCache {
             )
         },
     ): Color {
-        if (explicitBorderColor != null) return explicitBorderColor
+        val targetBorderColor = explicitBorderColor ?: outlineVariant
         if (!hasCachedBorderContrast ||
-            cachedOutlineVariant != outlineVariant ||
+            cachedOutlineVariant != targetBorderColor ||
             cachedSurfaceContainerHigh != surfaceContainerHigh ||
             cachedBorderMinChromeContrast != minChromeContrast
         ) {
             cachedContrastBorderColor = computeContrast(
-                outlineVariant,
+                targetBorderColor,
                 surfaceContainerHigh.copy(alpha = 1f),
             )
-            cachedOutlineVariant = outlineVariant
+            cachedOutlineVariant = targetBorderColor
             cachedSurfaceContainerHigh = surfaceContainerHigh
             cachedBorderMinChromeContrast = minChromeContrast
             hasCachedBorderContrast = true

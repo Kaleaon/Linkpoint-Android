@@ -293,16 +293,58 @@ class LiquidGlassShaderContractTest {
         assertEquals(first, second)
         assertEquals("Contrast calculation must be cached across repeated draws", 1, contrastCalls)
 
-        // Explicit borderColor bypasses contrast computation without clobbering cache
-        val explicit = Color(0.2f, 0.8f, 0.9f, 1f)
+        // Low-contrast explicit borderColor is clamped to >= 3.0:1 and cached across steady-state draws
+        val lowContrastExplicit = Color(0.14f, 0.16f, 0.20f, 1f)
         val explicitResult = cache.resolvedBorderColor(
-            explicitBorderColor = explicit,
+            explicitBorderColor = lowContrastExplicit,
             outlineVariant = outlineA,
             surfaceContainerHigh = surfaceA,
             computeContrast = compute,
         )
-        assertEquals(explicit, explicitResult)
-        assertEquals(1, contrastCalls)
+        val explicitResultCached = cache.resolvedBorderColor(
+            explicitBorderColor = lowContrastExplicit,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        assertEquals(explicitResult, explicitResultCached)
+        assertEquals("Clamped explicit border must be cached across repeated draws", 2, contrastCalls)
+        assertTrue(
+            "Explicit low-contrast border must be clamped to >= 3.0:1 against surfaceContainerHigh",
+            ColorContrast.contrastRatio(explicitResult, surfaceA.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        // Changing explicitBorderColor invalidates cached contrast
+        val differentExplicit = Color(0.18f, 0.20f, 0.24f, 1f)
+        val afterExplicitChange = cache.resolvedBorderColor(
+            explicitBorderColor = differentExplicit,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            computeContrast = compute,
+        )
+        assertEquals(3, contrastCalls)
+        assertTrue(
+            "Changed explicit border must satisfy WCAG AA chrome ratio",
+            ColorContrast.contrastRatio(afterExplicitChange, surfaceA.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+        )
+
+        // Changing minChromeContrast invalidates cached contrast
+        val highContrastFloor = ColorContrast.chromeFloor(highContrast = true)
+        val afterFloorChange = cache.resolvedBorderColor(
+            explicitBorderColor = differentExplicit,
+            outlineVariant = outlineA,
+            surfaceContainerHigh = surfaceA,
+            minChromeContrast = highContrastFloor,
+            computeContrast = { fg, bg ->
+                contrastCalls += 1
+                ColorContrast.ensureMinContrast(fg = fg, bg = bg, minRatio = highContrastFloor)
+            },
+        )
+        assertEquals(4, contrastCalls)
+        assertTrue(
+            "Changed minChromeContrast must clamp explicit border to >= 4.5:1",
+            ColorContrast.contrastRatio(afterFloorChange, surfaceA.copy(alpha = 1f)) >= highContrastFloor,
+        )
 
         // Changing outlineVariant invalidates cached contrast
         val afterOutlineChange = cache.resolvedBorderColor(
@@ -311,7 +353,7 @@ class LiquidGlassShaderContractTest {
             surfaceContainerHigh = surfaceA,
             computeContrast = compute,
         )
-        assertEquals(2, contrastCalls)
+        assertEquals(5, contrastCalls)
         assertTrue(
             "Cached contrast result must satisfy WCAG AA chrome ratio",
             ColorContrast.contrastRatio(afterOutlineChange, surfaceA.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
@@ -324,7 +366,7 @@ class LiquidGlassShaderContractTest {
             surfaceContainerHigh = surfaceB,
             computeContrast = compute,
         )
-        assertEquals(3, contrastCalls)
+        assertEquals(6, contrastCalls)
         assertTrue(
             "Cached contrast result after surface change must satisfy WCAG AA chrome ratio",
             ColorContrast.contrastRatio(afterSurfaceChange, surfaceB.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
