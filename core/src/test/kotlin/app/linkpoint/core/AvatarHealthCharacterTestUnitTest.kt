@@ -17,6 +17,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.Instant
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 class AvatarHealthCharacterTestUnitTest {
@@ -578,5 +581,36 @@ class AvatarHealthCharacterTestUnitTest {
             AvatarHealthOutcome.CharacterTestStarterFolderMissing(CharacterTestGender.FEMALE),
             result.outcome,
         )
+    }
+
+    @Test
+    fun defaultCharacterTestBackupNameFormatsFixedTimestampsAcrossTimezones() {
+        val originalTimeZone = TimeZone.getDefault()
+        val originalLocale = Locale.getDefault()
+        val epochMs = Instant.parse("2026-12-30T14:05:30Z").toEpochMilli()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            Locale.setDefault(Locale.US)
+            assertEquals(
+                "Character Test Backup 2026-12-30 14:05",
+                AvatarHealthCoordinator.defaultCharacterTestBackupName(epochMs),
+            )
+
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            assertEquals(
+                "Character Test Backup 2026-12-30 06:05",
+                AvatarHealthCoordinator.defaultCharacterTestBackupName(epochMs),
+            )
+
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+            Locale.setDefault(Locale.forLanguageTag("ar"))
+            assertEquals(
+                "Character Test Backup 2026-12-30 23:05",
+                AvatarHealthCoordinator.defaultCharacterTestBackupName(epochMs),
+            )
+        } finally {
+            TimeZone.setDefault(originalTimeZone)
+            Locale.setDefault(originalLocale)
+        }
     }
 }

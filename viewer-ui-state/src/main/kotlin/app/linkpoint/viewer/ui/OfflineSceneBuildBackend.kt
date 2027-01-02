@@ -47,6 +47,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 import kotlin.random.Random
 
@@ -1267,10 +1269,42 @@ class OfflineSceneBuildBackend(
             state.setTaskAssetTextInternal(assetId, source)
         }
         return if (committed) {
-            ParticleScriptDeployResult(success = true)
+            _taskScriptContentRevision.value += 1L
+            ParticleScriptDeployResult(success = true, deployedItem = item)
         } else {
             val msg = "Could not deploy script."
             onError(msg)
+            ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
+    }
+
+    private val _taskScriptContentRevision = MutableStateFlow(0L)
+    override val taskScriptContentRevision: StateFlow<Long> = _taskScriptContentRevision
+
+    override suspend fun readTaskScriptSource(item: TaskInventoryItem): String? = if (item.isScript) taskScriptSourceFor(item) else null
+
+    override suspend fun updateExistingTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        itemId: UUID,
+        source: String,
+        onError: (String) -> Unit,
+    ): ParticleScriptDeployResult {
+        var capturedError: String? = null
+        val saved = updateTaskScriptSource(
+            localId = localId,
+            itemId = itemId,
+            source = source,
+            onError = { err ->
+                capturedError = err
+                onError(err)
+            },
+        )
+        return if (saved) {
+            val updatedItem = state.taskInventoryFor(localId).firstOrNull { it.itemId == itemId }
+            ParticleScriptDeployResult(success = true, deployedItem = updatedItem)
+        } else {
+            val msg = capturedError ?: "Could not update script."
             ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
     }
@@ -1354,6 +1388,10 @@ class OfflineSceneBuildBackend(
                 state.setTaskInventoryInternal(localId, updatedItems)
             }
             state.setTaskAssetTextInternal(resolvedAssetId, source)
+        }.also { committed ->
+            if (committed) {
+                _taskScriptContentRevision.value += 1L
+            }
         }
     }
 

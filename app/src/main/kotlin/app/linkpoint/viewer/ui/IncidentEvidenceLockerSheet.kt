@@ -939,6 +939,27 @@ private fun IncidentEvidenceDossierSwitcherStrip(
     }
 }
 
+internal data class IncidentEvidenceSceneCaptionScrim(
+    val flatFillColor: Color?,
+    val gradientStops: List<Color>,
+)
+
+internal fun resolveIncidentEvidenceSceneCaptionScrim(
+    scrimBottomColor: Color,
+    useFlatWireframeChrome: Boolean = false,
+): IncidentEvidenceSceneCaptionScrim = if (useFlatWireframeChrome) {
+    val opaqueFill = scrimBottomColor.copy(alpha = 1f)
+    IncidentEvidenceSceneCaptionScrim(
+        flatFillColor = opaqueFill,
+        gradientStops = listOf(opaqueFill, opaqueFill),
+    )
+} else {
+    IncidentEvidenceSceneCaptionScrim(
+        flatFillColor = null,
+        gradientStops = listOf(Color.Transparent, scrimBottomColor),
+    )
+}
+
 @Composable
 private fun IncidentEvidenceFrozenSceneCard(
     activeDossier: IncidentEvidenceDossier,
@@ -947,7 +968,13 @@ private fun IncidentEvidenceFrozenSceneCard(
     scrimBottomColor: Color,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val density = LocalLinkpointDensity.current
+    val captionScrim = resolveIncidentEvidenceSceneCaptionScrim(
+        scrimBottomColor = scrimBottomColor,
+        useFlatWireframeChrome = useFlatWireframeChrome,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
@@ -1014,25 +1041,28 @@ private fun IncidentEvidenceFrozenSceneCard(
                     )
                 }
                 // Bottom Scrim with Region + Coords
+                val captionBackgroundModifier = if (captionScrim.flatFillColor != null) {
+                    Modifier.background(captionScrim.flatFillColor)
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = captionScrim.gradientStops,
+                        ),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    scrimBottomColor,
-                                ),
-                            ),
-                        )
+                        .then(captionBackgroundModifier)
                         .padding(
                             horizontal = resolveThemedCardRuleAwareHorizontalPadding(
-                                look = LocalLinkpointLook.current,
+                                look = look,
                                 defaultHorizontal = density.cardPadding,
                             ),
                             vertical = density.compactSpacing,
-                        ),
+                        )
+                        .testTag("evidence_locker_scene_caption_scrim"),
                 ) {
                     Text(
                         text = ReportAbuseValidation.formatLocation(

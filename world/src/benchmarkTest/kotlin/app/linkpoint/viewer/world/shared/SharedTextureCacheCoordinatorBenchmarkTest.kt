@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.TextureData
@@ -621,6 +622,179 @@ class SharedTextureCacheCoordinatorBenchmarkTest {
                 suite = "SharedTextureCacheCoordinatorBenchmarkTest",
                 metric = "over_budget_eviction_scan_patched_1000_objects_8_uploads",
                 samplesNanos = patchedSamplesNs,
+                unit = "ms",
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun benchmarkStaleActiveTextureInvalidationAndSameFrameMediaProtection() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val textureCount = 64
+            val mediaCount = 4
+            val regularIds = Array(textureCount) { idx -> UUID(0x7E10L, idx.toLong() + 1L) }
+            val mediaIds = Array(mediaCount) { idx -> UUID(0x7E20L, idx.toLong() + 1L) }
+            val regularData = sampleTexture(64)
+            val perRegularBytes = TextureEviction.gpuBytes(regularData)
+            for (id in regularIds) {
+                val _ = pool.putTexture(id, regularData)
+            }
+
+            val mediaWidth = 64
+            val mediaHeight = 64
+            val mediaPixels = ByteArray(mediaWidth * mediaHeight * 4) { idx -> (idx and 0xFF).toByte() }
+            val mediaFrame = MediaFrame(
+                textureWidth = mediaWidth,
+                textureHeight = mediaHeight,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = mediaWidth,
+                dirtyHeight = mediaHeight,
+                rgba = mediaPixels,
+            )
+
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowNs = 1_000_000L
+            var nowMs = 10_000L
+            var collectorInvocations = 0
+            val activeIdsBacking = regularIds.take(16)
+
+            val staleCoordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 64,
+                clockMs = { nowMs },
+                clockNs = { nowNs },
+                maxUploadTimeBudgetNs = 0L,
+                initialBudgetBytes = perRegularBytes * 128L,
+                collectActiveTextureIdsInto = { out ->
+                    collectorInvocations++
+                    for (id in activeIdsBacking) {
+                        val _ = out.add(id)
+                    }
+                },
+            )
+
+            staleCoordinator.beginFrameBudget()
+            for (i in 0 until 16) {
+                val _ = staleCoordinator.get(regularIds[i])
+            }
+            staleCoordinator.beginFrameBudget()
+            staleCoordinator.beginFrameBudget()
+            // Force over-budget with all 16 resident textures active so eviction exhausts and relies on TTL invalidation.
+            staleCoordinator.budgetBytes = perRegularBytes * 4L
+
+            fun runStaleInvalidationCycle(blackhole: BenchmarkBlackhole): Int {
+                var recollected = 0
+                repeat(20) {
+                    val before = collectorInvocations
+                    // Advance past ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS to expire stale active-texture cache & exhaustion flag.
+                    nowMs += SharedTextureCacheCoordinator.ACTIVE_TEXTURE_IDS_CACHE_MAX_AGE_MS + 1L
+                    staleCoordinator.evictFor(0L)
+                    if (collectorInvocations > before) {
+                        recollected++
+                    }
+                }
+                blackhole.consume(recollected)
+                return recollected
+            }
+
+            fun runSameFrameMediaProtectionCycle(blackhole: BenchmarkBlackhole): Int {
+                val coord = SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 64,
+                    clockMs = { nowMs },
+                    clockNs = { nowNs },
+                    maxUploadTimeBudgetNs = 0L,
+                    initialBudgetBytes = perRegularBytes * 128L,
+                    collectActiveTextureIdsInto = { _ -> },
+                )
+                nowNs += 16_000_000L
+                nowMs += 16L
+                coord.beginFrameBudget()
+                for (id in regularIds) {
+                    val _ = coord.get(id)
+                }
+                // Advance two frames so regular textures are no longer same-frame protected.
+                repeat(2) {
+                    nowNs += 16_000_000L
+                    nowMs += 16L
+                    coord.beginFrameBudget()
+                }
+                // Upload media frames in the current frame so they must remain protected during eviction.
+                for (mediaId in mediaIds) {
+                    val _ = coord.updateMediaFrame(
+                        id = mediaId,
+                        frameData = mediaFrame,
+                        backgroundColorArgb = 0xFF000000.toInt(),
+                        clearFirst = true,
+                    )
+                }
+                // Tighten budget below total resident bytes and trigger eviction + normal trim.
+                coord.budgetBytes = perRegularBytes * (mediaCount + 4L)
+                coord.evictFor(0L)
+                coord.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = true)
+
+                var protectedMediaResident = 0
+                for (mediaId in mediaIds) {
+                    if (coord.peekResident(mediaId, colorSpace = TextureColorSpace.SRGB) != null) {
+                        protectedMediaResident++
+                    }
+                }
+                blackhole.consume(protectedMediaResident)
+                blackhole.consume(coord.gpuTextureEvictions)
+                return protectedMediaResident
+            }
+
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
+            repeat(30) {
+                val recollected = runStaleInvalidationCycle(blackhole)
+                assertTrue("Expected stale active-texture cache to recollect on expiry", recollected == 20)
+                val survivingMedia = runSameFrameMediaProtectionCycle(blackhole)
+                assertTrue("Expected all $mediaCount same-frame media textures to remain resident", survivingMedia == mediaCount)
+            }
+
+            val samples = 40
+            val staleSamplesNs = LongArray(samples)
+            val mediaProtectionSamplesNs = LongArray(samples)
+
+            for (s in 0 until samples) {
+                val t0 = System.nanoTime()
+                val v0 = runStaleInvalidationCycle(blackhole)
+                staleSamplesNs[s] = System.nanoTime() - t0
+                blackhole.consume(v0)
+
+                val t1 = System.nanoTime()
+                val v1 = runSameFrameMediaProtectionCycle(blackhole)
+                mediaProtectionSamplesNs[s] = System.nanoTime() - t1
+                blackhole.consume(v1)
+            }
+
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume eviction benchmark results", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
+
+            BenchmarkReporter.recordNanos(
+                suite = "SharedTextureCacheCoordinatorBenchmarkTest",
+                metric = "stale_active_texture_invalidation_20_expirations",
+                samplesNanos = staleSamplesNs,
+                unit = "ms",
+            )
+            BenchmarkReporter.recordNanos(
+                suite = "SharedTextureCacheCoordinatorBenchmarkTest",
+                metric = "same_frame_media_protection_eviction_64_textures",
+                samplesNanos = mediaProtectionSamplesNs,
                 unit = "ms",
             )
         } finally {

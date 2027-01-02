@@ -47,12 +47,21 @@ validate_latency_baseline_document = _shared.validate_latency_baseline_document
 build_latency_baseline_document = _shared.build_latency_baseline_document
 validate_latency_baseline_workflow_alignment = _shared.validate_latency_baseline_workflow_alignment
 compare_latency_against_baseline = _shared.compare_latency_against_baseline
+get_active_pending_calibration = _shared.get_active_pending_calibration
 read_log_tail = _shared.read_log_tail
 emit_annotations = _shared.emit_annotations
 emit_latency_baseline_annotations = _shared.emit_latency_baseline_annotations
 
 
-def render_markdown(totals, failures, step_outcome, log_tail, latency_reports=None, latency_comparison=None):
+def render_markdown(
+    totals,
+    failures,
+    step_outcome,
+    log_tail,
+    latency_reports=None,
+    latency_comparison=None,
+    pending_calibration=None,
+):
     return _shared.render_markdown(
         totals,
         failures,
@@ -64,6 +73,7 @@ def render_markdown(totals, failures, step_outcome, log_tail, latency_reports=No
         log_name="opensim.log",
         latency_reports=latency_reports,
         latency_comparison=latency_comparison,
+        pending_calibration=pending_calibration,
     )
 
 
@@ -72,6 +82,8 @@ def main(argv=None):
     ap.add_argument("--results-dir", default="core/build/test-results/liveTest")
     ap.add_argument("--latency-dir", default="core/build/reports/live-latency")
     ap.add_argument("--latency-baseline", default="")
+    ap.add_argument("--check-instrumentation-root", default="")
+    ap.add_argument("--max-pending-calibration-age-days", type=float, default=None)
     ap.add_argument("--fail-on-latency-regression", action="store_true")
     ap.add_argument("--fail-on-new", action="store_true")
     ap.add_argument("--test-name", dest="test_names", action="append", default=[])
@@ -93,6 +105,10 @@ def main(argv=None):
     ]
     if args.latency_baseline:
         shared_argv.extend(["--latency-baseline", args.latency_baseline])
+    if args.check_instrumentation_root:
+        shared_argv.extend(["--check-instrumentation-root", args.check_instrumentation_root])
+    if args.max_pending_calibration_age_days is not None:
+        shared_argv.extend(["--max-pending-calibration-age-days", str(args.max_pending_calibration_age_days)])
     if args.fail_on_latency_regression:
         shared_argv.append("--fail-on-latency-regression")
     if args.fail_on_new:

@@ -31,6 +31,10 @@ internal fun resolveStringResChunk39(name: String): Int = when (name) {
     "group_notice_attachment_blocked_library_item" -> R.string.group_notice_attachment_blocked_library_item
     "group_notice_attachment_blocked_link_item" -> R.string.group_notice_attachment_blocked_link_item
     "group_notice_attachment_blocked_trash_item" -> R.string.group_notice_attachment_blocked_trash_item
+    "inbound_share_batch_truncated" -> R.string.inbound_share_batch_truncated
+    "inbound_share_error_invalid_uri" -> R.string.inbound_share_error_invalid_uri
+    "inbound_share_error_too_large" -> R.string.inbound_share_error_too_large
+    "inbound_share_error_unreadable" -> R.string.inbound_share_error_unreadable
     "inventory_share_blocked_rlva" -> ViewerHostR.string.inventory_share_blocked_rlva
     "lsl_bridge_section_title" -> FeatureSettingsR.string.lsl_bridge_section_title
     "offline_dressing_room_zoom_in_cd" -> R.string.offline_dressing_room_zoom_in_cd
