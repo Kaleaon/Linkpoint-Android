@@ -38,7 +38,6 @@ internal fun resolveShadowMapMaxSizeImpl(
     val base = when {
         gpuOverloaded || batterySaver -> 1024
         shadowDetail <= 1 -> 1024
-        shadowDetail == 2 -> 1536
         else -> 2048
     }
     return base.coerceAtMost(tierPolicy.maxShadowMapSize)

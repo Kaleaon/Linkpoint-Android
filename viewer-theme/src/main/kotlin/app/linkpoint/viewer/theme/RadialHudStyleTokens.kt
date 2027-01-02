@@ -25,6 +25,7 @@ enum class RadialHudPerimeterStyle {
     CYBERPUNK_OCTAGON,
     PIP_BOY_SCOPE,
     STARGATE_CHEVRONS,
+    ART_DECO_STEPPED,
     FRUTIGER_AERO_RIM,
     MAC_AQUA_PORCELAIN,
     STANDARD,
@@ -47,6 +48,7 @@ enum class RadialHudCenterReticleStyle {
     CYBERPUNK_OCTAGON,
     PIP_BOY_CROSSHAIR,
     STARGATE_TACTICAL,
+    ART_DECO_DIAMOND,
     TERMINAL_CROSSHAIR,
     SHARP_BUTTON_BORDER,
     CIRCLE,
@@ -100,6 +102,12 @@ fun resolveRadialHudChromeProfile(navChrome: NavChrome): RadialHudChromeProfile 
         tightSliceLabelTracking = true,
     )
 
+    NavChrome.LEFT_RAIL -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.ART_DECO_STEPPED,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+        centerReticleStyle = RadialHudCenterReticleStyle.ART_DECO_DIAMOND,
+    )
+
     NavChrome.FRUTIGER_AERO -> RadialHudChromeProfile(
         perimeterStyle = RadialHudPerimeterStyle.FRUTIGER_AERO_RIM,
         sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
@@ -122,7 +130,6 @@ fun resolveRadialHudChromeProfile(navChrome: NavChrome): RadialHudChromeProfile 
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
     NavChrome.TOP_PIVOT,
-    NavChrome.LEFT_RAIL,
     NavChrome.BOTTOM_EDITORIAL,
     NavChrome.WINAMP_CLASSIC,
     -> RadialHudChromeProfile(

@@ -47,9 +47,6 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.io.encoding.Base64
 
-const val MCP_BACKGROUND_START_MESSAGE =
-    "MCP server cannot start while Linkpoint is in the background. Return to the app to resume."
-
 /**
  * Returns true when starting or updating [McpBridgeService] via `startForegroundService` is safe:
  * below Android 12 (API 31) background foreground-service starts are allowed, and on Android 12+

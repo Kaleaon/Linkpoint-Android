@@ -35,6 +35,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class EnvironmentResetAndOverrideTest {
     @get:Rule
@@ -80,7 +81,7 @@ class EnvironmentResetAndOverrideTest {
             dayLength = 14400.0,
         )
         val regionEnvXml = EnvironmentSerializer.toSettingsAssetXml(regionPayload).toByteArray(Charsets.UTF_8)
-        var returnRegionEnvOnGet = true
+        val returnRegionEnvOnGet = AtomicBoolean(true)
 
         try {
             val http = object : Http {
@@ -91,7 +92,7 @@ class EnvironmentResetAndOverrideTest {
                     maxResponseBytes: Int,
                 ): HttpResponse {
                     getUrls.add(url)
-                    return if (url == "https://cap.test/ext-env" && returnRegionEnvOnGet) {
+                    return if (url == "https://cap.test/ext-env" && returnRegionEnvOnGet.get()) {
                         HttpResponse(200, regionEnvXml)
                     } else {
                         HttpResponse(200, Llsd.toXml(mapOf("is_default" to true)).toByteArray(Charsets.UTF_8))
@@ -139,6 +140,8 @@ class EnvironmentResetAndOverrideTest {
             )
             session.connect(testLoginResult(sim, sessionId, "https://cap.test/seed"))
             val _ = session.capabilities.awaitState(what = "ExtEnvironment cap") { "ExtEnvironment" in it }
+            // Wait for connect-time background ExtEnvironment fetch to settle so it cannot race with step 2.
+            val _ = session.environment.awaitState(what = "initial region environment") { !it.estimated }
             session._parcel.value = ParcelInfo(
                 localId = 42,
                 name = "Sunset Pier",
@@ -160,7 +163,7 @@ class EnvironmentResetAndOverrideTest {
             assertFalse(session.environment.value.estimated)
 
             // 2. Region reset sends DELETE to <ExtEnvironment> and falls back to default when simulator returns stub.
-            returnRegionEnvOnGet = false
+            returnRegionEnvOnGet.set(false)
             val regionResetOk = session.resetEnvironmentOnGrid(parcelLocalId = null)
             assertTrue(regionResetOk)
             assertEquals(

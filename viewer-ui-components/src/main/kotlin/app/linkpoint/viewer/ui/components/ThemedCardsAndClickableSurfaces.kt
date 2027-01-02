@@ -224,6 +224,7 @@ fun ThemedCard(
             rawContentColor = resolvedContent,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -600,6 +601,7 @@ fun ThemedClickableSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
@@ -913,6 +915,7 @@ fun ThemedToggleableSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null

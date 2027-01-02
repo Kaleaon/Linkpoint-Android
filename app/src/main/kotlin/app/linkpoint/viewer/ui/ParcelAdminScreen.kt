@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelAccessEntry
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.Vec3
@@ -261,7 +263,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val hasLandResourcesCap = !capabilities["LandResources"].isNullOrBlank()
     val hasParcelPropertiesUpdateCap = !capabilities["ParcelPropertiesUpdate"].isNullOrBlank()
-    val parcel by host.session.parcel.collectAsStateWithLifecycle()
+    val activeParcel by host.session.parcel.collectAsStateWithLifecycle()
+    val inspectedAboutLandParcel by host.aboutLandTargetParcel.collectAsStateWithLifecycle()
+    val parcel = inspectedAboutLandParcel ?: activeParcel
+    DisposableEffect(host) {
+        onDispose {
+            host.setAboutLandTargetParcel(null)
+        }
+    }
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val region by host.session.region.collectAsStateWithLifecycle()
@@ -295,7 +304,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
             p != null && host.session.canManageParcel(p)
         }
 
-    val draftSaver = remember(host) { parcelEditDraftSaver { host.session.parcel.value } }
+    val draftSaver = remember(host) { parcelEditDraftSaver { host.aboutLandTargetParcel.value ?: host.session.parcel.value } }
     val draftState = rememberSaveable(stateSaver = draftSaver) { mutableStateOf(p?.let(ParcelEditDraft::fromParcel)) }
     val residentQueryState = rememberSaveable { mutableStateOf("") }
     val addUuidTextState = rememberSaveable { mutableStateOf("") }
@@ -740,18 +749,26 @@ fun ParcelAdminScreen(host: ViewerHost) {
             }
         }
 
-        ConfirmationDialogs(p = p, bannedList = bannedList)
+        ParcelAdminOverlayDialogs(p = p, bannedList = bannedList)
+    }
+}
 
-        activeTexturePickerTarget?.let { target ->
-            ParcelAdminTexturePickerDialog(
-                host = host,
-                target = target,
-                canManage = canManage,
-                currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel),
-                onApplyDraft = { draft = it },
-                onDismiss = { activeTexturePickerTarget = null },
-            )
-        }
+@Composable
+private fun ParcelAdminScreenState.ParcelAdminOverlayDialogs(
+    p: ParcelInfo?,
+    bannedList: List<ParcelAccessEntry>,
+) {
+    ConfirmationDialogs(p = p, bannedList = bannedList)
+
+    activeTexturePickerTarget?.let { target ->
+        ParcelAdminTexturePickerDialog(
+            host = host,
+            target = target,
+            canManage = canManage,
+            currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel),
+            onApplyDraft = { draft = it },
+            onDismiss = { activeTexturePickerTarget = null },
+        )
     }
 }
 

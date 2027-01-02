@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -504,6 +507,17 @@ fun ThemedAccordionSection(
     val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
     val composeDensity = LocalDensity.current
+    val effectiveMotion = rememberEffectiveLinkpointMotion()
+    val animatedChevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = effectiveMotion.toggleSlideSpec(),
+        label = "themed_accordion_chevron",
+    )
+    val chevronRotation = if (effectiveMotion.isMotionCollapsed) {
+        if (expanded) 180f else 0f
+    } else {
+        animatedChevronRotation
+    }
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
@@ -667,7 +681,6 @@ fun ThemedAccordionSection(
 
     Column(
         modifier = containerModifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -756,18 +769,29 @@ fun ThemedAccordionSection(
                     countBadge()
                 }
                 Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                    imageVector = LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = headerColors.chevronTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
+                        .testTag("themed_accordion_chevron"),
                 )
             }
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = effectiveMotion.expandEnterTransition(),
+            exit = effectiveMotion.shrinkExitTransition(),
+            label = "themed_accordion_body",
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = resolveThemedAccordionBodyStartPadding(look)),
+                    .padding(
+                        top = look.cardStackSpacing,
+                        start = resolveThemedAccordionBodyStartPadding(look),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 content = content,
             )

@@ -909,6 +909,22 @@
     <string name="uri_group_inspector_title">Group Info</string>
     <string name="venue_profile_auto_revert_summary">Restores your previous settings on exit</string>
     <string name="venue_profile_auto_revert_title">Auto-revert when leaving parcel</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d att</item>
+        <item quantity="other">%1$d att</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Unlimited att</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU skin</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Match World</string>
+    <string name="venue_profile_avatar_budgets_draw">Draw %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">LOD %1$sx</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">%1$d max</item>
+        <item quantity="other">%1$d max</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Unlimited avatars</string>
+    <string name="venue_profile_avatar_budgets_pbr">PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Physics %1$d%%</string>
     <string name="venue_profile_close_cd">Close Venue Profile</string>
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
@@ -929,7 +945,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Not saved</string>
     <string name="venue_profile_reset_button">Reset to Default</string>
     <string name="venue_profile_resume_button">Resume</string>
+    <string name="venue_profile_row_avatar_budgets">Avatar Budgets</string>
     <string name="venue_profile_row_complexity">Avatar Complexity</string>
+    <string name="venue_profile_row_friends_only">Friends Only</string>
+    <string name="venue_profile_row_governor_priority">Governor Priority</string>
     <string name="venue_profile_row_graphics">Graphics</string>
     <string name="venue_profile_row_media">Parcel Media</string>
     <string name="venue_profile_row_minimap">Minimap</string>
@@ -994,6 +1013,12 @@
     <string name="world_minimap_menu_cd">Mini-Map options</string>
     <string name="world_minimap_nearest_avatar_fallback">nearest avatar</string>
     <string name="world_minimap_north_up">North up</string>
+    <string name="world_minimap_parcel_area_sqm" translatable="false">%1$s m²</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">Dismiss parcel details</string>
+    <string name="world_minimap_parcel_for_sale_price">For Sale · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">Group-owned</string>
+    <string name="world_minimap_parcel_loading">Loading parcel…</string>
+    <string name="world_minimap_parcel_unnamed">Parcel</string>
     <string name="world_minimap_recenter">Re-center</string>
     <string name="world_minimap_relationship_blocked">Blocked</string>
     <string name="world_minimap_relationship_friend">Friend</string>

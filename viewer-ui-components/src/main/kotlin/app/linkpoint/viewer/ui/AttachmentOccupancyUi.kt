@@ -985,11 +985,18 @@ fun AttachmentConflictResolverSheet(
         )
     }
 
+    val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = title,
         subtitle = subtitle,
         scrollableBody = false,
+        compactBodyHeaderReserve = if (isCapMode) {
+            if (retryBlockReason != null) 220.dp else 160.dp
+        } else {
+            0.dp
+        },
         modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1156,7 +1163,6 @@ fun AttachmentConflictResolverSheet(
                     maxCount = preview.maxAttachments,
                 )
 
-                val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
                 ThemedButton(
                     onClick = onRetryAttach,
                     enabled = canMutate && nowUnderCap && retryBlockReason == null,

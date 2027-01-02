@@ -32,6 +32,7 @@ import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.ViewerHost
@@ -53,8 +54,13 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.ZoneId
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -323,6 +329,39 @@ interface PbrPackUploadTransport {
         side: Int,
         material: GltfMaterial,
     ): Boolean
+
+    /**
+     * Reconcile inventory folders and L$ balance once after pack uploads settle.
+     * Default no-op preserves source compatibility for test doubles.
+     */
+    suspend fun reconcileAfterUploads(touchedFolderIds: Set<UUID>) {}
+
+    /**
+     * Commit [material] across multiple previewed prim face targets in one batched request.
+     * Default loop fallback preserves source compatibility for test doubles implementing only
+     * [commitFaceMaterialEdit].
+     */
+    suspend fun commitFaceMaterialBatch(
+        targets: List<PbrPackFaceTarget>,
+        material: GltfMaterial,
+    ): Int {
+        var appliedFaces = 0
+        for (target in targets) {
+            val applied = try {
+                commitFaceMaterialEdit(
+                    objectId = target.objectId,
+                    side = target.side,
+                    material = material,
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                false
+            }
+            if (applied) appliedFaces++
+        }
+        return appliedFaces
+    }
 }
 
 /** Default production [PbrPackUploadTransport] backed by [ViewerSession]. */
@@ -357,7 +396,12 @@ class ViewerSessionPbrPackUploadTransport(
         quote: AssetUploadQuote,
         j2cBytes: ByteArray,
     ): UploadedAssetResult {
-        val result = session.confirmAssetUpload(quote = quote, payload = j2cBytes)
+        val result = session.confirmAssetUpload(
+            quote = quote,
+            payload = j2cBytes,
+            syncFolder = false,
+            refreshBalanceAfter = false,
+        )
         return UploadedAssetResult(
             assetId = result.assetId,
             inventoryItemId = result.inventoryItemId,
@@ -372,20 +416,53 @@ class ViewerSessionPbrPackUploadTransport(
         targetFolderId: UUID?,
         nextOwnerMask: Int,
         quote: AssetUploadQuote,
-    ): UploadedAssetResult = session.uploadMaterialAsset(
-        name = name,
-        gltfMaterialBytes = gltfJsonBytes,
-        description = description,
-        targetFolderId = targetFolderId,
-        nextOwnerMask = nextOwnerMask,
-        quote = quote,
-    )
+    ): UploadedAssetResult {
+        val result = session.confirmAssetUpload(
+            quote = quote,
+            payload = gltfJsonBytes,
+            syncFolder = false,
+            refreshBalanceAfter = false,
+        )
+        return UploadedAssetResult(
+            assetId = result.assetId,
+            inventoryItemId = result.inventoryItemId,
+            folderId = result.folderId,
+        )
+    }
 
     override suspend fun commitFaceMaterialEdit(
         objectId: UUID,
         side: Int,
         material: GltfMaterial,
     ): Boolean = session.commitFaceMaterialEdit(objectId = objectId, side = side, material = material)
+
+    override suspend fun reconcileAfterUploads(touchedFolderIds: Set<UUID>) {
+        val foldersToSync = touchedFolderIds.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+        if (foldersToSync.isNotEmpty()) {
+            try {
+                session.fetchInventoryFolders(foldersToSync)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                // Keep optimistic inventory entries if follow-up folder sync transiently fails.
+            }
+        }
+        try {
+            session.refreshBalance()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // Do not fail a completed upload if follow-up balance refresh transiently fails.
+        }
+    }
+
+    override suspend fun commitFaceMaterialBatch(
+        targets: List<PbrPackFaceTarget>,
+        material: GltfMaterial,
+    ): Int = session.commitFacesMaterialEditBatch(
+        targets = targets.map { it.objectId to it.side },
+        material = material,
+    )
 }
 
 /** Outcome of executing a quoted PBR pack upload via [PbrPackUploadCoordinator]. */
@@ -425,8 +502,20 @@ sealed class PbrPackUploadResult {
  */
 object PbrPackUploadCoordinator {
 
+    private data class PendingTextureUpload(
+        val slot: PbrPackMapSlot,
+        val quote: AssetUploadQuote,
+        val payload: ByteArray,
+    )
+
+    private sealed interface TextureUploadOutcome {
+        data class Succeeded(val result: UploadedAssetResult) : TextureUploadOutcome
+        data class Failed(val error: Exception) : TextureUploadOutcome
+    }
+
     /**
-     * Request server quotes upfront for all unconfirmed texture maps plus the `AT_MATERIAL` asset.
+     * Request server quotes upfront for all unconfirmed texture maps plus the `AT_MATERIAL` asset
+     * with bounded concurrency via [Semaphore], preserving canonical [PbrPackMapSlot.entries] order.
      */
     suspend fun quoteRemainingAssets(
         session: PbrPackUploadSession,
@@ -439,25 +528,42 @@ object PbrPackUploadCoordinator {
             copy = true,
             transfer = false,
         ),
+        maxConcurrency: Int = BULK_UPLOAD_CONCURRENCY_STANDARD,
     ): PbrPackUploadSession {
         val cleanName = packName.trim().ifBlank { "PBR Material" }.take(52)
         val cleanDesc = description.take(127)
-        val quotedMaps = LinkedHashMap<PbrPackMapSlot, AssetUploadQuote>()
-        for (slot in session.remainingTextureSlots) {
-            val mapName = "${cleanName}_${slot.suffix}".take(63)
-            quotedMaps[slot] = transport.requestTextureUploadQuote(
-                name = mapName,
-                description = cleanDesc,
-                targetFolderId = targetFolderId,
-                nextOwnerMask = nextOwnerMask,
-            )
+        val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+        val remainingSlots = session.remainingTextureSlots
+        val (quotedMaps, materialQuote) = coroutineScope {
+            val textureDeferreds = remainingSlots.map { slot ->
+                val mapName = "${cleanName}_${slot.suffix}".take(63)
+                slot to async {
+                    semaphore.withPermit {
+                        transport.requestTextureUploadQuote(
+                            name = mapName,
+                            description = cleanDesc,
+                            targetFolderId = targetFolderId,
+                            nextOwnerMask = nextOwnerMask,
+                        )
+                    }
+                }
+            }
+            val materialDeferred = async {
+                semaphore.withPermit {
+                    transport.requestMaterialUploadQuote(
+                        name = cleanName.take(63),
+                        description = cleanDesc,
+                        targetFolderId = targetFolderId,
+                        nextOwnerMask = nextOwnerMask,
+                    )
+                }
+            }
+            val orderedMaps = LinkedHashMap<PbrPackMapSlot, AssetUploadQuote>(remainingSlots.size)
+            for ((slot, deferred) in textureDeferreds) {
+                orderedMaps[slot] = deferred.await()
+            }
+            orderedMaps to materialDeferred.await()
         }
-        val materialQuote = transport.requestMaterialUploadQuote(
-            name = cleanName.take(63),
-            description = cleanDesc,
-            targetFolderId = targetFolderId,
-            nextOwnerMask = nextOwnerMask,
-        )
         return session.copy(
             packName = cleanName,
             quotedMaps = quotedMaps,
@@ -507,6 +613,7 @@ object PbrPackUploadCoordinator {
         ),
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        maxConcurrency: Int = BULK_UPLOAD_CONCURRENCY_STANDARD,
     ): PbrPackUploadResult {
         val guardrailEval = evaluateSpendGuardrails(
             session = session,
@@ -524,7 +631,9 @@ object PbrPackUploadCoordinator {
 
         val confirmed = LinkedHashMap<PbrPackMapSlot, UUID>(session.confirmedTextureIds)
         val remainingQuotedMaps = LinkedHashMap<PbrPackMapSlot, AssetUploadQuote>(session.quotedMaps)
+        val pendingUploads = ArrayList<PendingTextureUpload>(PbrPackMapSlot.entries.size)
 
+        // Pre-validate every unconfirmed texture slot before starting any network upload.
         for (slot in PbrPackMapSlot.entries) {
             if (slot in confirmed) continue
             val stage = PbrPackUploadStage.fromSlot(slot)
@@ -534,26 +643,80 @@ object PbrPackUploadCoordinator {
                     failedStage = stage,
                     reason = PbrPackUploadFailureReason.MissingTextureQuote,
                 )
-            val payload = session.encodedMapsJ2c[slot]
+            val payload = session.encodedMapsJ2c[slot]?.takeIf { it.isNotEmpty() }
                 ?: return PbrPackUploadResult.Failed(
                     session = session.copy(confirmedTextureIds = confirmed, quotedMaps = remainingQuotedMaps),
                     failedStage = stage,
                     reason = PbrPackUploadFailureReason.MissingTexturePayload,
                 )
+            val _ = pendingUploads.add(PendingTextureUpload(slot = slot, quote = quote, payload = payload))
+        }
+
+        val touchedFolderIds = LinkedHashSet<UUID>()
+        var anyUploadSucceeded = false
+        suspend fun reconcileIfNeeded() {
+            if (!anyUploadSucceeded) return
             try {
-                val uploaded = transport.confirmTextureUpload(quote = quote, j2cBytes = payload)
-                confirmed[slot] = uploaded.assetId
-                val _ = remainingQuotedMaps.remove(slot)
+                transport.reconcileAfterUploads(touchedFolderIds)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (err: Exception) {
+            } catch (_: Exception) {
+                // Never fail an upload attempt when post-upload inventory/balance reconciliation fails.
+            }
+        }
+
+        if (pendingUploads.isNotEmpty()) {
+            val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+            val outcomes = supervisorScope {
+                val deferreds = pendingUploads.map { pending ->
+                    pending.slot to async {
+                        semaphore.withPermit {
+                            try {
+                                val uploaded = transport.confirmTextureUpload(
+                                    quote = pending.quote,
+                                    j2cBytes = pending.payload,
+                                )
+                                TextureUploadOutcome.Succeeded(uploaded)
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (err: Exception) {
+                                TextureUploadOutcome.Failed(err)
+                            }
+                        }
+                    }
+                }
+                deferreds.map { (slot, deferred) -> slot to deferred.await() }
+            }
+
+            var firstFailure: Pair<PbrPackMapSlot, Exception>? = null
+            for ((slot, outcome) in outcomes) {
+                when (outcome) {
+                    is TextureUploadOutcome.Succeeded -> {
+                        confirmed[slot] = outcome.result.assetId
+                        val _ = remainingQuotedMaps.remove(slot)
+                        anyUploadSucceeded = true
+                        if (outcome.result.folderId != Messages.NULL_UUID) {
+                            val _ = touchedFolderIds.add(outcome.result.folderId)
+                        }
+                    }
+
+                    is TextureUploadOutcome.Failed -> {
+                        if (firstFailure == null) {
+                            firstFailure = slot to outcome.error
+                        }
+                    }
+                }
+            }
+
+            if (firstFailure != null) {
+                reconcileIfNeeded()
                 return PbrPackUploadResult.Failed(
                     session = session.copy(
                         confirmedTextureIds = confirmed,
                         quotedMaps = remainingQuotedMaps,
                     ).invalidateQuotes(),
-                    failedStage = stage,
-                    reason = PbrPackUploadFailureReason.TransportError(err),
+                    failedStage = PbrPackUploadStage.fromSlot(firstFailure.first),
+                    reason = PbrPackUploadFailureReason.TransportError(firstFailure.second),
                 )
             }
         }
@@ -563,17 +726,23 @@ object PbrPackUploadCoordinator {
             quotedMaps = remainingQuotedMaps,
         )
         val finalMaterial = sessionWithTextures.buildFinalGltfMaterial()
-            ?: return PbrPackUploadResult.Failed(
-                session = sessionWithTextures.invalidateQuotes(),
-                failedStage = PbrPackUploadStage.MATERIAL,
-                reason = PbrPackUploadFailureReason.IncompleteTextureSet,
-            )
+            ?: run {
+                reconcileIfNeeded()
+                return PbrPackUploadResult.Failed(
+                    session = sessionWithTextures.invalidateQuotes(),
+                    failedStage = PbrPackUploadStage.MATERIAL,
+                    reason = PbrPackUploadFailureReason.IncompleteTextureSet,
+                )
+            }
         val materialQuote = sessionWithTextures.quotedMaterial
-            ?: return PbrPackUploadResult.Failed(
-                session = sessionWithTextures.invalidateQuotes(),
-                failedStage = PbrPackUploadStage.MATERIAL,
-                reason = PbrPackUploadFailureReason.MissingMaterialQuote,
-            )
+            ?: run {
+                reconcileIfNeeded()
+                return PbrPackUploadResult.Failed(
+                    session = sessionWithTextures.invalidateQuotes(),
+                    failedStage = PbrPackUploadStage.MATERIAL,
+                    reason = PbrPackUploadFailureReason.MissingMaterialQuote,
+                )
+            }
 
         val gltfBytes = finalMaterial.toGltfJson().toByteArray(Charsets.UTF_8)
         val materialResult = try {
@@ -588,29 +757,35 @@ object PbrPackUploadCoordinator {
         } catch (ce: CancellationException) {
             throw ce
         } catch (err: Exception) {
+            reconcileIfNeeded()
             return PbrPackUploadResult.Failed(
                 session = sessionWithTextures.invalidateQuotes(),
                 failedStage = PbrPackUploadStage.MATERIAL,
                 reason = PbrPackUploadFailureReason.TransportError(err),
             )
         }
+        anyUploadSucceeded = true
+        if (materialResult.folderId != Messages.NULL_UUID) {
+            val _ = touchedFolderIds.add(materialResult.folderId)
+        }
+        reconcileIfNeeded()
 
-        var appliedFaces = 0
-        if (sessionWithTextures.applyToPreviewedFacesAfterUpload) {
-            for (target in sessionWithTextures.faceTargets) {
-                val applied = try {
-                    transport.commitFaceMaterialEdit(
-                        objectId = target.objectId,
-                        side = target.side,
-                        material = finalMaterial,
-                    )
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (_: Exception) {
-                    false
-                }
-                if (applied) appliedFaces++
+        val appliedFaces = if (
+            sessionWithTextures.applyToPreviewedFacesAfterUpload &&
+            sessionWithTextures.faceTargets.isNotEmpty()
+        ) {
+            try {
+                transport.commitFaceMaterialBatch(
+                    targets = sessionWithTextures.faceTargets,
+                    material = finalMaterial,
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                0
             }
+        } else {
+            0
         }
 
         return PbrPackUploadResult.Success(
@@ -706,6 +881,7 @@ object PbrPackUploadCoordinator {
             description = description,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value),
         )
         val materialQuote = requireNotNull(quotedPack.quotedMaterial)
         val combinedQuote = materialQuote.copy(
@@ -748,6 +924,7 @@ object PbrPackUploadCoordinator {
             description = description,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
+            maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value),
         )
     ) {
         is PbrPackUploadResult.Success -> {
