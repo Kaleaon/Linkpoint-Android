@@ -1011,9 +1011,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             sorted((wf, job) for wf, job, _ in non_readonly_setup_gradle),
             [
                 ("reusable-verify.yml", "app-checks"),
-                ("warm-lint-caches.yml", "warm-app-debug"),
             ],
-            "Expected reusable-verify.yml:app-checks and warm-lint-caches.yml:warm-app-debug to be the sole writable setup-gradle jobs",
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
         )
         for wf, job, writer_with in non_readonly_setup_gradle:
             with self.subTest(workflow=wf, job=job):
