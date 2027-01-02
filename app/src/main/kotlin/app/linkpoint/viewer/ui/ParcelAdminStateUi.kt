@@ -264,6 +264,8 @@ internal class ParcelAdminScreenState(
                     liveParcel.snapshotId ?: Messages.NULL_UUID
                 },
                 seeAvatars = if (action == ParcelSaveAction.FLAGS) currentDraft.seeAvatars else liveParcel.seeAvatars,
+                anyAvSounds = if (action == ParcelSaveAction.MEDIA) currentDraft.anyAvSounds else liveParcel.anyAvSounds,
+                groupAvSounds = if (action == ParcelSaveAction.MEDIA) currentDraft.groupAvSounds else liveParcel.groupAvSounds,
             )
         if (!sent) {
             retryAction = null

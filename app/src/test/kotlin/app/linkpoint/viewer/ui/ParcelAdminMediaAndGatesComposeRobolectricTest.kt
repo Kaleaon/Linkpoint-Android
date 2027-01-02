@@ -3,8 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -916,5 +919,229 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             .assertIsNotEnabled()
             .assertIsOff()
         val _ = composeRule.onNodeWithTag("parcel_see_avatars_private_caption").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun mediaTabAvatarSoundsSelectorUpdatesDraftCaptionAndSavesLlsdPayload() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val postedBody = CompletableDeferred<ByteArray>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postedBody.complete(body)
+                return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+        }
+        val parcel = ParcelInfo(
+            localId = 94,
+            name = "Live Venue",
+            description = "Music hall",
+            areaSqm = 4096,
+            ownerId = ownerId,
+            maxPrims = 937,
+            totalPrims = 180,
+            musicUrl = "https://stream.venue.example/live",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            anyAvSounds = true,
+            groupAvSounds = true,
+            haveNewParcelLimitData = true,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+            fakeHttp = fakeHttp,
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_selector").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_avatar_sounds_unsupported_note").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_everyone").assertIsEnabled().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").assertIsEnabled().assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_off").assertIsEnabled().assertIsNotSelected()
+        val _ = composeRule
+            .onNodeWithTag("parcel_avatar_sounds_caption")
+            .assertTextEquals("Everyone on the parcel can play gesture and attachment sounds.")
+
+        // Tap Group -> caption updates and Group becomes selected
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").assertIsSelected()
+        val _ = composeRule
+            .onNodeWithTag("parcel_avatar_sounds_caption")
+            .assertTextEquals("Only group members can play gesture and attachment sounds.")
+
+        // Tap Off -> caption updates and Off becomes selected
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_off").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_off").assertIsSelected()
+        val _ = composeRule
+            .onNodeWithTag("parcel_avatar_sounds_caption")
+            .assertTextEquals("Avatar gesture and attachment sounds are muted on this parcel.")
+
+        // Tap Group again and save Media settings -> LLSD payload sends any_av_sounds=false, group_av_sounds=true
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_save_media").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
+        assertNotNull(payload)
+        assertEquals(94, payload!!["local_id"])
+        assertEquals(false, payload["any_av_sounds"])
+        assertEquals(true, payload["group_av_sounds"])
+    }
+
+    @Test
+    fun mediaTabAvatarSoundsDisabledWhenLimitDataAbsent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 95,
+            name = "Legacy Region Parcel",
+            description = "No new parcel limit data",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 20,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            anyAvSounds = false,
+            groupAvSounds = false,
+            haveNewParcelLimitData = false,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_unsupported_note").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_avatar_sounds_caption").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_everyone").assertIsNotEnabled().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").assertIsNotEnabled().assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_off").assertIsNotEnabled().assertIsNotSelected()
+    }
+
+    @Test
+    fun mediaTabAvatarSoundsDisabledWhenParcelPropertiesUpdateCapAbsent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 96,
+            name = "No Cap Parcel",
+            description = "No ParcelPropertiesUpdate capability",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 20,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            anyAvSounds = false,
+            groupAvSounds = true,
+            haveNewParcelLimitData = true,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = emptyMap(),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_unsupported_note").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_avatar_sounds_caption").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_everyone").assertIsNotEnabled().assertIsSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_group").assertIsNotEnabled().assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_off").assertIsNotEnabled().assertIsNotSelected()
+    }
+
+    @Test
+    fun mediaTabAvatarSoundsNormalizesInvalidServerPairWithoutMarkingDirty() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 97,
+            name = "Invalid Flag Pair Parcel",
+            description = "Simulator sent AnyAVSounds=true, GroupAVSounds=false",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 20,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            anyAvSounds = true,
+            groupAvSounds = false,
+            haveNewParcelLimitData = true,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_everyone").performScrollTo().assertIsSelected()
+        val _ = composeRule
+            .onNodeWithTag("parcel_avatar_sounds_caption")
+            .assertTextEquals("Everyone on the parcel can play gesture and attachment sounds.")
+        // Tapping already-selected Everyone must not mark the draft dirty
+        val _ = composeRule.onNodeWithTag("parcel_avatar_sounds_everyone").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_unsaved_banner").assertDoesNotExist()
     }
 }

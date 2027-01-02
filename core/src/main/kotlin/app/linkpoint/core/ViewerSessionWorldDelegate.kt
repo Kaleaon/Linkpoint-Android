@@ -208,6 +208,8 @@ internal class ViewerSessionWorldDelegate(
         category: Int,
         snapshotId: UUID,
         seeAvatars: Boolean,
+        anyAvSounds: Boolean,
+        groupAvSounds: Boolean,
     ): Boolean = with(session) {
         updateParcelPropertiesInternal(
             name = name,
@@ -235,6 +237,8 @@ internal class ViewerSessionWorldDelegate(
             category = category,
             snapshotId = snapshotId,
             seeAvatars = seeAvatars,
+            anyAvSounds = anyAvSounds,
+            groupAvSounds = groupAvSounds,
         )
     }
     override fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID?): Boolean = with(session) { setParcelForSaleImpl(forSale, salePrice, authBuyerId) }

@@ -1033,6 +1033,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Alle auf der Parzelle können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Nur Gruppenmitglieder können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar-Gesten- und Anhänge-Sounds sind auf dieser Parzelle stummgeschaltet.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Alle</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Gruppe</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Aus</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar-Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Diese Region unterstützt keine Avatar-Sound-Beschränkungen für Parzellen.</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>

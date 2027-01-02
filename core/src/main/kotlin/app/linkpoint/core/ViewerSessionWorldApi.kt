@@ -402,6 +402,8 @@ interface ViewerSessionWorldApi {
         category: Int = this.parcel.value?.category ?: 0,
         snapshotId: UUID = this.parcel.value?.snapshotId ?: Messages.NULL_UUID,
         seeAvatars: Boolean = this.parcel.value?.seeAvatars ?: true,
+        anyAvSounds: Boolean = this.parcel.value?.anyAvSounds ?: true,
+        groupAvSounds: Boolean = this.parcel.value?.groupAvSounds ?: true,
     ): Boolean
     fun setParcelForSale(forSale: Boolean, salePrice: Int, authBuyerId: UUID? = null): Boolean
     fun requestParcelAccessLists()

@@ -1089,6 +1089,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer di restituzione automatica aggiornato (confermato dal simulatore).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Inserisci 0 o un numero positivo di minuti.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Privacy degli avatar</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Tutti sulla particella possono riprodurre suoni di gesti e allegati.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Solo i membri del gruppo possono riprodurre suoni di gesti e allegati.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">I suoni di gesti e allegati degli avatar sono disattivati su questa particella.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Tutti</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Gruppo</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Disattivo</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Suoni avatar</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Questa regione non supporta i limiti ai suoni degli avatar della particella.</string>
     <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Ban permanente fino alla rimozione manuale</string>
     <string name="settings_parcel_admin_ban_duration_expired">Scaduto</string>

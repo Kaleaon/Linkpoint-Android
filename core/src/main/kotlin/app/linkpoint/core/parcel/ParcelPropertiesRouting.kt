@@ -214,13 +214,18 @@ internal fun parseParcelPropertiesEvent(
         is Number -> raw.toInt() != 0
         else -> false
     }
-    val rawSeeAvs = d["SeeAVs"]
-    val haveNewParcelLimitData = rawSeeAvs != null
-    val seeAvatars = when (rawSeeAvs) {
-        is Boolean -> rawSeeAvs
-        is Number -> rawSeeAvs.toInt() != 0
+    fun parcelLimitBool(raw: Any?): Boolean = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
         else -> true
     }
+    val rawSeeAvs = d["SeeAVs"]
+    val rawAnyAvSounds = d["AnyAVSounds"]
+    val rawGroupAvSounds = d["GroupAVSounds"]
+    val haveNewParcelLimitData = rawSeeAvs != null || rawAnyAvSounds != null || rawGroupAvSounds != null
+    val seeAvatars = parcelLimitBool(rawSeeAvs)
+    val anyAvSounds = parcelLimitBool(rawAnyAvSounds)
+    val groupAvSounds = parcelLimitBool(rawGroupAvSounds)
     val authBuyerId = (d["AuthBuyerID"] as? UUID)
         ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
     val userLocation = parseVec3(d["UserLocation"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO
@@ -260,6 +265,8 @@ internal fun parseParcelPropertiesEvent(
         snapshotId = (d["SnapshotID"] as? UUID)
             ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
         seeAvatars = seeAvatars,
+        anyAvSounds = anyAvSounds,
+        groupAvSounds = groupAvSounds,
         haveNewParcelLimitData = haveNewParcelLimitData,
         budgetFootprint = ParcelBudgetFootprint.fromBitmap(d["Bitmap"] as? ByteArray),
         simWideMaxPrims = intVal("SimWideMaxPrims"),

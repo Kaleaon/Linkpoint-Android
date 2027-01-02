@@ -703,4 +703,52 @@ class ParcelPropertiesRoutingTest {
         val zeroSimWidePlaceholder = legacyParcel.copy(simWideMaxPrims = 0, simWideTotalPrims = 0)
         assertEquals(77, zeroSimWidePlaceholder.effectiveRemainingPrims())
     }
+
+    @Test
+    fun parseParcelPropertiesEventDecodesAvatarSoundFlagsAndDefaultsWhenAbsent() {
+        fun parseWith(fields: Map<String, Any>): ParcelInfo {
+            val parcelData = linkedMapOf<String, Any>(
+                "LocalID" to 55,
+                "Name" to "Sound Stage",
+                "Area" to 1024,
+                "ParcelFlags" to ParcelFlags.ALLOW_FLY,
+            )
+            parcelData.putAll(fields)
+            val parsed = parseParcelPropertiesEvent(
+                eventBody = mapOf("ParcelData" to listOf(parcelData)),
+                parseVec3 = { null },
+                mediaParser = { _, _ -> null },
+            )
+            assertNotNull(parsed)
+            return parsed!!.info
+        }
+
+        // Absent fields default both to true and leave haveNewParcelLimitData false
+        val legacy = parseWith(emptyMap())
+        assertTrue(legacy.anyAvSounds)
+        assertTrue(legacy.groupAvSounds)
+        assertFalse(legacy.haveNewParcelLimitData)
+
+        // Boolean values decoded accurately
+        val groupOnly = parseWith(mapOf("AnyAVSounds" to false, "GroupAVSounds" to true))
+        assertFalse(groupOnly.anyAvSounds)
+        assertTrue(groupOnly.groupAvSounds)
+        assertTrue(groupOnly.haveNewParcelLimitData)
+
+        val muted = parseWith(mapOf("AnyAVSounds" to false, "GroupAVSounds" to false))
+        assertFalse(muted.anyAvSounds)
+        assertFalse(muted.groupAvSounds)
+        assertTrue(muted.haveNewParcelLimitData)
+
+        // Numeric 1/0 values decoded accurately
+        val numericGroup = parseWith(mapOf("AnyAVSounds" to 0, "GroupAVSounds" to 1))
+        assertFalse(numericGroup.anyAvSounds)
+        assertTrue(numericGroup.groupAvSounds)
+        assertTrue(numericGroup.haveNewParcelLimitData)
+
+        val numericAll = parseWith(mapOf("AnyAVSounds" to 1, "GroupAVSounds" to 1))
+        assertTrue(numericAll.anyAvSounds)
+        assertTrue(numericAll.groupAvSounds)
+        assertTrue(numericAll.haveNewParcelLimitData)
+    }
 }
