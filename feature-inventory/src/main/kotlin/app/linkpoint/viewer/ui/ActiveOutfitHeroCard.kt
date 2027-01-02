@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -35,8 +36,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
@@ -262,7 +261,7 @@ fun ActiveOutfitHeroCard(
                         mergeDescendants = true,
                     ),
                 ) {
-                    CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                     Text(
                         stringResource(FeatureInventoryR.string.settings_outfits_appearance_syncing_outfit_folders),
                         style = MaterialTheme.typography.labelMedium,

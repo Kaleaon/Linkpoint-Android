@@ -192,7 +192,7 @@
     <string name="core_notice_rlva_share_restricted">共享库存已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_viewnote_restricted">查看或编辑记事卡已被 RLVa 限制阻止。</string>
     <string name="inventory_action_change_thumbnail">更改缩略图</string>
-    <string name="inventory_action_change_thumbnail_subtitle">设置或清除同步的 AISv3 缩略图</string>
+    <string name="inventory_action_change_thumbnail_subtitle">设置或清除云端同步缩略图</string>
     <string name="inventory_action_cleanup_broken_links">清理损坏的链接…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">检查并移除悬空的装扮或物品栏链接</string>
     <string name="inventory_action_copy">复制</string>
@@ -692,7 +692,7 @@
     <string name="inventory_settings_apply_local">仅对自己应用</string>
     <string name="inventory_settings_apply_local_desc">仅在本地预览此环境，不更改地块设置</string>
     <string name="inventory_settings_apply_parcel">应用到地块</string>
-    <string name="inventory_settings_apply_parcel_desc">通过 ExtEnvironment 将此环境推送到当前地块</string>
+    <string name="inventory_settings_apply_parcel_desc">将此环境应用到当前地块</string>
     <string name="inventory_settings_confirm_parcel_body">要将“%1$s”应用到 %2$s 吗？该地块的访客将看到此环境。</string>
     <string name="inventory_settings_confirm_parcel_title">将设置资产应用到地块？</string>
     <string name="inventory_settings_open_eep">在 EEP 编辑器中打开</string>
@@ -1044,6 +1044,8 @@
     <string name="outfits_worn_attachment_edit">在建造工作室中编辑</string>
     <string name="outfits_worn_attachment_edit_desc">在 3D 世界视图中打开以调整位置和缩放</string>
     <string name="outfits_worn_attachment_find_original_desc">在库存中显示原始物品</string>
+    <string name="outfits_worn_attachment_fit">调整佩戴物</string>
+    <string name="outfits_worn_attachment_fit_desc">打开触控微调与对称镜像工作室</string>
     <string name="outfits_worn_attachment_scene_unavailable">附件尚未在当前场景中加载。</string>
     <string name="outfits_worn_attachment_sheet_subtitle">佩戴于 %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">从虚拟形象上取下</string>
@@ -1266,7 +1268,7 @@
     <string name="thumbnail_clear_confirm_body">确定要移除 %1$s 的当前缩略图吗？此操作无法撤销。</string>
     <string name="thumbnail_clear_confirm_title">清除缩略图？</string>
     <string name="thumbnail_picker_dialog_title">选择缩略图纹理</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">此网格不支持 AISv3 缩略图同步 · 仅本地预览</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">此网格不支持云端缩略图同步 · 仅本地预览</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">3D 视口或设备照片 · L$10 上传费用</string>
     <string name="thumbnail_sheet_capture_upload_title">拍摄并上传快照</string>
     <string name="thumbnail_sheet_clear_action">清除缩略图</string>
@@ -1277,8 +1279,8 @@
     <string name="thumbnail_sheet_save_local_title">仅保存本地预览</string>
     <string name="thumbnail_sheet_synced_caption">在各 Second Life 客户端间同步</string>
     <string name="thumbnail_sheet_title">更改缩略图：%1$s</string>
-    <string name="thumbnail_status_ais_unavailable">此网格不支持 AISv3 缩略图同步。本地预览拍摄仍可使用。</string>
-    <string name="thumbnail_status_cleared_local_only">已清除 %1$s 的本地缩略图（此网格不支持 AISv3 同步）。</string>
+    <string name="thumbnail_status_ais_unavailable">此网格不支持云端缩略图同步。您仍可保存本地预览。</string>
+    <string name="thumbnail_status_cleared_local_only">已清除 %1$s 的本地缩略图（此网格不支持云端同步）。</string>
     <string name="thumbnail_status_synced">已同步 %1$s 的缩略图。</string>
     <string name="thumbnail_upload_asset_description">%1$s 的缩略图</string>
     <string name="thumbnail_upload_asset_name">%1$s 缩略图</string>

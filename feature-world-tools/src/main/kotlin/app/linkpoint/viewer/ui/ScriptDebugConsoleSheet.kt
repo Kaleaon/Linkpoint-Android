@@ -219,11 +219,9 @@ fun ScriptDebugConsoleSheet(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
-
     var localCollapsed by remember { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed = onToggleCollapsedOverride ?: { localCollapsed = !localCollapsed }
-
     var selectedKindFilter by remember { mutableStateOf(ScriptDebugKindFilter.ALL) }
     var activeChannel by remember { mutableIntStateOf(initialChannel) }
     var activeChatType by remember { mutableIntStateOf(ChatType.NORMAL) }
@@ -921,6 +919,7 @@ fun ScriptDebugConsoleSheet(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = saveMacroCd }
                             .testTag("script_debug_macro_save_button"),
+                        playInteractionSound = false,
                     ) {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.world_script_debug_macro_save),
@@ -953,6 +952,7 @@ fun ScriptDebugConsoleSheet(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics { contentDescription = channelPillCd }
                         .testTag("script_debug_channel_pill"),
+                    playInteractionSound = false,
                 ) {
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.world_script_debug_channel_pill, activeChannel),

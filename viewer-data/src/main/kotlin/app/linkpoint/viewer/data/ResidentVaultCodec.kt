@@ -21,7 +21,6 @@ import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.util.Base64
 import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -33,6 +32,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
 
 /** Per-group summary detected inside an unlocked `.lpvault` archive. */
 data class ResidentStoreGroupSummary(
@@ -279,8 +279,8 @@ object ResidentVaultCodec {
                 format = FORMAT_IDENTIFIER,
                 kdf = KDF_ALGORITHM,
                 iterations = pbkdf2Iterations,
-                saltB64 = Base64.getEncoder().encodeToString(salt),
-                ivB64 = Base64.getEncoder().encodeToString(iv),
+                saltB64 = Base64.Default.encode(salt),
+                ivB64 = Base64.Default.encode(iv),
                 exportedAtUtc = exportedAtUtc,
                 appVersion = appVersion,
                 settingsCategories = settingsDocument?.nonEmptyCategories()?.map { it.wireKey }?.sorted().orEmpty(),
@@ -955,8 +955,12 @@ object ResidentVaultCodec {
                         detail = "Unsupported PBKDF2 iteration count",
                     )
                 }
-                val salt = runCatching { Base64.getDecoder().decode(header.saltB64) }.getOrNull()
-                val iv = runCatching { Base64.getDecoder().decode(header.ivB64) }.getOrNull()
+                val salt = runCatching {
+                    Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(header.saltB64)
+                }.getOrNull()
+                val iv = runCatching {
+                    Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(header.ivB64)
+                }.getOrNull()
                 if (salt == null || salt.size != SALT_BYTES || iv == null || iv.size != IV_BYTES) {
                     return DecryptOutcome.Failure(
                         error = ResidentVaultError.MALFORMED_VAULT,

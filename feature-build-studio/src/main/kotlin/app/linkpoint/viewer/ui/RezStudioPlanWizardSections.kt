@@ -39,13 +39,12 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Composable
@@ -533,9 +532,9 @@ internal fun RezStudioPlanTexturesSection(
                         Text(stringResource(BuildStudioR.string.world_build_rez_studio_plan_quote_button))
                     }
                     if (isQuoting) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            variant = CrystalLoaderVariant.Inline,
+                            contentDescription = null,
                         )
                         Text(
                             text = stringResource(BuildStudioR.string.world_build_rez_studio_plan_quoting),
@@ -656,9 +655,9 @@ fun RezStudioPlanProgressSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    variant = CrystalLoaderVariant.Inline,
+                    contentDescription = null,
                 )
                 Text(
                     text = phaseText,

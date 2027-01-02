@@ -34,11 +34,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -427,12 +426,11 @@ fun SavedOutfitLookbookCard(
                     },
                     trailingContent = if (isThisOutfitBusy) {
                         {
-                            CrystalLoader(
+                            ThemedCircularProgressIndicator(
                                 modifier = Modifier
                                     .size(16.dp)
                                     .linkpointPoliteStatus(stringResource(ViewerResourceBridge.stringResByName("outfits_updating_folder_status", "Updating %1\$s…"), folder.name))
                                     .testTag("outfit_busy_loader_${folder.id}"),
-                                variant = CrystalLoaderVariant.Inline,
                                 contentDescription = null,
                             )
                         }

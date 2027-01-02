@@ -13,9 +13,10 @@ import org.junit.runner.RunWith
  * - [generateStartupProfile] (`includeInStartupProfile = true`): cold launch to the login screen.
  * - [generateBaselineProfile] (`includeInStartupProfile = false`): local region login, 3D viewport
  *   initialization, PBR material + multi-LOD mesh streaming (`DENSE_PBR`), crowded rigged avatar
- *   rendering (`CROWDED_AVATARS`), sparse baseline (`SPARSE_BASELINE`), and cross-region teleport
- *   churn (`TELEPORT_CHURN`) across Filament OpenGL ES, standalone OpenGL ES, and hardware-gated
- *   Filament Vulkan.
+ *   rendering (`CROWDED_AVATARS`), sparse baseline (`SPARSE_BASELINE`), cross-region teleport
+ *   churn (`TELEPORT_CHURN`), combined heavy-scene streaming (`HEAVY_COMBINED`), and seamless
+ *   border crossing (`REGION_CROSSING`) across Filament OpenGL ES, standalone OpenGL ES, and
+ *   hardware-gated Filament Vulkan.
  *
  * Run on a connected Android 13+ (API 33+) device or rooted/ATD emulator:
  *   ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest \
@@ -73,12 +74,7 @@ class BaselineProfileGenerator {
                 hardwareVulkanSupported,
             )
         }
-        val loopbackWorkloads = listOf(
-            BenchmarkWorkload.DENSE_PBR,
-            BenchmarkWorkload.CROWDED_AVATARS,
-            BenchmarkWorkload.SPARSE_BASELINE,
-            BenchmarkWorkload.TELEPORT_CHURN,
-        )
+        val loopbackWorkloads = LOOPBACK_WORKLOADS
         try {
             baselineProfileRule.collect(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
@@ -156,8 +152,50 @@ class BaselineProfileGenerator {
             )
             if (workload == BenchmarkWorkload.TELEPORT_CHURN && server.regions.size > 1) {
                 BenchmarkConfig.triggerBenchmarkTeleport(device, server.regions[1].name)
+            } else if (workload == BenchmarkWorkload.REGION_CROSSING && server.regions.size > 1) {
+                val sourceRegionIndex = server.activeRegion.index
+                val targetRegionIndex = (sourceRegionIndex + 1) % server.regions.size
+                server.enableNeighbourSimulator(
+                    targetRegionIndex = targetRegionIndex,
+                    sourceRegionIndex = sourceRegionIndex,
+                )
+                assertTrue(
+                    "Expected child circuit pre-warm via EnableSimulator for region $targetRegionIndex " +
+                        "during $backendLabel/${workload.argValue} baseline profile collection " +
+                        "(${server.diagnosticSummary()})",
+                    server.waitForChildCircuitPrewarm(targetRegionIndex),
+                )
+                val prevSeedCount = server.seedRequestCount
+                val prevCompletedCrossings = server.completedRegionCrossingCount
+                server.triggerRegionCrossing(
+                    targetRegionIndex = targetRegionIndex,
+                    sourceRegionIndex = sourceRegionIndex,
+                )
+                assertTrue(
+                    "Expected CrossedRegion handoff to region $targetRegionIndex " +
+                        "during $backendLabel/${workload.argValue} baseline profile collection " +
+                        "(active=${server.activeRegion.index}, seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                        "crossings=${server.completedRegionCrossingCount}/${prevCompletedCrossings + 1}, " +
+                        "${server.diagnosticSummary()})",
+                    server.waitForRegionCrossingTransition(
+                        expectedRegionIndex = targetRegionIndex,
+                        minSeedCount = prevSeedCount + 1,
+                        minCompletedCrossings = prevCompletedCrossings + 1,
+                    ),
+                )
             }
             BenchmarkConfig.performViewportCameraPan(device)
         }
+    }
+
+    companion object {
+        internal val LOOPBACK_WORKLOADS: List<BenchmarkWorkload> = listOf(
+            BenchmarkWorkload.DENSE_PBR,
+            BenchmarkWorkload.CROWDED_AVATARS,
+            BenchmarkWorkload.SPARSE_BASELINE,
+            BenchmarkWorkload.TELEPORT_CHURN,
+            BenchmarkWorkload.HEAVY_COMBINED,
+            BenchmarkWorkload.REGION_CROSSING,
+        )
     }
 }

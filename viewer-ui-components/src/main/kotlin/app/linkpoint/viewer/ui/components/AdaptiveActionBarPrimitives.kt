@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.ScreenHeaderBevelStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.ui.LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 import app.linkpoint.viewer.ui.shouldStackCardActionRows
 
 /**
@@ -907,6 +908,62 @@ fun MovableReflowRowOrColumn(
             movablePrimary(primaryColumnModifier())
             movableSecondary(secondaryColumnModifier())
         }
+    }
+}
+
+val ADAPTIVE_INPUT_ACTION_ROW_MIN_WIDTH: Dp = 340.dp
+
+/**
+ * Pure width- and font-scale-aware predicate deciding whether an input-plus-action row
+ * ([AdaptiveInputActionRow]) should stack vertically so the text input never starves below
+ * readable width on narrow phones or at large accessibility font scales (`>= 1.5x`).
+ */
+fun shouldStackAdaptiveInputActionRow(
+    maxWidth: Dp,
+    fontScale: Float = 1f,
+    minRowWidth: Dp = ADAPTIVE_INPUT_ACTION_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean = maxWidth < minRowWidth || fontScale >= collapseFontScale
+
+/**
+ * Shared adaptive input-and-action row backed by [BoxWithConstraints] and
+ * [MovableReflowRowOrColumn]. Renders [input] (`Modifier.weight(1f)`) beside [action] on wide
+ * viewports and stacks [input] full-width above a full-width [action] when container width drops
+ * below [minRowWidth] (`340.dp`) or [currentEffectiveFontScale] reaches [collapseFontScale]
+ * (`1.5f`), preserving IME focus and local input state across transitions.
+ */
+@Composable
+fun AdaptiveInputActionRow(
+    input: @Composable (Modifier) -> Unit,
+    action: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
+    verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    minRowWidth: Dp = ADAPTIVE_INPUT_ACTION_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+    rowVerticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    actionRowModifier: RowScope.() -> Modifier = { Modifier },
+) {
+    val effectiveFontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stacked = shouldStackAdaptiveInputActionRow(
+            maxWidth = maxWidth,
+            fontScale = effectiveFontScale,
+            minRowWidth = minRowWidth,
+            collapseFontScale = collapseFontScale,
+        )
+        MovableReflowRowOrColumn(
+            useRow = !stacked,
+            primaryContent = input,
+            secondaryContent = action,
+            horizontalSpacing = horizontalSpacing,
+            verticalSpacing = verticalSpacing,
+            rowVerticalAlignment = rowVerticalAlignment,
+            primaryRowModifier = { Modifier.weight(1f) },
+            secondaryRowModifier = actionRowModifier,
+            primaryColumnModifier = { Modifier.fillMaxWidth() },
+            secondaryColumnModifier = { Modifier.fillMaxWidth() },
+        )
     }
 }
 

@@ -15,6 +15,7 @@ import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.scene.SafetyWatchlistTier
 import app.linkpoint.viewer.AlertClassification
 import app.linkpoint.viewer.AlertPriority
 import app.linkpoint.viewer.PrivacyShieldPolicy
@@ -91,6 +92,7 @@ sealed class SpokenAlertEvent {
     data class RadarPresence(
         val event: RadarPresenceEvent,
         override val classification: AlertClassification,
+        val watchlistTier: SafetyWatchlistTier? = null,
     ) : SpokenAlertEvent()
 
     data class ScriptDialogAlert(
@@ -922,6 +924,7 @@ class SpokenReadoutCoordinator(
                     canShowNames = canShowNameFor(avatarId),
                     canShowLocation = canShowRadarLocation(),
                     strings = radarStringsProvider(),
+                    watchlistTier = event.watchlistTier,
                 )
                 SpokenReadoutItem(
                     channel = SpokenReadoutChannel.RADAR_ALERTS,
