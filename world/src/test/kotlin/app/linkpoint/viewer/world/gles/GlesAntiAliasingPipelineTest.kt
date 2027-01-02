@@ -1119,4 +1119,277 @@ class GlesAntiAliasingPipelineTest {
             ),
         )
     }
+
+    @Test
+    fun `ES 2_0 window MSAA gate blocks MSAA on thermal throttling and CONSERVE budget tier`() {
+        for (tier in DeviceTier.entries) {
+            for (mode in AntiAliasingMode.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    for (thermalThrottling in listOf(false, true)) {
+                        for (conserveBudget in listOf(false, true)) {
+                            val expected = mode == AntiAliasingMode.MSAA_4X &&
+                                tier != DeviceTier.CONSTRAINED &&
+                                !batterySaver &&
+                                !thermalThrottling &&
+                                !conserveBudget
+                            assertEquals(
+                                "mode=$mode tier=$tier batterySaver=$batterySaver " +
+                                    "thermal=$thermalThrottling conserve=$conserveBudget",
+                                expected,
+                                GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+                                    requestedMode = mode,
+                                    deviceTier = tier,
+                                    batterySaverEnabled = batterySaver,
+                                    thermalThrottling = thermalThrottling,
+                                    conserveBudget = conserveBudget,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `ES 2_0 MSAA sheds immediately on thermal or CONSERVE and suppresses rapid oscillation with cooldown`() {
+        val cooldownNanos = 10_000_000_000L
+        val cooldown = Es2WindowMsaaRecoveryCooldown(cooldownNanos = cooldownNanos)
+        var eglSamples = 4
+        var hardwareFallback = false
+        var rebuildCount = 0
+
+        fun reconcile(
+            nowNanos: Long,
+            thermalThrottling: Boolean = false,
+            conserveBudget: Boolean = false,
+            driverSupportsMsaa: Boolean = true,
+            bypassCooldown: Boolean = false,
+        ): Boolean = GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+            isInitialized = true,
+            isEs3 = false,
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            eglConfigSamples = eglSamples,
+            es2WindowMsaaHardwareFallback = hardwareFallback,
+            thermalThrottling = thermalThrottling,
+            conserveBudget = conserveBudget,
+            recoveryCooldown = cooldown,
+            nowNanos = nowNanos,
+            bypassRecoveryCooldown = bypassCooldown,
+            onRebuild = { allowMsaa ->
+                rebuildCount++
+                eglSamples = if (allowMsaa && driverSupportsMsaa) 4 else 0
+                hardwareFallback = GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                    preferEs3 = false,
+                    allowEs2WindowMsaa = allowMsaa,
+                    chosenSamples = eglSamples,
+                )
+            },
+        )
+
+        // Entering BudgetTier.CONSERVE sheds 4x EGL MSAA immediately.
+        assertTrue(reconcile(nowNanos = 1_000_000_000L, conserveBudget = true))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(cooldown.isRecoveryPending)
+
+        // Oscillating out of CONSERVE and back into CONSERVE within the cooldown window triggers no rebuilds.
+        assertFalse(reconcile(nowNanos = 2_000_000_000L, conserveBudget = false))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(cooldown.isRecoveryPending)
+
+        assertFalse(reconcile(nowNanos = 5_000_000_000L, conserveBudget = true))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+
+        // Leaving CONSERVE again restarts the healthy recovery timer at t = 6s.
+        assertFalse(reconcile(nowNanos = 6_000_000_000L, conserveBudget = false))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+
+        // Still inside the 10s cooldown window at t = 15.999s (elapsed = 9.999s).
+        assertFalse(reconcile(nowNanos = 15_999_999_999L, conserveBudget = false))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(cooldown.isRecoveryPending)
+
+        // Once sustained healthy interval reaches 10s (t = 16s), 4x EGL MSAA restores in one rebuild.
+        assertTrue(reconcile(nowNanos = 16_000_000_000L, conserveBudget = false))
+        assertEquals(2, rebuildCount)
+        assertEquals(4, eglSamples)
+        assertFalse(cooldown.isRecoveryPending)
+
+        // Thermal throttling sheds 4x EGL MSAA immediately as well.
+        assertTrue(reconcile(nowNanos = 20_000_000_000L, thermalThrottling = true))
+        assertEquals(3, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(cooldown.isRecoveryPending)
+
+        // Thermal recovery stays suppressed until the full cooldown elapses.
+        assertFalse(reconcile(nowNanos = 21_000_000_000L, thermalThrottling = false))
+        assertFalse(reconcile(nowNanos = 30_999_999_999L, thermalThrottling = false))
+        assertEquals(3, rebuildCount)
+        assertEquals(0, eglSamples)
+
+        // After cooldown elapses on a driver without MSAA configs, probes once and stabilizes on fallback.
+        assertTrue(
+            reconcile(
+                nowNanos = 31_000_000_000L,
+                thermalThrottling = false,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(4, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(hardwareFallback)
+        assertFalse(cooldown.isRecoveryPending)
+        assertFalse(
+            reconcile(
+                nowNanos = 45_000_000_000L,
+                thermalThrottling = false,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(4, rebuildCount)
+    }
+
+    @Test
+    fun `ES 2_0 MSAA recovery cooldown bypass restores immediately when pressure is inactive but stays blocked under active pressure`() {
+        val cooldown = Es2WindowMsaaRecoveryCooldown(cooldownNanos = 10_000_000_000L)
+        var eglSamples = 4
+        var rebuildCount = 0
+
+        // Tear down on CONSERVE entry.
+        assertTrue(
+            GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                isInitialized = true,
+                isEs3 = false,
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                eglConfigSamples = eglSamples,
+                es2WindowMsaaHardwareFallback = false,
+                conserveBudget = true,
+                recoveryCooldown = cooldown,
+                nowNanos = 1_000_000_000L,
+                onRebuild = { allowMsaa ->
+                    rebuildCount++
+                    eglSamples = if (allowMsaa) 4 else 0
+                },
+            ),
+        )
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+
+        // Even with bypassRecoveryCooldown = true (explicit user toggle or surfaceCreated), active pressure still blocks MSAA.
+        assertFalse(
+            GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                isInitialized = true,
+                isEs3 = false,
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                eglConfigSamples = eglSamples,
+                es2WindowMsaaHardwareFallback = false,
+                conserveBudget = true,
+                recoveryCooldown = cooldown,
+                nowNanos = 2_000_000_000L,
+                bypassRecoveryCooldown = true,
+                onRebuild = { rebuildCount++ },
+            ),
+        )
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+
+        // Once pressure clears, an explicit user toggle or fresh surfaceCreated (bypassRecoveryCooldown = true) restores immediately.
+        assertTrue(
+            GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                isInitialized = true,
+                isEs3 = false,
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                eglConfigSamples = eglSamples,
+                es2WindowMsaaHardwareFallback = false,
+                conserveBudget = false,
+                recoveryCooldown = cooldown,
+                nowNanos = 3_000_000_000L,
+                bypassRecoveryCooldown = true,
+                onRebuild = { allowMsaa ->
+                    rebuildCount++
+                    eglSamples = if (allowMsaa) 4 else 0
+                },
+            ),
+        )
+        assertEquals(2, rebuildCount)
+        assertEquals(4, eglSamples)
+        assertFalse(cooldown.isRecoveryPending)
+    }
+
+    @Test
+    fun `policy reports live ES 2_0 EGL MSAA sample count when allowOptionalPost is false until rebuilt to zero samples`() {
+        val throttledWith4xSurface = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = false,
+            maxSamples = 0,
+            allowOptionalPost = false,
+            es2EglMsaaSamples = 4,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.ES2_EGL_MSAA, throttledWith4xSurface.effectiveMode)
+        assertEquals(4, throttledWith4xSurface.msaaSamples)
+        assertFalse(throttledWith4xSurface.useFxaa)
+        assertFalse(throttledWith4xSurface.useMsaaFbo)
+        assertFalse(throttledWith4xSurface.requiresOffscreenScene)
+
+        val throttledWith2xSurface = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = false,
+            maxSamples = 0,
+            allowOptionalPost = false,
+            es2EglMsaaSamples = 2,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.ES2_EGL_MSAA, throttledWith2xSurface.effectiveMode)
+        assertEquals(2, throttledWith2xSurface.msaaSamples)
+
+        val rebuiltToSingleSample = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = false,
+            maxSamples = 0,
+            allowOptionalPost = false,
+            es2EglMsaaSamples = 0,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.NONE, rebuiltToSingleSample.effectiveMode)
+        assertEquals(0, rebuiltToSingleSample.msaaSamples)
+    }
+
+    @Test
+    fun `ES 3_0 contexts never trigger EGL rebuilds or arm ES 2_0 cooldown under thermal or CONSERVE transitions`() {
+        val cooldown = Es2WindowMsaaRecoveryCooldown()
+        var rebuildCount = 0
+        for (thermal in listOf(false, true)) {
+            for (conserve in listOf(false, true)) {
+                assertFalse(
+                    GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                        isInitialized = true,
+                        isEs3 = true,
+                        requestedMode = AntiAliasingMode.MSAA_4X,
+                        deviceTier = DeviceTier.STANDARD,
+                        batterySaverEnabled = false,
+                        eglConfigSamples = 0,
+                        es2WindowMsaaHardwareFallback = false,
+                        thermalThrottling = thermal,
+                        conserveBudget = conserve,
+                        recoveryCooldown = cooldown,
+                        nowNanos = 1_000_000_000L,
+                        onRebuild = { rebuildCount++ },
+                    ),
+                )
+            }
+        }
+        assertEquals(0, rebuildCount)
+        assertFalse(cooldown.isRecoveryPending)
+    }
 }

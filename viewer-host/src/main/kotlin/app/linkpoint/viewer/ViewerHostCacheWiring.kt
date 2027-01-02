@@ -627,40 +627,39 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
-                purgePriority = 26,
-                bytesUsedProvider = { runtime.inventorySmartCollectionStore.sharedLegacyBytesOnDisk() },
-                perGridBytesProvider = { runtime.inventorySmartCollectionStore.perGridBytesOnDisk() },
-                reclaimer = { bytesToFree ->
-                    runtime.inventorySmartCollectionStore.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    )
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
-                purgePriority = 27,
-                bytesUsedProvider = { runtime.inventoryItemTagStore.sharedLegacyBytesOnDisk() },
-                perGridBytesProvider = { runtime.inventoryItemTagStore.perGridBytesOnDisk() },
-                reclaimer = { bytesToFree ->
-                    runtime.inventoryItemTagStore.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    )
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            *additionalPreservedStorageContributors().toTypedArray(),
-        ),
+        ) + localPersistenceExternalStorageContributors(),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
 
-private fun ViewerHostRuntime.additionalPreservedStorageContributors(): List<ExternalStorageContributor> = listOf(
+private fun ViewerHostRuntime.localPersistenceExternalStorageContributors(): List<ExternalStorageContributor> = listOf(
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
+        purgePriority = 26,
+        bytesUsedProvider = { inventorySmartCollectionStore.sharedLegacyBytesOnDisk() },
+        perGridBytesProvider = { inventorySmartCollectionStore.perGridBytesOnDisk() },
+        reclaimer = { bytesToFree ->
+            inventorySmartCollectionStore.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            )
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
+        purgePriority = 27,
+        bytesUsedProvider = { inventoryItemTagStore.sharedLegacyBytesOnDisk() },
+        perGridBytesProvider = { inventoryItemTagStore.perGridBytesOnDisk() },
+        reclaimer = { bytesToFree ->
+            inventoryItemTagStore.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            )
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
     ExternalStorageContributor(
         id = AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
         purgePriority = 28,

@@ -820,8 +820,11 @@ internal class ViewerHostChatDomainImpl(
     override val dismissedImThreads = ImDismissedThreadStore()
 
     /** Account-scoped persistent store for IM thread pins, snoozed threads, and message bookmarks. */
-    override val imInboxTriageStore = ImSnoozeReminderScheduler.defaultStore(runtime.app)
-        .also { runtime.imInboxTriageStoreRef = it }
+    override val imInboxTriageStore = ImSnoozeReminderScheduler.defaultStore(
+        context = runtime.app,
+        maxBookmarksPerAccount = prefs.deviceTierDefaults.imInboxTriageMaxBookmarksPerAccount,
+        maxTotalBytes = prefs.deviceTierDefaults.imInboxTriageMaxBytes,
+    ).also { runtime.imInboxTriageStoreRef = it }
 
     /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
     override val imInboxTriage = ImInboxTriageController(
