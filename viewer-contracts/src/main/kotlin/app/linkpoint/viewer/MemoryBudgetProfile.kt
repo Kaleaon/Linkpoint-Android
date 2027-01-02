@@ -31,7 +31,7 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
  *   intermediate 448 MiB effective-heap tier between 4 GiB constrained and 8 GiB+ high-end tiers.
  * - On constrained heaps (`< 512 MiB`) or constrained physical RAM (`isLowRamDevice == true` or
  *   `totalDeviceRamBytes <= 4 GiB`, even when `android:largeHeap="true"` grants a 512 MiB heap),
- *   cumulative byte-capped JVM heap caches (all 25 caches including `AnimFetcher`,
+ *   cumulative byte-capped JVM heap caches (all 27 caches including `AnimFetcher`,
  *   `LegacyMaterialFetcher`, `BackgroundAssetCacheEngine`, `LocalTextureRegistry`, and
  *   `LocalMeshRegistry`) are bounded to `<= 55%` of the
  *   effective heap ceiling (targeting 52%) and off-heap native/GPU pools scale down proportionally
@@ -80,6 +80,14 @@ data class MemoryBudgetProfile(
     val splitClearcoatPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES,
     val splitSheenPackCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
     val splitSheenPackCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES,
+    val clearcoatIridescencePackCacheBytes: Long =
+        RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_BYTES,
+    val clearcoatIridescencePackCacheEntries: Int =
+        RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES,
+    val diffuseTransmissionPackCacheBytes: Long =
+        RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_BYTES,
+    val diffuseTransmissionPackCacheEntries: Int =
+        RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_ENTRIES,
     // Off-heap direct native staging/scratch pools
     val textureStagingPoolBytes: Long,
     val textureStagingSlabBytes: Int,
@@ -99,6 +107,14 @@ data class MemoryBudgetProfile(
     val gpuSplitClearcoatCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
     val gpuSplitSheenCacheBytes: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
     val gpuSplitSheenCacheEntries: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
+    val gpuClearcoatIridescenceCacheBytes: Long =
+        RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES,
+    val gpuClearcoatIridescenceCacheEntries: Int =
+        RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
+    val gpuDiffuseTransmissionCacheBytes: Long =
+        RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+    val gpuDiffuseTransmissionCacheEntries: Int =
+        RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
     val gpuPrimCacheBytes: Long,
     val gpuPrimCacheEntries: Int,
     val gpuFoliageCacheBytes: Long,
@@ -151,7 +167,7 @@ data class MemoryBudgetProfile(
         get() = legacyMaterialCacheEntries.toLong() * ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES
 
     /**
-     * Structured breakdown of all 25 independent JVM-heap-resident cache byte budgets.
+     * Structured breakdown of all 27 independent JVM-heap-resident cache byte budgets.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -183,10 +199,12 @@ data class MemoryBudgetProfile(
             "ormRepackPackCacheBytes" to ormRepackPackCacheBytes,
             "splitClearcoatPackCacheBytes" to splitClearcoatPackCacheBytes,
             "splitSheenPackCacheBytes" to splitSheenPackCacheBytes,
+            "clearcoatIridescencePackCacheBytes" to clearcoatIridescencePackCacheBytes,
+            "diffuseTransmissionPackCacheBytes" to diffuseTransmissionPackCacheBytes,
         )
 
     /**
-     * Sum of all 25 independent JVM-heap-resident caches.
+     * Sum of all 27 independent JVM-heap-resident caches.
      *
      * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
      * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
@@ -222,7 +240,7 @@ data class MemoryBudgetProfile(
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
 
         /**
-         * Constrained-tier JVM heap cache share weights across all 25 independent JVM-heap caches.
+         * Constrained-tier JVM heap cache share weights across all 27 independent JVM-heap caches.
          * Sum must equal exactly 100% so constrained targets stay anchored to [CONSTRAINED_HEAP_TARGET_PERCENT].
          */
         val CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS: Map<String, Long> = linkedMapOf(
@@ -244,13 +262,15 @@ data class MemoryBudgetProfile(
             "mapTileCacheBytes" to 3L,
             "localTextureCacheBytes" to 3L,
             "localMeshCacheBytes" to 4L,
-            "sharedTexturePoolBytes" to 12L,
-            "sharedGeometryPoolBytes" to 11L,
+            "sharedTexturePoolBytes" to 11L,
+            "sharedGeometryPoolBytes" to 10L,
             "splitSpecularPackCacheBytes" to 2L,
             "splitTransmissionThicknessPackCacheBytes" to 1L,
             "ormRepackPackCacheBytes" to 1L,
             "splitClearcoatPackCacheBytes" to 1L,
             "splitSheenPackCacheBytes" to 1L,
+            "clearcoatIridescencePackCacheBytes" to 1L,
+            "diffuseTransmissionPackCacheBytes" to 1L,
         )
 
         /**
@@ -370,6 +390,14 @@ data class MemoryBudgetProfile(
                     splitClearcoatPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES,
                     splitSheenPackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
                     splitSheenPackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES,
+                    clearcoatIridescencePackCacheBytes =
+                    RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_BYTES,
+                    clearcoatIridescencePackCacheEntries =
+                    RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES,
+                    diffuseTransmissionPackCacheBytes =
+                    RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_BYTES,
+                    diffuseTransmissionPackCacheEntries =
+                    RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_ENTRIES,
                     textureStagingPoolBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
                     textureStagingSlabBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
                     geometryScratchPoolBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
@@ -387,6 +415,14 @@ data class MemoryBudgetProfile(
                     gpuSplitClearcoatCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
                     gpuSplitSheenCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
                     gpuSplitSheenCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
+                    gpuClearcoatIridescenceCacheBytes =
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES,
+                    gpuClearcoatIridescenceCacheEntries =
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
+                    gpuDiffuseTransmissionCacheBytes =
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
+                    gpuDiffuseTransmissionCacheEntries =
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
                     gpuPrimCacheBytes = RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES,
                     gpuFoliageCacheBytes = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES,
@@ -409,7 +445,7 @@ data class MemoryBudgetProfile(
             // or DeviceTier.CONSTRAINED (e.g. weak GPU on > 4 GiB RAM):
             // cap effective heap by physical RAM class and constrained-tier ceiling so largeHeap
             // and > 4 GiB RAM cannot inflate caches, and allocate 52% of effectiveHeapBytes
-            // across all 25 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
+            // across all 27 JVM-heap caches so cumulative ceilings stay comfortably <= 55%.
             val physicalCeiling = physicalRamHeapCeilingBytes(
                 totalDeviceRamBytes = safeTotalRamBytes,
                 isLowRamDevice = isLowRamDevice,
@@ -519,6 +555,22 @@ data class MemoryBudgetProfile(
             val splitSheenPackEntries = (RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES * heapRatio)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES)
+            val clearcoatIridescencePackBytes = heapShare(
+                "clearcoatIridescencePackCacheBytes",
+                RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_BYTES,
+            )
+            val clearcoatIridescencePackEntries =
+                (RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES * heapRatio)
+                    .toInt()
+                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES)
+            val diffuseTransmissionPackBytes = heapShare(
+                "diffuseTransmissionPackCacheBytes",
+                RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_BYTES,
+            )
+            val diffuseTransmissionPackEntries =
+                (RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_ENTRIES * heapRatio)
+                    .toInt()
+                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_DIFFUSE_TRANSMISSION_PACK_ENTRIES)
             val sharedTexBytes = minOf(
                 maxSharedTex,
                 maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
@@ -582,6 +634,22 @@ data class MemoryBudgetProfile(
             val gpuSplitSheenEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES * unifiedScale)
                 .toInt()
                 .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES)
+            val gpuClearcoatIridescenceBytes =
+                (RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES * unifiedScale)
+                    .toLong()
+                    .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES)
+            val gpuClearcoatIridescenceEntries =
+                (RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES * unifiedScale)
+                    .toInt()
+                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES)
+            val gpuDiffuseTransmissionBytes =
+                (RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES * unifiedScale)
+                    .toLong()
+                    .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES)
+            val gpuDiffuseTransmissionEntries =
+                (RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES * unifiedScale)
+                    .toInt()
+                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES)
             val gpuPrimBytes = (RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES)
@@ -665,6 +733,10 @@ data class MemoryBudgetProfile(
                 splitClearcoatPackCacheEntries = splitClearcoatPackEntries,
                 splitSheenPackCacheBytes = splitSheenPackBytes,
                 splitSheenPackCacheEntries = splitSheenPackEntries,
+                clearcoatIridescencePackCacheBytes = clearcoatIridescencePackBytes,
+                clearcoatIridescencePackCacheEntries = clearcoatIridescencePackEntries,
+                diffuseTransmissionPackCacheBytes = diffuseTransmissionPackBytes,
+                diffuseTransmissionPackCacheEntries = diffuseTransmissionPackEntries,
                 textureStagingPoolBytes = textureStagingBytes,
                 textureStagingSlabBytes = textureStagingSlabBytes,
                 geometryScratchPoolBytes = geometryScratchBytes,
@@ -680,6 +752,10 @@ data class MemoryBudgetProfile(
                 gpuSplitClearcoatCacheEntries = gpuSplitClearcoatEntries,
                 gpuSplitSheenCacheBytes = gpuSplitSheenBytes,
                 gpuSplitSheenCacheEntries = gpuSplitSheenEntries,
+                gpuClearcoatIridescenceCacheBytes = gpuClearcoatIridescenceBytes,
+                gpuClearcoatIridescenceCacheEntries = gpuClearcoatIridescenceEntries,
+                gpuDiffuseTransmissionCacheBytes = gpuDiffuseTransmissionBytes,
+                gpuDiffuseTransmissionCacheEntries = gpuDiffuseTransmissionEntries,
                 gpuPrimCacheBytes = gpuPrimBytes,
                 gpuPrimCacheEntries = gpuPrimEntries,
                 gpuFoliageCacheBytes = gpuFoliageBytes,

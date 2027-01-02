@@ -458,6 +458,7 @@ fun DesktopWindowGeometryPopover(
                     ThemedButton(
                         onClick = { dismiss() },
                         variant = ThemedButtonVariant.PRIMARY,
+                        // ui-audio-quiet: done button dismisses geometry dialog which emits close transition audio
                         playInteractionSound = false,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

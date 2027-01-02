@@ -45,6 +45,7 @@ import app.linkpoint.viewer.data.bugAutoUploadEnabled
 import app.linkpoint.viewer.data.bugLastExitTimestampMs
 import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.getPackageInfoCompat
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.CompletableDeferred
@@ -436,9 +437,7 @@ class AutoBugReporter(
     fun trimMemory(tier: MemoryTrimTier) {
         val _ = trimMemoryCallCount.incrementAndGet()
         if (uploadHttpClientDelegate.isInitialized()) {
-            val _ = runCatching {
-                uploadHttpClientDelegate.value.connectionPool.evictAll()
-            }
+            evictConnectionPoolOffMainThread(uploadHttpClientDelegate.value.connectionPool)
         }
         synchronized(sessionContextLock) {
             if (previousExitInspected.get() || (context != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.R)) {

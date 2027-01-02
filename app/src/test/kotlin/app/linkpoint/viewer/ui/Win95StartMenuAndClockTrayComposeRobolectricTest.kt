@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,13 +26,16 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -48,6 +54,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -381,5 +388,190 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed().assertTextContains("14:25")
         composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertDoesNotExist()
+    }
+
+    @Test
+    fun tabletop720x800_clampsStartMenuBelowHorizontalHingeAndPreservesScroll() {
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp-port")
+        verifyTabletopStartMenuClamping(viewportWidthDp = 720, viewportHeightDp = 800, hingeHeightDp = 16f)
+    }
+
+    @Test
+    fun tabletop800x720_clampsStartMenuBelowHorizontalHingeAndPreservesScroll() {
+        RuntimeEnvironment.setQualifiers("w800dp-h720dp-land")
+        verifyTabletopStartMenuClamping(viewportWidthDp = 800, viewportHeightDp = 720, hingeHeightDp = 16f)
+    }
+
+    private fun verifyTabletopStartMenuClamping(
+        viewportWidthDp: Int,
+        viewportHeightDp: Int,
+        hingeHeightDp: Float,
+    ) {
+        val hingeTopDp = viewportHeightDp * 0.5f - hingeHeightDp * 0.5f
+        val hingeBottomDp = viewportHeightDp * 0.5f + hingeHeightDp * 0.5f
+        var logoutClicks = 0
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = 0,
+                    top = (hingeTopDp * density).toInt(),
+                    right = (viewportWidthDp * density).toInt(),
+                    bottom = (hingeBottomDp * density).toInt(),
+                ),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95_classic"),
+                    layout = LayoutPacks.WIN95,
+                ) {
+                    Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                        Win95ClassicShell(
+                            state = makeWin95State(
+                                isWide = false,
+                                viewportWidthDp = viewportWidthDp.dp,
+                                onLogout = { logoutClicks++ },
+                                desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val startNode = composeRule.onNodeWithTag("win95_start_button")
+        val _ = startNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val startBounds = startNode.getUnclippedBoundsInRoot()
+        val _ = startNode.performClick()
+        composeRule.waitForIdle()
+
+        val popupNode = composeRule.onNodeWithTag("win95_start_menu_popup")
+        val _ = popupNode.assertIsDisplayed()
+        val popupBounds = popupNode.getUnclippedBoundsInRoot()
+        val popupTopInHostDp = startBounds.top.value - popupBounds.height.value
+        assertTrue(
+            "Tabletop ${viewportWidthDp}x${viewportHeightDp}dp Start menu top (${popupTopInHostDp}dp; startTop=${startBounds.top}, popupHeight=${popupBounds.height}) must stay at or below hinge bottom (${hingeBottomDp}dp)",
+            popupTopInHostDp >= hingeBottomDp - 1.5f,
+        )
+
+        // All 9 items remain reachable by vertical scroll and preserve >= 48dp touch targets
+        val logoutItem = composeRule.onNodeWithTag("win95_start_menu_item_logout")
+        val _ = logoutItem.performScrollTo()
+        composeRule.waitForIdle()
+        val _ = logoutItem.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = logoutItem.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, logoutClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun narrowBook600dpLtr_16dpHinge_clampsStartMenuInsideLeadingPane() {
+        verifyNarrowBookStartMenuClamping(
+            viewportWidthDp = 600,
+            viewportHeightDp = 800,
+            hingeWidthDp = 16f,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun narrowBook600dpRtl_32dpHinge_clampsStartMenuInsideLeadingPane() {
+        verifyNarrowBookStartMenuClamping(
+            viewportWidthDp = 600,
+            viewportHeightDp = 800,
+            hingeWidthDp = 32f,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    private fun verifyNarrowBookStartMenuClamping(
+        viewportWidthDp: Int,
+        viewportHeightDp: Int,
+        hingeWidthDp: Float,
+        layoutDirection: LayoutDirection,
+    ) {
+        val hingeLeftDp = viewportWidthDp * 0.5f - hingeWidthDp * 0.5f
+        val hingeRightDp = viewportWidthDp * 0.5f + hingeWidthDp * 0.5f
+        val leadingPaneWidthDp = if (layoutDirection == LayoutDirection.Ltr) {
+            hingeLeftDp
+        } else {
+            viewportWidthDp - hingeRightDp
+        }
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (hingeLeftDp * density).toInt(),
+                    top = 0,
+                    right = (hingeRightDp * density).toInt(),
+                    bottom = (viewportHeightDp * density).toInt(),
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95_classic"),
+                    layout = LayoutPacks.WIN95,
+                ) {
+                    Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                        Win95ClassicShell(
+                            state = makeWin95State(
+                                isWide = false,
+                                viewportWidthDp = viewportWidthDp.dp,
+                                desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val startNode = composeRule.onNodeWithTag("win95_start_button")
+        val _ = startNode.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val startBounds = startNode.getUnclippedBoundsInRoot()
+        val _ = startNode.performClick()
+        composeRule.waitForIdle()
+
+        val popupNode = composeRule.onNodeWithTag("win95_start_menu_popup")
+        val _ = popupNode.assertIsDisplayed()
+        val popupBounds = popupNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Book ${viewportWidthDp}dp ($layoutDirection, hinge=${hingeWidthDp}dp) Start menu width (${popupBounds.width}) must stay within leading pane (${leadingPaneWidthDp}dp)",
+            popupBounds.width.value <= leadingPaneWidthDp + 0.5f,
+        )
+        if (layoutDirection == LayoutDirection.Ltr) {
+            val popupRightInHostDp = startBounds.left.value + popupBounds.width.value
+            assertTrue(
+                "Book ${viewportWidthDp}dp LTR Start menu right (${popupRightInHostDp}dp) must stay clear of hinge left (${hingeLeftDp}dp)",
+                popupRightInHostDp <= hingeLeftDp + 1.5f,
+            )
+        } else {
+            val popupLeftInHostDp = startBounds.right.value - popupBounds.width.value
+            assertTrue(
+                "Book ${viewportWidthDp}dp RTL Start menu left (${popupLeftInHostDp}dp) must stay clear of hinge right (${hingeRightDp}dp)",
+                popupLeftInHostDp >= hingeRightDp - 1.5f,
+            )
+        }
     }
 }

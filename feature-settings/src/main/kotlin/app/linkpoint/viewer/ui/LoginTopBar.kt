@@ -72,6 +72,7 @@ fun LoginTopBar(
         ThemedButton(
             onClick = onOpenLanguagePicker,
             variant = ThemedButtonVariant.OUTLINED,
+            // ui-audio-quiet: opening language picker dialog emits modal transition audio
             playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
@@ -98,6 +99,7 @@ fun LoginTopBar(
     val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
         ThemedButton(
             onClick = onOpenAppearance,
+            // ui-audio-quiet: opening appearance sheet emits modal transition audio
             playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
@@ -124,6 +126,7 @@ fun LoginTopBar(
             } else {
                 ThemedButtonVariant.OUTLINED
             },
+            // ui-audio-quiet: opening proxy settings dialog emits modal transition audio
             playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
@@ -150,6 +153,7 @@ fun LoginTopBar(
     val settingsButton: @Composable () -> Unit = {
         ThemedButton(
             onClick = onOpenSettings,
+            // ui-audio-quiet: opening login settings sheet emits modal transition audio
             playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier

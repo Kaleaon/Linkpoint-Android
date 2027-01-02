@@ -3,14 +3,19 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -24,14 +29,23 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -570,5 +584,177 @@ class DesktopChromeComposeRobolectricPart8Test : DesktopChromeComposeRobolectric
             ),
             actions,
         )
+    }
+
+    @Test
+    fun pipBoyDesktopShell_gatesScanlinesRendersDividersAndUpdatesCrtStatusAcrossPalettes() {
+        var currentPack by mutableStateOf(LayoutPacks.PIP_BOY)
+        var currentPalette by mutableStateOf(Palettes.byKey("pipboy_phosphor_green"))
+        var currentDestination by mutableStateOf(NavDestination.CHAT)
+        var currentCrtStatus by mutableStateOf(CrtStatus.ON)
+        var currentCrtEnabled by mutableStateOf(true)
+        var currentHighContrast by mutableStateOf(false)
+        var currentWidth by mutableStateOf(1024.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = currentPack,
+            ) {
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides currentHighContrast,
+                    LocalCrtStatus provides currentCrtStatus,
+                    LocalCrtEffectsEnabled provides currentCrtEnabled,
+                ) {
+                    Box(Modifier.size(width = currentWidth, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = currentPack.navChrome,
+                            state = makeDesktopState(
+                                selectedDestination = currentDestination,
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Pip-Boy Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Non-world destination with CRT enabled mounts scanlines, Pip-Boy dividers, and CRT: ON chip.
+        val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_pipboy_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_pipboy_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_crt")
+            .assertIsDisplayed()
+            .assertTextEquals("CRT: ON")
+            .assertContentDescriptionEquals("CRT scanlines on")
+
+        // Menu bar and taskbar suppress duplicate 4-sided borders when Pip-Boy dividers are active.
+        val menuBarModifiers = composeRule.onNodeWithTag("desktop_menu_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.toString() }
+        val taskbarModifiers = composeRule.onNodeWithTag("desktop_taskbar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .map { it.modifier.toString() }
+        assertFalse(
+            "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Pip-Boy: $menuBarModifiers",
+            menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+        assertFalse(
+            "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Pip-Boy: $taskbarModifiers",
+            taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+
+        // Preserves 48dp minimum touch targets and CircleShape focus indicator.
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertHeightIsAtLeast(DESKTOP_MIN_TARGET_SIZE)
+        val pipBoyCs = buildLinkpointColorScheme(currentPalette, LayoutPacks.PIP_BOY)
+        val pipBoyExtra = buildLinkpointExtraColors(currentPalette, LayoutPacks.PIP_BOY, pipBoyCs)
+        val pipBoyLook = LookResolver.resolve(
+            layout = LayoutPacks.PIP_BOY,
+            colorScheme = pipBoyCs,
+            extra = pipBoyExtra,
+            paletteEffects = currentPalette.effects,
+            paletteDesktopAdaptation = currentPalette.desktopAdaptation,
+        )
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(pipBoyLook))
+
+        // 2. Selecting NavDestination.WORLD suppresses scanlines and updates chip to CRT: 3D OFF.
+        composeRule.runOnUiThread { currentDestination = NavDestination.WORLD }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_crt")
+            .assertIsDisplayed()
+            .assertTextEquals("CRT: 3D OFF")
+            .assertContentDescriptionEquals("CRT scanlines off over 3D viewport")
+
+        // 3. Disabling CRT effects hides scanlines on non-world screens and updates chip to CRT: OFF.
+        composeRule.runOnUiThread {
+            currentDestination = NavDestination.INVENTORY
+            currentCrtEnabled = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_crt")
+            .assertIsDisplayed()
+            .assertTextEquals("CRT: OFF")
+            .assertContentDescriptionEquals("CRT scanlines off")
+
+        // 4. Paused CRT states (power and accessibility) hide scanlines and display CRT: PAUSED.
+        composeRule.runOnUiThread {
+            currentCrtEnabled = true
+            currentCrtStatus = CrtStatus.PAUSED_POWER
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_crt")
+            .assertIsDisplayed()
+            .assertTextEquals("CRT: PAUSED")
+            .assertContentDescriptionEquals("CRT scanlines paused by battery or thermal policy")
+
+        composeRule.runOnUiThread { currentCrtStatus = CrtStatus.PAUSED_A11Y }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_crt")
+            .assertIsDisplayed()
+            .assertTextEquals("CRT: PAUSED")
+            .assertContentDescriptionEquals("CRT scanlines paused by High Contrast or reduced motion")
+
+        // 5. Light and high-contrast palettes retain Pip-Boy dividers and CRT status chip.
+        for ((paletteKey, highContrast) in listOf(
+            "paper_light" to false,
+            "high_contrast_dark" to true,
+        )) {
+            composeRule.runOnUiThread {
+                currentPalette = Palettes.byKey(paletteKey)
+                currentHighContrast = highContrast
+                currentCrtStatus = CrtStatus.ON
+                currentDestination = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_menu_bar_pipboy_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_pipboy_divider").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("desktop_status_crt").assertIsDisplayed()
+        }
+
+        // 6. Narrow tablet width collapses CRT chip without hiding primary menu triggers.
+        composeRule.runOnUiThread {
+            currentPalette = Palettes.byKey("pipboy_phosphor_green")
+            currentHighContrast = false
+            currentWidth = 600.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_status_crt").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+
+        // 7. Peer desktop packs do not render Pip-Boy scanlines, dividers, or CRT chips.
+        composeRule.runOnUiThread { currentWidth = 1024.dp }
+        val nonPipBoyPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.LCARS,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.STARGATE,
+        )
+        for (pack in nonPipBoyPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_menu_bar_pipboy_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_pipboy_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_status_crt").assertDoesNotExist()
+        }
     }
 }
