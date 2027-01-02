@@ -119,6 +119,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "navigation-taxonomy.v1.json",
             "declutter-contracts.v1.json",
             "screen-catalog.json",
+            "android-overlay-allowlist.json",
         ):
             doc = overrides.get(name, {"schemaVersion": 1, "sourceCommit": commit, "name": name})
             payload = json.dumps(doc) + "\n"
@@ -163,6 +164,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
                 (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/android-overlay-allowlist.json").is_file()
+            )
 
     def test_verify_and_apply_rejects_checksum_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,6 +180,22 @@ class SyncDesignReleaseTest(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+
+    def test_verify_and_apply_rejects_overlay_allowlist_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle_dir = root / "bundle"
+            repo_dir = root / "repo"
+            bundle_dir.mkdir()
+            repo_dir.mkdir()
+            self._write_mock_bundle(bundle_dir)
+            (bundle_dir / "android-overlay-allowlist.json").write_text(
+                '{"tampered": true}\n', encoding="utf-8"
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+            self.assertIn("android-overlay-allowlist.json", str(ctx.exception))
 
     def test_verify_and_apply_rejects_dropped_declutter_top_level_keys_unless_overridden(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1516,7 +1516,7 @@ class ChatLogStore(
         private fun parseSegmentId(name: String): Long? = SEGMENT_FILE_REGEX.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
 
         private fun encodeSegmentIndexLine(fileName: String, summary: SegmentSummary): String = buildString {
-            append(esc(fileName))
+            append(DelimitedTextCodec.escapeTabMultiline(fileName))
             append('\t')
             append(summary.fileSizeBytes)
             append('\t')
@@ -1526,11 +1526,11 @@ class ChatLogStore(
             for ((key, label) in summary.channelLabels) {
                 val count = summary.channelCounts[key] ?: 0
                 append('\t')
-                append(esc(key))
+                append(DelimitedTextCodec.escapeTabMultiline(key))
                 append('\t')
                 append(count)
                 append('\t')
-                append(esc(label))
+                append(DelimitedTextCodec.escapeTabMultiline(label))
             }
         }
 
@@ -1538,7 +1538,7 @@ class ChatLogStore(
             if (line.isBlank()) return null
             val parts = line.split('\t')
             if (parts.size < 4 || (parts.size - 4) % 3 != 0) return null
-            val fileName = unesc(parts[0])
+            val fileName = DelimitedTextCodec.unescapeTabMultiline(parts[0])
             if (fileName.isBlank()) return null
             val sizeBytes = parts[1].toLongOrNull() ?: return null
             val lastModMs = parts[2].toLongOrNull() ?: return null
@@ -1547,9 +1547,9 @@ class ChatLogStore(
             val channelLabels = LinkedHashMap<String, String>()
             var idx = 4
             while (idx + 2 < parts.size) {
-                val key = unesc(parts[idx])
+                val key = DelimitedTextCodec.unescapeTabMultiline(parts[idx])
                 val count = parts[idx + 1].toIntOrNull() ?: return null
-                val label = unesc(parts[idx + 2])
+                val label = DelimitedTextCodec.unescapeTabMultiline(parts[idx + 2])
                 if (key.isNotBlank()) {
                     channelCounts[key] = count
                     channelLabels[key] = label.ifBlank { key }
@@ -1573,30 +1573,7 @@ class ChatLogStore(
          */
         fun parseCanonicalAccountScope(accountKey: String): Pair<String, String>? = GridCacheKey.parseCanonicalAccountScope(accountKey)
 
-        private fun esc(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
-
-        private fun unesc(s: String): String {
-            val sb = StringBuilder(s.length)
-            var i = 0
-            while (i < s.length) {
-                val ch = s[i]
-                if (ch == '\\' && i + 1 < s.length) {
-                    when (s[i + 1]) {
-                        '\\' -> sb.append('\\')
-                        't' -> sb.append('\t')
-                        'n' -> sb.append('\n')
-                        else -> sb.append(s[i + 1])
-                    }
-                    i += 2
-                } else {
-                    sb.append(ch)
-                    i++
-                }
-            }
-            return sb.toString()
-        }
-
-        fun encodeRecord(r: ChatLogRecord): String = "${r.timestampMs}\t${esc(r.channelKey)}\t${esc(r.channelLabel)}\t${esc(r.senderName)}\t${if (r.outgoing) "1" else "0"}\t${esc(r.message)}"
+        fun encodeRecord(r: ChatLogRecord): String = "${r.timestampMs}\t${DelimitedTextCodec.escapeTabMultiline(r.channelKey)}\t${DelimitedTextCodec.escapeTabMultiline(r.channelLabel)}\t${DelimitedTextCodec.escapeTabMultiline(r.senderName)}\t${if (r.outgoing) "1" else "0"}\t${DelimitedTextCodec.escapeTabMultiline(r.message)}"
 
         fun decodeRecord(line: String): ChatLogRecord? {
             if (line.isBlank()) return null
@@ -1605,11 +1582,11 @@ class ChatLogStore(
             val ts = parts[0].toLongOrNull() ?: return null
             return ChatLogRecord(
                 timestampMs = ts,
-                channelKey = unesc(parts[1]),
-                channelLabel = unesc(parts[2]),
-                senderName = unesc(parts[3]),
+                channelKey = DelimitedTextCodec.unescapeTabMultiline(parts[1]),
+                channelLabel = DelimitedTextCodec.unescapeTabMultiline(parts[2]),
+                senderName = DelimitedTextCodec.unescapeTabMultiline(parts[3]),
                 outgoing = parts[4] == "1",
-                message = unesc(parts[5]),
+                message = DelimitedTextCodec.unescapeTabMultiline(parts[5]),
             )
         }
 

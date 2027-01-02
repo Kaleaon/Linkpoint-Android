@@ -219,8 +219,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
         assertEquals(
-            "Expected 9 committed 1440x900 desktop accessibility variant goldens (3 packs x 3 variants)",
-            9,
+            "Expected 12 committed 1440x900 desktop accessibility variant goldens (3 packs x 4 variants)",
+            12,
             expectedVariantFiles.size,
         )
         assertTrue(
@@ -234,6 +234,10 @@ class CatalogVisualSnapshotCompletenessTest {
         assertTrue(
             "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 2.0x font-scale 1440x900 goldens",
             expectedVariantFiles.any { it.endsWith("_font_scale_200.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include high-contrast 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_high_contrast.png") },
         )
 
         val labeled = expectedVariantFiles.map { fileName ->
@@ -421,13 +425,13 @@ class CatalogVisualSnapshotCompletenessTest {
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
-            "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens (23 canonical + 24 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             registeredIds.size,
         )
         assertEquals(
-            "Expected 1344 catalog screen golden PNGs (48 screens x 28 buckets)",
-            1344,
+            "Expected 1372 catalog screen golden PNGs (49 screens x 28 buckets)",
+            1372,
             CatalogVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -451,8 +455,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         CatalogVisualSnapshotSpec.assertRegistryContract()
         assertEquals(
-            "Expected 48 registered screens (23 canonical + 23 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens (23 canonical + 24 extended + 2 supplemental) in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             registeredIds.size,
         )
         assertTrue(
@@ -479,8 +483,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val allScreenIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 48 registered screens in CatalogScreenRegistry.ALL_ENTRIES",
-            48,
+            "Expected 49 registered screens in CatalogScreenRegistry.ALL_ENTRIES",
+            49,
             allScreenIds.size,
         )
 
@@ -720,8 +724,8 @@ class CatalogVisualSnapshotCompletenessTest {
         CatalogVisualSnapshotSpec.assertRegistryContract()
         val registeredIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 46 catalog screens (23 canonical + 23 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
-            46,
+            "Expected 47 catalog screens (23 canonical + 24 extended) in CatalogScreenRegistry.CATALOG_ENTRIES",
+            47,
             registeredIds.size,
         )
 

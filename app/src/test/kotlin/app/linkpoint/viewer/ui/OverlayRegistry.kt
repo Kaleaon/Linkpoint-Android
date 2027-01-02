@@ -1622,10 +1622,22 @@ object OverlayRegistry {
                 relativeFilePath = "qr/QrPairingSheet.kt",
             ),
             fromConcrete(
+                catalogId = "resident-pass-sheet",
+                displayName = "Resident Pass Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "qr/ResidentPassSheet.kt",
+            ),
+            fromConcrete(
                 catalogId = "world-map-photo-memory-sheet",
                 displayName = "World Map Photo Memory Sheet",
                 archetype = OverlayArchetype.CONTENT_READER_SHEET,
                 relativeFilePath = "WorldMapPhotoMemorySheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "world-target-picker-sheet",
+                displayName = "World Target Picker Sheet",
+                archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+                relativeFilePath = "WorldTargetPickerSheet.kt",
             ),
         )
     }
