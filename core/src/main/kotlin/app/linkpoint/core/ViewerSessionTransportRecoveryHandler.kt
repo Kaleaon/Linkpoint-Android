@@ -129,6 +129,8 @@ internal suspend fun ViewerSession.enterSimulator(
             lastFetchedMediaVersion.clear()
             mediaFetchJobs.values.forEach { it.cancel() }
             mediaFetchJobs.clear()
+            mediaNavigateJobs.values.forEach { it.cancel() }
+            mediaNavigateJobs.clear()
             mediaFetchCooldownUntil.clear()
             _waterPrims.value = emptyMap()
             waterPrimTracker.clear()

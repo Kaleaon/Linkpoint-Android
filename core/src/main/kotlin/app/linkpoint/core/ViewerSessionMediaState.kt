@@ -40,6 +40,9 @@ internal class ViewerSessionMediaState {
     /** In-flight ObjectMedia fetches, by full id, so one object is never fetched twice at once. */
     val mediaFetchJobs = ConcurrentHashMap<UUID, Job>()
 
+    /** Tail ObjectMediaNavigate POST job per object full id so rapid navigations post in FIFO order. */
+    val mediaNavigateJobs = ConcurrentHashMap<UUID, Job>()
+
     /** Failed-fetch cooldown per object, so a dead cap does not retry on every object batch. */
     val mediaFetchCooldownUntil = ConcurrentHashMap<UUID, Long>()
 

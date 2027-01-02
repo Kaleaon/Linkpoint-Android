@@ -1,8 +1,13 @@
 package app.linkpoint.core.net
 
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /** Coarse active network transport observed by [NetworkMonitor] for automation triggers. */
 enum class NetworkTransport {
@@ -33,52 +38,104 @@ class BasicNetworkMonitor(
     initialMetered: Boolean = false,
     initialTransport: NetworkTransport? = null,
 ) : NetworkMonitor {
-    private val _isOnline = MutableStateFlow(initialOnline)
-    override val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
-
-    private val _isMetered = MutableStateFlow(initialMetered)
-    override val isMetered: StateFlow<Boolean> = _isMetered.asStateFlow()
-
-    private val _networkGeneration = MutableStateFlow(0L)
-    override val networkGeneration: StateFlow<Long> = _networkGeneration.asStateFlow()
-
-    private var hasExplicitTransport: Boolean = initialTransport != null
-    private val _networkTransport = MutableStateFlow(
-        initialTransport ?: deriveTransport(initialOnline, initialMetered),
+    private data class NetworkSnapshot(
+        val isOnline: Boolean,
+        val isMetered: Boolean,
+        val networkGeneration: Long,
+        val hasExplicitTransport: Boolean,
+        val networkTransport: NetworkTransport,
     )
-    override val networkTransport: StateFlow<NetworkTransport> = _networkTransport.asStateFlow()
+
+    private val snapshot = MutableStateFlow(
+        NetworkSnapshot(
+            isOnline = initialOnline,
+            isMetered = initialMetered,
+            networkGeneration = 0L,
+            hasExplicitTransport = initialTransport != null,
+            networkTransport = initialTransport ?: deriveTransport(initialOnline, initialMetered),
+        ),
+    )
+
+    override val isOnline: StateFlow<Boolean> = DerivedStateFlow(snapshot) { it.isOnline }
+    override val isMetered: StateFlow<Boolean> = DerivedStateFlow(snapshot) { it.isMetered }
+    override val networkGeneration: StateFlow<Long> = DerivedStateFlow(snapshot) { it.networkGeneration }
+    override val networkTransport: StateFlow<NetworkTransport> = DerivedStateFlow(snapshot) { it.networkTransport }
 
     override fun setOnlineStatus(online: Boolean) {
-        val wasOnline = _isOnline.value
-        _isOnline.value = online
-        if (!online) {
-            _networkTransport.value = NetworkTransport.NONE
-        } else if (!hasExplicitTransport || _networkTransport.value == NetworkTransport.NONE) {
-            _networkTransport.value = deriveTransport(true, _isMetered.value)
-        }
-        if (!wasOnline && online) {
-            _networkGeneration.value += 1L
+        snapshot.update { cur ->
+            val nextTransport = if (!online) {
+                NetworkTransport.NONE
+            } else if (!cur.hasExplicitTransport || cur.networkTransport == NetworkTransport.NONE) {
+                deriveTransport(true, cur.isMetered)
+            } else {
+                cur.networkTransport
+            }
+            val nextGeneration = if (!cur.isOnline && online) {
+                cur.networkGeneration + 1L
+            } else {
+                cur.networkGeneration
+            }
+            cur.copy(
+                isOnline = online,
+                networkGeneration = nextGeneration,
+                networkTransport = nextTransport,
+            )
         }
     }
 
     override fun setMeteredStatus(metered: Boolean) {
-        _isMetered.value = metered
-        if (!hasExplicitTransport) {
-            _networkTransport.value = deriveTransport(_isOnline.value, metered)
+        snapshot.update { cur ->
+            val nextTransport = if (!cur.hasExplicitTransport) {
+                deriveTransport(cur.isOnline, metered)
+            } else {
+                cur.networkTransport
+            }
+            cur.copy(
+                isMetered = metered,
+                networkTransport = nextTransport,
+            )
         }
     }
 
     override fun setNetworkTransport(transport: NetworkTransport) {
-        hasExplicitTransport = true
-        _networkTransport.value = transport
+        snapshot.update { cur ->
+            cur.copy(
+                hasExplicitTransport = true,
+                networkTransport = transport,
+            )
+        }
     }
 
     override fun notifyNetworkHandover() {
-        _isOnline.value = true
-        if (!hasExplicitTransport || _networkTransport.value == NetworkTransport.NONE) {
-            _networkTransport.value = deriveTransport(true, _isMetered.value)
+        snapshot.update { cur ->
+            val nextTransport = if (!cur.hasExplicitTransport || cur.networkTransport == NetworkTransport.NONE) {
+                deriveTransport(true, cur.isMetered)
+            } else {
+                cur.networkTransport
+            }
+            cur.copy(
+                isOnline = true,
+                networkGeneration = cur.networkGeneration + 1L,
+                networkTransport = nextTransport,
+            )
         }
-        _networkGeneration.value += 1L
+    }
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class DerivedStateFlow<S, T>(
+        private val source: StateFlow<S>,
+        private val transform: (S) -> T,
+    ) : StateFlow<T> {
+        override val value: T
+            get() = transform(source.value)
+
+        override val replayCache: List<T>
+            get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<T>): Nothing {
+            source.map(transform).distinctUntilChanged().collect(collector)
+            awaitCancellation()
+        }
     }
 
     companion object {

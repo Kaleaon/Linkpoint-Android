@@ -504,6 +504,8 @@ class ViewerSession private constructor(
 
     internal val mediaFetchJobs = mediaState.mediaFetchJobs
 
+    internal val mediaNavigateJobs = mediaState.mediaNavigateJobs
+
     @Volatile internal var agentIdBacking: UUID? = null
 
     @Volatile internal var circuit: Circuit? = null

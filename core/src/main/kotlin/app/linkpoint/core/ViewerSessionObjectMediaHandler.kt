@@ -400,7 +400,23 @@ internal fun ViewerSession.onMediaLocationChangedImpl(objectId: UUID, faceIndex:
     }
     if (result == MediaNavigateResult.Allowed) {
         val cap = _capabilities.value["ObjectMediaNavigate"]
-        if (cap != null) scope.launch { postMediaNavigate(cap, objectId, faceIndex, newUrl) }
+        if (cap != null) {
+            var jobToStart: Job? = null
+            val _ = mediaNavigateJobs.compute(objectId) { _, previous ->
+                scope.launch(start = CoroutineStart.LAZY) {
+                    val currentJob = currentCoroutineContext()[Job]
+                    try {
+                        previous?.join()
+                        postMediaNavigate(cap, objectId, faceIndex, newUrl)
+                    } finally {
+                        if (currentJob != null) {
+                            val _ = mediaNavigateJobs.remove(objectId, currentJob)
+                        }
+                    }
+                }.also { jobToStart = it }
+            }
+            val _ = jobToStart?.start()
+        }
     }
     return result
 }

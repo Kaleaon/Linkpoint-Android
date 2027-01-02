@@ -596,6 +596,9 @@ private fun ViewerSession.resetMediaWaterAndCollisionState() {
     val jobsToCancel = mediaFetchJobs.values.toList()
     mediaFetchJobs.clear()
     jobsToCancel.forEach { it.cancel() }
+    val navigateJobsToCancel = mediaNavigateJobs.values.toList()
+    mediaNavigateJobs.clear()
+    navigateJobsToCancel.forEach { it.cancel() }
     lastFetchedMediaVersion.clear()
     mediaFetchCooldownUntil.clear()
     _parcelMedia.value = null
