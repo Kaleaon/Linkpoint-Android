@@ -436,6 +436,16 @@ class GlesTextureCache(
             coordinator.collectActiveTextureIds = value
         }
 
+    /**
+     * Allocation-free scratch-set collector of texture UUIDs currently bound to active scene
+     * surfaces. Takes precedence over [collectActiveTextureIds] when non-null.
+     */
+    var collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)?
+        get() = coordinator.collectActiveTextureIdsInto
+        set(value) {
+            coordinator.collectActiveTextureIdsInto = value
+        }
+
     /** Update GPU texture budget and immediately evict non-active textures on the GL render thread. */
     fun applyBudgetBytes(newBudgetBytes: Long) {
         coordinator.applyBudgetBytes(newBudgetBytes)
@@ -760,6 +770,7 @@ class GlesTextureCache(
      */
     fun resetAfterContextLoss() {
         collectActiveTextureIds = null
+        collectActiveTextureIdsInto = null
         onBeforeDestroyTexture = null
         onAssetTextureUploaded = null
         coordinator.resetAfterContextLoss()

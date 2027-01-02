@@ -1132,6 +1132,8 @@
     <string name="shell_subview_cache">캐시</string>
     <string name="shell_subview_destinations_categories">카테고리</string>
     <string name="shell_subview_destinations_featured">추천</string>
+    <string name="shell_subview_gestures_editor">단계 편집기</string>
+    <string name="shell_subview_gestures_list">제스처 목록</string>
     <string name="shell_subview_world_camera_short">카메라</string>
     <string name="shell_subview_world_graphics_short">그래픽</string>
     <plurals name="shell_tab_unread_count">

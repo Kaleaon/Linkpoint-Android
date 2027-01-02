@@ -30,6 +30,7 @@ import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -276,6 +277,9 @@ internal fun PhototoolsEnvironmentTabContent(
 
                         PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
                             R.string.settings_graphics_phototools_postfx_constrained_notice
+
+                        PhototoolsPostFxNoticeKey.GOVERNOR_CONSERVE ->
+                            R.string.settings_graphics_phototools_postfx_governor_conserve_notice
                     },
                 ),
                 tone = StatusBadgeTone.NEUTRAL,
@@ -310,6 +314,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_god_rays_summary_constrained)
 
+                OptionalPostFxSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_god_rays_summary_governor_conserve)
+
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
             value = auroraSettings.godRaysIntensity,
@@ -340,6 +347,9 @@ internal fun PhototoolsEnvironmentTabContent(
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
+
+                OptionalPostFxSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_sky_aurora_summary_governor_conserve)
 
                 OptionalPostFxSummaryKey.AVAILABLE -> null
             },
@@ -384,6 +394,9 @@ internal fun PhototoolsEnvironmentTabContent(
 
                 BloomStrengthSummaryKey.CONSTRAINED_TIER ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
+
+                BloomStrengthSummaryKey.GOVERNOR_CONSERVE ->
+                    stringResource(R.string.settings_graphics_bloom_strength_summary_governor_conserve)
 
                 BloomStrengthSummaryKey.NEEDS_GLOW ->
                     stringResource(R.string.settings_graphics_bloom_strength_summary_needs_glow)
@@ -432,12 +445,31 @@ internal fun PhototoolsEnvironmentTabContent(
         }
     }
 
+    PhototoolsDynamicWeatherAccordion(
+        host = host,
+        weatherSettings = weatherSettings,
+        controlCap = controlCap,
+        envLockedByRlva = envLockedByRlva,
+        expanded = "env_weather" in expandedAccordions,
+        onToggle = { onToggleAccordion("env_weather") },
+    )
+}
+
+@Composable
+private fun PhototoolsDynamicWeatherAccordion(
+    host: ViewerHost,
+    weatherSettings: WeatherSettings,
+    controlCap: GraphicsControlCapabilities,
+    envLockedByRlva: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     val weatherControlsEnabled = controlCap.auroraWeatherEnabled && !envLockedByRlva
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_aurora_dynamic_weather),
         icon = LinkpointIcons.World.Compass,
-        expanded = "env_weather" in expandedAccordions,
-        onToggle = { onToggleAccordion("env_weather") },
+        expanded = expanded,
+        onToggle = onToggle,
         hasActiveOverride = weatherSettings.preset != WeatherPreset.CLEAR,
         activeBadgeTestTag = "phototools_accordion_active_env_weather",
         headerAccessory = controlCap.auroraWeatherBadgeKey?.let { badgeKey ->
@@ -469,6 +501,9 @@ internal fun PhototoolsEnvironmentTabContent(
                     R.string.settings_graphics_phototools_weather_constrained_notice,
                     controlCap.auroraWeatherMaxDrops,
                 )
+
+            AuroraWeatherSummaryKey.GOVERNOR_CONSERVE ->
+                stringResource(R.string.settings_graphics_phototools_weather_governor_conserve_notice)
 
             AuroraWeatherSummaryKey.AVAILABLE -> null
         }
