@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacySurfaceMaterial
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -36,6 +37,8 @@ import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
+import app.linkpoint.viewer.world.shared.baseTextureUsageForFace
+import app.linkpoint.viewer.world.shared.isKnownAlphaMaskedFace
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import java.util.UUID
@@ -255,6 +258,7 @@ private class PrimFaceFetchedTexturesState(
     val secondaryTargetDim: Int,
     val prioTier: Int,
     val baseColorSpace: TextureColorSpace,
+    val baseUsage: TextureUsage,
     val texHidden: Boolean,
     val normalTex: GpuTexture?,
     val luminanceBumpTex: GpuTexture?,
@@ -986,7 +990,13 @@ private fun WorldRendererMaterialTextureDelegate.fetchAndRepackPrimFaceTextures(
                     pbr = pbr,
                     legacyMat = legacyMat,
                 )
+                val isAlphaMasked = isKnownAlphaMaskedFace(
+                    pbrAlphaMode = pbr?.alphaMode,
+                    legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                    isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex),
+                )
                 var baseColorSpace = initialBaseColorSpace
+                var baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
                 var tex = fetchBaseFaceTexture(
                     effectiveId = effectiveId,
                     mediaId = mediaId,
@@ -995,6 +1005,7 @@ private fun WorldRendererMaterialTextureDelegate.fetchAndRepackPrimFaceTextures(
                     prioTier = prioTier,
                     distMeters = distMeters,
                     targetDim = targetDim,
+                    usage = baseUsage,
                 )
                 if (effectiveId != null && tex != null) {
                     val resolvedBaseColorSpace = baseColorSpaceForFace(
@@ -1011,6 +1022,7 @@ private fun WorldRendererMaterialTextureDelegate.fetchAndRepackPrimFaceTextures(
                     )
                     if (resolvedBaseColorSpace != initialBaseColorSpace) {
                         baseColorSpace = resolvedBaseColorSpace
+                        baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
                         tex = fetchResolvedBaseFaceTexture(
                             effectiveId = effectiveId,
                             isBaseMedia = isBaseMedia,
@@ -1019,6 +1031,7 @@ private fun WorldRendererMaterialTextureDelegate.fetchAndRepackPrimFaceTextures(
                             prioTier = prioTier,
                             distMeters = distMeters,
                             targetDim = targetDim,
+                            usage = baseUsage,
                         )
                     }
                 }
@@ -1321,6 +1334,7 @@ private fun WorldRendererMaterialTextureDelegate.fetchAndRepackPrimFaceTextures(
                         secondaryTargetDim = secondaryTargetDim,
                         prioTier = prioTier,
                         baseColorSpace = baseColorSpace,
+                        baseUsage = baseUsage,
                         texHidden = texHidden,
                         normalTex = normalTex,
                         luminanceBumpTex = luminanceBumpTex,
@@ -1573,7 +1587,7 @@ private fun WorldRendererMaterialTextureDelegate.commitLivePrimFaceMaterial(
                     } else if (isBaseMedia) {
                         gpuTextures.getResidentMedia(effectiveId, baseColorSpace)
                     } else {
-                        gpuTextures.peekResident(effectiveId, baseColorSpace)
+                        gpuTextures.peekResident(effectiveId, baseColorSpace, baseUsage)
                     }
                     val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                     val liveLuminanceBumpTex = if (luminanceBumpId != null && luminanceBumpUsage != null) {

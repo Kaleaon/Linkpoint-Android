@@ -335,7 +335,17 @@ class SharedFlexiblePrimPolicyTest {
         val (glesCenter, glesHalf) = GlesGeometryBuilder.packStaticVerticesInto(deformed, legacyGlesBuf)
 
         val newGlesBuf = ByteBuffer.allocateDirect(face.vertexCount * GlesGeometryBuilder.STATIC_STRIDE).order(ByteOrder.nativeOrder())
-        GlesGeometryBuilder.packStaticVerticesInto(written, scratch.positions, scratch.normals, face.uvs, newGlesBuf, scratch.boundsMinMax)
+        GlesGeometryBuilder.packStaticVerticesInto(
+            vertexCount = written,
+            positions = scratch.positions,
+            normals = scratch.normals,
+            uvs = face.uvs,
+            out = newGlesBuf,
+            outBoundsMinMax = scratch.boundsMinMax,
+            indices = face.indices,
+            tangentsScratch = scratch.tangents,
+            bitangentsScratch = scratch.bitangents,
+        )
 
         assertEquals(legacyGlesBuf.remaining(), newGlesBuf.remaining())
         for (i in 0 until legacyGlesBuf.remaining()) {

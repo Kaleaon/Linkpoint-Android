@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_backup_size_unit_bytes">%1$s Б</string>
+    <string name="settings_backup_size_unit_kb">%1$s КБ</string>
+    <string name="settings_backup_size_unit_mb">%1$s МБ</string>
     <string name="settings_backup_store_chat_social_summary">Журналы чата, ЛС, черновики групп</string>
     <string name="settings_backup_store_chat_social_title">Чат и социальные журналы</string>
     <string name="settings_backup_store_economy_summary">Журнал L$, аренда и договоры жильцов</string>
@@ -457,16 +460,31 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Не удалось открыть хранилище: неверная парольная фраза или измененный архив.</string>
     <string name="settings_backup_vault_export_desc">Защитите настройки вьювера и локальные данные резидента парольной фразой перед сохранением.</string>
     <string name="settings_backup_vault_export_title">Экспорт зашифрованного хранилища</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d файлов · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d файл · %2$s</item>
+        <item quantity="few">%1$d файла · %2$s</item>
+        <item quantity="many">%1$d файлов · %2$s</item>
+        <item quantity="other">%1$d файлов · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Минимум 8 символов. Сохраненные пароли и ключи устройства никогда не экспортируются.</string>
     <string name="settings_backup_vault_passphrase_label">Парольная фраза хранилища</string>
     <string name="settings_backup_vault_passphrase_mismatch">Парольные фразы не совпадают.</string>
     <string name="settings_backup_vault_restore_desc">Проверьте найденные хранилища резидента и настройки вьювера и выберите, что применить.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Хранилища данных резидента успешно восстановлены.</string>
-    <string name="settings_backup_vault_restore_success">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Восстановлена %1$d настройка и %2$d файлов хранилищ резидента.</item>
+        <item quantity="few">Восстановлены %1$d настройки и %2$d файлов хранилищ резидента.</item>
+        <item quantity="many">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+        <item quantity="other">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Восстановление зашифрованного хранилища</string>
     <string name="settings_backup_vault_save_button">Сохранить хранилище (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Настройки вьювера (выбрано %1$d из %2$d категории · %3$d записей)</item>
+        <item quantity="few">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="many">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="other">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Хранилища данных резидента</string>
     <string name="settings_backup_vault_unlock_button">Открыть хранилище</string>
     <string name="settings_backup_vault_unlock_desc">Введите парольную фразу хранилища для просмотра и выборочного восстановления.</string>
@@ -911,6 +929,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Приостановлено в режиме экономии заряда для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Ползунок и кнопки профилей применяют все настройки мира и аватаров вместе.</string>
@@ -958,6 +977,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Солнце / Луна + проекторы</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Тени от прожекторов приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Лимит %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
@@ -971,6 +991,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Тени от Солнца/Луны приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени от Солнца/Луны приостановлены при активной термозащите</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>

@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,12 +14,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.TestTimeoutRule
@@ -205,24 +211,53 @@ class WorldTouchCockpitFoldableComposeRobolectricTest {
         val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val headerBounds = composeRule.onNodeWithTag("world_touch_cockpit_header").getUnclippedBoundsInRoot()
         val trackpadTabBounds = composeRule.onNodeWithTag("world_touch_cockpit_tab_trackpad").getUnclippedBoundsInRoot()
-        val contentBounds = composeRule.onNodeWithTag("world_touch_cockpit_content").getUnclippedBoundsInRoot()
         val trackpadBounds = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface").getUnclippedBoundsInRoot()
+        val driveDeckBounds = composeRule.onNodeWithTag("world_touch_cockpit_drive_deck").getUnclippedBoundsInRoot()
+        val compactControlsBounds =
+            composeRule.onNodeWithTag("world_touch_cockpit_compact_bottom_controls").getUnclippedBoundsInRoot()
 
         assertTrue(
-            "TABLETOP header bottom (${headerBounds.bottom}) must stay above hinge top (${hingeBounds.top})",
+            "TABLETOP TRACKPAD header bottom (${headerBounds.bottom}) must stay above hinge top (${hingeBounds.top})",
             headerBounds.bottom <= hingeBounds.top + 1.dp,
         )
         assertTrue(
-            "TABLETOP tab strip bottom (${trackpadTabBounds.bottom}) must stay above hinge top (${hingeBounds.top})",
+            "TABLETOP TRACKPAD tab strip bottom (${trackpadTabBounds.bottom}) must stay above hinge top (${hingeBounds.top})",
             trackpadTabBounds.bottom <= hingeBounds.top + 1.dp,
         )
         assertTrue(
-            "TABLETOP content top (${contentBounds.top}) must stay below hinge bottom (${hingeBounds.bottom})",
-            contentBounds.top >= hingeBounds.bottom - 1.dp,
+            "TABLETOP TRACKPAD surface bottom (${trackpadBounds.bottom}) must stay above hinge top (${hingeBounds.top})",
+            trackpadBounds.bottom <= hingeBounds.top + 1.dp,
         )
         assertTrue(
-            "TABLETOP trackpad top (${trackpadBounds.top}) must stay below hinge bottom (${hingeBounds.bottom})",
-            trackpadBounds.top >= hingeBounds.bottom - 1.dp,
+            "TABLETOP TRACKPAD drive deck top (${driveDeckBounds.top}) must stay below hinge bottom (${hingeBounds.bottom})",
+            driveDeckBounds.top >= hingeBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "TABLETOP TRACKPAD compact controls top (${compactControlsBounds.top}) must stay below hinge bottom (${hingeBounds.bottom})",
+            compactControlsBounds.top >= hingeBounds.bottom - 1.dp,
+        )
+
+        // Switching to a non-trackpad tab in TABLETOP posture routes through the root two-pane scaffold.
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_tab_chat").performClick()
+        composeRule.waitForIdle()
+
+        val chatHingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val chatHeaderBounds = composeRule.onNodeWithTag("world_touch_cockpit_header").getUnclippedBoundsInRoot()
+        val chatTabBounds = composeRule.onNodeWithTag("world_touch_cockpit_tab_chat").getUnclippedBoundsInRoot()
+        val chatContentBounds = composeRule.onNodeWithTag("world_touch_cockpit_content").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("test_chat_content").assertIsDisplayed()
+
+        assertTrue(
+            "TABLETOP CHAT header bottom (${chatHeaderBounds.bottom}) must stay above hinge top (${chatHingeBounds.top})",
+            chatHeaderBounds.bottom <= chatHingeBounds.top + 1.dp,
+        )
+        assertTrue(
+            "TABLETOP CHAT tab strip bottom (${chatTabBounds.bottom}) must stay above hinge top (${chatHingeBounds.top})",
+            chatTabBounds.bottom <= chatHingeBounds.top + 1.dp,
+        )
+        assertTrue(
+            "TABLETOP CHAT content top (${chatContentBounds.top}) must stay below hinge bottom (${chatHingeBounds.bottom})",
+            chatContentBounds.top >= chatHingeBounds.bottom - 1.dp,
         )
     }
 
@@ -254,7 +289,17 @@ class WorldTouchCockpitFoldableComposeRobolectricTest {
                         bodyYawRadiansProvider = { 0f },
                         onToggleShowWornHuds = {},
                         onExitTheaterMode = {},
-                        chatContent = { Text("Chat", modifier = Modifier.testTag("test_chat_content")) },
+                        chatContent = {
+                            var draft by remember { mutableStateOf("") }
+                            Column {
+                                Text("Chat", modifier = Modifier.testTag("test_chat_content"))
+                                TextField(
+                                    value = draft,
+                                    onValueChange = { draft = it },
+                                    modifier = Modifier.testTag("test_chat_input"),
+                                )
+                            }
+                        },
                         radarContent = { Text("Radar", modifier = Modifier.testTag("test_radar_content")) },
                         inventoryContent = { Text("Inventory", modifier = Modifier.testTag("test_inventory_content")) },
                         phototoolsContent = { Text("Phototools", modifier = Modifier.testTag("test_phototools_content")) },
@@ -269,28 +314,35 @@ class WorldTouchCockpitFoldableComposeRobolectricTest {
         assertEquals(0, composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().size)
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_trackpad_surface").assertIsDisplayed()
 
-        // Switch to CHAT tab in FLAT posture.
+        // Switch to CHAT tab in FLAT posture and focus the live TextField.
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_tab_chat").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("test_chat_content").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_chat_input").requestFocus()
+        composeRule.onNodeWithTag("test_chat_input").performTextInput("Hello foldable")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("test_chat_input").assertIsFocused().assertTextContains("Hello foldable")
 
-        // Transition FLAT -> BOOK: CHAT tab stays selected and hinge spacer appears.
+        // Transition FLAT -> BOOK: CHAT tab stays selected, hinge spacer appears, and focus/text survive.
         composeRule.runOnIdle { activePosture = bookPosture }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_chat_content").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_chat_input").assertIsFocused().assertTextContains("Hello foldable")
 
-        // Transition BOOK -> TABLETOP: CHAT tab stays selected and hinge spacer remains.
+        // Transition BOOK -> TABLETOP: CHAT tab stays selected, hinge spacer remains, and focus/text survive.
         composeRule.runOnIdle { activePosture = tabletopPosture }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("test_chat_content").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_chat_input").assertIsFocused().assertTextContains("Hello foldable")
 
-        // Transition TABLETOP -> FLAT: CHAT tab stays selected and hinge spacer disappears.
+        // Transition TABLETOP -> FLAT: CHAT tab stays selected, hinge spacer disappears, and focus/text survive.
         composeRule.runOnIdle { activePosture = WindowPostureState.FLAT }
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().size)
         val _ = composeRule.onNodeWithTag("test_chat_content").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_chat_input").assertIsFocused().assertTextContains("Hello foldable")
     }
 
     @Test

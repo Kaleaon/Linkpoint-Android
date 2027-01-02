@@ -931,29 +931,29 @@ constexpr int32_t kEacModTables[4][8] = {
 };
 constexpr int32_t kEacMaxMag[4] = {15, 10, 8, 10};
 
-inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
-    // Column-major alpha extraction (pixel index i = x * 4 + y).
-    uint8_t alpha[16];
-    uint8_t min_a = 255;
-    uint8_t max_a = 0;
+inline void encode_eac_channel_block(const uint8_t block[64], int channel, uint8_t out[8]) {
+    // Column-major channel extraction (pixel index i = x * 4 + y).
+    uint8_t vals[16];
+    uint8_t min_v = 255;
+    uint8_t max_v = 0;
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
-            const uint8_t a = block[(y * 4 + x) * 4 + 3];
-            alpha[x * 4 + y] = a;
-            if (a < min_a) min_a = a;
-            if (a > max_a) max_a = a;
+            const uint8_t v = block[(y * 4 + x) * 4 + channel];
+            vals[x * 4 + y] = v;
+            if (v < min_v) min_v = v;
+            if (v > max_v) max_v = v;
         }
     }
 
-    // Fast path: uniform alpha -> exact lossless EAC block (mult = 0).
-    if (min_a == max_a) {
-        out[0] = min_a;
+    // Fast path: uniform channel -> exact lossless EAC block (mult = 0).
+    if (min_v == max_v) {
+        out[0] = min_v;
         std::memset(out + 1, 0, 7);
         return;
     }
 
-    const int32_t base = (static_cast<int32_t>(min_a) + static_cast<int32_t>(max_a) + 1) / 2;
-    const int32_t half_range = (static_cast<int32_t>(max_a) - static_cast<int32_t>(min_a) + 1) / 2;
+    const int32_t base = (static_cast<int32_t>(min_v) + static_cast<int32_t>(max_v) + 1) / 2;
+    const int32_t half_range = (static_cast<int32_t>(max_v) - static_cast<int32_t>(min_v) + 1) / 2;
 
     int32_t best_err = 0x7FFFFFFF;
     uint8_t best_table = 0;
@@ -970,11 +970,11 @@ inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
         int32_t err = 0;
         uint8_t idx[16];
         for (int i = 0; i < 16; ++i) {
-            const int32_t a = alpha[i];
+            const int32_t v = vals[i];
             int32_t best_m = 0;
             int32_t best_e = 0x7FFFFFFF;
             for (int m = 0; m < 8; ++m) {
-                const int32_t d = a - cand[m];
+                const int32_t d = v - cand[m];
                 const int32_t e = d * d;
                 if (e < best_e) {
                     best_e = e;
@@ -1002,6 +1002,15 @@ inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
         word |= static_cast<uint64_t>(best_idx[i] & 7U) << (45 - i * 3);
     }
     store_be64(out, word);
+}
+
+inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
+    encode_eac_channel_block(block, 3, out);
+}
+
+inline void encode_eac_rg11_block(const uint8_t block[64], uint8_t out[16]) {
+    encode_eac_channel_block(block, 0, out);
+    encode_eac_channel_block(block, 1, out + 8);
 }
 
 inline void encode_etc2_eac_rgba8_block(const uint8_t block[64], uint8_t out[16]) {
@@ -1054,7 +1063,8 @@ size_t compressed_level_bytes(int32_t width, int32_t height, Format format) {
             break;
         case Format::kAstc4x4:
         case Format::kEtc2EacRgba8:
-        case Format::kEtc2Rgb8: {
+        case Format::kEtc2Rgb8:
+        case Format::kEacRg11: {
             const uint64_t bx = (w - 1ULL) / 4ULL + 1ULL;
             const uint64_t by = (h - 1ULL) / 4ULL + 1ULL;
             const uint64_t block_bytes = (format == Format::kEtc2Rgb8) ? 8ULL : 16ULL;
@@ -1105,7 +1115,7 @@ void downsample_rgba_2x2(
     const size_t src_stride = static_cast<size_t>(src_w) * 4;
     const size_t dst_stride = static_cast<size_t>(dst_w) * 4;
 
-    if (usage == Usage::kSrgbColor) {
+    if (usage == Usage::kSrgbColor || usage == Usage::kSrgbColorAlphaMask) {
         const SrgbLuts& luts = srgb_luts();
         for (int32_t y = 0; y < dst_h; ++y) {
             const int32_t y0 = std::min(y * 2, src_h - 1);
@@ -1120,15 +1130,33 @@ void downsample_rgba_2x2(
                 const uint8_t* p10 = row0 + static_cast<size_t>(x1) * 4;
                 const uint8_t* p01 = row1 + static_cast<size_t>(x0) * 4;
                 const uint8_t* p11 = row1 + static_cast<size_t>(x1) * 4;
+                const int32_t a00 = static_cast<int32_t>(p00[3]);
+                const int32_t a10 = static_cast<int32_t>(p10[3]);
+                const int32_t a01 = static_cast<int32_t>(p01[3]);
+                const int32_t a11 = static_cast<int32_t>(p11[3]);
+                const int32_t a_sum = a00 + a10 + a01 + a11;
                 uint8_t* d = out + static_cast<size_t>(x) * 4;
-                for (int c = 0; c < 3; ++c) {
-                    const int32_t avg_lin = (static_cast<int32_t>(luts.to_linear[p00[c]]) +
-                                             luts.to_linear[p10[c]] +
-                                             luts.to_linear[p01[c]] +
-                                             luts.to_linear[p11[c]] + 2) >> 2;
-                    d[c] = luts.to_srgb[clamp_i32(avg_lin, 0, kLinearLutMax)];
+                if (a_sum > 0) {
+                    const int32_t half_a = a_sum >> 1;
+                    for (int c = 0; c < 3; ++c) {
+                        const int32_t weighted_sum =
+                            static_cast<int32_t>(luts.to_linear[p00[c]]) * a00 +
+                            static_cast<int32_t>(luts.to_linear[p10[c]]) * a10 +
+                            static_cast<int32_t>(luts.to_linear[p01[c]]) * a01 +
+                            static_cast<int32_t>(luts.to_linear[p11[c]]) * a11;
+                        const int32_t avg_lin = (weighted_sum + half_a) / a_sum;
+                        d[c] = luts.to_srgb[clamp_i32(avg_lin, 0, kLinearLutMax)];
+                    }
+                } else {
+                    for (int c = 0; c < 3; ++c) {
+                        const int32_t avg_lin = (static_cast<int32_t>(luts.to_linear[p00[c]]) +
+                                                 luts.to_linear[p10[c]] +
+                                                 luts.to_linear[p01[c]] +
+                                                 luts.to_linear[p11[c]] + 2) >> 2;
+                        d[c] = luts.to_srgb[clamp_i32(avg_lin, 0, kLinearLutMax)];
+                    }
                 }
-                d[3] = clamp_u8((static_cast<int32_t>(p00[3]) + p10[3] + p01[3] + p11[3] + 2) >> 2);
+                d[3] = clamp_u8((a_sum + 2) >> 2);
             }
         }
         return;
@@ -1290,6 +1318,9 @@ bool compress_level_rgba(
                 case Format::kEtc2Rgb8:
                     encode_etc2_rgb8_block(block, dst);
                     break;
+                case Format::kEacRg11:
+                    encode_eac_rg11_block(block, dst);
+                    break;
                 case Format::kRgba8:
                 case Format::kRg8:
                 case Format::kAstc6x6:
@@ -1300,6 +1331,89 @@ bool compress_level_rgba(
         }
     }
     return true;
+}
+
+float compute_alpha_coverage(
+    const uint8_t* rgba,
+    int32_t width,
+    int32_t height,
+    float alpha_cutoff) {
+    if (rgba == nullptr || width <= 0 || height <= 0) {
+        return 0.0f;
+    }
+    const int32_t cutoff_byte = clamp_i32(static_cast<int32_t>(std::ceil(alpha_cutoff * 255.0f)), 1, 255);
+    const size_t pixel_count = static_cast<size_t>(width) * static_cast<size_t>(height);
+    size_t passing = 0;
+    for (size_t i = 0; i < pixel_count; ++i) {
+        if (static_cast<int32_t>(rgba[i * 4 + 3]) >= cutoff_byte) {
+            ++passing;
+        }
+    }
+    return static_cast<float>(passing) / static_cast<float>(pixel_count);
+}
+
+void scale_alpha_for_coverage(
+    uint8_t* rgba,
+    int32_t width,
+    int32_t height,
+    float target_coverage,
+    float alpha_cutoff) {
+    if (rgba == nullptr || width <= 0 || height <= 0) {
+        return;
+    }
+    if (target_coverage <= 0.0f || target_coverage >= 1.0f || alpha_cutoff <= 0.0f || alpha_cutoff >= 1.0f) {
+        return;
+    }
+    const int32_t cutoff_byte = clamp_i32(static_cast<int32_t>(std::ceil(alpha_cutoff * 255.0f)), 1, 255);
+    const size_t pixel_count = static_cast<size_t>(width) * static_cast<size_t>(height);
+    const float inv_pixels = 1.0f / static_cast<float>(pixel_count);
+
+    auto coverage_at = [&](float scale) -> float {
+        size_t passing = 0;
+        for (size_t i = 0; i < pixel_count; ++i) {
+            const int32_t scaled = clamp_i32(
+                static_cast<int32_t>(std::lround(static_cast<float>(rgba[i * 4 + 3]) * scale)),
+                0,
+                255);
+            if (scaled >= cutoff_byte) {
+                ++passing;
+            }
+        }
+        return static_cast<float>(passing) * inv_pixels;
+    };
+
+    float best_scale = 1.0f;
+    float best_err = std::fabs(coverage_at(1.0f) - target_coverage);
+    if (best_err == 0.0f) {
+        return;
+    }
+
+    constexpr float kMaxCoverageScale = 8.0f;
+    constexpr int kSearchIterations = 12;
+    float lo = 0.0f;
+    float hi = kMaxCoverageScale;
+    for (int iter = 0; iter < kSearchIterations; ++iter) {
+        const float mid = (lo + hi) * 0.5f;
+        const float cov = coverage_at(mid);
+        const float err = std::fabs(cov - target_coverage);
+        if (err < best_err || (err == best_err && std::fabs(mid - 1.0f) < std::fabs(best_scale - 1.0f))) {
+            best_err = err;
+            best_scale = mid;
+        }
+        if (cov < target_coverage) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+
+    if (best_scale == 1.0f) {
+        return;
+    }
+    for (size_t i = 0; i < pixel_count; ++i) {
+        const int32_t scaled = static_cast<int32_t>(std::lround(static_cast<float>(rgba[i * 4 + 3]) * best_scale));
+        rgba[i * 4 + 3] = clamp_u8(scaled);
+    }
 }
 
 }  // namespace linkpoint::texcomp
