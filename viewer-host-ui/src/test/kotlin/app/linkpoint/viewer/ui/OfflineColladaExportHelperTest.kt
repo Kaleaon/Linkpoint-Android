@@ -30,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -40,6 +41,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 class OfflineColladaExportHelperTest {
 
@@ -1155,6 +1157,131 @@ class OfflineColladaExportHelperTest {
             val physicsValidation = PrimToColladaExporter.validateCollada(physicsBytes, assetName = "physics_convex.dae")
             assertTrue(physicsValidation.totalTriangles > 0)
             assertTrue(physicsValidation.diagnostics.isHealthy)
+        } finally {
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun partialSelectionWithUnselectedRotatedRootPreservesWorldTransformsAcrossExportModes() {
+        val rot90Z = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+        val root = SimObject(
+            localId = 100L,
+            parentId = 0L,
+            fullId = UUID(0L, 100L),
+            position = Vec3(10f, 20f, 30f),
+            rotation = rot90Z,
+            scale = Vec3(2f, 2f, 0.5f),
+            params = PrimParams(),
+        )
+        val childA = SimObject(
+            localId = 101L,
+            parentId = 100L,
+            fullId = UUID(0L, 101L),
+            position = Vec3(2f, 0f, 1f), // rotated +90 deg Z -> world (10, 22, 31)
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+            params = PrimParams(),
+        )
+        val childB = SimObject(
+            localId = 102L,
+            parentId = 100L,
+            fullId = UUID(0L, 102L),
+            position = Vec3(0f, 3f, 0f), // rotated +90 deg Z -> world (7, 20, 30)
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.5f, 0.5f, 1f),
+            params = PrimParams(pathCurve = 0x10, profileCurve = 0),
+        )
+        val allPrims = listOf(root, childA, childB)
+        val selectedPrims = OfflineColladaExportHelper.resolveExportPrims(
+            allPrims = allPrims,
+            selectedLocalIds = listOf(101L, 102L),
+            scope = OfflineColladaExportScope.SELECTED,
+        )
+        assertEquals(listOf(101L, 102L), selectedPrims.map { it.localId })
+
+        fun childElements(parent: Element, tag: String): List<Element> {
+            val out = ArrayList<Element>()
+            var child = parent.firstChild
+            while (child != null) {
+                if (child is Element && child.tagName == tag) {
+                    val _ = out.add(child)
+                }
+                child = child.nextSibling
+            }
+            return out
+        }
+
+        fun parseMatrix(nodeEl: Element): FloatArray {
+            val matEl = childElements(nodeEl, "matrix").first()
+            return matEl.textContent.trim().split(Regex("\\s+")).map { it.toFloat() }.toFloatArray()
+        }
+
+        fun assertPartialDaePreservesRootFrame(daeBytes: ByteArray, label: String) {
+            val xml = daeBytes.toString(Charsets.UTF_8)
+            assertFalse("$label must not export unselected root geometry", xml.contains("prim_100"))
+            val factory = DocumentBuilderFactory.newInstance()
+            val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(daeBytes))
+            val scene = doc.getElementsByTagName("visual_scene").item(0) as Element
+            val topNodes = childElements(scene, "node")
+            assertEquals("$label top node count", 1, topNodes.size)
+            assertEquals("$label root id", "linkset_root", topNodes[0].getAttribute("id"))
+            val rootMat = parseMatrix(topNodes[0])
+            assertEquals("$label root X", 10f, rootMat[3], 1e-3f)
+            assertEquals("$label root Y", 20f, rootMat[7], 1e-3f)
+            assertEquals("$label root Z", 30f, rootMat[11], 1e-3f)
+            val childNodes = childElements(topNodes[0], "node")
+            assertEquals("$label child count", 2, childNodes.size)
+            val childAMat = parseMatrix(childNodes[0])
+            val worldX = rootMat[0] * childAMat[3] + rootMat[1] * childAMat[7] + rootMat[2] * childAMat[11] + rootMat[3]
+            val worldY = rootMat[4] * childAMat[3] + rootMat[5] * childAMat[7] + rootMat[6] * childAMat[11] + rootMat[7]
+            val worldZ = rootMat[8] * childAMat[3] + rootMat[9] * childAMat[7] + rootMat[10] * childAMat[11] + rootMat[11]
+            assertEquals("$label child A world X", 10f, worldX, 1e-3f)
+            assertEquals("$label child A world Y", 22f, worldY, 1e-3f)
+            assertEquals("$label child A world Z", 31f, worldZ, 1e-3f)
+        }
+
+        // 1. Single DAE stream
+        val singleOut = ByteArrayOutputStream()
+        val singleSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = selectedPrims,
+            output = singleOut,
+            allScenePrims = allPrims,
+        )
+        assertEquals(2, singleSummary.primCount)
+        assertEquals(2, singleSummary.geometryCount)
+        assertPartialDaePreservesRootFrame(singleOut.toByteArray(), "single.dae")
+
+        // 2. LOD ZIP stream and staged cache file
+        val cacheDir = Files.createTempDirectory("offline_collada_partial_root_").toFile()
+        try {
+            val zipOut = ByteArrayOutputStream()
+            val zipSummary = OfflineColladaExportHelper.exportLodZipToStream(
+                prims = selectedPrims,
+                output = zipOut,
+                cacheDir = cacheDir,
+                allScenePrims = allPrims,
+            )
+            assertEquals(2, zipSummary.primCount)
+            assertEquals(5, zipSummary.fileCount)
+            val zipEntries = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(zipOut.toByteArray())).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    zipEntries[entry.name] = zis.readBytes()
+                    zis.closeEntry()
+                }
+            }
+            assertPartialDaePreservesRootFrame(zipEntries.getValue("high_lod.dae"), "zip high_lod.dae")
+            assertPartialDaePreservesRootFrame(zipEntries.getValue("physics_convex.dae"), "zip physics_convex.dae")
+
+            val staged = OfflineColladaExportHelper.stageExportToCacheFile(
+                prims = selectedPrims,
+                format = OfflineColladaExportFormat.SINGLE_DAE,
+                cacheDir = cacheDir,
+                allScenePrims = allPrims,
+            )
+            assertPartialDaePreservesRootFrame(staged.file.readBytes(), "staged single.dae")
         } finally {
             val _ = cacheDir.deleteRecursively()
         }

@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1049,38 +1050,50 @@ fun AutomationRuleDryRunSheet(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                        ThemedTextField(
-                            value = regionText,
-                            onValueChange = { regionText = it },
-                            singleLine = true,
-                            label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_region_label)) },
-                            modifier = Modifier.weight(1f).testTag("rule_sim_region_input"),
-                        )
-                        ThemedTextField(
-                            value = parcelText,
-                            onValueChange = { parcelText = it },
-                            singleLine = true,
-                            label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_parcel_label)) },
-                            modifier = Modifier.weight(1f).testTag("rule_sim_parcel_input"),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                        ThemedTextField(
-                            value = nearbyText,
-                            onValueChange = { nearbyText = it.filter(Char::isDigit) },
-                            singleLine = true,
-                            label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_nearby_label)) },
-                            modifier = Modifier.weight(1f).testTag("rule_sim_nearby_input"),
-                        )
-                        ThemedTextField(
-                            value = batteryText,
-                            onValueChange = { batteryText = it.filter(Char::isDigit) },
-                            singleLine = true,
-                            label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_battery_label)) },
-                            modifier = Modifier.weight(1f).testTag("rule_sim_battery_input"),
-                        )
-                    }
+                    AdaptiveTwoColumnFormRow(
+                        first = { slotModifier ->
+                            ThemedTextField(
+                                value = regionText,
+                                onValueChange = { regionText = it },
+                                singleLine = true,
+                                label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_region_label)) },
+                                modifier = slotModifier.testTag("rule_sim_region_input"),
+                            )
+                        },
+                        second = { slotModifier ->
+                            ThemedTextField(
+                                value = parcelText,
+                                onValueChange = { parcelText = it },
+                                singleLine = true,
+                                label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_parcel_label)) },
+                                modifier = slotModifier.testTag("rule_sim_parcel_input"),
+                            )
+                        },
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                    )
+                    AdaptiveTwoColumnFormRow(
+                        first = { slotModifier ->
+                            ThemedTextField(
+                                value = nearbyText,
+                                onValueChange = { nearbyText = it.filter(Char::isDigit) },
+                                singleLine = true,
+                                label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_nearby_label)) },
+                                modifier = slotModifier.testTag("rule_sim_nearby_input"),
+                            )
+                        },
+                        second = { slotModifier ->
+                            ThemedTextField(
+                                value = batteryText,
+                                onValueChange = { batteryText = it.filter(Char::isDigit) },
+                                singleLine = true,
+                                label = { Text(stringResource(UiComponentsR.string.automation_rule_dry_run_battery_label)) },
+                                modifier = slotModifier.testTag("rule_sim_battery_input"),
+                            )
+                        },
+                        horizontalSpacing = density.listSpacing,
+                        verticalSpacing = density.listSpacing,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

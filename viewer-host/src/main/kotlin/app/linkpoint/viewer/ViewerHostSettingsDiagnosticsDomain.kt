@@ -15,6 +15,10 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.OutboundBridgeConfig
+import app.linkpoint.core.mcp.OutboundDeliveryResult
+import app.linkpoint.core.mcp.OutboundPackageTarget
+import app.linkpoint.core.mcp.OutboundWebhookEndpoint
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.model.LoadUrlValidationResult
@@ -37,6 +41,7 @@ import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncController
 import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
+import app.linkpoint.viewer.appfunctions.OutboundEventBridge
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.*
@@ -151,6 +156,12 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val mcpKillSwitchEngaged: StateFlow<Boolean>
     val mcpAppFunctionsEnabled: MutableStateFlow<Boolean>
     val externalRoutineIntentEnabled: MutableStateFlow<Boolean>
+    val outboundEventBridgeEnabled: MutableStateFlow<Boolean>
+    val outboundBroadcastPackages: MutableStateFlow<List<OutboundPackageTarget>>
+    val outboundWebhookEndpoints: MutableStateFlow<List<OutboundWebhookEndpoint>>
+    val outboundBroadcastHmacSecret: MutableStateFlow<String>
+    val outboundEventBridge: OutboundEventBridge
+    val outboundRecentDeliveries: StateFlow<List<OutboundDeliveryResult>>
     val appFunctionsSync: AppFunctionsSyncController
     val appFunctionsSyncState: StateFlow<AppFunctionsSyncSnapshot>
     val mcpAccessScope: MutableStateFlow<McpAccessScope>
@@ -243,6 +254,25 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setMcpServerEnabled(enabled: Boolean)
     fun setAppFunctionsEnabled(enabled: Boolean)
     fun setExternalRoutineIntentEnabled(enabled: Boolean)
+    fun setOutboundEventBridgeEnabled(enabled: Boolean)
+    fun addOrUpdateOutboundPackage(target: OutboundPackageTarget)
+    fun removeOutboundPackage(packageName: String)
+    fun saveOutboundWebhookEndpoint(endpoint: OutboundWebhookEndpoint, secret: String? = null)
+    fun removeOutboundWebhookEndpoint(endpointId: String)
+    fun rotateOutboundBroadcastHmacSecret()
+    fun clearOutboundRecentDeliveries()
+    suspend fun sendTestOutboundBroadcast(
+        packageName: String,
+        eventName: String,
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): OutboundDeliveryResult
+    suspend fun sendTestOutboundWebhook(
+        endpointId: String,
+        eventName: String,
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): OutboundDeliveryResult
     fun syncAppFunctions(forcePushAll: Boolean = false)
     fun setMcpAccessScope(scopeMode: McpAccessScope)
     fun setMcpPublicEndpointUrl(url: String)
@@ -775,6 +805,36 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override val externalRoutineIntentEnabled = MutableStateFlow(prefs.externalRoutineIntentEnabled)
 
+    override val outboundEventBridgeEnabled = MutableStateFlow(prefs.outboundEventBridgeEnabled)
+
+    override val outboundBroadcastPackages = MutableStateFlow(prefs.loadOutboundBroadcastPackages())
+
+    override val outboundWebhookEndpoints = MutableStateFlow(prefs.loadOutboundWebhookEndpoints())
+
+    override val outboundBroadcastHmacSecret = MutableStateFlow("")
+
+    override val outboundEventBridge = OutboundEventBridge(
+        context = app,
+        policy = mcpPolicy,
+        scope = scope,
+        configProvider = {
+            OutboundBridgeConfig(
+                enabled = outboundEventBridgeEnabled.value,
+                allowlistedPackages = outboundBroadcastPackages.value,
+                webhookEndpoints = outboundWebhookEndpoints.value,
+            )
+        },
+        broadcastHmacSecretProvider = {
+            outboundBroadcastHmacSecret.value.ifEmpty { prefs.outboundBroadcastHmacSecret }
+        },
+        webhookSecretProvider = { endpointId ->
+            prefs.getOutboundWebhookSecret(endpointId)
+        },
+    )
+
+    override val outboundRecentDeliveries: StateFlow<List<OutboundDeliveryResult>> =
+        outboundEventBridge.recentDeliveries
+
     override val appFunctionsSync = AppFunctionsSyncController(
         backend = PlatformAppFunctionStateBackend(app),
         initialMasterEnabled = prefs.mcpAppFunctionsEnabled,
@@ -1213,6 +1273,62 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setExternalRoutineIntentEnabled(enabled: Boolean) = with(host) {
         mcpController.setExternalRoutineIntentEnabled(enabled)
+    }
+
+    override fun setOutboundEventBridgeEnabled(enabled: Boolean) = with(host) {
+        mcpController.setOutboundEventBridgeEnabled(enabled)
+    }
+
+    override fun addOrUpdateOutboundPackage(target: OutboundPackageTarget) = with(host) {
+        mcpController.addOrUpdateOutboundPackage(target)
+    }
+
+    override fun removeOutboundPackage(packageName: String) = with(host) {
+        mcpController.removeOutboundPackage(packageName)
+    }
+
+    override fun saveOutboundWebhookEndpoint(endpoint: OutboundWebhookEndpoint, secret: String?) = with(host) {
+        mcpController.saveOutboundWebhookEndpoint(endpoint, secret)
+    }
+
+    override fun removeOutboundWebhookEndpoint(endpointId: String) = with(host) {
+        mcpController.removeOutboundWebhookEndpoint(endpointId)
+    }
+
+    override fun rotateOutboundBroadcastHmacSecret() = with(host) {
+        mcpController.rotateOutboundBroadcastHmacSecret()
+    }
+
+    override fun clearOutboundRecentDeliveries() = with(host) {
+        mcpController.clearOutboundRecentDeliveries()
+    }
+
+    override suspend fun sendTestOutboundBroadcast(
+        packageName: String,
+        eventName: String,
+        includeContext: Boolean,
+        signWithHmac: Boolean,
+    ): OutboundDeliveryResult = with(host) {
+        mcpController.sendTestOutboundBroadcast(
+            packageName = packageName,
+            eventName = eventName,
+            includeContext = includeContext,
+            signWithHmac = signWithHmac,
+        )
+    }
+
+    override suspend fun sendTestOutboundWebhook(
+        endpointId: String,
+        eventName: String,
+        includeContext: Boolean,
+        signWithHmac: Boolean,
+    ): OutboundDeliveryResult = with(host) {
+        mcpController.sendTestOutboundWebhook(
+            endpointId = endpointId,
+            eventName = eventName,
+            includeContext = includeContext,
+            signWithHmac = signWithHmac,
+        )
     }
 
     override fun syncAppFunctions(forcePushAll: Boolean) = with(host) {

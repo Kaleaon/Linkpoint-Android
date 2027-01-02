@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
+import app.linkpoint.core.mcp.AutomationStorageCodec.boolArg
 import app.linkpoint.core.mcp.AutomationStorageCodec.intArg
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
 import app.linkpoint.core.mcp.McpCatalog
@@ -41,6 +42,9 @@ import app.linkpoint.core.mcp.McpSchemaParamType
 import app.linkpoint.core.mcp.McpSchemaValidator
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolDefinition
+import app.linkpoint.core.mcp.OutboundDeliveryResult
+import app.linkpoint.core.mcp.OutboundPackageTarget
+import app.linkpoint.core.mcp.OutboundWebhookEndpoint
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
@@ -350,6 +354,10 @@ fun RoutineBuilderSheet(
     onSave: (QuickRoutine) -> Unit,
     inventoryLockedByRlva: Boolean = false,
     onSimulateRoutine: ((QuickRoutine) -> RoutineSimulationReport)? = null,
+    availableOutboundPackages: List<OutboundPackageTarget> = emptyList(),
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint> = emptyList(),
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)? = null,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)? = null,
 ) {
     var studioTab by remember(initialRoutine) { mutableStateOf(STUDIO_TAB_BUILD) }
     var dryRunNonce by remember { mutableIntStateOf(0) }
@@ -374,6 +382,11 @@ fun RoutineBuilderSheet(
     var frameRateCapParam by remember { mutableStateOf<String?>(null) }
     var dataSaverPresetParam by remember { mutableStateOf<String?>(null) }
     var pocketModeParam by remember { mutableStateOf<Boolean?>(null) }
+    var outboundTargetId by remember { mutableStateOf("") }
+    var outboundIncludeContext by remember { mutableStateOf(true) }
+    var outboundSignWithHmac by remember { mutableStateOf(true) }
+    var outboundTesting by remember { mutableStateOf(false) }
+    var outboundLastTestResult by remember { mutableStateOf<OutboundDeliveryResult?>(null) }
     var editingStepIndex by remember(initialRoutine) { mutableStateOf<Int?>(null) }
 
     val builderKinds = remember {
@@ -388,6 +401,8 @@ fun RoutineBuilderSheet(
             AutomationStepKind.GRAPHICS,
             AutomationStepKind.HUD_TAP,
             AutomationStepKind.STOP_MOVEMENT,
+            AutomationStepKind.EXTERNAL_BROADCAST,
+            AutomationStepKind.LOCAL_WEBHOOK,
         )
     }
 
@@ -419,6 +434,13 @@ fun RoutineBuilderSheet(
         frameRateCapParam = null
         dataSaverPresetParam = null
         pocketModeParam = null
+        outboundTargetId = when (kind) {
+            AutomationStepKind.LOCAL_WEBHOOK -> availableOutboundWebhooks.firstOrNull()?.id.orEmpty()
+            else -> ""
+        }
+        outboundIncludeContext = true
+        outboundSignWithHmac = true
+        outboundLastTestResult = null
     }
 
     fun selectGenericSchemaTool(tool: McpToolDefinition, existingArgs: JsonObject? = null) {
@@ -531,6 +553,25 @@ fun RoutineBuilderSheet(
                 textParam = macroName
             }
 
+            AutomationStepKind.EXTERNAL_BROADCAST -> {
+                selectedStepKind = AutomationStepKind.EXTERNAL_BROADCAST
+                textParam = step.stringArg("eventName")
+                outboundTargetId = step.stringArg("targetPackage")
+                outboundIncludeContext = step.boolArg("includeContext", default = true)
+                outboundSignWithHmac = step.boolArg("signWithHmac", default = true)
+                outboundLastTestResult = null
+            }
+
+            AutomationStepKind.LOCAL_WEBHOOK -> {
+                selectedStepKind = AutomationStepKind.LOCAL_WEBHOOK
+                textParam = step.stringArg("eventName")
+                outboundTargetId = step.stringArg("endpointId")
+                    .ifBlank { availableOutboundWebhooks.firstOrNull()?.id.orEmpty() }
+                outboundIncludeContext = step.boolArg("includeContext", default = true)
+                outboundSignWithHmac = step.boolArg("signWithHmac", default = true)
+                outboundLastTestResult = null
+            }
+
             else -> {
                 val eligibleTool = RoutineToolCatalog.routineEligibleTools().firstOrNull { it.name == step.toolName }
                 if (eligibleTool != null) {
@@ -554,6 +595,7 @@ fun RoutineBuilderSheet(
         null
     }
 
+    val effectiveWebhookId = outboundTargetId.ifBlank { availableOutboundWebhooks.firstOrNull()?.id.orEmpty() }
     val canCommitStep = if (selectedSchemaTool != null) {
         schemaValidationResult?.isValid == true
     } else {
@@ -562,6 +604,8 @@ fun RoutineBuilderSheet(
             AutomationStepKind.AO_SET -> textParam.isNotBlank()
             AutomationStepKind.LANDMARK -> isHomeTeleportSelected || textParam.isNotBlank()
             AutomationStepKind.HUD_TAP -> textParam.isNotBlank() || !selectedHudMacroId.isNullOrBlank()
+            AutomationStepKind.EXTERNAL_BROADCAST -> textParam.isNotBlank()
+            AutomationStepKind.LOCAL_WEBHOOK -> textParam.isNotBlank() && effectiveWebhookId.isNotBlank()
             else -> true
         }
     }
@@ -576,6 +620,8 @@ fun RoutineBuilderSheet(
             AutomationStepKind.AO_SET -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_ao_set)
             AutomationStepKind.LANDMARK -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_landmark)
             AutomationStepKind.HUD_TAP -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_hud_macro)
+            AutomationStepKind.EXTERNAL_BROADCAST -> stringResource(UiComponentsR.string.automation_hint_pick_outbound_broadcast)
+            AutomationStepKind.LOCAL_WEBHOOK -> stringResource(UiComponentsR.string.automation_hint_pick_outbound_webhook)
             else -> null
         }
     }
@@ -691,145 +737,73 @@ fun RoutineBuilderSheet(
                 // Parameter inputs for selected step kind or generic schema-driven tool
                 when (val schemaTool = selectedSchemaTool) {
                     null -> {
-                        when (selectedStepKind) {
-                            AutomationStepKind.OUTFIT -> {
-                                RoutineBuilderOutfitInput(
-                                    inventoryLockedByRlva = inventoryLockedByRlva,
-                                    availableOutfits = availableOutfits,
-                                    textParam = textParam,
-                                    selectedOutfitFolderUuid = selectedOutfitFolderUuid,
-                                    onSelectOutfit = { outfitName, folderUuid ->
-                                        textParam = outfitName
-                                        selectedOutfitFolderUuid = folderUuid
-                                    },
-                                )
-                            }
-
-                            AutomationStepKind.AO_SET -> {
-                                RoutineBuilderAoSetInput(
-                                    availableAoSetNames = availableAoSetNames,
-                                    textParam = textParam,
-                                    onTextChange = { textParam = it },
-                                )
-                            }
-
-                            AutomationStepKind.EEP_ENVIRONMENT -> {
-                                RoutineEepPresetSelector(
-                                    selectedPreset = presetParam,
-                                    onSelectPreset = { presetParam = it },
-                                )
-                            }
-
-                            AutomationStepKind.LANDMARK -> {
-                                RoutineBuilderLandmarkInput(
-                                    inventoryLockedByRlva = inventoryLockedByRlva,
-                                    availableLandmarks = availableLandmarks,
-                                    isHomeTeleportSelected = isHomeTeleportSelected,
-                                    textParam = textParam,
-                                    onSelectHome = {
-                                        isHomeTeleportSelected = true
-                                        textParam = ""
-                                    },
-                                    onSelectDestination = { destination ->
-                                        isHomeTeleportSelected = false
-                                        textParam = destination
-                                    },
-                                    onTextChange = { next ->
-                                        textParam = next.take(160)
-                                        if (next.isNotEmpty()) {
-                                            isHomeTeleportSelected = false
-                                        }
-                                    },
-                                )
-                            }
-
-                            AutomationStepKind.PRESENCE -> {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = 6.dp,
-                                ) {
-                                    for (opt in listOf("online", "away", "busy")) {
-                                        ThemedChip(
-                                            selected = presetParam == opt,
-                                            onClick = { presetParam = opt },
-                                            label = {
-                                                val status = routinePresenceStatusOrNull(opt)
-                                                Text(status?.localizedShortLabel() ?: stringResource(routinePresenceLabelRes(opt)))
-                                            },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        )
-                                    }
+                        RoutineSpecializedStepEditor(
+                            selectedStepKind = selectedStepKind,
+                            inventoryLockedByRlva = inventoryLockedByRlva,
+                            availableOutfits = availableOutfits,
+                            availableAoSetNames = availableAoSetNames,
+                            availableLandmarks = availableLandmarks,
+                            availableHudMacros = availableHudMacros,
+                            availableOutboundPackages = availableOutboundPackages,
+                            availableOutboundWebhooks = availableOutboundWebhooks,
+                            textParam = textParam,
+                            selectedOutfitFolderUuid = selectedOutfitFolderUuid,
+                            presetParam = presetParam,
+                            isHomeTeleportSelected = isHomeTeleportSelected,
+                            drawDistanceParam = drawDistanceParam,
+                            frameRateCapParam = frameRateCapParam,
+                            dataSaverPresetParam = dataSaverPresetParam,
+                            pocketModeParam = pocketModeParam,
+                            selectedHudMacroId = selectedHudMacroId,
+                            outboundTargetId = outboundTargetId,
+                            effectiveWebhookId = effectiveWebhookId,
+                            outboundIncludeContext = outboundIncludeContext,
+                            outboundSignWithHmac = outboundSignWithHmac,
+                            outboundTesting = outboundTesting,
+                            outboundLastTestResult = outboundLastTestResult,
+                            onTextParamChange = { textParam = it },
+                            onSelectOutfit = { outfitName, folderUuid ->
+                                textParam = outfitName
+                                selectedOutfitFolderUuid = folderUuid
+                            },
+                            onPresetParamChange = { presetParam = it },
+                            onSelectHome = {
+                                isHomeTeleportSelected = true
+                                textParam = ""
+                            },
+                            onSelectLandmarkDestination = { destination ->
+                                isHomeTeleportSelected = false
+                                textParam = destination
+                            },
+                            onLandmarkTextChange = { next ->
+                                textParam = next.take(160)
+                                if (next.isNotEmpty()) {
+                                    isHomeTeleportSelected = false
                                 }
-                            }
-
-                            AutomationStepKind.CAMERA -> {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = 6.dp,
-                                ) {
-                                    for (opt in listOf("behind", "shoulder", "front", "overhead", "reset")) {
-                                        ThemedChip(
-                                            selected = presetParam == opt,
-                                            onClick = { presetParam = opt },
-                                            label = { Text(stringResource(routineCameraPresetLabelRes(opt))) },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            AutomationStepKind.WEATHER -> {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = 6.dp,
-                                ) {
-                                    for (opt in listOf("clear", "light_rain", "thunderstorm", "gentle_snow", "misty_fog", "northern_lights")) {
-                                        ThemedChip(
-                                            selected = presetParam == opt,
-                                            onClick = { presetParam = opt },
-                                            label = { Text(stringResource(routineWeatherPresetLabelRes(opt))) },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            AutomationStepKind.GRAPHICS -> {
-                                RoutineGraphicsStepEditor(
-                                    presetParam = presetParam,
-                                    drawDistanceParam = drawDistanceParam,
-                                    frameRateCapParam = frameRateCapParam,
-                                    dataSaverPresetParam = dataSaverPresetParam,
-                                    pocketModeParam = pocketModeParam,
-                                    onSelectPreset = { presetParam = it },
-                                    onSelectDrawDistance = { drawDistanceParam = it },
-                                    onSelectFrameRateCap = { frameRateCapParam = it },
-                                    onSelectDataSaverPreset = { dataSaverPresetParam = it },
-                                    onSelectPocketMode = { pocketModeParam = it },
-                                )
-                            }
-
-                            AutomationStepKind.HUD_TAP -> {
-                                RoutineHudTapStepEditor(
-                                    availableHudMacros = availableHudMacros,
-                                    textParam = textParam,
-                                    selectedHudMacroId = selectedHudMacroId,
-                                    onSelectMacro = { macro ->
-                                        textParam = macro.label
-                                        selectedHudMacroId = macro.id
-                                    },
-                                    onTextParamChange = { next ->
-                                        val clean = next.take(64)
-                                        textParam = clean
-                                        selectedHudMacroId = availableHudMacros
-                                            .firstOrNull { it.label.equals(clean.trim(), ignoreCase = true) }
-                                            ?.id
-                                    },
-                                )
-                            }
-
-                            AutomationStepKind.STOP_MOVEMENT,
-                            AutomationStepKind.AVATAR_POSE,
-                            AutomationStepKind.CINEMATIC_LOOK,
-                            -> Unit
-                        }
+                            },
+                            onDrawDistanceChange = { drawDistanceParam = it },
+                            onFrameRateCapChange = { frameRateCapParam = it },
+                            onDataSaverPresetChange = { dataSaverPresetParam = it },
+                            onPocketModeChange = { pocketModeParam = it },
+                            onSelectHudMacro = { macro ->
+                                textParam = macro.label
+                                selectedHudMacroId = macro.id
+                            },
+                            onHudMacroTextChange = { next ->
+                                val clean = next.take(64)
+                                textParam = clean
+                                selectedHudMacroId = availableHudMacros
+                                    .firstOrNull { it.label.equals(clean.trim(), ignoreCase = true) }
+                                    ?.id
+                            },
+                            onOutboundTargetIdChange = { outboundTargetId = it },
+                            onOutboundIncludeContextChange = { outboundIncludeContext = it },
+                            onOutboundSignWithHmacChange = { outboundSignWithHmac = it },
+                            onOutboundTestingChange = { outboundTesting = it },
+                            onOutboundLastTestResultChange = { outboundLastTestResult = it },
+                            onTestOutboundBroadcast = onTestOutboundBroadcast,
+                            onTestOutboundWebhook = onTestOutboundWebhook,
+                        )
                     }
 
                     else -> {
@@ -877,6 +851,11 @@ fun RoutineBuilderSheet(
                                 frameRateCapParam = frameRateCapParam,
                                 dataSaverPresetParam = dataSaverPresetParam,
                                 selectedHudMacroId = selectedHudMacroId,
+                                outboundTargetId = effectiveWebhookId.takeIf { selectedStepKind == AutomationStepKind.LOCAL_WEBHOOK }
+                                    ?: outboundTargetId,
+                                outboundIncludeContext = outboundIncludeContext,
+                                outboundSignWithHmac = outboundSignWithHmac,
+                                availableOutboundWebhooks = availableOutboundWebhooks,
                             )
                         }
                         if (builtStep != null) {
@@ -1545,6 +1524,10 @@ private fun buildQuickRoutineStep(
     frameRateCapParam: String?,
     dataSaverPresetParam: String?,
     selectedHudMacroId: String?,
+    outboundTargetId: String = "",
+    outboundIncludeContext: Boolean = true,
+    outboundSignWithHmac: Boolean = true,
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint> = emptyList(),
 ): QuickRoutineStep? = when (selectedStepKind) {
     AutomationStepKind.OUTFIT -> {
         val query = textParam.trim()
@@ -1609,6 +1592,37 @@ private fun buildQuickRoutineStep(
     AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
 
     AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
+
+    AutomationStepKind.EXTERNAL_BROADCAST -> {
+        val cleanEvent = textParam.trim()
+        if (cleanEvent.isEmpty()) {
+            null
+        } else {
+            AutomationStepBuilders.externalBroadcastStep(
+                eventName = cleanEvent,
+                targetPackage = outboundTargetId.trim(),
+                includeContext = outboundIncludeContext,
+                signWithHmac = outboundSignWithHmac,
+            )
+        }
+    }
+
+    AutomationStepKind.LOCAL_WEBHOOK -> {
+        val cleanEvent = textParam.trim()
+        val cleanEndpointId = outboundTargetId.trim()
+        if (cleanEvent.isEmpty() || cleanEndpointId.isEmpty()) {
+            null
+        } else {
+            val endpointLabel = availableOutboundWebhooks.firstOrNull { it.id == cleanEndpointId }?.label.orEmpty()
+            AutomationStepBuilders.localWebhookStep(
+                endpointId = cleanEndpointId,
+                endpointLabel = endpointLabel,
+                eventName = cleanEvent,
+                includeContext = outboundIncludeContext,
+                signWithHmac = outboundSignWithHmac,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1725,6 +1739,8 @@ private fun stepKindLabel(kind: AutomationStepKind): String = when (kind) {
     AutomationStepKind.HUD_TAP -> stringResource(UiComponentsR.string.automation_step_hud_tap)
     AutomationStepKind.AVATAR_POSE -> stringResource(UiComponentsR.string.automation_step_pose)
     AutomationStepKind.CINEMATIC_LOOK -> stringResource(UiComponentsR.string.automation_step_look)
+    AutomationStepKind.EXTERNAL_BROADCAST -> stringResource(UiComponentsR.string.automation_step_external_broadcast)
+    AutomationStepKind.LOCAL_WEBHOOK -> stringResource(UiComponentsR.string.automation_step_local_webhook)
 }
 
 @Composable
@@ -1740,4 +1756,166 @@ private fun iconLabel(icon: QuickRoutineIcon): String = when (icon) {
     QuickRoutineIcon.PLACE -> stringResource(UiComponentsR.string.automation_step_landmark)
     QuickRoutineIcon.TUNE -> stringResource(ViewerResourceBridge.stringResByName("automation_step_graphics", "Graphics"))
     QuickRoutineIcon.AUTO_AWESOME -> stringResource(UiComponentsR.string.automation_icon_custom)
+}
+
+@Composable
+private fun RoutineSpecializedStepEditor(
+    selectedStepKind: AutomationStepKind,
+    inventoryLockedByRlva: Boolean,
+    availableOutfits: List<RoutineOutfitOption>,
+    availableAoSetNames: List<String>,
+    availableLandmarks: List<RoutineLandmarkOption>,
+    availableHudMacros: List<HudTapMacro>,
+    availableOutboundPackages: List<OutboundPackageTarget>,
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint>,
+    textParam: String,
+    selectedOutfitFolderUuid: String?,
+    presetParam: String,
+    isHomeTeleportSelected: Boolean,
+    drawDistanceParam: Int,
+    frameRateCapParam: String?,
+    dataSaverPresetParam: String?,
+    pocketModeParam: Boolean?,
+    selectedHudMacroId: String?,
+    outboundTargetId: String,
+    effectiveWebhookId: String,
+    outboundIncludeContext: Boolean,
+    outboundSignWithHmac: Boolean,
+    outboundTesting: Boolean,
+    outboundLastTestResult: OutboundDeliveryResult?,
+    onTextParamChange: (String) -> Unit,
+    onSelectOutfit: (String, String?) -> Unit,
+    onPresetParamChange: (String) -> Unit,
+    onSelectHome: () -> Unit,
+    onSelectLandmarkDestination: (String) -> Unit,
+    onLandmarkTextChange: (String) -> Unit,
+    onDrawDistanceChange: (Int) -> Unit,
+    onFrameRateCapChange: (String?) -> Unit,
+    onDataSaverPresetChange: (String?) -> Unit,
+    onPocketModeChange: (Boolean?) -> Unit,
+    onSelectHudMacro: (HudTapMacro) -> Unit,
+    onHudMacroTextChange: (String) -> Unit,
+    onOutboundTargetIdChange: (String) -> Unit,
+    onOutboundIncludeContextChange: (Boolean) -> Unit,
+    onOutboundSignWithHmacChange: (Boolean) -> Unit,
+    onOutboundTestingChange: (Boolean) -> Unit,
+    onOutboundLastTestResultChange: (OutboundDeliveryResult?) -> Unit,
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)?,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)?,
+) {
+    when (selectedStepKind) {
+        AutomationStepKind.OUTFIT -> RoutineBuilderOutfitInput(
+            inventoryLockedByRlva = inventoryLockedByRlva,
+            availableOutfits = availableOutfits,
+            textParam = textParam,
+            selectedOutfitFolderUuid = selectedOutfitFolderUuid,
+            onSelectOutfit = onSelectOutfit,
+        )
+
+        AutomationStepKind.AO_SET -> RoutineBuilderAoSetInput(
+            availableAoSetNames = availableAoSetNames,
+            textParam = textParam,
+            onTextChange = onTextParamChange,
+        )
+
+        AutomationStepKind.EEP_ENVIRONMENT -> RoutineEepPresetSelector(
+            selectedPreset = presetParam,
+            onSelectPreset = onPresetParamChange,
+        )
+
+        AutomationStepKind.LANDMARK -> RoutineBuilderLandmarkInput(
+            inventoryLockedByRlva = inventoryLockedByRlva,
+            availableLandmarks = availableLandmarks,
+            isHomeTeleportSelected = isHomeTeleportSelected,
+            textParam = textParam,
+            onSelectHome = onSelectHome,
+            onSelectDestination = onSelectLandmarkDestination,
+            onTextChange = onLandmarkTextChange,
+        )
+
+        AutomationStepKind.PRESENCE -> ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (opt in listOf("online", "away", "busy")) {
+                ThemedChip(
+                    selected = presetParam == opt,
+                    onClick = { onPresetParamChange(opt) },
+                    label = {
+                        val status = routinePresenceStatusOrNull(opt)
+                        Text(status?.localizedShortLabel() ?: stringResource(routinePresenceLabelRes(opt)))
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
+
+        AutomationStepKind.CAMERA -> ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (opt in listOf("behind", "shoulder", "front", "overhead", "reset")) {
+                ThemedChip(
+                    selected = presetParam == opt,
+                    onClick = { onPresetParamChange(opt) },
+                    label = { Text(stringResource(routineCameraPresetLabelRes(opt))) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
+
+        AutomationStepKind.WEATHER -> ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+            for (opt in listOf("clear", "light_rain", "thunderstorm", "gentle_snow", "misty_fog", "northern_lights")) {
+                ThemedChip(
+                    selected = presetParam == opt,
+                    onClick = { onPresetParamChange(opt) },
+                    label = { Text(stringResource(routineWeatherPresetLabelRes(opt))) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
+
+        AutomationStepKind.GRAPHICS -> RoutineGraphicsStepEditor(
+            presetParam = presetParam,
+            drawDistanceParam = drawDistanceParam,
+            frameRateCapParam = frameRateCapParam,
+            dataSaverPresetParam = dataSaverPresetParam,
+            pocketModeParam = pocketModeParam,
+            onSelectPreset = onPresetParamChange,
+            onSelectDrawDistance = onDrawDistanceChange,
+            onSelectFrameRateCap = onFrameRateCapChange,
+            onSelectDataSaverPreset = onDataSaverPresetChange,
+            onSelectPocketMode = onPocketModeChange,
+        )
+
+        AutomationStepKind.HUD_TAP -> RoutineHudTapStepEditor(
+            availableHudMacros = availableHudMacros,
+            textParam = textParam,
+            selectedHudMacroId = selectedHudMacroId,
+            onSelectMacro = onSelectHudMacro,
+            onTextParamChange = onHudMacroTextChange,
+        )
+
+        AutomationStepKind.EXTERNAL_BROADCAST,
+        AutomationStepKind.LOCAL_WEBHOOK,
+        -> RoutineOutboundStepEditorHost(
+            selectedStepKind = selectedStepKind,
+            availableOutboundPackages = availableOutboundPackages,
+            availableOutboundWebhooks = availableOutboundWebhooks,
+            outboundTargetId = outboundTargetId,
+            effectiveWebhookId = effectiveWebhookId,
+            eventName = textParam,
+            includeContext = outboundIncludeContext,
+            signWithHmac = outboundSignWithHmac,
+            isTesting = outboundTesting,
+            lastTestResult = outboundLastTestResult,
+            onTargetIdChange = onOutboundTargetIdChange,
+            onEventNameChange = onTextParamChange,
+            onIncludeContextChange = onOutboundIncludeContextChange,
+            onSignWithHmacChange = onOutboundSignWithHmacChange,
+            onTestingChange = onOutboundTestingChange,
+            onLastTestResultChange = onOutboundLastTestResultChange,
+            onTestOutboundBroadcast = onTestOutboundBroadcast,
+            onTestOutboundWebhook = onTestOutboundWebhook,
+        )
+
+        AutomationStepKind.STOP_MOVEMENT,
+        AutomationStepKind.AVATAR_POSE,
+        AutomationStepKind.CINEMATIC_LOOK,
+        -> Unit
+    }
 }

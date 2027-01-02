@@ -16,6 +16,12 @@
     <string name="calendar_tab_events">イベント</string>
     <string name="calendar_tab_land_watchdog">土地監視</string>
     <string name="calendar_tab_land_watchdog_short">監視</string>
+    <string name="companion_window_close_cd">%1$sウィンドウを閉じる</string>
+    <string name="companion_window_disconnected">セッションが切断されました。</string>
+    <string name="companion_window_dock_back_cd">%1$sをメインウィンドウに戻す</string>
+    <string name="companion_window_open_in_app">Linkpointを開く</string>
+    <string name="companion_window_pop_out_cd">%1$sを別ウィンドウで開く</string>
+    <string name="companion_window_unavailable">このコンパニオンウィンドウを使用するにはLinkpointで接続してください。</string>
     <string name="custom_grid_accounts_intact_note">保存済みのアカウントとキャッシュは保持されます。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim グリッドではログインやケイパビリティの URL が平文 http:// で提供されることがよくあります。信頼できるグリッドでのみ有効にしてください。Second Life は常に HTTPS のままです。</string>
     <string name="custom_grid_allow_cleartext_title">このグリッドで平文 http:// を許可</string>
@@ -440,7 +446,7 @@
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_empty">このアカウントの予約アクションはありません。ノートカードを作成するか、チャットログからIM返信を予約するか、次回ログイン時に着用する衣装を選んでください。</string>
     <string name="offline_outbox_empty_content">保存する前に内容を入力してください。</string>
-    <string name="offline_outbox_encryption_unavailable">この端末では安全なKeystore暗号化を利用できません。オフライン項目を平文で保存することはできません。</string>
+    <string name="offline_outbox_encryption_unavailable">このデバイスでは安全な暗号化を利用できません。オフライン項目を暗号化せずに保存することはできません。</string>
     <string name="offline_outbox_im_queued_status">%1$s へのIM返信を予約しました。</string>
     <string name="offline_outbox_item_build_any_region">現在のリージョン</string>
     <string name="offline_outbox_item_im_title">%1$s へのIM</string>

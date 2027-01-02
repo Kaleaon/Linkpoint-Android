@@ -224,6 +224,8 @@ fun RoutinesAndRulesDialog(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val outboundPackages by host.outboundBroadcastPackages.collectAsStateWithLifecycle()
+    val outboundWebhooks by host.outboundWebhookEndpoints.collectAsStateWithLifecycle()
 
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
@@ -300,6 +302,10 @@ fun RoutinesAndRulesDialog(
             inventoryLockedByRlva = rlvaInventoryLocked,
             availableContactSets = contactSetState.sets,
             availableHudMacros = hudTapMacros,
+            availableOutboundPackages = outboundPackages,
+            availableOutboundWebhooks = outboundWebhooks,
+            onTestOutboundBroadcast = host::sendTestOutboundBroadcast,
+            onTestOutboundWebhook = host::sendTestOutboundWebhook,
             routineStatus = routineStatus,
             killSwitchEngaged = killSwitchEngaged,
             bannerState = bannerState,
@@ -357,6 +363,10 @@ fun RoutinesAndRulesContent(
     inventoryLockedByRlva: Boolean = false,
     availableContactSets: List<ContactSet> = emptyList(),
     availableHudMacros: List<HudTapMacro> = emptyList(),
+    availableOutboundPackages: List<app.linkpoint.core.mcp.OutboundPackageTarget> = emptyList(),
+    availableOutboundWebhooks: List<app.linkpoint.core.mcp.OutboundWebhookEndpoint> = emptyList(),
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)? = null,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)? = null,
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
     onSimulateRoutine: ((QuickRoutine) -> app.linkpoint.core.mcp.RoutineSimulationReport)? = null,
@@ -623,6 +633,7 @@ fun RoutinesAndRulesContent(
                     ThemedButton(
                         onClick = { showImportRecipeSheet = true },
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -724,83 +735,13 @@ fun RoutinesAndRulesContent(
             }
 
             // Pinned execution / Undo confirmation banner at bottom (matching Stitch mockup)
-            if (running != null) {
-                val bannerContext = LocalContext.current
-                val runningText = stringResource(
-                    ViewerResourceBridge.stringResByName("quick_routines_running_banner"),
-                    LocalizedQuickRoutines.localizedName(bannerContext, running.routineId, running.routineName),
-                    running.stepIndex,
-                    running.totalSteps,
-                    LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
-                        context = bannerContext,
-                        routineId = running.routineId,
-                        oneBasedStepIndex = running.stepIndex,
-                        fallbackLabel = running.stepLabel,
-                    ),
-                )
-                ThemedInlineStatusBanner(
-                    message = runningText,
-                    tone = StatusBadgeTone.PRIMARY,
-                    icon = null,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    liveRegionAnnouncement = runningText,
-                    modifier = Modifier.testTag("routines_studio_running_banner"),
-                    trailingAction = {
-                        ThemedButton(
-                            onClick = onStopRoutine,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.errorContainer,
-                                contentColor = cs.onErrorContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("routines_studio_stop_button"),
-                        ) {
-                            Text(stringResource(ViewerResourceBridge.stringResByName("quick_routines_stop_button")))
-                        }
-                    },
-                )
-            } else if (bannerState != null) {
-                val bannerMessage = localizedAutomationBannerMessage(bannerState.event)
-                val bannerActionLabel = localizedAutomationBannerActionLabel(bannerState)
-                ThemedInlineStatusBanner(
-                    message = bannerMessage,
-                    tone = StatusBadgeTone.PRIMARY,
-                    icon = null,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    liveRegionAnnouncement = bannerMessage,
-                    modifier = Modifier.testTag("routines_studio_undo_banner"),
-                    trailingAction = {
-                        if (bannerState.canUndo && bannerActionLabel != null) {
-                            ThemedButton(
-                                onClick = onUndoBanner,
-                                variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("routines_studio_undo_button"),
-                            ) {
-                                Text(
-                                    text = bannerActionLabel,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        } else {
-                            ThemedButton(
-                                onClick = onDismissBanner,
-                                variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("routines_studio_dismiss_button"),
-                            ) {
-                                Text(stringResource(ViewerResourceBridge.stringResByName("quick_routines_dismiss_button")))
-                            }
-                        }
-                    },
-                )
-            }
+            RoutinesAndRulesPinnedStatusBanner(
+                running = running,
+                bannerState = bannerState,
+                onStopRoutine = onStopRoutine,
+                onUndoBanner = onUndoBanner,
+                onDismissBanner = onDismissBanner,
+            )
         }
     }
 
@@ -812,6 +753,10 @@ fun RoutinesAndRulesContent(
         availableLandmarks = availableLandmarks,
         inventoryLockedByRlva = inventoryLockedByRlva,
         availableHudMacros = availableHudMacros,
+        availableOutboundPackages = availableOutboundPackages,
+        availableOutboundWebhooks = availableOutboundWebhooks,
+        onTestOutboundBroadcast = onTestOutboundBroadcast,
+        onTestOutboundWebhook = onTestOutboundWebhook,
         onSimulateRoutine = onSimulateRoutine,
         onDismissRoutineBuilder = {
             showRoutineBuilder = false
@@ -863,6 +808,94 @@ fun RoutinesAndRulesContent(
 }
 
 @Composable
+private fun RoutinesAndRulesPinnedStatusBanner(
+    running: QuickRoutineStatus.Running?,
+    bannerState: AutomationBannerState?,
+    onStopRoutine: () -> Unit,
+    onUndoBanner: () -> Unit,
+    onDismissBanner: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (running != null) {
+        val bannerContext = LocalContext.current
+        val runningText = stringResource(
+            ViewerResourceBridge.stringResByName("quick_routines_running_banner"),
+            LocalizedQuickRoutines.localizedName(bannerContext, running.routineId, running.routineName),
+            running.stepIndex,
+            running.totalSteps,
+            LocalizedQuickRoutines.localizedStepLabelByRunningBanner(
+                context = bannerContext,
+                routineId = running.routineId,
+                oneBasedStepIndex = running.stepIndex,
+                fallbackLabel = running.stepLabel,
+            ),
+        )
+        ThemedInlineStatusBanner(
+            message = runningText,
+            tone = StatusBadgeTone.PRIMARY,
+            icon = null,
+            textStyle = MaterialTheme.typography.bodyMedium,
+            liveRegionAnnouncement = runningText,
+            modifier = Modifier.testTag("routines_studio_running_banner"),
+            trailingAction = {
+                ThemedButton(
+                    onClick = onStopRoutine,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.errorContainer,
+                        contentColor = cs.onErrorContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("routines_studio_stop_button"),
+                ) {
+                    Text(stringResource(ViewerResourceBridge.stringResByName("quick_routines_stop_button")))
+                }
+            },
+        )
+    } else if (bannerState != null) {
+        val bannerMessage = localizedAutomationBannerMessage(bannerState.event)
+        val bannerActionLabel = localizedAutomationBannerActionLabel(bannerState)
+        ThemedInlineStatusBanner(
+            message = bannerMessage,
+            tone = StatusBadgeTone.PRIMARY,
+            icon = null,
+            textStyle = MaterialTheme.typography.bodyMedium,
+            liveRegionAnnouncement = bannerMessage,
+            modifier = Modifier.testTag("routines_studio_undo_banner"),
+            trailingAction = {
+                if (bannerState.canUndo && bannerActionLabel != null) {
+                    ThemedButton(
+                        onClick = onUndoBanner,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("routines_studio_undo_button"),
+                    ) {
+                        Text(
+                            text = bannerActionLabel,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                } else {
+                    ThemedButton(
+                        onClick = onDismissBanner,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("routines_studio_dismiss_button"),
+                    ) {
+                        Text(stringResource(ViewerResourceBridge.stringResByName("quick_routines_dismiss_button")))
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
 private fun RoutinesAndRulesOverlayHosts(
     showRoutineBuilder: Boolean,
     editingRoutine: QuickRoutine?,
@@ -871,6 +904,10 @@ private fun RoutinesAndRulesOverlayHosts(
     availableLandmarks: List<RoutineLandmarkOption>,
     inventoryLockedByRlva: Boolean,
     availableHudMacros: List<HudTapMacro>,
+    availableOutboundPackages: List<app.linkpoint.core.mcp.OutboundPackageTarget>,
+    availableOutboundWebhooks: List<app.linkpoint.core.mcp.OutboundWebhookEndpoint>,
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)?,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)?,
     onSimulateRoutine: ((QuickRoutine) -> app.linkpoint.core.mcp.RoutineSimulationReport)?,
     onDismissRoutineBuilder: () -> Unit,
     onSaveRoutine: (QuickRoutine) -> Unit,
@@ -896,8 +933,6 @@ private fun RoutinesAndRulesOverlayHosts(
     onConfirmDeleteRule: (String) -> Unit,
     onDismissDeleteRule: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-
     if (showRoutineBuilder) {
         RoutineBuilderSheet(
             initialRoutine = editingRoutine,
@@ -906,6 +941,10 @@ private fun RoutinesAndRulesOverlayHosts(
             availableLandmarks = availableLandmarks,
             inventoryLockedByRlva = inventoryLockedByRlva,
             availableHudMacros = availableHudMacros,
+            availableOutboundPackages = availableOutboundPackages,
+            availableOutboundWebhooks = availableOutboundWebhooks,
+            onTestOutboundBroadcast = onTestOutboundBroadcast,
+            onTestOutboundWebhook = onTestOutboundWebhook,
             onSimulateRoutine = onSimulateRoutine,
             onDismiss = onDismissRoutineBuilder,
             onSave = onSaveRoutine,
@@ -980,64 +1019,60 @@ private fun RoutinesAndRulesOverlayHosts(
     }
 
     pendingDeleteRoutine?.let { target ->
-        ThemedAlertDialog(
-            onDismissRequest = onDismissDeleteRoutine,
+        AutomationDeleteConfirmDialog(
             title = stringResource(UiComponentsR.string.automation_delete_routine_title),
-            text = {
-                Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
-            },
-            confirmButton = {
-                ThemedButton(
-                    onClick = { onConfirmDeleteRoutine(target.id) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                    modifier = Modifier.testTag("automation_confirm_delete_routine"),
-                ) {
-                    Text(stringResource(UiComponentsR.string.automation_delete_button))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = onDismissDeleteRoutine,
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
-                }
-            },
+            body = stringResource(UiComponentsR.string.automation_delete_routine_body, target.name),
+            confirmTag = "automation_confirm_delete_routine",
+            onConfirm = { onConfirmDeleteRoutine(target.id) },
+            onDismiss = onDismissDeleteRoutine,
         )
     }
 
     pendingDeleteRule?.let { target ->
-        ThemedAlertDialog(
-            onDismissRequest = onDismissDeleteRule,
+        AutomationDeleteConfirmDialog(
             title = stringResource(UiComponentsR.string.automation_delete_rule_title),
-            text = {
-                Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
-            },
-            confirmButton = {
-                ThemedButton(
-                    onClick = { onConfirmDeleteRule(target.id) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                    modifier = Modifier.testTag("automation_confirm_delete_rule"),
-                ) {
-                    Text(stringResource(UiComponentsR.string.automation_delete_button))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = onDismissDeleteRule,
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
-                }
-            },
+            body = stringResource(UiComponentsR.string.automation_delete_rule_body, target.name),
+            confirmTag = "automation_confirm_delete_rule",
+            onConfirm = { onConfirmDeleteRule(target.id) },
+            onDismiss = onDismissDeleteRule,
         )
     }
+}
+
+@Composable
+private fun AutomationDeleteConfirmDialog(
+    title: String,
+    body: String,
+    confirmTag: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = title,
+        text = { Text(body) },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                ),
+                modifier = Modifier.testTag(confirmTag),
+            ) {
+                Text(stringResource(UiComponentsR.string.automation_delete_button))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
+            }
+        },
+    )
 }
 
 private val DEBOUNCE_PRESET_SECONDS = listOf(0L, 3L, 5L, 15L, 30L)
@@ -1155,6 +1190,9 @@ private fun AutomationRuleEditorSheet(
         mutableStateOf((cooldownMs / 1_000L).toString())
     }
     var enabled by remember(initialRule) { mutableStateOf(defaults.enabled) }
+    var mirrorToOutboundBridge by remember(initialRule) {
+        mutableStateOf(initialRule?.mirrorToOutboundBridge ?: false)
+    }
 
     val debounceSec = (debounceMs / 1_000L).toInt()
     val isCustomDebounce = debounceSec.toLong() !in DEBOUNCE_PRESET_SECONDS
@@ -1433,6 +1471,14 @@ private fun AutomationRuleEditorSheet(
                 },
             )
 
+            app.linkpoint.viewer.ui.components.ThemedSwitchRow(
+                title = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_label),
+                summary = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_summary),
+                checked = mirrorToOutboundBridge,
+                onCheckedChange = { mirrorToOutboundBridge = it },
+                modifier = Modifier.testTag("rule_editor_mirror_outbound_switch"),
+            )
+
             val defaultAutoRuleName = stringResource(UiComponentsR.string.settings_automation_default_rule_name)
             AdaptiveCardActionBar(
                 actions = listOf(
@@ -1457,6 +1503,7 @@ private fun AutomationRuleEditorSheet(
                                     cooldownMs = cooldownMs,
                                     conditions = conditions,
                                     conditionMatchMode = conditionMatchMode,
+                                    mirrorToOutboundBridge = mirrorToOutboundBridge,
                                 ),
                             )
                         },

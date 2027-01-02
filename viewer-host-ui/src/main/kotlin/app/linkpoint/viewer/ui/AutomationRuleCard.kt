@@ -27,10 +27,12 @@ import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -97,6 +99,13 @@ fun AutomationRuleCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (rule.mirrorToOutboundBridge) {
+                ThemedStatusBadge(
+                    label = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_badge),
+                    tone = StatusBadgeTone.PRIMARY,
+                    modifier = Modifier.testTag("automation_rule_mirror_badge_${rule.id}"),
+                )
+            }
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,

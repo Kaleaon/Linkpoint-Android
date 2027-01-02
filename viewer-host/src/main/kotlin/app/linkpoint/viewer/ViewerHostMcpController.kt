@@ -22,6 +22,10 @@ import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.OutboundDeliveryResult
+import app.linkpoint.core.mcp.OutboundEventContext
+import app.linkpoint.core.mcp.OutboundPackageTarget
+import app.linkpoint.core.mcp.OutboundWebhookEndpoint
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
@@ -464,6 +468,129 @@ class ViewerHostMcpController(
         }
     }
 
+    fun ensureOutboundBroadcastSecretLoadedAsync() {
+        if (host.outboundBroadcastHmacSecret.value.isNotEmpty()) return
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.mcpTokensMutex.withLock {
+                if (host.outboundBroadcastHmacSecret.value.isEmpty()) {
+                    host.outboundBroadcastHmacSecret.value = host.prefs.outboundBroadcastHmacSecret
+                }
+            }
+        }
+    }
+
+    fun setOutboundEventBridgeEnabled(enabled: Boolean) {
+        host.prefs.outboundEventBridgeEnabled = enabled
+        host.outboundEventBridgeEnabled.value = enabled
+        if (enabled) {
+            ensureOutboundBroadcastSecretLoadedAsync()
+        }
+    }
+
+    fun addOrUpdateOutboundPackage(target: OutboundPackageTarget) {
+        val sanitized = target.sanitized() ?: return
+        val current = host.outboundBroadcastPackages.value
+        val existingIdx = current.indexOfFirst { it.packageName == sanitized.packageName }
+        val updated = if (existingIdx >= 0) {
+            current.toMutableList().apply { this[existingIdx] = sanitized }
+        } else {
+            current + sanitized
+        }
+        host.outboundBroadcastPackages.value = updated
+        host.prefs.saveOutboundBroadcastPackages(updated)
+    }
+
+    fun removeOutboundPackage(packageName: String) {
+        val trimmed = packageName.trim()
+        val updated = host.outboundBroadcastPackages.value.filterNot { it.packageName == trimmed }
+        host.outboundBroadcastPackages.value = updated
+        host.prefs.saveOutboundBroadcastPackages(updated)
+    }
+
+    fun saveOutboundWebhookEndpoint(
+        endpoint: OutboundWebhookEndpoint,
+        secret: String? = null,
+    ) {
+        val withId = if (endpoint.id.isBlank()) {
+            endpoint.copy(id = "wh_${UUID.randomUUID().toString().take(8)}")
+        } else {
+            endpoint
+        }
+        val sanitized = withId.sanitized() ?: return
+        val current = host.outboundWebhookEndpoints.value
+        val existingIdx = current.indexOfFirst { it.id == sanitized.id }
+        val updated = if (existingIdx >= 0) {
+            current.toMutableList().apply { this[existingIdx] = sanitized }
+        } else {
+            current + sanitized
+        }
+        host.outboundWebhookEndpoints.value = updated
+        host.prefs.saveOutboundWebhookEndpoints(updated)
+        if (secret != null) {
+            val _ = host.scope.launch(Dispatchers.IO) {
+                host.prefs.setOutboundWebhookSecret(sanitized.id, secret)
+            }
+        }
+    }
+
+    fun removeOutboundWebhookEndpoint(endpointId: String) {
+        val trimmed = endpointId.trim()
+        val updated = host.outboundWebhookEndpoints.value.filterNot { it.id == trimmed }
+        host.outboundWebhookEndpoints.value = updated
+        host.prefs.saveOutboundWebhookEndpoints(updated)
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.prefs.clearOutboundWebhookSecret(trimmed)
+        }
+    }
+
+    fun rotateOutboundBroadcastHmacSecret() {
+        val _ = host.scope.launch(Dispatchers.IO) {
+            host.mcpTokensMutex.withLock {
+                val next = host.prefs.rotateOutboundBroadcastHmacSecret()
+                host.outboundBroadcastHmacSecret.value = next
+            }
+        }
+    }
+
+    fun clearOutboundRecentDeliveries() {
+        host.outboundEventBridge.clearRecentDeliveries()
+    }
+
+    private fun currentOutboundEventContext(includeContext: Boolean): OutboundEventContext? {
+        if (!includeContext) return null
+        return OutboundEventContext(
+            regionName = host.session.region.value?.name,
+            parcelName = host.session.parcel.value?.name,
+            nearbyAvatarCount = host.session.nearby.value.size,
+        )
+    }
+
+    suspend fun sendTestOutboundBroadcast(
+        packageName: String,
+        eventName: String,
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): OutboundDeliveryResult = host.outboundEventBridge.sendTestBroadcast(
+        targetPackage = packageName,
+        eventName = eventName,
+        includeContext = includeContext,
+        signWithHmac = signWithHmac,
+        context = currentOutboundEventContext(includeContext),
+    )
+
+    suspend fun sendTestOutboundWebhook(
+        endpointId: String,
+        eventName: String,
+        includeContext: Boolean = true,
+        signWithHmac: Boolean = true,
+    ): OutboundDeliveryResult = host.outboundEventBridge.sendTestWebhook(
+        endpointId = endpointId,
+        eventName = eventName,
+        includeContext = includeContext,
+        signWithHmac = signWithHmac,
+        context = currentOutboundEventContext(includeContext),
+    )
+
     fun syncAppFunctions(forcePushAll: Boolean = false) {
         val _ = host.appFunctionsSync.sync(
             masterEnabled = host.mcpAppFunctionsEnabled.value,
@@ -501,6 +628,7 @@ class ViewerHostMcpController(
     fun triggerMcpKillSwitch(source: McpKillSwitchSource = McpKillSwitchSource.WORLD_HUD) {
         host.automationRuleEngine.onKillSwitchTriggered()
         host.quickRoutineRunner.onKillSwitchTriggered()
+        host.outboundEventBridge.onKillSwitchTriggered()
         host.mcpPolicy.triggerKillSwitch(source) { host.mcpBridge.onKillSwitchTriggered() }
         syncAppFunctions()
     }
