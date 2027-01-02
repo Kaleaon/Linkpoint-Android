@@ -61,9 +61,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PocketModeCommuterDeckComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -487,6 +489,8 @@ class PocketModeCommuterDeckComposeRobolectricTest {
     @Test
     fun allSixCustomControlsAcceptKeyboardFocusWithLinkpointFocusRingIndicator() {
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column {
                     PocketModeHeaderPill(

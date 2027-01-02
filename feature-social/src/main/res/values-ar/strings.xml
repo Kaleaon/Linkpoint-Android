@@ -834,6 +834,8 @@
     <string name="social_presence_non_friends_auto_reply_label">الرد التلقائي لغير الأصدقاء</string>
     <string name="social_presence_non_friends_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة من المقيمين غير المدرجين في قائمة أصدقائك</string>
     <string name="social_presence_non_friends_auto_response_title">الرد التلقائي على غير الأصدقاء</string>
+    <string name="social_presence_reset_confirm_message">هل تريد إعادة تعيين الردود التلقائية لحالتَي الغياب والانشغال وقواعد التواجد إلى القيم الافتراضية للمستخدم %1$s على %2$s؟</string>
+    <string name="social_presence_reset_confirm_title">إعادة تعيين إعدادات التواجد؟</string>
     <string name="social_presence_standalone_auto_reply_label">الرد التلقائي المستقل</string>
     <string name="social_presence_standalone_auto_response_summary">الرد تلقائيًا على الرسائل الفورية المباشرة مع البقاء متصلاً</string>
     <string name="social_presence_status_chip_action">حالة الحضور %1$s. اضغط للتغيير.</string>
@@ -1166,6 +1168,14 @@
     <string name="world_minimap_callout_walk">مشي</string>
     <string name="world_minimap_chat_rings">حلقات مسافة الدردشة</string>
     <string name="world_minimap_clear_all_marks">مسح جميع العلامات</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="zero">تم مسح %1$d علامة أفاتار</item>
+        <item quantity="one">تم مسح علامة أفاتار واحدة (%1$d)</item>
+        <item quantity="two">تم مسح علامتَي أفاتار (%1$d)</item>
+        <item quantity="few">تم مسح %1$d علامات أفاتار</item>
+        <item quantity="many">تم مسح %1$d علامة أفاتار</item>
+        <item quantity="other">تم مسح %1$d علامة أفاتار</item>
+    </plurals>
     <string name="world_minimap_close_cd">إغلاق الخريطة المصغرة</string>
     <string name="world_minimap_masked_resident_name">مقيم</string>
     <string name="world_minimap_menu_cd">خيارات الخريطة المصغّرة</string>

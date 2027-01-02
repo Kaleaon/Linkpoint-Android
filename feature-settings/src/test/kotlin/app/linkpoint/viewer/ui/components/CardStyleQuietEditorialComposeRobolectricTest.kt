@@ -37,6 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardStyleQuietEditorialComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -122,7 +123,6 @@ class CardStyleQuietEditorialComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun loginCardShellInPressRendersBottomHairlineRuleAndFlushFormAlignment() {
         var resolvedLook: ResolvedLook? = null
         var surfaceBgArgb = 0

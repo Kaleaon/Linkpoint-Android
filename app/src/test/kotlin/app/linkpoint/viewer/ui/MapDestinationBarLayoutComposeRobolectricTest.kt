@@ -35,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose layout tests verifying [MapDestinationBar] stacks the SLurl field
@@ -43,6 +44,7 @@ import org.robolectric.annotation.Config
  * font scale.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w480dp-h1400dp")
 class MapDestinationBarLayoutComposeRobolectricTest {
     @get:Rule

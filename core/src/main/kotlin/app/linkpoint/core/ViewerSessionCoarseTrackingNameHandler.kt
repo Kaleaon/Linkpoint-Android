@@ -946,22 +946,27 @@ internal fun ViewerSession.requestNamesImpl(wanted: List<UUID>) {
 
 /**
  * Submit an own display name change via the `SetDisplayName` capability and await
- * `SetDisplayNameReply` on the Event Queue.
+ * `SetDisplayNameReply` on the Event Queue. An exact empty string (`""`) resets the
+ * resident's display name back to their default username.
  */
 internal suspend fun ViewerSession.setDisplayNameImpl(newDisplayName: String): SetDisplayNameResult {
     requireConnected()
     val capUrl = _capabilities.value["SetDisplayName"]?.takeIf { it.isNotBlank() }
         ?: return SetDisplayNameResult.CapabilityUnavailable
-    val normalized = when (val validation = DisplayNameValidator.validate(newDisplayName)) {
-        is DisplayNameValidationResult.Valid -> validation.normalized
+    val normalized = if (newDisplayName.isEmpty()) {
+        ""
+    } else {
+        when (val validation = DisplayNameValidator.validate(newDisplayName)) {
+            is DisplayNameValidationResult.Valid -> validation.normalized
 
-        is DisplayNameValidationResult.Invalid -> return SetDisplayNameResult.Rejected(
-            when (validation.reason) {
-                DisplayNameValidationResult.Reason.EMPTY -> "Display name cannot be empty."
-                DisplayNameValidationResult.Reason.TOO_LONG -> "Display name must be ${DisplayNameValidator.MAX_LENGTH_CODE_POINTS} characters or fewer."
-                DisplayNameValidationResult.Reason.INVALID_CHARACTERS -> "Display name contains invalid control characters."
-            },
-        )
+            is DisplayNameValidationResult.Invalid -> return SetDisplayNameResult.Rejected(
+                when (validation.reason) {
+                    DisplayNameValidationResult.Reason.EMPTY -> "Display name cannot be empty."
+                    DisplayNameValidationResult.Reason.TOO_LONG -> "Display name must be ${DisplayNameValidator.MAX_LENGTH_CODE_POINTS} characters or fewer."
+                    DisplayNameValidationResult.Reason.INVALID_CHARACTERS -> "Display name contains invalid control characters."
+                },
+            )
+        }
     }
     val currentEntry = displayNameCache.getEvenIfExpired(agentId)
     val oldName = currentEntry?.displayName?.ifBlank { currentEntry.legacyFullName }

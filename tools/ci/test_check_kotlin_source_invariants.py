@@ -7175,7 +7175,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertIn("no numeric count ceilings", errors[0])
             self.assertIn("duplicate allowlist entry", errors[1])
 
-    def test_robolectric_native_graphics_stale_allowlist_entries_are_informational_only(
+    def test_robolectric_native_graphics_stale_allowlist_entries_fail_ci(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -7233,28 +7233,25 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            notices: list[str] = []
-            violations, _, _ = check_repo(
-                root,
-                stale_notices=notices,
-            )
-            self.assertEqual(violations, [])
-            self.assertEqual(len(notices), 2)
-            self.assertTrue(any(missing_rel in n and "no longer exists" in n for n in notices))
-            self.assertTrue(any(migrated_rel in n and "already compliant" in n for n in notices))
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(any(missing_rel in v and "no longer exists" in v for v in violations))
+            self.assertTrue(any(migrated_rel in v and "already compliant" in v for v in violations))
+            self.assertFalse(any(active_rel in v for v in violations))
 
             stdout_buf = io.StringIO()
             stderr_buf = io.StringIO()
             with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
                 rc = check_invariants_main(["--repo-root", str(root)])
-            self.assertEqual(rc, 0)
-            self.assertEqual(stderr_buf.getvalue(), "")
-            stdout_text = stdout_buf.getvalue()
-            self.assertIn("[check_kotlin_source_invariants] info:", stdout_text)
-            self.assertIn(migrated_rel, stdout_text)
-            self.assertIn(missing_rel, stdout_text)
-            self.assertNotIn("::notice", stdout_text)
-            self.assertNotIn("::warning", stdout_text)
+            self.assertEqual(rc, 1)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            stderr_text = stderr_buf.getvalue()
+            self.assertIn("check_kotlin_source_invariants error:", stderr_text)
+            self.assertIn(migrated_rel, stderr_text)
+            self.assertIn(missing_rel, stderr_text)
+            self.assertNotIn(active_rel, stderr_text)
+            self.assertNotIn("::notice", stderr_text)
+            self.assertNotIn("::warning", stderr_text)
 
     def test_untyped_core_system_chat_literal_violations(self) -> None:
         from check_kotlin_source_invariants import (

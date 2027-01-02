@@ -34,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -41,6 +42,7 @@ import java.util.UUID
  * reflow of [WorldCaptureStatusBanner] and [WorldQuickTouchBanner] (WCAG 2.2 SC 2.2.1 & SC 1.4.10).
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AccessibleAutoDismissComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
