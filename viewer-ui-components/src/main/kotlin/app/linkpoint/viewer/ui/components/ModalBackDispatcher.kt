@@ -40,6 +40,34 @@ fun ProvideModalBackPressedDispatcherOwner(
 }
 
 /**
+ * Shared back-or-dismiss dispatch used by both hardware `Key.Back` and default modal right soft
+ * keys so they follow the exact same precedence:
+ * 1. Optional caller [onBackOverride].
+ * 2. Enabled child `BackHandler` / `PredictiveBackHandler` callbacks on [backDispatcher].
+ * 3. Fallback modal dismissal via [onDismiss] when [canDismissOnBack] is `true`.
+ */
+fun dispatchModalBackOrDismiss(
+    backDispatcher: OnBackPressedDispatcher?,
+    canDismissOnBack: Boolean,
+    onDismiss: () -> Unit,
+    onBackOverride: (() -> Boolean)? = null,
+): Boolean = when {
+    onBackOverride?.invoke() == true -> true
+
+    backDispatcher?.hasEnabledCallbacks() == true -> {
+        backDispatcher.onBackPressed()
+        true
+    }
+
+    canDismissOnBack -> {
+        onDismiss()
+        true
+    }
+
+    else -> false
+}
+
+/**
  * Shared hardware key-event dispatcher for modal containers ([AccessibleModalOverlayHost],
  * [ThemedModalDialog], [ThemedDialog], [ThemedAlertDialog], and [ThemedBottomSheet]).
  *
@@ -73,21 +101,12 @@ fun dispatchModalPreviewKeyEvent(
     isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
         dpadCaptureCoordinator?.tryExitActiveCapture() == true -> true
 
-    keyEvent.key == Key.Back && keyEvent.type == KeyEventType.KeyDown -> when {
-        onBackOverride?.invoke() == true -> true
-
-        backDispatcher?.hasEnabledCallbacks() == true -> {
-            backDispatcher.onBackPressed()
-            true
-        }
-
-        canDismissOnBack -> {
-            onDismiss()
-            true
-        }
-
-        else -> false
-    }
+    keyEvent.key == Key.Back && keyEvent.type == KeyEventType.KeyDown -> dispatchModalBackOrDismiss(
+        backDispatcher = backDispatcher,
+        canDismissOnBack = canDismissOnBack,
+        onDismiss = onDismiss,
+        onBackOverride = onBackOverride,
+    )
 
     shouldDismissOnEscape(keyEvent.key, keyEvent.type) -> {
         onDismiss()

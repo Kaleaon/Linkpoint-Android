@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
+import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -142,7 +143,7 @@ fun BackHandlerWithSoftKey(
     softKeyCenter: SoftKeyAction? = null,
     softKeyRightLabel: String? = null,
     softKeyRightSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
-    priority: SoftKeyPriority = SoftKeyPriority.SCREEN,
+    priority: SoftKeyPriority = if (LocalInsideModalWindow.current) SoftKeyPriority.MODAL else SoftKeyPriority.SCREEN,
     onBack: () -> Unit,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
