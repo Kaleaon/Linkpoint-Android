@@ -1007,7 +1007,7 @@ class LiveSessionBuildBackend(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to deploy particle script."
+            val msg = "Failed to deploy particle script."
             onError(msg)
             ParticleScriptDeployResult(success = false, errorMessage = msg)
         }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
@@ -38,15 +41,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -54,6 +62,10 @@ import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -86,6 +98,18 @@ class MovableHeaderAndTwoPaneContinuityComposeRobolectricTest {
         val session = app.host.session
         setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)
         setSessionFlow(session, "_inventory", InventoryState())
+        setSessionFlow(session, "_avatarGroups", emptyMap<UUID, List<AvatarGroupEntry>>())
+        setWornWearables(session, emptyMap())
+        app.host.appearanceDraft.reset(selfId = session.selfId, appearance = null)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setWornWearables(session: ViewerSession, value: Map<WearableType, List<WornWearable>>) {
+        val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply { isAccessible = true }
+        val store = storeField.get(session)
+        val flowField = store.javaClass.getDeclaredField("_wornWearables").apply { isAccessible = true }
+        val flow = flowField.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>
+        flow.value = value
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -583,6 +607,317 @@ class MovableHeaderAndTwoPaneContinuityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("object_inspector_grid_two_column").assertExists()
         val _ = composeRule.onNodeWithTag("object_inspector_linkset_part_30").assertExists()
+    }
+
+    @Test
+    fun bodyShapeStudio_keepsSearchFocusCursorWorldInputAndScrollAcrossWidthAndUnifiedScrollTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId ?: UUID.randomUUID()
+        host.appearanceDraft.reset(
+            selfId = host.session.selfId,
+            appearance = AvatarAppearanceState(
+                avatarId = selfId,
+                visualParams = VisualParams.defaultParams(),
+                revision = 1L,
+            ),
+        )
+        var containerWidth by mutableStateOf(900.dp)
+        var unifiedScroll by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                BoxWithConstraints(Modifier.size(width = containerWidth, height = 800.dp)) {
+                    val adaptiveSheetSpec = resolveAdaptiveSheetSpec(
+                        windowWidthDp = maxWidth,
+                        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+                        windowHeightDp = maxHeight,
+                    )
+                    CompositionLocalProvider(
+                        LocalAdaptiveSheetSpec provides adaptiveSheetSpec,
+                        LocalCompactChromeUnifiedScroll provides unifiedScroll,
+                    ) {
+                        BodyShapeStudioContent(
+                            host = host,
+                            compactHeader = true,
+                            manageAutoStandLifecycle = false,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("body_shape_two_column").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_studio_controls_column").assertIsDisplayed()
+
+        val searchNode = composeRule.onNodeWithTag("shape_slider_search")
+        val _ = searchNode.performClick()
+        searchNode.performTextInput("Height")
+        searchNode.performTextInputSelection(TextRange(3))
+        composeRule.waitForIdle()
+        val _ = searchNode.assertIsFocused()
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+        assertTrue(
+            "Expected worldInput.textInputFocused to remain active while shape_slider_search is focused",
+            host.worldInput.textInputFocused,
+        )
+
+        // Collapse to single-column width and verify focus, cursor, query, and worldTextInputFocus survive.
+        composeRule.runOnUiThread { containerWidth = 420.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("body_shape_two_column").assertDoesNotExist()
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Height")
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+        assertTrue(
+            "Expected worldInput.textInputFocused to survive single-column width fold",
+            host.worldInput.textInputFocused,
+        )
+
+        // Expand back to two-column width and verify search continuity.
+        composeRule.runOnUiThread { containerWidth = 900.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("body_shape_two_column").assertIsDisplayed()
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Height")
+        assertTrue(
+            "Expected worldInput.textInputFocused to survive unfolding back to two-column width",
+            host.worldInput.textInputFocused,
+        )
+
+        // Toggle LocalCompactChromeUnifiedScroll on wide width (forces single-column) and back.
+        composeRule.runOnUiThread { unifiedScroll = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("body_shape_two_column").assertDoesNotExist()
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Height")
+
+        composeRule.runOnUiThread { unifiedScroll = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("body_shape_two_column").assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+
+        // Clear search, scroll sliders list to a lower category, and verify scroll survives fold.
+        val _ = composeRule.onNodeWithTag("shape_slider_search_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shape_studio_list")
+            .performScrollToNode(hasTestTag("shape_cat_accordion_Legs"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shape_cat_accordion_Legs").assertIsDisplayed()
+
+        composeRule.runOnUiThread { containerWidth = 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shape_cat_accordion_Legs").assertIsDisplayed()
+    }
+
+    @Test
+    fun bomLayerManagerTab_keepsControlFocusAndStacksScrollAcrossWidthTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val seededWearables = listOf(
+            WearableType.SKIN,
+            WearableType.SHIRT,
+            WearableType.PANTS,
+            WearableType.SHOES,
+            WearableType.SOCKS,
+            WearableType.JACKET,
+            WearableType.GLOVES,
+            WearableType.TATTOO,
+        ).associateWith { type ->
+            listOf(
+                WornWearable(
+                    wearableType = type,
+                    itemId = UUID.nameUUIDFromBytes("bom_${type.name}".toByteArray()),
+                    name = "Continuity ${type.name}",
+                ),
+            )
+        }
+        setWornWearables(host.session, seededWearables)
+        var containerWidth by mutableStateOf(900.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.size(width = containerWidth, height = 480.dp)) {
+                    BomLayerManagerTab(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("bom_layer_manager_two_column").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("bom_layer_manager_controls_column").assertIsDisplayed()
+
+        val alphaBodyMapButton = composeRule.onNodeWithTag("bom_open_alpha_body_map_button")
+        val _ = alphaBodyMapButton.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = alphaBodyMapButton.assertIsFocused()
+
+        // Collapse to single-column width and verify control focus survives.
+        composeRule.runOnUiThread { containerWidth = 420.dp }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bom_layer_manager_two_column").assertDoesNotExist()
+        val _ = alphaBodyMapButton.assertIsDisplayed()
+        val _ = alphaBodyMapButton.assertIsFocused()
+
+        // Expand back to two-column width and verify control focus survives.
+        composeRule.runOnUiThread { containerWidth = 900.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bom_layer_manager_two_column").assertIsDisplayed()
+        val _ = alphaBodyMapButton.assertIsDisplayed()
+        val _ = alphaBodyMapButton.assertIsFocused()
+
+        // Scroll stacks pane to the mesh attachments section and verify scroll position survives fold.
+        val _ = composeRule.onNodeWithTag("bom_layer_manager_stacks_column")
+            .performScrollToNode(hasTestTag("bom_add_attachment_button"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bom_add_attachment_button").assertIsDisplayed()
+
+        composeRule.runOnUiThread { containerWidth = 420.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("bom_add_attachment_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun assetUploadScreen_keepsTextFieldFocusAndCursorAcrossUnifiedScrollAndTabletopTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var unifiedScroll by mutableStateOf(false)
+        var containerHeight by mutableStateOf(720.dp)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalCompactChromeUnifiedScroll provides unifiedScroll,
+                LocalWindowPosture provides posture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.size(width = 720.dp, height = containerHeight)) {
+                        AssetUploadScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameInput = composeRule.onNodeWithTag("upload_name_input")
+        val _ = nameInput.performScrollTo().performClick()
+        nameInput.performTextInput("MeshCrate")
+        nameInput.performTextInputSelection(TextRange(4))
+        composeRule.waitForIdle()
+        val _ = nameInput.assertIsFocused()
+
+        // Transition into TABLETOP half-screen compact unified scroll.
+        composeRule.runOnUiThread {
+            unifiedScroll = true
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(0, 360, 720, 380),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = nameInput.assertIsFocused()
+        val _ = nameInput.assertTextContains("MeshCrate")
+        assertEquals(
+            TextRange(4),
+            nameInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+
+        // Restore FLAT non-unified scroll and verify focus and cursor remain intact.
+        composeRule.runOnUiThread {
+            unifiedScroll = false
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val _ = nameInput.assertIsFocused()
+        val _ = nameInput.assertTextContains("MeshCrate")
+        assertEquals(
+            TextRange(4),
+            nameInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+    }
+
+    @Test
+    fun profileExtrasDialog_keepsQuickActionsFocusAndBodyScrollAcrossBookAndUnifiedScrollTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val residentId = UUID.fromString("70000000-0000-4000-8000-000000000077")
+        val groups = (1..18).map { index ->
+            AvatarGroupEntry(
+                groupId = UUID.fromString("71000000-0000-4000-8000-${index.toString().padStart(12, '0')}"),
+                groupName = "Continuity Group $index",
+                groupTitle = "Member $index",
+                acceptNotices = true,
+            )
+        }
+        val targetGroupTag = "profile_group_item_${groups.last().groupId}"
+        setSessionFlow(host.session, "_avatarGroups", mapOf(residentId to groups))
+
+        var unifiedScroll by mutableStateOf(false)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalCompactChromeUnifiedScroll provides unifiedScroll,
+                LocalWindowPosture provides posture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.size(width = 760.dp, height = 520.dp)) {
+                        ProfileExtrasDialog(
+                            host = host,
+                            id = residentId,
+                            name = "Continuity Resident",
+                            initialTab = ProfileTab.GROUPS,
+                            onSendIm = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Focus a QuickActionsBar button while pinned below the body, then fold into body via BOOK posture.
+        val imButton = composeRule.onNodeWithTag("profile_im_btn")
+        val _ = imButton.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = imButton.assertIsFocused()
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(370, 0, 390, 520),
+                isSeparating = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = imButton.assertIsFocused()
+
+        // Return to FLAT posture so QuickActionsBar un-folds back below the scrollable body.
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = imButton.assertIsFocused()
+
+        // 2. Scroll the profile body to the last group and verify hoisted bodyScrollState survives unifiedScroll toggle.
+        val _ = composeRule.onNodeWithTag(targetGroupTag).performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(targetGroupTag).assertIsDisplayed()
+
+        composeRule.runOnUiThread { unifiedScroll = true }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { unifiedScroll = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(targetGroupTag).assertIsDisplayed()
     }
 
     private fun setSessionInventory(session: ViewerSession, state: InventoryState) {

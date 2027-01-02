@@ -107,6 +107,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val isTryOnActive = tryOnSession != null
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
@@ -237,6 +238,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            gridDensity = hudOverlayLayout.gridDensity,
+                            snapToGrid = hudOverlayLayout.snapToGrid,
+                            onGridDensityChange = host::setHud2dGridDensity,
+                            onSnapToGridChange = host::setHud2dSnapToGrid,
                             dimmedForDragOverlap = isHud2dDragOverlappingBanner(
                                 activeDragGuide = active2dDragGuide,
                                 bannerBoundsDp = topBannerBoundsDp,
@@ -411,11 +416,15 @@ internal fun WorldAutopilotTopBanner(
     autoPilotState: AutoPilotState,
 ) {
     val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val displayPrivacyPolicy by host.displayPrivacyPolicy.collectAsStateWithLifecycle()
+    val localPrivacyPolicy = LocalDisplayPrivacyPolicy.current
+    val rlvaCanShowLocation = !displayPrivacyPolicy.hideLocation && !localPrivacyPolicy.hideLocation
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     WaypointAutopilotStrip(
         selfPos = selfPosVec,
         waypoint = waypoint,
         autoPilotState = autoPilotState,
         onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+        rlvaCanShowLocation = rlvaCanShowLocation,
     )
 }

@@ -54,8 +54,12 @@ class EffectiveVramBudgetComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         ViewerResourceBridge.installNamedProviders(
             stringProvider = { name ->
-                val id = app.resources.getIdentifier(name, "string", app.packageName)
-                if (id != 0) id else FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title
+                if (name == "world_world_performance_memory_gpu_pss" || name == "world_world_performance_vram_mb_sync_csm_ibl") {
+                    0
+                } else {
+                    val id = app.resources.getIdentifier(name, "string", app.packageName)
+                    if (id != 0) id else FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title
+                }
             },
             pluralProvider = { 0 },
             drawableProvider = { 0 },
@@ -93,7 +97,7 @@ class EffectiveVramBudgetComposeRobolectricTest {
     ): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         configureDeviceMemory(app = app, totalRamGb = totalRamGb, isLowRam = isLowRam)
-        val sp = app.getSharedPreferences("effective_vram_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val sp = app.getSharedPreferences("effective_vram_worldtools_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(tier)))
         val _ = createdHosts.add(host)

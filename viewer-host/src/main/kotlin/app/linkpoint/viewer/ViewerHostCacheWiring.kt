@@ -81,6 +81,39 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VAULT_STAGING,
+                purgePriority = -9,
+                bytesUsedProvider = {
+                    with(runtime.host) {
+                        ResidentVaultCodec.stagedBytesUsed(app.cacheDir) +
+                            LinkpointBackupAgent.stagedBytesUsed(app.filesDir)
+                    }
+                },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        val vaultPurged = ResidentVaultCodec.reclaimStaleBytes(
+                            stagingParentDir = app.cacheDir,
+                            bytesToFree = bytesToFree,
+                        )
+                        val remainingBytes = (bytesToFree - vaultPurged.bytesFreed).coerceAtLeast(0L)
+                        val backupPurged = if (remainingBytes > 0L) {
+                            LinkpointBackupAgent.reclaimStaleFiles(
+                                filesDir = app.filesDir,
+                                bytesToFree = remainingBytes,
+                                bypassGraceWindow = false,
+                            )
+                        } else {
+                            PurgeResult()
+                        }
+                        PurgeResult(
+                            filesRemoved = vaultPurged.filesRemoved + backupPurged.filesRemoved,
+                            bytesFreed = vaultPurged.bytesFreed + backupPurged.bytesFreed,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS,
                 purgePriority = -8,
                 bytesUsedProvider = {
@@ -666,43 +699,88 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
-                purgePriority = 31,
-                bytesUsedProvider = { runtime.regionTrackerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.regionTrackerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.regionTrackerStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
-                purgePriority = 32,
-                bytesUsedProvider = { runtime.scriptRevisionStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.scriptRevisionStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.scriptRevisionStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
-                purgePriority = 33,
-                perGridBytesProvider = { runtime.merchantReplyTemplateStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.merchantReplyTemplateStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-        ),
+        ) + createAdditionalPreservedStoreContributors(runtime, ::activeAccountKey),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
+
+private fun createAdditionalPreservedStoreContributors(
+    runtime: ViewerHostRuntime,
+    activeAccountKey: () -> String?,
+): List<ExternalStorageContributor> = listOf(
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
+        purgePriority = 31,
+        bytesUsedProvider = { runtime.regionTrackerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.regionTrackerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.regionTrackerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
+        purgePriority = 32,
+        bytesUsedProvider = { runtime.scriptRevisionStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.scriptRevisionStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.scriptRevisionStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+        purgePriority = 33,
+        perGridBytesProvider = { runtime.merchantReplyTemplateStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.merchantReplyTemplateStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_EXPLORATION_PASSPORT,
+        purgePriority = 34,
+        bytesUsedProvider = { runtime.explorationPassportStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.explorationPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.explorationPassportStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+        purgePriority = 35,
+        bytesUsedProvider = { runtime.incidentEvidenceLockerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.incidentEvidenceLockerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.incidentEvidenceLockerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+        purgePriority = 36,
+        bytesUsedProvider = { runtime.groupTitleRegionRuleStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.groupTitleRegionRuleStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.groupTitleRegionRuleStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+)

@@ -3294,7 +3294,6 @@ class LookTokenAndControlContractTest {
             "RootOrbitalShell.kt" to 1,
             "SpatialPinSheets.kt" to 1,
             "StargateCommandShell.kt" to 1,
-            "WorldViewportLabelsAndReticle.kt" to 2,
             "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
         )
 
@@ -6472,12 +6471,15 @@ class LookTokenAndControlContractTest {
                     if (isTitlebarChrome) {
                         assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
                     } else {
-                        val expectedLetterSpacingEm = if (
-                            chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
-                        ) {
-                            0.0f
-                        } else {
-                            (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+                        val expectedLetterSpacingEm = when {
+                            chrome.headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
+
+                            chrome.isGeometricStepped -> resolvedLook.desktopAdaptation.menuBar.letterSpacingEm.takeIf { it > 0f }
+                                ?: (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+
+                            pack.headerLetterSpacing <= 0f -> 0.0f
+
+                            else -> (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
                         }
                         assertEquals(
                             "${pack.key} titleLetterSpacingEm",

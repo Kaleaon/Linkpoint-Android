@@ -950,7 +950,6 @@ private fun ImBookmarkRowCard(
     onRemove: () -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
-    val cs = MaterialTheme.colorScheme
     val visibleSender = redactPeerDisplayName(
         name = bookmark.senderName.ifBlank { bookmark.peerName },
         peerId = bookmark.senderId ?: bookmark.peerId,
@@ -970,6 +969,7 @@ private fun ImBookmarkRowCard(
             .testTag("im_bookmark_row_${bookmark.id}"),
         onClick = onOpenThread,
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -1117,9 +1117,10 @@ private fun ImSnoozePresetSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                         ) {
