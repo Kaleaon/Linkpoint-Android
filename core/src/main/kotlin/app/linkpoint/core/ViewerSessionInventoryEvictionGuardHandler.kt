@@ -590,19 +590,6 @@ internal fun ViewerSession.requireNotLibraryFolder(
     }
 }
 
-internal fun ViewerSession.requireNotTrashFolder(
-    folderId: UUID,
-    message: String,
-    typedReason: SessionNoticeReason = SessionNoticeReason.Generic(message),
-) {
-    val state = _inventory.value
-    val trashId = state.trashFolderId()
-    if ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
-        _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))
-        throw IllegalArgumentException(message)
-    }
-}
-
 internal fun ViewerSession.requireNotLibraryItem(item: InventoryItem, message: String, typedReason: SessionNoticeReason) {
     if (_inventory.value.isLibraryItem(item)) {
         _notices.tryEmit(ViewerNotice.Error(text = message, typedReason = typedReason))

@@ -144,6 +144,9 @@ def validate_workload_contract(
     required_tiers: Sequence[str] | None = None,
     warnings: list[dict[str, str]] | None = None,
     source: str = "<baseline>",
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     if not isinstance(contract, dict):
         raise ValueError(f"Baseline file {source!r} is missing a valid 'workloadContract' JSON object")
@@ -260,6 +263,73 @@ def validate_workload_contract(
                         f"targetTierFingerprints[{tier_id!r}] ({target_digest}) is stale; "
                         f"expected {expected_digest}"
                     )
+        effective_strict_pending = strict_pending_calibration or (
+            max_pending_calibration_age_days is not None
+        )
+        if effective_strict_pending:
+            max_age_days = (
+                float(max_pending_calibration_age_days)
+                if max_pending_calibration_age_days is not None
+                else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+            )
+            if (
+                isinstance(max_pending_calibration_age_days, bool)
+                or not math.isfinite(max_age_days)
+                or max_age_days < 0.0
+            ):
+                raise ValueError(
+                    "max_pending_calibration_age_days must be a non-negative finite number "
+                    f"(got {max_pending_calibration_age_days!r})"
+                )
+            current_time = (
+                datetime.now(timezone.utc)
+                if now_utc is None
+                else (
+                    now_utc.astimezone(timezone.utc)
+                    if now_utc.tzinfo is not None
+                    else now_utc.replace(tzinfo=timezone.utc)
+                )
+            )
+            created_raw = pending.get("createdAtUtc")
+            created_ts = _parse_utc_timestamp(created_raw)
+            if created_ts is None:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.createdAtUtc "
+                    f"({created_raw!r}) must be a valid ISO-8601 UTC timestamp"
+                )
+            expires_raw = pending.get("expiresAtUtc")
+            expires_ts = _parse_utc_timestamp(expires_raw)
+            if expires_ts is None:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.expiresAtUtc "
+                    f"({expires_raw!r}) must be a valid ISO-8601 UTC timestamp"
+                )
+            if expires_ts <= created_ts:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.expiresAtUtc "
+                    f"({expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) must be after "
+                    f"createdAtUtc ({created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+                )
+            window_days = (expires_ts - created_ts).total_seconds() / 86400.0
+            if window_days > max_age_days:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration window "
+                    f"({window_days:.1f} days from {created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} to "
+                    f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) exceeds {max_age_days:.1f}-day limit"
+                )
+            if current_time > expires_ts:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration expired at "
+                    f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                    f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+                )
+            age_days = (current_time - created_ts).total_seconds() / 86400.0
+            if age_days > max_age_days:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration is stale "
+                    f"({age_days:.1f} days old since {created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+                    f"exceeds {max_age_days:.1f}-day limit)"
+                )
         if warnings is not None:
             reason = str(pending.get("reason") or "").strip()
             reason_suffix = f" ({reason})" if reason else ""
@@ -821,6 +891,92 @@ def _flatten_numeric_runs(raw_runs: Any) -> list[float]:
     return values
 
 
+def _finite_number_or_none(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        numeric = float(value)
+        if math.isfinite(numeric):
+            return numeric
+    return None
+
+
+def _detect_numeric_macrobenchmark_cpu_fallback(bench: Any) -> bool | None:
+    """Detect CPU-only fallback from numeric macrobenchmark timing flags.
+
+    Inspects `frameTimingCpuFallback` (`maximum`, `median`, or `runs` > 0.0) and
+    `frameTimingGpuBacked` (`minimum`, `median`, or `runs` < 0.5) across both
+    `metrics` and `sampledMetrics`. Returns:
+      - `True` if any valid numeric flag indicates CPU-only fallback.
+      - `False` if at least one valid numeric flag is present and none indicate fallback.
+      - `None` if neither numeric flag contains valid numeric values.
+    """
+    if not isinstance(bench, dict):
+        return None
+
+    containers = [
+        container
+        for container in (bench.get("metrics"), bench.get("sampledMetrics"))
+        if isinstance(container, dict)
+    ]
+
+    cpu_fallback_signal: bool | None = None
+    gpu_backed_fallback_signal: bool | None = None
+
+    for container in containers:
+        raw_fallback = container.get("frameTimingCpuFallback")
+        if isinstance(raw_fallback, dict):
+            values = _flatten_numeric_runs(raw_fallback.get("runs"))
+            for field in ("maximum", "median"):
+                val = _finite_number_or_none(raw_fallback.get(field))
+                if val is not None:
+                    values.append(val)
+            if values:
+                if any(v > 0.0 for v in values):
+                    cpu_fallback_signal = True
+                elif cpu_fallback_signal is None:
+                    cpu_fallback_signal = False
+
+        raw_gpu_backed = container.get("frameTimingGpuBacked")
+        if isinstance(raw_gpu_backed, dict):
+            values = _flatten_numeric_runs(raw_gpu_backed.get("runs"))
+            for field in ("minimum", "median"):
+                val = _finite_number_or_none(raw_gpu_backed.get(field))
+                if val is not None:
+                    values.append(val)
+            if values:
+                if any(v < 0.5 for v in values):
+                    gpu_backed_fallback_signal = True
+                elif gpu_backed_fallback_signal is None:
+                    gpu_backed_fallback_signal = False
+
+    if cpu_fallback_signal is True or gpu_backed_fallback_signal is True:
+        return True
+    if cpu_fallback_signal is False or gpu_backed_fallback_signal is False:
+        return False
+    return None
+
+
+def is_macrobenchmark_cpu_fallback(bench: Any) -> bool:
+    """Return True when a macrobenchmark entry indicates CPU-only fallback timing.
+
+    Prefers numeric `frameTimingCpuFallback` / `frameTimingGpuBacked` metrics
+    across `metrics` and `sampledMetrics`, and falls back to the legacy check
+    for missing `frameOverrunMs` or a literal `cpu_only_fallback` marker when
+    numeric flags are absent.
+    """
+    if not isinstance(bench, dict):
+        return False
+    numeric_fallback = _detect_numeric_macrobenchmark_cpu_fallback(bench)
+    if numeric_fallback is not None:
+        return numeric_fallback
+    metrics = bench.get("metrics")
+    sampled = bench.get("sampledMetrics")
+    metrics_dict = metrics if isinstance(metrics, dict) else {}
+    sampled_dict = sampled if isinstance(sampled, dict) else {}
+    has_sf = "frameOverrunMs" in metrics_dict or "frameOverrunMs" in sampled_dict
+    raw_str = json.dumps(bench, default=str)
+    return "cpu_only_fallback" in raw_str.lower() or not has_sf
+
+
 def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Parse an AndroidX Macrobenchmark benchmarkData.json payload into normalized records."""
     raw_benchmarks = payload.get("benchmarks")
@@ -860,7 +1016,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
 
         timing_mode: str | None = None
         metrics_map = entry.get("metrics")
-        timing_source: str | None = None
+        numeric_fallback = _detect_numeric_macrobenchmark_cpu_fallback(entry)
+        timing_source: str | None = (
+            ("cpu_only_fallback" if numeric_fallback else "surfaceflinger_frametimeline")
+            if numeric_fallback is not None
+            else None
+        )
         if isinstance(metrics_map, dict):
             gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
             if isinstance(gpu_backed_raw, dict):
@@ -876,23 +1037,6 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         if gpu_val >= 0.5
                         else "CPU-only emulator fallback (Choreographer+RenderThread)"
                     )
-            raw_fallback = metrics_map.get("frameTimingCpuFallback")
-            if isinstance(raw_fallback, dict):
-                fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
-                fallback_val = (
-                    float(raw_fallback["maximum"])
-                    if isinstance(raw_fallback.get("maximum"), (int, float))
-                    and not isinstance(raw_fallback.get("maximum"), bool)
-                    else (
-                        float(raw_fallback["median"])
-                        if isinstance(raw_fallback.get("median"), (int, float))
-                        and not isinstance(raw_fallback.get("median"), bool)
-                        else (max(fallback_runs) if fallback_runs else 0.0)
-                    )
-                )
-                timing_source = (
-                    "cpu_only_fallback" if fallback_val > 0.0 else "surfaceflinger_frametimeline"
-                )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -1840,6 +1984,9 @@ def validate_baseline_document(
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
     manifest_path: str | os.PathLike[str] | None = None,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1859,6 +2006,9 @@ def validate_baseline_document(
             allow_pending_calibration=allow_pending_workload_calibration,
             warnings=workload_contract_warnings,
             source=source,
+            strict_pending_calibration=strict_pending_calibration,
+            max_pending_calibration_age_days=max_pending_calibration_age_days,
+            now_utc=now_utc,
         )
 
     if require_run_provenance:
@@ -1874,13 +2024,13 @@ def validate_baseline_document(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
             )
-        if require_run_provenance:
+        if require_commit:
             ref_val = commit_info.get("ref")
             if not is_valid_main_branch_ref(ref_val):
                 raise ValueError(
                     f"Baseline file {source!r} commit.ref must be a main-branch ref "
-                    f"('main' or 'refs/heads/main') when --require-run-provenance is enabled "
-                    f"(got {ref_val!r})"
+                    f"('main' or 'refs/heads/main') "
+                    f"(got {ref_val!r}); run .github/workflows/benchmark-baseline-refresh.yml on main"
                 )
         if "workflow" in commit_info or require_run_provenance:
             workflow_val = commit_info.get("workflow")
@@ -2535,6 +2685,9 @@ def load_baseline(
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
     manifest_path: str | os.PathLike[str] | None = None,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -2553,6 +2706,9 @@ def load_baseline(
         workload_contract_warnings=workload_contract_warnings,
         allow_pending_workload_calibration=allow_pending_workload_calibration,
         manifest_path=manifest_path,
+        strict_pending_calibration=strict_pending_calibration,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
     )
 
 
@@ -2883,11 +3039,7 @@ def compare_against_baseline(
                     ),
                 })
             elif not is_valid_main_branch_ref(ref_raw):
-                has_ci_run_provenance = bool(
-                    str(commit_info.get("workflow") or "").strip()
-                    or str(commit_info.get("runId") or "").strip()
-                )
-                ref_entry = {
+                failures.append({
                     "key": "benchmark_baseline",
                     "kind": "non_main_baseline_ref",
                     "message": (
@@ -2895,11 +3047,7 @@ def compare_against_baseline(
                         f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
                         f"expected 'main' or 'refs/heads/main' from a calibrated CI refresh on main."
                     ),
-                }
-                if has_ci_run_provenance:
-                    failures.append(ref_entry)
-                else:
-                    warnings.append(ref_entry)
+                })
 
     for key in all_keys:
         rec = filtered_records.get(key)
@@ -4448,9 +4596,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--strict-pending-calibration",
         action="store_true",
         help=(
-            "When used with --fail-on-new, reject unbaselined suites instead of downgrading to a "
-            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
-            "or lacks an active canonical promotion target."
+            "Enforce bounded workloadContract.pendingCalibration expiry (valid ISO-8601 UTC "
+            "createdAtUtc and expiresAtUtc within the allowed window) during --validate-baseline, "
+            "and when used with --fail-on-new reject unbaselined suites instead of downgrading to "
+            "a warning if pendingCalibration exceeds the bounded staleness window or lacks an "
+            "active canonical promotion target."
         ),
     )
     ap.add_argument(
@@ -4458,8 +4608,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help=(
-            "Maximum allowed age in days for workloadContract.pendingCalibration before "
-            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            "Maximum allowed window/age in days for workloadContract.pendingCalibration during "
+            "--validate-baseline and --fail-on-new (implies --strict-pending-calibration; "
             f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
             "--strict-pending-calibration is set)."
         ),
@@ -4521,6 +4671,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = build_arg_parser()
     args = ap.parse_args(argv)
 
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        ap.error("--max-pending-calibration-age-days must be a non-negative finite number.")
+
     if args.validate_baseline:
         spread_warnings: list[dict[str, str]] | None = [] if args.warn_on_spread else None
         workload_contract_warnings: list[dict[str, str]] = []
@@ -4534,6 +4690,8 @@ def main(argv: list[str] | None = None) -> int:
                 require_scene_rez_baselines=args.require_scene_rez_baselines,
                 spread_warnings=spread_warnings,
                 workload_contract_warnings=workload_contract_warnings,
+                strict_pending_calibration=args.strict_pending_calibration,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:

@@ -83,6 +83,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -213,8 +214,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             (customActions?.size ?: 0) >= 4,
         )
 
-        // Verify >=48.dp controls and Move Up behavior + polite live announcement
-        // Default index of groups is 5; moving up places it at index 4 (swapping with inventory).
+        // Verify >=48.dp controls and Move Up behavior + polite live announcement Default index of groups is 5; moving up places it at index 4 (swapping with inventory).
         val groupsMoveUp = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups")
         val _ = groupsMoveUp.performScrollTo()
         val _ = groupsMoveUp.assertWidthIsAtLeast(48.dp)
@@ -331,7 +331,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = resetButton.performClick()
         composeRule.waitForIdle()
         assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -497,7 +497,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             .assertTextEquals(app.getString(R.string.settings_nav_layout_reset_undo))
 
         // Click Undo -> restores 6 slots AND updates liveAnnouncement to restored message
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -942,7 +942,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         )
 
         // Undo must restore the legacy compactGroupsSlot override after restoring previousLayout
-        val undoLabel = app.getString(R.string.shell_undo_action)
+        val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
         val undoButton = composeRule.onNodeWithText(undoLabel)
         val _ = undoButton.assertIsDisplayed()
         val _ = undoButton.performClick()
@@ -1019,7 +1019,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                 .performScrollTo()
                 .assertIsSelected()
 
-            val undoLabel = app.getString(R.string.shell_undo_action)
+            val undoLabel = app.getString(UiComponentsR.string.shell_undo_action)
             val undoButton = composeRule.onNodeWithText(undoLabel)
             val _ = undoButton.assertIsDisplayed()
             val _ = undoButton.performClick()

@@ -945,6 +945,25 @@ class UiLocalizationCoveragePart4Test : UiLocalizationCoverageTestBase() {
             location = "values/strings.xml:string:synthetic_pbr_hint",
         )
         assertTrue("Expected violation for ModifyMaterialParams", syntheticPbrViolation.isNotEmpty())
+        val syntheticPlainLanguageViolations = listOf(
+            "Updated via EstateChangeInfo capability",
+            "Push via ExtEnvironment",
+            "AISv3 thumbnail sync unavailable",
+            "Encrypted in Android Keystore with MFA hashes",
+            "Archive missing LLSD manifest or linden_genepool XML",
+            "Region session expired — capabilities endpoint returned HTTP 404/410",
+            "Captures ANR exits and coroutine failures",
+        )
+        for (sample in syntheticPlainLanguageViolations) {
+            assertTrue(
+                "Expected jargon lint violation for: $sample",
+                findProtocolJargonViolations(
+                    text = sample,
+                    key = "synthetic_user_facing_copy",
+                    location = "values/strings.xml:string:synthetic_user_facing_copy",
+                ).isNotEmpty(),
+            )
+        }
         assertEquals(
             emptyList<String>(),
             findProtocolJargonViolations(
@@ -953,15 +972,19 @@ class UiLocalizationCoveragePart4Test : UiLocalizationCoverageTestBase() {
                 location = "values/strings.xml:string:diagnostics_udp_inbound_label",
             ),
         )
-
-        val resDirs = listOf(
-            "app" to resolveAppFile("src/main/res"),
-            "feature-social" to resolveModuleResDir("feature-social"),
-            "feature-build-studio" to resolveModuleResDir("feature-build-studio"),
-            "feature-world-tools" to resolveModuleResDir("feature-world-tools"),
-            "feature-settings" to resolveModuleResDir("feature-settings"),
-            "viewer-ui-components" to resolveModuleResDir("viewer-ui-components"),
+        assertEquals(
+            emptyList<String>(),
+            findProtocolJargonViolations(
+                text = "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors.",
+                key = "shell_dev_auto_capture_enabled_summary",
+                location = "values/strings.xml:string:shell_dev_auto_capture_enabled_summary",
+            ),
         )
+
+        val resDirs = allModuleResDirs().map { resDir ->
+            val moduleName = resDir.parentFile?.parentFile?.parentFile?.name ?: resDir.name
+            moduleName to resDir
+        }
         val localeDirs = listOf(
             "values",
             "values-ar",

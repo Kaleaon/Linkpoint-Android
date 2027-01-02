@@ -63,6 +63,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ShoppingWishlistDrawerComposeRobolectricTest {
@@ -652,7 +653,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         assertEquals(LiveRegionMode.Assertive, statusBannerLiveRegion())
 
         // Dismiss picker and add the item to inventory.
-        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.action_cancel)).performClick()
         composeRule.waitForIdle()
         val demoItem = InventoryItem(demoItemId, rootId, "Velvet Shoes DEMO", 5, 5, "", UUID.randomUUID())
         setInventory(
@@ -1108,7 +1109,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(expectedUndoMsg).assertIsDisplayed()
 
         // Tap Undo and confirm item is restored to its original index (1).
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(third.id, second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })
         awaitNodeWithTag("shopping_wishlist_card_${second.id}")
@@ -1125,7 +1126,7 @@ class ShoppingWishlistDrawerComposeRobolectricTest {
         assertEquals(listOf(second.id), host.shoppingWishlistController.state.value.items.map { it.id })
         val latestUndoMsg = app.getString(R.string.commerce_wishlist_item_removed_undo, first.title)
         val _ = composeRule.onNodeWithText(latestUndoMsg).assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
         composeRule.waitForIdle()
         assertFalse(host.shoppingWishlistController.state.value.items.any { it.id == third.id })
         assertEquals(listOf(second.id, first.id), host.shoppingWishlistController.state.value.items.map { it.id })

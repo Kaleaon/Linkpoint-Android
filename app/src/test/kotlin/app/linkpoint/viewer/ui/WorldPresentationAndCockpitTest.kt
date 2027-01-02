@@ -47,7 +47,6 @@ import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
@@ -81,6 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import kotlin.math.PI
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class WorldPresentationAndCockpitTest {
@@ -765,13 +765,13 @@ class WorldPresentationAndCockpitTest {
         }
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val rlvaLockedState = app.getString(R.string.world_rlva_locked_state)
+        val rlvaLockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
 
         // Parcel disallows fly -> Fly stays enabled with parcel-restricted accessibility cue so
         // ViewerSession.setFlying and the simulator remain authoritative; RLVa-blocked actions stay disabled.
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle")
             .assertIsEnabled()
-            .assertContentDescriptionEquals(app.getString(R.string.world_fly_parcel_restricted_cd))
+            .assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_fly_parcel_restricted_cd))
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
         val lockedSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
         assertEquals(
@@ -1698,7 +1698,7 @@ class WorldPresentationAndCockpitTest {
             val _ = chipNode.assertIsEnabled()
             val _ = chipNode.assertWidthIsAtLeast(48.dp)
             val _ = chipNode.assertHeightIsAtLeast(48.dp)
-            val _ = chipNode.assertContentDescriptionEquals(app.getString(R.string.world_release_keys_cd))
+            val _ = chipNode.assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_release_keys_cd))
             val _ = chipNode.performClick()
             composeRule.waitForIdle()
         }
@@ -1711,7 +1711,7 @@ class WorldPresentationAndCockpitTest {
         val _ = disabledChip.assertIsDisplayed()
         val _ = disabledChip.assertIsNotEnabled()
         val disconnectedStateDesc = disabledChip.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        assertEquals(app.getString(R.string.world_touch_cockpit_disconnected_state), disconnectedStateDesc)
+        assertEquals(app.getString(FeatureWorldToolsR.string.world_touch_cockpit_disconnected_state), disconnectedStateDesc)
 
         // Clearing captured script controls hides the chip.
         driveState = driveState.copy(scriptControls = ScriptControlState.NONE)
@@ -1780,9 +1780,9 @@ class WorldPresentationAndCockpitTest {
             val _ = exitNode.assertIsNotEnabled()
             val _ = exitNode.assertWidthIsAtLeast(48.dp)
             val _ = exitNode.assertHeightIsAtLeast(48.dp)
-            val _ = exitNode.assertContentDescriptionEquals(app.getString(R.string.world_touch_cockpit_exit_mouselook_cd))
+            val _ = exitNode.assertContentDescriptionEquals(app.getString(FeatureWorldToolsR.string.world_touch_cockpit_exit_mouselook_cd))
             val stateDesc = exitNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-            assertEquals(app.getString(R.string.world_rlva_locked_state), stateDesc)
+            assertEquals(app.getString(FeatureWorldToolsR.string.world_rlva_locked_state), stateDesc)
         }
         assertEquals(CameraMode.MOUSELOOK, cameraRig.mode)
 
@@ -2931,7 +2931,7 @@ class WorldPresentationAndCockpitTest {
         composeRule.waitForIdle()
         val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
         assertEquals(
-            app.getString(R.string.world_rlva_locked_state),
+            app.getString(FeatureWorldToolsR.string.world_rlva_locked_state),
             standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
     }

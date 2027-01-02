@@ -54,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -604,7 +605,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
         assertNotNull("StaleTarget undo must keep ActionCompleted handoff open", host.tryOnHandoff.value)
         val _ = composeRule.onNodeWithTag("try_on_handoff_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("try_on_handoff_error").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.inventory_undo_target_missing), substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.inventory_undo_target_missing), substring = true).assertIsDisplayed()
 
         // 2. InventoryUndoOutcome.Failed keeps handoff open and shows try_on_handoff_error.
         throwOnMoveFolder = true
@@ -821,7 +822,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
 
             val _ = composeRule.onNodeWithTag("inventory_unpack_banner").assertIsDisplayed()
             val _ = composeRule.onNodeWithText(
-                app.getString(R.string.unpack_banner_done_title, "Cyber Jacket Box"),
+                app.getString(FeatureInventoryR.string.unpack_banner_done_title, "Cyber Jacket Box"),
             ).assertIsDisplayed()
             val _ = composeRule.onNodeWithText(summaryText).assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("inventory_unpack_banner_wear_warning").assertIsDisplayed()

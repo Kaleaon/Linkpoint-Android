@@ -74,8 +74,7 @@ import java.util.UUID
 
 class AccessibleControlsTest {
     private fun resolveAppFile(relativePath: String): File {
-        // Source files may have moved to a feature/viewer module during
-        // modularization; resolve them across modules. Directory roots keep
+        // Source files may have moved to a feature/viewer module during modularization; resolve them across modules. Directory roots keep
         // the historical candidate list below so audit walk scope does not
         // silently widen.
         if (relativePath.endsWith(".kt")) {
@@ -190,8 +189,8 @@ class AccessibleControlsTest {
         val selectorFn = controlsSrc
             .substringAfter("fun ThemedDropdownSelector(")
             .substringBefore("menuContent:")
-        assertTrue(selectorFn.contains("""viewerStringResource("a11y_state_expanded"""") || selectorFn.contains("stringResource(R.string.a11y_state_expanded)"))
-        assertTrue(selectorFn.contains("""viewerStringResource("a11y_state_collapsed"""") || selectorFn.contains("stringResource(R.string.a11y_state_collapsed)"))
+        assertTrue(selectorFn.contains("""viewerStringResource("a11y_state_expanded"""") || selectorFn.contains("stringResource(UiComponentsR.string.a11y_state_expanded)"))
+        assertTrue(selectorFn.contains("""viewerStringResource("a11y_state_collapsed"""") || selectorFn.contains("stringResource(UiComponentsR.string.a11y_state_collapsed)"))
         val expandableStateFn = controlsSrc
             .substringAfter("fun Modifier.linkpointExpandableState(")
             .substringBefore("): Modifier")
@@ -201,8 +200,8 @@ class AccessibleControlsTest {
         val recentsSrc = resolveAppFile(
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt",
         ).readText()
-        assertTrue(recentsSrc.contains("expandedStateLabel = stringResource(R.string.a11y_state_expanded)"))
-        assertTrue(recentsSrc.contains("collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)"))
+        assertTrue(recentsSrc.contains("expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded)"))
+        assertTrue(recentsSrc.contains("collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)"))
     }
 
     @Test
@@ -4686,6 +4685,7 @@ class AccessibleControlsTest {
                 """
                 package app.linkpoint.viewer.ui
                 import androidx.compose.material3.Switch
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
                 fun BadExtractedScreen() {
                     AccessibleModal(showSoftKeyBar = false) {}
                     Modifier.focusable()
