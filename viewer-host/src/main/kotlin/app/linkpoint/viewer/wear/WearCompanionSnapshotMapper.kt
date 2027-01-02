@@ -591,6 +591,8 @@ object WearCompanionSnapshotMapper {
         knownNameLookup: (UUID) -> String? = { null },
         privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
         redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
+        regionName: String? = null,
+        parcelName: String? = null,
     ): WearLocalChatSnapshot {
         if (connectionState != ConnectionState.CONNECTED) {
             return WearLocalChatSnapshot.EMPTY
@@ -601,9 +603,22 @@ object WearCompanionSnapshotMapper {
                 messages = emptyList(),
             )
         }
+        val rlvaPolicy = privacyPolicy.toRlvaPrivacyPolicy()
         val mapped = chatEntries.mapNotNull { entry ->
             if (entry.kind != ChatKind.LOCAL) return@mapNotNull null
-            val trimmedText = entry.text.trim()
+            val rawText = entry.text.trim()
+            if (rawText.isEmpty()) return@mapNotNull null
+            val trimmedText = if (privacyPolicy.hideLocation) {
+                RlvaPrivacyRedactor.redactChatText(
+                    rawText = rawText,
+                    kind = entry.kind,
+                    policy = rlvaPolicy,
+                    regionName = regionName,
+                    parcelName = parcelName,
+                ).trim()
+            } else {
+                rawText
+            }
             if (trimmedText.isEmpty()) return@mapNotNull null
             val rawName = entry.fromName.trim().takeIf { it.isNotEmpty() }
                 ?: entry.fromId?.let(knownNameLookup)?.trim()?.takeIf { it.isNotEmpty() }
