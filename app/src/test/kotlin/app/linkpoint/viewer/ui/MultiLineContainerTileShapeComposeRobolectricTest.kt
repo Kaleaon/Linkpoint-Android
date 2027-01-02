@@ -7,18 +7,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -29,6 +39,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.tools.CardinalBearing
 import app.linkpoint.core.tools.RouteGuidance
 import app.linkpoint.viewer.TestLinkpointApp
@@ -38,10 +49,13 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.world.ExternalPresentationDisplay
+import app.linkpoint.viewer.world.ExternalPresentationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,9 +65,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MultiLineContainerTileShapeComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -408,11 +424,184 @@ class MultiLineContainerTileShapeComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun touchCockpitHudToggleUsesTileShapeWhenExpandedAndChipShapeWhenCompactUnderM3Expressive() {
+        var containerHeight by mutableStateOf(720.dp)
+        var fontScale by mutableStateOf(1.3f)
+        var tileShape: Shape? = null
+        var chipShape: Shape? = null
+        var screenPadding: Dp? = null
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            availableDisplays = listOf(
+                ExternalPresentationDisplay(
+                    displayId = 3,
+                    name = "AR Glasses",
+                    widthPx = 1920,
+                    heightPx = 1080,
+                    refreshRateHz = 60f,
+                ),
+            ),
+            theaterModeEnabled = true,
+            activeDisplayId = 3,
+            activeDisplayName = "AR Glasses",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            showWornHudsOnExternalDisplay = false,
+            externalSurfaceReady = true,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    compactDensityEnabled = true,
+                    highContrastOverride = true,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    tileShape = look.tileShape
+                    chipShape = look.chipShape
+                    screenPadding = LocalLinkpointDensity.current.screenPadding
+                    Box(modifier = Modifier.size(width = 216.dp, height = containerHeight)) {
+                        WorldTouchCockpit(
+                            presentationState = presentationState,
+                            cameraRig = cameraRig,
+                            bodyYawRadiansProvider = { 0f },
+                            onToggleShowWornHuds = {},
+                            onExitTheaterMode = {},
+                            chatContent = { Text("Chat") },
+                            radarContent = { Text("Radar") },
+                            inventoryContent = { Text("Inventory") },
+                            phototoolsContent = { Text("Phototools") },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillChip = requireNotNull(chipShape)
+        val horizontalPad = requireNotNull(screenPadding)
+        assertEquals(RoundedCornerShape(999.dp), pillChip)
+        assertNotEquals(pillChip, expectedTile)
+
+        // Expanded (compactHeight = false) at 1.3x and 1.5x font scale uses tileShape across surface, clip, and border.
+        listOf(1.3f, 1.5f).forEach { scale ->
+            composeRule.runOnIdle {
+                containerHeight = 720.dp
+                fontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val expandedInteraction = composeRule.onNodeWithTag("world_touch_cockpit_hud_toggle", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val expandedNode = expandedInteraction.fetchSemanticsNode()
+            val expandedShapes = collectNodeShapes(expandedNode.layoutInfo)
+            assertTrue(
+                "Expanded hudToggleSlot must use tileShape ($expectedTile) at ${scale}x, found $expandedShapes",
+                expandedShapes.contains(expectedTile),
+            )
+            assertFalse(
+                "Expanded hudToggleSlot must not use pill chipShape ($pillChip) at ${scale}x, found $expandedShapes",
+                expandedShapes.contains(pillChip),
+            )
+            val expandedClips = expandedNode.observedClipShapes()
+            assertTrue(
+                "Expanded hudToggleSlot clip must use tileShape ($expectedTile) at ${scale}x, found $expandedClips",
+                expandedClips.isNotEmpty() && expandedClips.all { it == expectedTile },
+            )
+            val expandedBorders = expandedNode.observedBorders()
+            assertTrue("Expanded hudToggleSlot must render a border in high-contrast mode", expandedBorders.isNotEmpty())
+            expandedBorders.forEach { border ->
+                assertEquals(
+                    "Expanded hudToggleSlot border must stay aligned with tileShape at ${scale}x",
+                    expectedTile,
+                    border.shape,
+                )
+            }
+
+            val toggleBounds = expandedInteraction.getUnclippedBoundsInRoot()
+            val textNodes = collectTextDescendants(expandedNode)
+            assertTrue(
+                "Expanded hudToggleSlot must render two-line text content at ${scale}x, found ${textNodes.size}",
+                textNodes.size >= 2,
+            )
+            val densityForBounds = composeRule.density
+            textNodes.forEach { textNode ->
+                val textBounds = with(densityForBounds) {
+                    val rect = textNode.boundsInRoot
+                    Triple(rect.left.toDp(), rect.right.toDp(), textNode.config[SemanticsProperties.Text].joinToString())
+                }
+                assertTrue(
+                    "Expanded hudToggleSlot text '${textBounds.third}' left (${textBounds.first}) must fit inside padding (${toggleBounds.left + horizontalPad}) at ${scale}x",
+                    textBounds.first >= toggleBounds.left + horizontalPad - 1.dp,
+                )
+                assertTrue(
+                    "Expanded hudToggleSlot text '${textBounds.third}' right (${textBounds.second}) must fit inside padding (${toggleBounds.right - horizontalPad}) at ${scale}x",
+                    textBounds.second <= toggleBounds.right - horizontalPad + 1.dp,
+                )
+            }
+        }
+
+        // Compact (compactHeight = true) retains pill chipShape across surface, clip, and border.
+        composeRule.runOnIdle {
+            containerHeight = 320.dp
+            fontScale = 1.0f
+        }
+        composeRule.waitForIdle()
+
+        val compactInteraction = composeRule.onNodeWithTag("world_touch_cockpit_hud_toggle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val compactNode = compactInteraction.fetchSemanticsNode()
+        val compactShapes = collectNodeShapes(compactNode.layoutInfo)
+        assertTrue(
+            "Compact hudToggleSlot must retain chipShape ($pillChip), found $compactShapes",
+            compactShapes.contains(pillChip),
+        )
+        assertFalse(
+            "Compact hudToggleSlot must not use tileShape ($expectedTile), found $compactShapes",
+            compactShapes.contains(expectedTile),
+        )
+        val compactClips = compactNode.observedClipShapes()
+        assertTrue(
+            "Compact hudToggleSlot clip must use chipShape ($pillChip), found $compactClips",
+            compactClips.isNotEmpty() && compactClips.all { it == pillChip },
+        )
+        val compactBorders = compactNode.observedBorders()
+        assertTrue("Compact hudToggleSlot must render a border in high-contrast mode", compactBorders.isNotEmpty())
+        compactBorders.forEach { border ->
+            assertEquals(
+                "Compact hudToggleSlot border must stay aligned with chipShape",
+                pillChip,
+                border.shape,
+            )
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionField(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
         field.isAccessible = true
         (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun collectTextDescendants(root: SemanticsNode): List<SemanticsNode> = buildList {
+        fun visit(node: SemanticsNode) {
+            if (SemanticsProperties.Text in node.config) {
+                add(node)
+            }
+            node.children.forEach(::visit)
+        }
+        visit(root)
     }
 
     private fun collectAncestorShapesUntil(start: LayoutInfo, stopAt: LayoutInfo): List<Shape> = buildList {
