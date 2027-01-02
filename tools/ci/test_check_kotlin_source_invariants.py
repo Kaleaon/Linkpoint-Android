@@ -129,6 +129,26 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         self.assertTrue(find_branded_loading_state_violations({path: "CircularProgressIndicator()"}))
         self.assertEqual([], find_branded_loading_state_violations({path: "LinkpointLoadingState()"}))
 
+    def test_direct_crystal_loader_calls_are_rejected_outside_wrappers(self) -> None:
+        screen_path = UI_KOTLIN_REL_PATH.as_posix() + "/SyntheticScreen.kt"
+        host_ui_path = "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticSheet.kt"
+        wrapper_path = "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointLoadingState.kt"
+        call_snippet = "CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)"
+        self.assertTrue(find_branded_loading_state_violations({screen_path: call_snippet}))
+        self.assertTrue(find_branded_loading_state_violations({host_ui_path: call_snippet}))
+        self.assertEqual([], find_branded_loading_state_violations({wrapper_path: call_snippet}))
+        self.assertEqual(
+            [],
+            find_branded_loading_state_violations(
+                {
+                    screen_path: (
+                        "// CrystalLoader(size = 16.dp)\n"
+                        "ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)\n"
+                    )
+                }
+            ),
+        )
+
     # --- Invariant 1: Raw Compose Dialog ---
 
     def test_raw_compose_dialog_rejects_import_and_call_outside_wrappers(self) -> None:

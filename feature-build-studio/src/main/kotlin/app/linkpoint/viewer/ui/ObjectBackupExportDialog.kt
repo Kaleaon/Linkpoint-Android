@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -75,8 +76,6 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -848,9 +847,9 @@ private fun ObjectBackupExportDialogBody(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            variant = CrystalLoaderVariant.Inline,
+                            contentDescription = null,
                         )
                         Text(
                             text = stringResource(BuildStudioR.string.world_oxp_backup_auditing),
@@ -1207,9 +1206,9 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CrystalLoader(
+            ThemedCircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                variant = CrystalLoaderVariant.Inline,
+                contentDescription = null,
             )
             Text(
                 text = phaseText,
