@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -259,10 +258,130 @@ fun ChatLogHistorySheet(
             }
         }
 
+    val sheetTitle = stringResource(ViewerResourceBridge.stringResByName("social_presence_and_logs_chat_im_logs", "Chat & IM Logs"))
+    val sheetSubtitle = stringResource(
+        FeatureSocialR.string.social_presence_and_logs_stored_lines,
+        openedAccount.accountLabel,
+        window.totalStoredCount,
+    )
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = sheetTitle,
+        subtitle = sheetSubtitle,
         sheetState = sheetState,
-        paneTitleText = stringResource(ViewerResourceBridge.stringResByName("social_presence_and_logs_chat_im_logs", "Chat & IM Logs")),
+        leadingHeaderContent = {
+            Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        },
+        headerActions = {
+            val actionCs = MaterialTheme.colorScheme
+            ThemedIconButton(
+                onClick = {
+                    val request = captureExportRequest()
+                    if (request.account != host.captureChatLogAccountScope()) {
+                        onDismiss()
+                        return@ThemedIconButton
+                    }
+                    val safeName =
+                        request.account.accountLabel
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .ifBlank { "linkpoint" }
+                    val _ = exportLauncher.launchWithMetadataOnly(
+                        suggestedFileName = "linkpoint_chat_$safeName.txt",
+                        metadata = request.encodeMetadata(),
+                    ) {
+                        statusMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                    }
+                },
+                enabled = window.totalMatchingCount > 0,
+                modifier =
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("chat_logs_save_button"),
+            ) {
+                Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(FeatureSocialR.string.social_logs_save_text_cd))
+            }
+            ThemedIconButton(
+                onClick = {
+                    val request = captureExportRequest()
+                    if (request.account != host.captureChatLogAccountScope()) {
+                        onDismiss()
+                        return@ThemedIconButton
+                    }
+                    scope.launch {
+                        val safeName =
+                            request.account.accountLabel
+                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                .ifBlank { "linkpoint" }
+                        val shareResult =
+                            withContext(Dispatchers.IO) {
+                                runCatchingCancellable {
+                                    val sharedDir = prepareSharedChatExportDir(context.cacheDir)
+                                    // Never overwrite an already granted URI with a later account/filter export.
+                                    val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
+                                    val exportedCount =
+                                        FileOutputStream(shareFile).use { out ->
+                                            host.exportChatLogsToStream(output = out, request = request)
+                                        }
+                                    val uri =
+                                        FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.files",
+                                            shareFile,
+                                        )
+                                    uri to exportedCount
+                                }
+                            }
+                        shareResult.fold(
+                            onSuccess = { (uri, _) ->
+                                if (request.account != host.captureChatLogAccountScope()) return@fold
+                                val chooser =
+                                    buildChatLogShareIntent(
+                                        context = context,
+                                        uri = uri,
+                                        subject = context.getString(
+                                            FeatureSocialR.string.social_logs_share_subject,
+                                            openedAccount.accountLabel,
+                                        ),
+                                    )
+                                val _ =
+                                    runCatchingCancellable {
+                                        context.startActivity(chooser)
+                                    }.onFailure {
+                                        statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_unavailable)
+                                    }
+                            },
+                            onFailure = { err ->
+                                if (err is CancellationException) throw err
+                                val errDetail = err.toUserFacingError(
+                                    context = context,
+                                    fallbackResId = ViewerResourceBridge.stringResByName("shell_dest_unknown_error", "unknown error"),
+                                    logTag = "ChatLogHistorySheet",
+                                )
+                                statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_failed, errDetail)
+                            },
+                        )
+                    }
+                },
+                enabled = window.totalMatchingCount > 0,
+                modifier =
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("chat_logs_share_button"),
+            ) {
+                Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(ViewerResourceBridge.stringResByName("offline_hub_chat_export_share_cd", "Share chat logs")))
+            }
+            ThemedIconButton(
+                onClick = { confirmClear = true },
+                enabled = window.totalStoredCount > 0,
+                modifier =
+                Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("chat_logs_clear_button"),
+            ) {
+                Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(FeatureSocialR.string.social_logs_clear_cd), tint = actionCs.error)
+            }
+        },
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -273,147 +392,12 @@ fun ChatLogHistorySheet(
             maxHeight = 620.dp,
             horizontalPadding = LocalLinkpointDensity.current.sectionSpacing,
             verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-            header = {
-                AdaptiveCompactEntityHeader(
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                    leading = {
-                        Icon(LinkpointIcons.Nav.History, contentDescription = null, tint = contentCs.primary)
-                    },
-                    title = {
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("social_presence_and_logs_chat_im_logs", "Chat & IM Logs")),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text =
-                            stringResource(
-                                FeatureSocialR.string.social_presence_and_logs_stored_lines,
-                                openedAccount.accountLabel,
-                                window.totalStoredCount,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailing = {
-                        ThemedIconButton(
-                            onClick = {
-                                val request = captureExportRequest()
-                                if (request.account != host.captureChatLogAccountScope()) {
-                                    onDismiss()
-                                    return@ThemedIconButton
-                                }
-                                val safeName =
-                                    request.account.accountLabel
-                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                        .ifBlank { "linkpoint" }
-                                val _ = exportLauncher.launchWithMetadataOnly(
-                                    suggestedFileName = "linkpoint_chat_$safeName.txt",
-                                    metadata = request.encodeMetadata(),
-                                ) {
-                                    statusMessage = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                                }
-                            },
-                            enabled = window.totalMatchingCount > 0,
-                            modifier =
-                            Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("chat_logs_save_button"),
-                        ) {
-                            Icon(LinkpointIcons.Action.Download, contentDescription = stringResource(FeatureSocialR.string.social_logs_save_text_cd))
-                        }
-                        ThemedIconButton(
-                            onClick = {
-                                val request = captureExportRequest()
-                                if (request.account != host.captureChatLogAccountScope()) {
-                                    onDismiss()
-                                    return@ThemedIconButton
-                                }
-                                scope.launch {
-                                    val safeName =
-                                        request.account.accountLabel
-                                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                            .ifBlank { "linkpoint" }
-                                    val shareResult =
-                                        withContext(Dispatchers.IO) {
-                                            runCatchingCancellable {
-                                                val sharedDir = prepareSharedChatExportDir(context.cacheDir)
-                                                // Never overwrite an already granted URI with a later account/filter export.
-                                                val shareFile = File.createTempFile("linkpoint_chat_${safeName.take(64)}_", ".txt", sharedDir)
-                                                val exportedCount =
-                                                    FileOutputStream(shareFile).use { out ->
-                                                        host.exportChatLogsToStream(output = out, request = request)
-                                                    }
-                                                val uri =
-                                                    FileProvider.getUriForFile(
-                                                        context,
-                                                        "${context.packageName}.files",
-                                                        shareFile,
-                                                    )
-                                                uri to exportedCount
-                                            }
-                                        }
-                                    shareResult.fold(
-                                        onSuccess = { (uri, _) ->
-                                            if (request.account != host.captureChatLogAccountScope()) return@fold
-                                            val chooser =
-                                                buildChatLogShareIntent(
-                                                    context = context,
-                                                    uri = uri,
-                                                    subject = context.getString(
-                                                        FeatureSocialR.string.social_logs_share_subject,
-                                                        openedAccount.accountLabel,
-                                                    ),
-                                                )
-                                            val _ =
-                                                runCatchingCancellable {
-                                                    context.startActivity(chooser)
-                                                }.onFailure {
-                                                    statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_unavailable)
-                                                }
-                                        },
-                                        onFailure = { err ->
-                                            if (err is CancellationException) throw err
-                                            val errDetail = err.toUserFacingError(
-                                                context = context,
-                                                fallbackResId = ViewerResourceBridge.stringResByName("shell_dest_unknown_error", "unknown error"),
-                                                logTag = "ChatLogHistorySheet",
-                                            )
-                                            statusMessage = context.getString(FeatureSocialR.string.shell_logs_share_failed, errDetail)
-                                        },
-                                    )
-                                }
-                            },
-                            enabled = window.totalMatchingCount > 0,
-                            modifier =
-                            Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("chat_logs_share_button"),
-                        ) {
-                            Icon(LinkpointIcons.Action.Share, contentDescription = stringResource(ViewerResourceBridge.stringResByName("offline_hub_chat_export_share_cd", "Share chat logs")))
-                        }
-                        ThemedIconButton(
-                            onClick = { confirmClear = true },
-                            enabled = window.totalStoredCount > 0,
-                            modifier =
-                            Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("chat_logs_clear_button"),
-                        ) {
-                            Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = stringResource(FeatureSocialR.string.social_logs_clear_cd), tint = contentCs.error)
-                        }
-                    },
-                )
-            },
+            header = {},
             body = { listModifier ->
                 val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
                     modifier = listModifier
-                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 620.dp) else Modifier)
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.adaptiveViewportMaxHeight(fallbackMaxHeight = 620.dp) else Modifier)
                         .testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(),
                 ) {

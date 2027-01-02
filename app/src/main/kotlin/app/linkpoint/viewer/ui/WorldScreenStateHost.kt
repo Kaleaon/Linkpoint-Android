@@ -500,6 +500,7 @@ internal class WorldScreenState(
     var desktopCameraHudOverlayBridge: DesktopCameraHudOverlayBridge? = null
     var desktopDockedToolOverlayBridge: DesktopDockedToolOverlayBridge? = null
     var onHud2dEditLayoutModeChanged: ((Boolean) -> Unit)? = null
+    var onSuppressWorldFloatingOverlaysChanged: ((Boolean) -> Unit)? = null
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)

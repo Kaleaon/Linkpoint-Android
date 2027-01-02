@@ -9,8 +9,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,14 +107,16 @@ class WideHorizontalSplitPaneSizingRobolectricTest {
         postRailWidthDp: Int,
         expectedSecondaryDp: Float,
         expectedPrimaryDp: Float,
+        heightDp: Int = 800,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        RuntimeEnvironment.setQualifiers("w${postRailWidthDp}dp-h800dp-land")
+        val orientationQualifier = if (postRailWidthDp >= heightDp) "land" else "port"
+        RuntimeEnvironment.setQualifiers("w${postRailWidthDp}dp-h${heightDp}dp-$orientationQualifier")
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val density = LocalDensity.current
             val widthPx = with(density) { postRailWidthDp.dp.toPx() }
-            val heightPx = with(density) { 800.dp.toPx() }
+            val heightPx = with(density) { heightDp.dp.toPx() }
             CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
                     NonWorldSplitHost(
@@ -153,8 +158,77 @@ class WideHorizontalSplitPaneSizingRobolectricTest {
     }
 
     @Test
+    fun nonWorldSplitHost_usesCompact240DpTierOn673DpAnd732DpPostRail() {
+        // 673dp flat foldable: 36% of 672dp = 241.92dp secondary, 430.08dp primary (both >= 240dp).
+        assertNonWorldSplitSizing(postRailWidthDp = 673, expectedSecondaryDp = 241.9f, expectedPrimaryDp = 430.1f)
+    }
+
+    @Test
+    fun nonWorldSplitHost_usesCompact240DpTierOn840DpWith108DpRail() {
+        // 840dp flat foldable minus 108dp rail = 732dp post-rail: 36% of 731dp = 263.16dp secondary, 467.84dp primary.
+        assertNonWorldSplitSizing(postRailWidthDp = 732, expectedSecondaryDp = 263.2f, expectedPrimaryDp = 467.8f)
+    }
+
+    @Test
     fun nonWorldSplitHost_clampsSecondaryTo320DpOn840DpPostRail() {
         assertNonWorldSplitSizing(postRailWidthDp = 840, expectedSecondaryDp = 320f, expectedPrimaryDp = 520f)
+    }
+
+    @Test
+    fun loginScreen_rendersSideBySideOnFlat673x841DpFoldableWithoutZeroWidthNodes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        RuntimeEnvironment.setQualifiers("w673dp-h841dp-port")
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = 673f,
+                    heightDp = 841f,
+                    posture = WindowPostureState.FLAT,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    LoginScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wideBounds = composeRule.onNodeWithTag("login_wide_content").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val nameBounds = composeRule.onNodeWithTag("login_name_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Expected positive wide login row width, got $wideBounds", wideBounds.width.value >= 560f)
+        assertTrue("Expected non-zero login_name_input width, got $nameBounds", nameBounds.width.value >= 160f)
+        assertTrue(
+            "Expected compact tab switcher to stay hidden on 673x841dp flat foldable",
+            composeRule.onAllNodesWithTag("login_pane_signin").fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun loginScreen_staysCompactBelow600DpWidthAndBelow480DpHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        RuntimeEnvironment.setQualifiers("w720dp-h420dp-land")
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = 720f,
+                    heightDp = 420f,
+                    posture = WindowPostureState.FLAT,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    LoginScreen(app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_pane_signin").assertIsDisplayed()
+        assertTrue(
+            "Expected login_wide_content to stay hidden below 480dp height",
+            composeRule.onAllNodesWithTag("login_wide_content").fetchSemanticsNodes().isEmpty(),
+        )
     }
 
     @Test

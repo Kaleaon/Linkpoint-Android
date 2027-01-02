@@ -584,7 +584,7 @@ internal fun WorldRadialPieMenuContent(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
-            sound = null,
+            sound = null, // ui-audio-quiet: handleDismiss emits radial menu close transition audio
             allowDuringTextInput = true,
             onInvoke = handleDismiss,
         ),
@@ -759,7 +759,7 @@ internal fun WorldRadialPieMenuContent(
                     pointerIcon = null,
                     enableHover = false,
                     role = Role.Button,
-                    sound = null,
+                    sound = null, // ui-audio-quiet: handleDismiss emits radial menu close transition audio
                     onClick = handleDismiss,
                 )
                 .testTag("world_radial_scrim"),
@@ -1100,7 +1100,7 @@ internal fun WorldRadialPieMenuContent(
                                 enabled = slice.enabled,
                                 onClickLabel = slice.label,
                                 role = Role.Button,
-                                sound = null,
+                                sound = null, // ui-audio-quiet: radial slice dispatches action or modal transition audio in handler
                                 onClick = {
                                     focusedIndex = i
                                     onSelectAction(slice.action)
@@ -1133,7 +1133,7 @@ internal fun WorldRadialPieMenuContent(
             // Center hub showing target icon, resolved target name, and CANCEL
             ThemedClickableSurface(
                 onClick = handleDismiss,
-                playInteractionSound = false,
+                playInteractionSound = false, // ui-audio-quiet: handleDismiss emits radial menu close transition audio
                 applySurfaceTreatment = !useFrostedGlass,
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.buttonShape,

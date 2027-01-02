@@ -35,6 +35,14 @@ class ThemedAccordionNestedCardGuardrailTest {
             """
             package app.linkpoint.viewer.ui
             @Composable
+            fun PoseStandControlCard(host: Any, tagPrefix: String, embeddedInAccordion: Boolean = false) {
+                if (embeddedInAccordion) {
+                    ThemedAccordionBodyContainer { }
+                } else {
+                    ThemedCard { }
+                }
+            }
+            @Composable
             fun BadAccordionBodies() {
                 ThemedAccordionSection(title = "Bad 1", expanded = true, onToggle = {}) {
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
@@ -66,12 +74,9 @@ class ThemedAccordionNestedCardGuardrailTest {
                         Text("Explicit borderless")
                     }
                     ThemedSurface(role = ThemedSurfaceRole.TILE) {
-                        Text("Tile surface")
+                        Text("Compact tile surface")
                     }
                     PoseStandControlCard(host = host, tagPrefix = "test", embeddedInAccordion = true)
-                    PbrColorCard(title = "Tint", r = 1f, g = 1f, b = 1f, enabled = true, onRChange = {}, onGChange = {}, onBChange = {}, onCommit = {}, testTagPrefix = "t", embeddedInAccordion = true)
-                    BuildStudioUvCanvasCard(tagPrefix = "uv", textureId = null, uvTransform = state, enabled = true, materialEnv = env, onTransformChange = {}, embeddedInAccordion = true)
-                    RadarModerationBar(headerText = "Mod", permissionHint = null, embeddedInAccordion = true) {}
                 }
             }
             @Composable
@@ -88,5 +93,139 @@ class ThemedAccordionNestedCardGuardrailTest {
         assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.DIRECT_THEMED_CARD, violations[0].kind)
         assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.DIRECT_THEMED_SURFACE_CARD, violations[1].kind)
         assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.SHARED_CARD_MISSING_EMBEDDED_FLAG, violations[2].kind)
+    }
+
+    @Test
+    fun scannerFlagsOmittedRoleThemedSurfaceUnlessBorderless() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun AccordionWithOmittedRoleSurfaces() {
+                ThemedAccordionSection(title = "Omitted Role", expanded = true, onToggle = {}) {
+                    ThemedSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = cs.surfaceContainerLow,
+                    ) {
+                        Text("Defaults to ThemedSurfaceRole.CARD")
+                    }
+                    ThemedSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        useDefaultBorder = false,
+                    ) {
+                        Text("Explicitly borderless omitted-role surface")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = ThemedAccordionNestedCardScanner.scanSource("OmittedRoleSample.kt", sample)
+        assertEquals(1, violations.size)
+        assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.DIRECT_THEMED_SURFACE_CARD, violations[0].kind)
+    }
+
+    @Test
+    fun scannerDiscoversCardHelpersViaTwoPassScanAcrossFiles() {
+        val helperSource =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun TelemetrySummaryBlock() {
+                ThemedSurface(modifier = Modifier.fillMaxWidth()) {
+                    Text("Omitted-role card helper")
+                }
+            }
+            @Composable
+            fun DualModeStatusBlock(embeddedInAccordion: Boolean = false) {
+                if (embeddedInAccordion) {
+                    ThemedAccordionBodyContainer { Text("Flat") }
+                } else {
+                    ThemedCard { Text("Boxed") }
+                }
+            }
+            @Composable
+            fun AlreadyMigratedAccordionHelper() {
+                ThemedAccordionBodyContainer(modifier = Modifier.fillMaxWidth()) { _ ->
+                    Text("Safe helper")
+                }
+            }
+            """.trimIndent()
+        val consumerSource =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun SettingsScreen() {
+                ThemedAccordionSection(title = "Engine", expanded = true, onToggle = {}) {
+                    TelemetrySummaryBlock()
+                    DualModeStatusBlock()
+                    DualModeStatusBlock(embeddedInAccordion = true)
+                    AlreadyMigratedAccordionHelper()
+                }
+            }
+            """.trimIndent()
+
+        val violations = ThemedAccordionNestedCardScanner.scanSources(
+            mapOf(
+                "Helpers.kt" to helperSource,
+                "SettingsScreen.kt" to consumerSource,
+            ),
+        )
+        assertEquals(2, violations.size)
+        assertTrue(
+            violations.all { it.kind == ThemedAccordionNestedCardScanner.ViolationKind.SHARED_CARD_MISSING_EMBEDDED_FLAG },
+        )
+        assertTrue(violations.any { it.line.contains("TelemetrySummaryBlock") })
+        assertTrue(violations.any { it.line.contains("DualModeStatusBlock") })
+    }
+
+    @Test
+    fun scannerFlagsFullWidthTileCardsAndExemptsCompactTileSwatches() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun FullWidthTileHelper() {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Full-width tile card")
+                }
+            }
+            @Composable
+            fun GelSwatchPill() {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    modifier = Modifier.size(26.dp),
+                ) {
+                    Box(Modifier.size(20.dp))
+                }
+            }
+            @Composable
+            fun StudioLightRigAccordion() {
+                ThemedAccordionSection(title = "Studio Light Rig", expanded = true, onToggle = {}) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Direct full-width tile")
+                    }
+                    FullWidthTileHelper()
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Box(Modifier.size(24.dp))
+                    }
+                    GelSwatchPill()
+                }
+            }
+            """.trimIndent()
+
+        val violations = ThemedAccordionNestedCardScanner.scanSource("TileSample.kt", sample)
+        assertEquals(2, violations.size)
+        assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.DIRECT_THEMED_SURFACE_CARD, violations[0].kind)
+        assertEquals(ThemedAccordionNestedCardScanner.ViolationKind.SHARED_CARD_MISSING_EMBEDDED_FLAG, violations[1].kind)
+        assertTrue(violations[1].line.contains("FullWidthTileHelper"))
     }
 }

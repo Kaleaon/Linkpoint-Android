@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -260,8 +259,28 @@ internal fun WorldMapPhotoMemorySheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = pin.regionName,
+        titleTestTag = "world_map_photo_memory_region",
+        subtitle = coordLabel,
         sheetState = sheetState,
+        headerActions = if (pin.entries.size > 1) {
+            {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.world_map_photo_memory_count,
+                        pin.entries.size,
+                        pin.entries.size,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.testTag("world_map_photo_memory_count"),
+                )
+            }
+        } else {
+            null
+        },
         paneTitleText = sheetTitle,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
         modifier = modifier.testTag("world_map_photo_memory_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -274,44 +293,6 @@ internal fun WorldMapPhotoMemorySheet(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = pin.regionName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("world_map_photo_memory_region"),
-                    )
-                    Text(
-                        text = coordLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (pin.entries.size > 1) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.world_map_photo_memory_count,
-                            pin.entries.size,
-                            pin.entries.size,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.secondary,
-                        modifier = Modifier.testTag("world_map_photo_memory_count"),
-                    )
-                }
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
             ViewportBoundedPreviewContainer(
                 aspectRatio = 16f / 9f,
                 compactHeightFraction = WORLD_MAP_PHOTO_MEMORY_COMPACT_HEIGHT_FRACTION,

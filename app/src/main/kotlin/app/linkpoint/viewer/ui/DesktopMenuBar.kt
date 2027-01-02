@@ -95,6 +95,7 @@ import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 
 /**
  * 32dp desktop menu bar featuring the 7 `FMENU` dropdowns (`File`, `Edit`, `View`, `World`,
@@ -123,6 +124,7 @@ internal fun DesktopMenuBar(
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
         flatOverlayChrome = state.look.flatOverlayChrome,
         chamferMode = state.layout.chamferMode,
+        layout = state.layout,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -141,6 +143,7 @@ internal fun DesktopMenuBar(
     val isSwissGrid = isSwissGridLayout(state.layout)
     val showFullBleedSwissDivider = isSwissGrid && !useFrostedCapsuleChrome && !showFullBleedFrostedDivider
     val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
+    val isPipBoy = menuBarChrome.showPipBoyTelemetryRule
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     val barContainerColor = resolveDesktopBarContainerColor(
@@ -219,7 +222,7 @@ internal fun DesktopMenuBar(
         orbitalAccentBorderColor != null ->
             state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
 
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || showFullBleedSwissDivider || isPressEditorial ->
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand || isPipBoy || showFullBleedSwissDivider || isPressEditorial ->
             null
 
         else ->
@@ -349,6 +352,7 @@ internal fun DesktopMenuBar(
                     stargateDividerColor = stargateColors?.divider,
                     isArtDeco = isArtDeco,
                     isCyberpunk = isCyberpunk,
+                    isPipBoy = isPipBoy,
                     showFullBleedFrostedDivider = showFullBleedFrostedDivider,
                     showFullBleedSwissDivider = showFullBleedSwissDivider,
                     isPressEditorial = isPressEditorial,
@@ -390,6 +394,7 @@ internal fun DesktopMenuBar(
             contentColor = menuBarContentColor,
             border = barBorder,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = isPipBoy,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             applySurfaceTreatment = !isAquaPorcelain && !useFrostedGlass,
@@ -504,7 +509,7 @@ internal fun DesktopMenuButtonsRow(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
-    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
+    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel()
     val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
     val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
         colorScheme = cs,

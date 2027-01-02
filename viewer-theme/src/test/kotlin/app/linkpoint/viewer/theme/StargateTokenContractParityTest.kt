@@ -277,6 +277,10 @@ class StargateTokenContractParityTest {
             "skin-contracts.v1.json must declare PreviewCardChrome.STARGATE_COMMAND",
             parsed.getValue("PreviewCardChrome").contains("STARGATE_COMMAND"),
         )
+        assertTrue(
+            "skin-contracts.v1.json must declare PresetGroupHeaderIndicator.ART_DECO_DIAMOND",
+            parsed.getValue("PresetGroupHeaderIndicator").contains("ART_DECO_DIAMOND"),
+        )
     }
 
     @Test

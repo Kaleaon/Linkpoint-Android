@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.MarketplaceValidationCode
@@ -35,7 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -53,11 +51,19 @@ fun MarketplaceComplianceReportSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
+        title = sheetTitle,
+        titleTestTag = "marketplace_compliance_title",
+        onClose = {
+            if (!busy) {
+                onDismiss()
+            }
+        },
+        closeTestTag = "marketplace_compliance_close_icon",
+        closeContentDescription = stringResource(ViewerResourceBridge.stringResByName("action_close", "Close")),
         canDismiss = !busy,
+        scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         compactBodyHeaderReserve = 200.dp,
-        delegateHeaderFocus = true,
         modifier = Modifier.testTag("marketplace_compliance_sheet"),
     ) {
         val density = LocalLinkpointDensity.current
@@ -67,36 +73,6 @@ fun MarketplaceComplianceReportSheet(
                 .padding(horizontal = density.screenPadding, vertical = density.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("marketplace_compliance_title"),
-                )
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    enabled = !busy,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("marketplace_compliance_close_icon"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(ViewerResourceBridge.stringResByName("action_close", "Close")),
-                    )
-                }
-            }
-
             if (isChecking || report == null) {
                 SkeletonCardList(
                     contentDescription = stringResource(FeatureInventoryR.string.inventory_marketplace_check_loading),
