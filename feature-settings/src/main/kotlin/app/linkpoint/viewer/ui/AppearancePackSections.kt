@@ -141,6 +141,7 @@ fun FeaturedDesignCombosStrip(
                         onSelectCombo(combo)
                     },
                     role = ThemedSurfaceRole.TILE,
+                    selected = isSelected,
                     shape = shape,
                     containerColor = chipColors.containerColor,
                     contentColor = chipColors.contentColor,

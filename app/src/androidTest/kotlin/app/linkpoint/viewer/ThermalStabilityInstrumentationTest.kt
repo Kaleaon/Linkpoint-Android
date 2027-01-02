@@ -20,7 +20,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.benchmark.CanonicalLoopbackEngine
-import app.linkpoint.core.benchmark.CanonicalWorkloadContract
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
@@ -51,14 +50,8 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -183,10 +176,7 @@ class ThermalStabilityInstrumentationTest {
                 recoveryTelemetry = rampResult.recoveryTelemetry,
             )
             assertThermalPresetCoordinationSummary(presetSummary, suiteContext = "deterministic-bridge")
-            val presetReportJson = reportJsonEncoder.encodeToString(
-                JsonObject.serializer(),
-                presetSummary.toJsonObject(),
-            )
+            val presetReportJson = presetSummary.toJson()
             writeArtifactFile(context, "thermal-preset-coordination-bridge-report.json", presetReportJson)
         } finally {
             monitor.setThermalOverrideForTesting(null)
@@ -211,10 +201,7 @@ class ThermalStabilityInstrumentationTest {
                 recoveryTelemetry = rampResult.recoveryTelemetry,
             )
             assertThermalPresetCoordinationSummary(presetSummary, suiteContext = "standalone-soak")
-            val reportJson = reportJsonEncoder.encodeToString(
-                JsonObject.serializer(),
-                presetSummary.toJsonObject(),
-            )
+            val reportJson = presetSummary.toJson()
             writeArtifactFile(context, "thermal-preset-coordination-soak-report.json", reportJson)
         } finally {
             monitor.setThermalOverrideForTesting(null)
@@ -455,7 +442,27 @@ class ThermalStabilityInstrumentationTest {
         }
         runLiveSensorThermalSoak(
             backendName = backendName,
+            useGles = false,
             requestedFilamentApi = requestedApi,
+            soakSpec = soakSpec,
+        )
+    }
+
+    @Test
+    fun glesLiveSensorThermalSoakAndDiagnosticsExport() {
+        val soakSpec = resolveLiveThermalSoakSpec()
+        assumeTrue(
+            "Skipping GLES live-sensor thermal soak (${LiveThermalSoakConfig.ARG_ENABLE_LIVE_THERMAL_SOAK} != true)",
+            soakSpec.enabled,
+        )
+        val isSoftwareEmulator = isSoftwareEmulatorBuild()
+        assumeTrue(
+            "Skipping GLES live-sensor thermal soak on software emulator / swiftshader_indirect",
+            !isSoftwareEmulator,
+        )
+        runLiveSensorThermalSoak(
+            backendName = "gles",
+            useGles = true,
             soakSpec = soakSpec,
         )
     }
@@ -997,7 +1004,12 @@ class ThermalStabilityInstrumentationTest {
                                 frameDiagnostics = ::frameDiagnosticsSummary,
                                 baseDeviceTier = execConfig.deviceTier,
                             )
-                            if (!useGles && departedRegionIndex != targetIndex) {
+                            if (ThermalSoakExecutionConfig.shouldProactivelyEvictDepartedFilamentAssets(
+                                    useGles = useGles,
+                                    isSoftwareEmulator = isSoftwareEmulator,
+                                ) &&
+                                departedRegionIndex != targetIndex
+                            ) {
                                 // Proactively evict the departed region's textures and meshes from
                                 // Filament after settling in the target region so SwiftShader never
                                 // retains two regions' worth of native allocations simultaneously.
@@ -1298,6 +1310,10 @@ class ThermalStabilityInstrumentationTest {
                     } else {
                         filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
                     }
+                    val usedSoftwareGlFallback = isSoftwareEmulator || (
+                        (useGles || filamentRenderer?.activeFilamentApi == FilamentBackendApi.OPENGL_ES) &&
+                            !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+                        )
                     val report = ThermalStabilityReport(
                         schemaVersion = 1,
                         suiteName = "ThermalStabilityInstrumentationTest",
@@ -1307,6 +1323,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = execConfig.deviceTier.name,
                         executionProfile = executionProfile,
                         soakClassification = execConfig.soakClassification,
+                        usedSoftwareGlFallback = usedSoftwareGlFallback,
                         workloadContract = CanonicalWorkloads.contractFor(workloadTierId),
                         thermalOverrideActive = true,
                         viewportWidthPx = viewportWidthPx,
@@ -1327,7 +1344,7 @@ class ThermalStabilityInstrumentationTest {
                         passed = passed,
                         violations = gateDecision.violations,
                     )
-                    val reportJson = reportJsonEncoder.encodeToString(JsonObject.serializer(), report.toJsonObject())
+                    val reportJson = report.toJson()
                     markStage("report-emitted")
                     val reportFileName = if (useRegionCrossing) {
                         "thermal-stability-region-crossing-report-$backendName.json"
@@ -1338,11 +1355,20 @@ class ThermalStabilityInstrumentationTest {
                     Log.i(
                         LOG_TAG,
                         "THERMAL_STABILITY_REPORT[$backendName]: profile=$executionProfile " +
+                            "usedSoftwareGlFallback=$usedSoftwareGlFallback " +
                             "pacingGate=${execConfig.pacingGateMode} textureSizePx=${report.textureSizePx} " +
                             "textureDimensionsPx=${report.textureDimensionsPx} " +
                             "windowMs=${execConfig.phaseSamplingWindowMs} passed=$passed oscillations=$oscillationCount " +
                             "violations=${gateDecision.violations.size}",
                     )
+
+                    if (!isSoftwareEmulator) {
+                        assertFalse(
+                            "[$backendName] Software GL fallback triggered on physical hardware " +
+                                "(soakClassification=${execConfig.soakClassification})",
+                            usedSoftwareGlFallback,
+                        )
+                    }
 
                     gateDecision.enforceOrReport { violationSummary ->
                         Log.w(
@@ -1462,7 +1488,8 @@ class ThermalStabilityInstrumentationTest {
 
     private fun runLiveSensorThermalSoak(
         backendName: String,
-        requestedFilamentApi: FilamentBackendApi,
+        useGles: Boolean = false,
+        requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
         soakSpec: LiveThermalSoakConfig.Spec,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -1520,10 +1547,15 @@ class ThermalStabilityInstrumentationTest {
             regionCount = soakSpec.regionCount,
         ).start()
         var filamentRenderer: WorldRenderer? = null
+        var glesRenderer: GlesWorldRenderer? = null
         var surfaceViewRef: WorldSurfaceView? = null
 
         fun stopRendererOnMainThread() {
             filamentRenderer?.let { renderer ->
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+            }
+            glesRenderer?.let { renderer ->
                 val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
                 val _ = runCatching { renderer.stop() }
             }
@@ -1532,6 +1564,12 @@ class ThermalStabilityInstrumentationTest {
         fun destroyRendererOnMainThread() {
             filamentRenderer?.let { renderer ->
                 filamentRenderer = null
+                val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
+                val _ = runCatching { renderer.stop() }
+                val _ = runCatching { renderer.destroy() }
+            }
+            glesRenderer?.let { renderer ->
+                glesRenderer = null
                 val _ = runCatching { host.unregisterActiveRenderEngine(renderer) }
                 val _ = runCatching { renderer.stop() }
                 val _ = runCatching { renderer.destroy() }
@@ -1612,25 +1650,45 @@ class ThermalStabilityInstrumentationTest {
                         if (holder.surface?.isValid == true) {
                             surfaceReady.countDown()
                         }
-                        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-                        val renderer = WorldRenderer(
-                            context = activity,
-                            session = host.session,
-                            meshes = host.meshes,
-                            textureFetcher = host.textures,
-                            sculpts = host.sculpts,
-                            materialFetcher = host.materials,
-                            sharedPool = host.sharedRenderPool,
-                            requestedFilamentApi = requestedFilamentApi,
-                            memoryBudgetProfile = profile,
-                            deviceTier = app.deviceTier,
-                        )
-                        renderer.backgroundWarmupEnabled = false
-                        renderer.setThermalOverrideForTesting(null)
-                        filamentRenderer = renderer
-                        host.registerActiveRenderEngine(renderer)
-                        renderer.attach(surfaceView)
-                        renderer.start()
+                        if (useGles) {
+                            val renderer = GlesWorldRenderer(
+                                context = activity,
+                                session = host.session,
+                                meshes = host.meshes,
+                                textureFetcher = host.textures,
+                                sculpts = host.sculpts,
+                                materialFetcher = host.materials,
+                                sharedPool = host.sharedRenderPool,
+                                memoryBudgetProfile = profile,
+                                deviceTier = app.deviceTier,
+                            )
+                            renderer.backgroundWarmupEnabled = false
+                            renderer.setThermalOverrideForTesting(null)
+                            glesRenderer = renderer
+                            host.registerActiveRenderEngine(renderer)
+                            renderer.attach(surfaceView)
+                            renderer.start()
+                        } else {
+                            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+                            val renderer = WorldRenderer(
+                                context = activity,
+                                session = host.session,
+                                meshes = host.meshes,
+                                textureFetcher = host.textures,
+                                sculpts = host.sculpts,
+                                materialFetcher = host.materials,
+                                sharedPool = host.sharedRenderPool,
+                                requestedFilamentApi = requestedFilamentApi,
+                                memoryBudgetProfile = profile,
+                                deviceTier = app.deviceTier,
+                            )
+                            renderer.backgroundWarmupEnabled = false
+                            renderer.setThermalOverrideForTesting(null)
+                            filamentRenderer = renderer
+                            host.registerActiveRenderEngine(renderer)
+                            renderer.attach(surfaceView)
+                            renderer.start()
+                        }
                     } catch (t: Throwable) {
                         attachError.set(t)
                         surfaceReady.countDown()
@@ -1642,7 +1700,7 @@ class ThermalStabilityInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
-                if (requestedFilamentApi == FilamentBackendApi.VULKAN) {
+                if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
                         FilamentBackendApi.VULKAN,
@@ -1683,18 +1741,28 @@ class ThermalStabilityInstrumentationTest {
 
                     // Explicitly keep live PowerManager thermal reads active for the entire soak.
                     runOnMainBounded("clearThermalOverride") {
-                        filamentRenderer?.setThermalOverrideForTesting(null)
+                        if (useGles) {
+                            glesRenderer?.setThermalOverrideForTesting(null)
+                        } else {
+                            filamentRenderer?.setThermalOverrideForTesting(null)
+                        }
                     }
 
                     fun captureSnapshot(): SceneDiagnosticsSnapshot {
                         val ref = AtomicReference<SceneDiagnosticsSnapshot>()
                         runOnMainBounded("captureSceneDiagnostics") {
-                            ref.set(
+                            val snap = if (useGles) {
+                                glesRenderer!!.captureSceneDiagnostics(
+                                    includeMeshIntegrityCheck = false,
+                                    includeAllRegionObjects = false,
+                                )
+                            } else {
                                 filamentRenderer!!.captureSceneDiagnostics(
                                     includeMeshIntegrityCheck = false,
                                     includeAllRegionObjects = false,
-                                ),
-                            )
+                                )
+                            }
+                            ref.set(snap)
                         }
                         return ref.get()
                     }
@@ -1782,7 +1850,8 @@ class ThermalStabilityInstrumentationTest {
                         orbitYaw = ((orbitYaw + LIVE_SOAK_YAW_STEP_RAD) % (2.0 * PI).toFloat())
                         val orbitPitch = -0.08f + (0.06f * sin(orbitYaw.toDouble()).toFloat())
                         runOnMainBounded("driveCameraOrbit") {
-                            filamentRenderer?.let { renderer ->
+                            val activeRenderer = if (useGles) glesRenderer else filamentRenderer
+                            activeRenderer?.let { renderer ->
                                 renderer.yaw = orbitYaw
                                 renderer.pitch = orbitPitch
                             }
@@ -1918,7 +1987,16 @@ class ThermalStabilityInstrumentationTest {
                         baselineCaptureMode = isBaselineCaptureModeEnabled(),
                     )
 
-                    val activeGraphicsApi = filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
+                    val activeGraphicsApi = if (useGles) {
+                        "GLES"
+                    } else {
+                        filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
+                    }
+                    val isSoftwareEmulator = isSoftwareEmulatorBuild()
+                    val usedSoftwareGlFallback = isSoftwareEmulator || (
+                        (useGles || filamentRenderer?.activeFilamentApi == FilamentBackendApi.OPENGL_ES) &&
+                            !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+                        )
                     val headroomDelta = if (initialHeadroom != null && finalHeadroom != null) {
                         finalHeadroom - initialHeadroom
                     } else {
@@ -1935,6 +2013,7 @@ class ThermalStabilityInstrumentationTest {
                         deviceTier = app.deviceTier.name,
                         executionProfile = ThermalSoakExecutionConfig.EXECUTION_PROFILE_PHYSICAL_DEVICE,
                         soakClassification = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
+                        usedSoftwareGlFallback = usedSoftwareGlFallback,
                         workloadContract = CanonicalWorkloads.contractFor(CanonicalWorkloads.DENSE_PBR_ID),
                         viewportWidthPx = viewportWidthPx,
                         viewportHeightPx = viewportHeightPx,
@@ -1986,18 +2065,26 @@ class ThermalStabilityInstrumentationTest {
                         passed = gateDecision.passed,
                         violations = gateDecision.violations,
                     )
-                    val reportJson = reportJsonEncoder.encodeToString(JsonObject.serializer(), report.toJsonObject())
+                    val reportJson = report.toJson()
                     markStage("report-emitted")
                     writeArtifactFile(context, "thermal-live-soak-report-$backendName.json", reportJson)
                     Log.i(
                         LOG_TAG,
                         "THERMAL_LIVE_SOAK_REPORT[$backendName]: api=$activeGraphicsApi " +
+                            "usedSoftwareGlFallback=$usedSoftwareGlFallback " +
                             "viewport=${viewportWidthPx}x$viewportHeightPx durationMs=$actualDurationMs " +
                             "samples=${observedTierSequence.size} teleports=$teleportsCompleted " +
                             "headroom=$initialHeadroom->$finalHeadroom (max=$maxHeadroom) " +
                             "maxOsThermal=$maxOsThermalStatus pacingRatio=$finalPacingRatio " +
                             "oscillations=$oscillationCount passed=${gateDecision.passed}",
                     )
+                    if (!isSoftwareEmulator) {
+                        assertFalse(
+                            "[$backendName] Software GL fallback triggered on physical hardware " +
+                                "(soakClassification=${ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE})",
+                            usedSoftwareGlFallback,
+                        )
+                    }
                     gateDecision.enforceOrReport { violationSummary ->
                         Log.w(
                             LOG_TAG,
@@ -2016,6 +2103,9 @@ class ThermalStabilityInstrumentationTest {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
+                            }
+                            filamentRenderer?.let { renderer ->
+                                surfaceViewRef?.holder?.removeCallback(renderer)
                             }
                             stopRendererOnMainThread()
                         } finally {
@@ -2054,7 +2144,7 @@ class ThermalStabilityInstrumentationTest {
                 )
             }
         } finally {
-            if (filamentRenderer != null) {
+            if (filamentRenderer != null || glesRenderer != null) {
                 val cleanupLatch = CountDownLatch(1)
                 val _ = Handler(Looper.getMainLooper()).post {
                     try {
@@ -2513,90 +2603,6 @@ class ThermalStabilityInstrumentationTest {
         val maxP95FrameTimeMs: Float,
     )
 
-    private data class ThermalPhaseSummary(
-        val phase: String,
-        val budgetTier: String,
-        val emaFrameTimeMs: Float,
-        val finalEmaFrameTimeMs: Float,
-        val maxEmaFrameTimeMs: Float,
-        val targetFrameTimeMs: Float,
-        val pacingRatio: Float,
-        val maxAllowedPacingRatio: Float,
-        val peakPacingRatio: Float,
-        val maxAllowedPeakPacingRatio: Float,
-        val maxAllowedJankPercent: Float,
-        val maxAllowedP95FrameTimeMs: Float,
-        val pacingBudgetPassed: Boolean,
-        val sampleCount: Int,
-        val jankPercent: Float,
-        val p95Ms: Float,
-        val p99Ms: Float,
-        val gpuSampleCount: Int,
-        val thermalPressure: String,
-        val thermalHeadroom: Float?,
-        val thermalHeadroomTier: String,
-        val effectiveBatterySaver: Boolean,
-        val androidGameMode: String,
-        val preferPowerEfficiency: Boolean,
-        val gpuOverloaded: Boolean,
-        val diagnosticsArtifact: String,
-        val sampledBudgetTiers: List<String>,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("phase", phase)
-            put("budgetTier", budgetTier)
-            put("emaFrameTimeMs", emaFrameTimeMs)
-            put("finalEmaFrameTimeMs", finalEmaFrameTimeMs)
-            put("maxEmaFrameTimeMs", maxEmaFrameTimeMs)
-            put("targetFrameTimeMs", targetFrameTimeMs)
-            put("pacingRatio", pacingRatio)
-            put("maxAllowedPacingRatio", maxAllowedPacingRatio)
-            put("peakPacingRatio", peakPacingRatio)
-            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
-            put("maxAllowedJankPercent", maxAllowedJankPercent)
-            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
-            put("pacingBudgetPassed", pacingBudgetPassed)
-            put("sampleCount", sampleCount)
-            put("jankPercent", jankPercent)
-            put("p95Ms", p95Ms)
-            put("p99Ms", p99Ms)
-            put("gpuSampleCount", gpuSampleCount)
-            put("thermalPressure", thermalPressure)
-            put("thermalHeadroom", thermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
-            put("thermalHeadroomTier", thermalHeadroomTier)
-            put("effectiveBatterySaver", effectiveBatterySaver)
-            put("androidGameMode", androidGameMode)
-            put("preferPowerEfficiency", preferPowerEfficiency)
-            put("gpuOverloaded", gpuOverloaded)
-            put("diagnosticsArtifact", diagnosticsArtifact)
-            put("sampledBudgetTiers", buildJsonArray { sampledBudgetTiers.forEach { add(JsonPrimitive(it)) } })
-        }
-    }
-
-    private data class GovernorRampSummary(
-        val provenance: String,
-        val tierTransitions: List<String>,
-        val oscillationCount: Int,
-        val sawFullToBalanced: Boolean,
-        val sawBalancedToConserve: Boolean,
-        val sawConserveToBalanced: Boolean,
-        val sawBalancedToFull: Boolean,
-        val sawPreferPowerEfficiencyTrue: Boolean,
-        val sawPreferPowerEfficiencyFalseAfterRecovery: Boolean,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("provenance", provenance)
-            put("tierTransitions", buildJsonArray { tierTransitions.forEach { add(JsonPrimitive(it)) } })
-            put("oscillationCount", oscillationCount)
-            put("sawFullToBalanced", sawFullToBalanced)
-            put("sawBalancedToConserve", sawBalancedToConserve)
-            put("sawConserveToBalanced", sawConserveToBalanced)
-            put("sawBalancedToFull", sawBalancedToFull)
-            put("sawPreferPowerEfficiencyTrue", sawPreferPowerEfficiencyTrue)
-            put("sawPreferPowerEfficiencyFalseAfterRecovery", sawPreferPowerEfficiencyFalseAfterRecovery)
-        }
-    }
-
     private data class DeterministicGovernorRampResult(
         val summary: GovernorRampSummary,
         val nominalTelemetry: ThermalGovernorTelemetry,
@@ -2604,248 +2610,6 @@ class ThermalStabilityInstrumentationTest {
         val throttlingTelemetry: ThermalGovernorTelemetry,
         val recoveryTelemetry: ThermalGovernorTelemetry,
     )
-
-    private data class ThermalPresetCoordinationSummary(
-        val stepDownHoldMs: Long,
-        val cooldownHoldMs: Long,
-        val optInGatingVerified: Boolean,
-        val briefSpikeRejected: Boolean,
-        val balancedToStrictVerified: Boolean,
-        val strictToUltraVerified: Boolean,
-        val cooldownHoldVerified: Boolean,
-        val savedWifiPrefsPreserved: Boolean,
-        val presetTransitions: List<String>,
-        val oscillationCount: Int,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("stepDownHoldMs", stepDownHoldMs)
-            put("cooldownHoldMs", cooldownHoldMs)
-            put("optInGatingVerified", optInGatingVerified)
-            put("briefSpikeRejected", briefSpikeRejected)
-            put("balancedToStrictVerified", balancedToStrictVerified)
-            put("strictToUltraVerified", strictToUltraVerified)
-            put("cooldownHoldVerified", cooldownHoldVerified)
-            put("savedWifiPrefsPreserved", savedWifiPrefsPreserved)
-            put("presetTransitions", buildJsonArray { presetTransitions.forEach { add(JsonPrimitive(it)) } })
-            put("oscillationCount", oscillationCount)
-        }
-    }
-
-    private data class ThermalStabilityReport(
-        val schemaVersion: Int,
-        val suiteName: String,
-        val backend: String,
-        val activeGraphicsApi: String,
-        val deviceSdkInt: Int,
-        val deviceTier: String,
-        val executionProfile: String,
-        val soakClassification: String,
-        val workloadContract: CanonicalWorkloadContract,
-        val thermalOverrideActive: Boolean,
-        val viewportWidthPx: Int,
-        val viewportHeightPx: Int,
-        val pacingGateMode: String,
-        val enforceStrictHardwarePacingGate: Boolean,
-        val isSoftwareEmulator: Boolean,
-        val textureSizePx: Int,
-        val textureDimensionsPx: List<Int>,
-        val phaseSampleCount: Int,
-        val phaseSampleIntervalMs: Long,
-        val phaseSamplingWindowMs: Long,
-        val phases: List<ThermalPhaseSummary>,
-        val oscillationCount: Int,
-        val maxAllowedOscillations: Int,
-        val governorRamp: GovernorRampSummary,
-        val thermalPresetCoordination: ThermalPresetCoordinationSummary,
-        val passed: Boolean,
-        val violations: List<String> = emptyList(),
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("schemaVersion", schemaVersion)
-            put("suiteName", suiteName)
-            put("backend", backend)
-            put("activeGraphicsApi", activeGraphicsApi)
-            put("deviceSdkInt", deviceSdkInt)
-            put("deviceTier", deviceTier)
-            put("executionProfile", executionProfile)
-            put("soakClassification", soakClassification)
-            put(
-                "workloadContract",
-                reportJsonEncoder.encodeToJsonElement(CanonicalWorkloadContract.serializer(), workloadContract),
-            )
-            put("thermalOverrideActive", thermalOverrideActive)
-            put("viewportWidthPx", viewportWidthPx)
-            put("viewportHeightPx", viewportHeightPx)
-            put("pacingGateMode", pacingGateMode)
-            put("enforceStrictHardwarePacingGate", enforceStrictHardwarePacingGate)
-            put("isSoftwareEmulator", isSoftwareEmulator)
-            put("textureSizePx", textureSizePx)
-            put(
-                "textureDimensionsPx",
-                buildJsonArray { textureDimensionsPx.forEach { add(JsonPrimitive(it)) } },
-            )
-            put("phaseSampleCount", phaseSampleCount)
-            put("phaseSampleIntervalMs", phaseSampleIntervalMs)
-            put("phaseSamplingWindowMs", phaseSamplingWindowMs)
-            put("phases", buildJsonArray { phases.forEach { add(it.toJsonObject()) } })
-            put("oscillationCount", oscillationCount)
-            put("maxAllowedOscillations", maxAllowedOscillations)
-            put("governorRamp", governorRamp.toJsonObject())
-            put("thermalPresetCoordination", thermalPresetCoordination.toJsonObject())
-            put("passed", passed)
-            put("violations", buildJsonArray { violations.forEach { add(JsonPrimitive(it)) } })
-        }
-    }
-
-    private data class LiveThermalSoakWorkload(
-        val textureSizePx: Int,
-        val textureDimensionsPx: List<Int>,
-        val primTexturesPerRegion: Int,
-        val meshesPerRegion: Int,
-        val extraAvatarsPerRegion: Int,
-        val regionCount: Int,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("textureSizePx", textureSizePx)
-            put(
-                "textureDimensionsPx",
-                buildJsonArray { textureDimensionsPx.forEach { add(JsonPrimitive(it)) } },
-            )
-            put("primTexturesPerRegion", primTexturesPerRegion)
-            put("meshesPerRegion", meshesPerRegion)
-            put("extraAvatarsPerRegion", extraAvatarsPerRegion)
-            put("regionCount", regionCount)
-        }
-    }
-
-    private data class LiveThermalSoakThermalTelemetry(
-        val initialThermalHeadroom: Float?,
-        val finalThermalHeadroom: Float?,
-        val minThermalHeadroom: Float?,
-        val maxThermalHeadroom: Float?,
-        val headroomDelta: Float?,
-        val validHeadroomSampleCount: Int,
-        val maxOsThermalStatus: Int,
-        val observedThermalPressures: List<String>,
-        val observedHeadroomTiers: List<String>,
-        val sawPreferPowerEfficiencyTrue: Boolean,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("initialThermalHeadroom", initialThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
-            put("finalThermalHeadroom", finalThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
-            put("minThermalHeadroom", minThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
-            put("maxThermalHeadroom", maxThermalHeadroom?.let(::JsonPrimitive) ?: JsonNull)
-            put("headroomDelta", headroomDelta?.let(::JsonPrimitive) ?: JsonNull)
-            put("validHeadroomSampleCount", validHeadroomSampleCount)
-            put("maxOsThermalStatus", maxOsThermalStatus)
-            put(
-                "observedThermalPressures",
-                buildJsonArray { observedThermalPressures.forEach { add(JsonPrimitive(it)) } },
-            )
-            put(
-                "observedHeadroomTiers",
-                buildJsonArray { observedHeadroomTiers.forEach { add(JsonPrimitive(it)) } },
-            )
-            put("sawPreferPowerEfficiencyTrue", sawPreferPowerEfficiencyTrue)
-        }
-    }
-
-    private data class LiveThermalSoakFramePacing(
-        val finalEmaFrameTimeMs: Float,
-        val maxEmaFrameTimeMs: Float,
-        val meanEmaFrameTimeMs: Float,
-        val targetFrameTimeMs: Float,
-        val finalPacingRatio: Float,
-        val maxAllowedPacingRatio: Float,
-        val peakPacingRatio: Float,
-        val maxAllowedPeakPacingRatio: Float,
-        val jankPercent: Float,
-        val maxAllowedJankPercent: Float,
-        val p95Ms: Float,
-        val maxAllowedP95FrameTimeMs: Float,
-        val p99Ms: Float,
-        val maxAllowedP99FrameTimeMs: Float,
-        val gpuSampleCount: Int,
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("finalEmaFrameTimeMs", finalEmaFrameTimeMs)
-            put("maxEmaFrameTimeMs", maxEmaFrameTimeMs)
-            put("meanEmaFrameTimeMs", meanEmaFrameTimeMs)
-            put("targetFrameTimeMs", targetFrameTimeMs)
-            put("finalPacingRatio", finalPacingRatio)
-            put("maxAllowedPacingRatio", maxAllowedPacingRatio)
-            put("peakPacingRatio", peakPacingRatio)
-            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
-            put("jankPercent", jankPercent)
-            put("maxAllowedJankPercent", maxAllowedJankPercent)
-            put("p95Ms", p95Ms)
-            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
-            put("p99Ms", p99Ms)
-            put("maxAllowedP99FrameTimeMs", maxAllowedP99FrameTimeMs)
-            put("gpuSampleCount", gpuSampleCount)
-        }
-    }
-
-    private data class LiveThermalSoakReport(
-        val schemaVersion: Int,
-        val suiteName: String,
-        val mode: String,
-        val thermalOverrideActive: Boolean,
-        val backend: String,
-        val activeGraphicsApi: String,
-        val deviceSdkInt: Int,
-        val deviceTier: String,
-        val executionProfile: String,
-        val soakClassification: String = ThermalSoakExecutionConfig.SOAK_CLASSIFICATION_HARDWARE,
-        val workloadContract: CanonicalWorkloadContract,
-        val viewportWidthPx: Int,
-        val viewportHeightPx: Int,
-        val workload: LiveThermalSoakWorkload,
-        val durationMs: Long,
-        val sampleCount: Int,
-        val teleportsCompleted: Int,
-        val cameraOrbitSteps: Int,
-        val thermalTelemetry: LiveThermalSoakThermalTelemetry,
-        val framePacing: LiveThermalSoakFramePacing,
-        val oscillationCount: Int,
-        val maxAllowedOscillations: Int,
-        val tierTransitions: List<String>,
-        val diagnosticsArtifact: String,
-        val passed: Boolean,
-        val violations: List<String> = emptyList(),
-    ) {
-        fun toJsonObject(): JsonObject = buildJsonObject {
-            put("schemaVersion", schemaVersion)
-            put("suiteName", suiteName)
-            put("mode", mode)
-            put("thermalOverrideActive", thermalOverrideActive)
-            put("backend", backend)
-            put("activeGraphicsApi", activeGraphicsApi)
-            put("deviceSdkInt", deviceSdkInt)
-            put("deviceTier", deviceTier)
-            put("executionProfile", executionProfile)
-            put("soakClassification", soakClassification)
-            put(
-                "workloadContract",
-                reportJsonEncoder.encodeToJsonElement(CanonicalWorkloadContract.serializer(), workloadContract),
-            )
-            put("viewportWidthPx", viewportWidthPx)
-            put("viewportHeightPx", viewportHeightPx)
-            put("workload", workload.toJsonObject())
-            put("durationMs", durationMs)
-            put("sampleCount", sampleCount)
-            put("teleportsCompleted", teleportsCompleted)
-            put("cameraOrbitSteps", cameraOrbitSteps)
-            put("thermalTelemetry", thermalTelemetry.toJsonObject())
-            put("framePacing", framePacing.toJsonObject())
-            put("oscillationCount", oscillationCount)
-            put("maxAllowedOscillations", maxAllowedOscillations)
-            put("tierTransitions", buildJsonArray { tierTransitions.forEach { add(JsonPrimitive(it)) } })
-            put("diagnosticsArtifact", diagnosticsArtifact)
-            put("passed", passed)
-            put("violations", buildJsonArray { violations.forEach { add(JsonPrimitive(it)) } })
-        }
-    }
 
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
@@ -2951,12 +2715,6 @@ class ThermalStabilityInstrumentationTest {
                 EMULATOR_PRODUCT_TOKENS.any { prod.contains(it) } ||
                 EMULATOR_MODEL_TOKENS.any { mdl.contains(it) } ||
                 (br.startsWith("generic") && dev.startsWith("generic"))
-        }
-
-        private val reportJsonEncoder = Json {
-            prettyPrint = true
-            encodeDefaults = true
-            explicitNulls = true
         }
     }
 }

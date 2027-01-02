@@ -1586,7 +1586,10 @@ if summary_env:
 PY
 
 # Verify .gitattributes declares the XML merge drivers for string catalogs and verification metadata.
-python3 -c 'import sys
+python3 -c 'import fnmatch
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
@@ -1595,12 +1598,15 @@ if not gitattributes.is_file():
     print("check_repo_guardrails error: required file \".gitattributes\" is missing.", file=sys.stderr)
     sys.exit(1)
 
+sys.path.insert(0, str(repo_root / "tools" / "ci"))
+from android_res_modules import discover_android_string_res_modules
+
+wildcard_pattern = "**/src/*/res/values*/strings*.xml"
 required_rules = [
-    ("app/src/main/res/values*/strings*.xml", "merge=android-strings"),
+    (wildcard_pattern, "merge=android-strings"),
     ("gradle/verification-metadata.xml", "merge=gradle-verification-metadata"),
 ]
-if (repo_root / "wear/build.gradle.kts").is_file():
-    required_rules.append(("wear/src/main/res/values*/strings*.xml", "merge=android-strings"))
+parsed_rules: list[tuple[str, list[str]]] = []
 found_rules = set()
 for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
     stripped = raw_line.strip()
@@ -1608,6 +1614,9 @@ for raw_line in gitattributes.read_text(encoding="utf-8").splitlines():
         continue
     tokens = stripped.split()
     if len(tokens) >= 2:
+        if tokens[0].startswith("[attr]"):
+            continue
+        parsed_rules.append((tokens[0], tokens[1:]))
         for pattern, attr in required_rules:
             if tokens[0] == pattern and attr in tokens[1:]:
                 found_rules.add((pattern, attr))
@@ -1621,9 +1630,129 @@ if missing:
         )
     sys.exit(1)
 
+
+def gitattr_pattern_matches(pattern: str, rel_path: str) -> bool:
+    cleaned = pattern.lstrip("/")
+    if "/" not in cleaned:
+        return fnmatch.fnmatchcase(Path(rel_path).name, cleaned)
+    parts: list[str] = ["^"]
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if cleaned.startswith("**/", i):
+            parts.append("(?:.*/)?")
+            i += 3
+        elif cleaned.startswith("/**", i):
+            parts.append("(?:/.*)?")
+            i += 3
+        elif cleaned[i] == "*":
+            parts.append("[^/]*")
+            i += 1
+        elif cleaned[i] == "?":
+            parts.append("[^/]")
+            i += 1
+        elif cleaned[i] == "[":
+            j = i + 1
+            if j < n and cleaned[j] in ("!", "^"):
+                j += 1
+            if j < n and cleaned[j] == "]":
+                j += 1
+            while j < n and cleaned[j] != "]":
+                j += 1
+            if j >= n:
+                parts.append(re.escape("["))
+                i += 1
+            else:
+                body = cleaned[i + 1 : j]
+                if body.startswith("!"):
+                    body = "^" + body[1:]
+                parts.append("[" + body + "]")
+                i = j + 1
+        else:
+            parts.append(re.escape(cleaned[i]))
+            i += 1
+    parts.append("$")
+    return re.match("".join(parts), rel_path) is not None
+
+
+def effective_merge_attr(rel_path: str) -> str:
+    merge_attr = "unspecified"
+    for pattern, attrs in parsed_rules:
+        if not gitattr_pattern_matches(pattern, rel_path):
+            continue
+        for token in attrs:
+            if token.startswith("merge="):
+                merge_attr = token.split("=", 1)[1]
+            elif token == "merge":
+                merge_attr = "set"
+            elif token in ("-merge", "!merge", "binary"):
+                merge_attr = "unset" if token in ("-merge", "binary") else "unspecified"
+    return merge_attr
+
+
+errors: list[str] = []
+for module in discover_android_string_res_modules(repo_root):
+    candidate_paths = sorted(
+        p.relative_to(repo_root).as_posix()
+        for p in module.res_dir.glob("values*/strings*.xml")
+        if p.is_file()
+    )
+    if not candidate_paths:
+        candidate_paths = [f"{module.rel_res_dir.as_posix()}/values/strings.xml"]
+    for rel_path in candidate_paths:
+        resolved = effective_merge_attr(rel_path)
+        if resolved != "android-strings":
+            errors.append(
+                f"check_repo_guardrails error: .gitattributes resolves merge={resolved} "
+                f"(expected merge=android-strings) for module {module.gradle_path} ({rel_path})."
+            )
+            break
+
+if (repo_root / ".git").exists():
+    ls_result = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-z", "--", "*strings*.xml"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ls_result.returncode != 0:
+        errors.append(
+            f"check_repo_guardrails error: git ls-files failed for strings*.xml: {ls_result.stderr.strip()}"
+        )
+    else:
+        tracked = [p for p in ls_result.stdout.split("\0") if p]
+        if tracked:
+            attr_result = subprocess.run(
+                ["git", "-C", str(repo_root), "check-attr", "-z", "merge", "--stdin"],
+                input="\0".join(tracked) + "\0",
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if attr_result.returncode != 0:
+                errors.append(
+                    f"check_repo_guardrails error: git check-attr merge failed: {attr_result.stderr.strip()}"
+                )
+            else:
+                parts = attr_result.stdout.split("\0")
+                if parts and parts[-1] == "":
+                    parts.pop()
+                for idx in range(0, len(parts) - 2, 3):
+                    file_path, _attr_name, value = parts[idx], parts[idx + 1], parts[idx + 2]
+                    if value != "android-strings":
+                        errors.append(
+                            f"check_repo_guardrails error: git check-attr merge resolved \"{value}\" "
+                            f"(expected \"android-strings\") for tracked file {file_path}."
+                        )
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+
 print(
     "[check_repo_guardrails] OK: .gitattributes declares merge=android-strings "
-    "and merge=gradle-verification-metadata."
+    "for all Android string catalog modules and merge=gradle-verification-metadata."
 )
 ' "$REPO_ROOT"
 fi
@@ -3054,12 +3183,12 @@ else
     end
   end
 
-  stage1b_release_jobs = %w[
-    app-build
-    app-lint-release
-    lib-lint-release
-  ]
-  stage1b_release_jobs.each do |rel_job_id|
+  stage1b_release_jobs = {
+    "app-build" => %w[detect-changes],
+    "app-lint-release" => %w[detect-changes app-compile-release],
+    "lib-lint-release" => %w[detect-changes app-compile-release],
+  }
+  stage1b_release_jobs.each do |rel_job_id, expected_needs|
     rel_job = reusable_jobs[rel_job_id]
     if !rel_job.is_a?(Hash)
       errors << "reusable-verify.yml: must define Stage-1b release job #{rel_job_id}"
@@ -3067,7 +3196,6 @@ else
     end
     rel_needs = Array(rel_job["needs"]).map(&:to_s)
     rel_if = rel_job["if"].to_s
-    expected_needs = %w[detect-changes]
     if rel_needs != expected_needs
       errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel with debug warm-up (got #{rel_needs.inspect})"
     end
@@ -3915,7 +4043,7 @@ end
 expected_sdk_action_jobs = {
   "gradle-memory-budget.yml" => ["verify-memory-budget"],
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-compile-release", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "warm-lint-caches.yml" => ["warm-app-debug", "warm-lib-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
@@ -5766,6 +5894,46 @@ else
   guardrails_steps = ci_guardrails_job["steps"].is_a?(Array) ? ci_guardrails_job["steps"] : []
   unless guardrails_steps.any? { |s| s.is_a?(Hash) && s["run"].to_s.include?("tools/ci/check_repo_guardrails.sh") }
     errors << "ci.yml (job main-static-guardrails): must run tools/ci/check_repo_guardrails.sh"
+  end
+end
+ci_cancel_closed_job = ci_jobs["cancel-closed-pr"]
+if !ci_cancel_closed_job.is_a?(Hash)
+  errors << "ci.yml: must define job cancel-closed-pr so closed or merged pull_request events cancel active verify runs"
+else
+  cancel_closed_if = ci_cancel_closed_job["if"].to_s.gsub(/\s+/, " ").strip
+  unless cancel_closed_if.include?("github.event_name == 'pull_request'") &&
+         cancel_closed_if.include?("github.event.action == 'closed'") &&
+         cancel_closed_if.include?("github.event.pull_request.state == 'closed'") &&
+         cancel_closed_if.include?("github.event.pull_request.merged") &&
+         !cancel_closed_if.include?("github.event.action != 'closed'") &&
+         !cancel_closed_if.include?("github.event_name == 'push'") &&
+         !cancel_closed_if.include?("github.event_name == 'schedule'")
+    errors << "ci.yml (job cancel-closed-pr): must run only on closed or merged pull_request events (got #{cancel_closed_if.inspect})"
+  end
+  cancel_closed_conc = ci_cancel_closed_job["concurrency"]
+  cancel_closed_group = cancel_closed_conc.is_a?(Hash) ? cancel_closed_conc["group"].to_s.gsub(/\s+/, " ").strip : ""
+  expected_pr_group_expr = "format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)"
+  unless cancel_closed_group == "${{ #{expected_pr_group_expr} }}" || cancel_closed_group == expected_ci_group
+    errors << "ci.yml (job cancel-closed-pr): concurrency.group must share verify's PR concurrency group expression (got #{cancel_closed_group.inspect})"
+  end
+  cancel_closed_cancel = cancel_closed_conc.is_a?(Hash) ? cancel_closed_conc["cancel-in-progress"] : nil
+  expected_cancel_closed_cancel = "${{ github.event_name == 'pull_request' }}"
+  unless cancel_closed_cancel.is_a?(String) && cancel_closed_cancel.strip == expected_cancel_closed_cancel
+    errors << "ci.yml (job cancel-closed-pr): concurrency.cancel-in-progress must be #{expected_cancel_closed_cancel.inspect} (got #{cancel_closed_cancel.inspect})"
+  end
+  if ci_cancel_closed_job["runs-on"].to_s.strip != "ubuntu-latest"
+    errors << "ci.yml (job cancel-closed-pr): runs-on must be ubuntu-latest (got #{ci_cancel_closed_job["runs-on"].inspect})"
+  end
+  cancel_closed_timeout = ci_cancel_closed_job["timeout-minutes"]
+  unless cancel_closed_timeout.is_a?(Integer) && cancel_closed_timeout > 0 && cancel_closed_timeout <= 5
+    errors << "ci.yml (job cancel-closed-pr): timeout-minutes must be a short positive integer <= 5 (got #{cancel_closed_timeout.inspect})"
+  end
+  if ci_cancel_closed_job.key?("secrets")
+    errors << "ci.yml (job cancel-closed-pr): must not request secrets"
+  end
+  cancel_closed_steps = ci_cancel_closed_job["steps"].is_a?(Array) ? ci_cancel_closed_job["steps"] : []
+  if cancel_closed_steps.empty? || cancel_closed_steps.any? { |s| s.is_a?(Hash) && s["uses"].to_s.include?("actions/checkout") }
+    errors << "ci.yml (job cancel-closed-pr): must have a lightweight no-op step without repository checkout"
   end
 end
 

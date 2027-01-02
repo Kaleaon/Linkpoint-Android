@@ -371,6 +371,7 @@ class RenderMetadataOverlayCollectorAndLifecycleTest {
 
         // Default fallback strings across locales
         assertEquals("0 tris", RenderMetadataOverlayCollector.formatTriangleCount(-10, locale = Locale.US))
+        assertEquals("1 tri", RenderMetadataOverlayCollector.formatTriangleCount(1, locale = Locale.US))
         assertEquals("256 tris", RenderMetadataOverlayCollector.formatTriangleCount(256, locale = Locale.US))
         assertEquals("1.5k tris", RenderMetadataOverlayCollector.formatTriangleCount(1_500, locale = Locale.US))
         assertEquals("1,5k tris", RenderMetadataOverlayCollector.formatTriangleCount(1_500, locale = Locale.GERMANY))
@@ -386,7 +387,7 @@ class RenderMetadataOverlayCollectorAndLifecycleTest {
             lodMed = "2 (Mittel)",
             lodLow = "1 (Niedrig)",
             lodMin = "0 (Minimum)",
-            trianglesTemplate = "%1\$d Dreiecke",
+            trianglesFormatter = { count -> String.format(Locale.GERMANY, "%1\$d Dreiecke", count) },
             trianglesThousandsTemplate = "%1\$sk Dreiecke",
             textureDensityTemplate = "%1\$d px/m",
         )
@@ -412,7 +413,7 @@ class RenderMetadataOverlayCollectorAndLifecycleTest {
             lodMed = "2 (متوسط)",
             lodLow = "1 (منخفض)",
             lodMin = "0 (أدنى)",
-            trianglesTemplate = "%1\$d مثلث",
+            trianglesFormatter = { count -> String.format(arLocale, "%1\$d مثلث", count) },
             trianglesThousandsTemplate = "%1\$s ألف مثلث",
             textureDensityTemplate = "%1\$d بكسل/م",
         )
