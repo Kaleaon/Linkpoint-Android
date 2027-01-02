@@ -2077,7 +2077,15 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_studio_selected_duration">%1$.1f s ausgewählt</string>
     <string name="upload_mic_studio_subtitle">44,1 kHz Mono-PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">End-Trimmgriff</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">End-Trimm nach vorn verschieben</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">End-Trimm nach hinten verschieben</string>
+    <string name="upload_mic_studio_trim_end_label">Ende</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">End-Trimm auf Clip-Ende zurücksetzen</string>
     <string name="upload_mic_studio_trim_start_a11y">Start-Trimmgriff</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">Start-Trimm nach vorn verschieben</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">Start-Trimm nach hinten verschieben</string>
+    <string name="upload_mic_studio_trim_start_label">Anfang</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">Start-Trimm auf Clip-Start zurücksetzen</string>
     <string name="upload_mic_use_clip">Aufnahme verwenden</string>
     <string name="upload_pbr_apply_after_upload">Nach dem Hochladen auf die Vorschaufläche anwenden</string>
     <string name="upload_pbr_error_incomplete_texture_set">Unvollständiger bestätigter Textursatz</string>

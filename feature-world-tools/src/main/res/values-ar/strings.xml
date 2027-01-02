@@ -2241,7 +2241,15 @@
     <string name="upload_mic_studio_selected_duration">المحدد %1$.1f ث</string>
     <string name="upload_mic_studio_subtitle">صوت أحادي 44.1 كيلوهرتز PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">مقبض قص النهاية</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">تحريك قص النهاية للخلف</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">تحريك قص النهاية للأمام</string>
+    <string name="upload_mic_studio_trim_end_label">النهاية</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">إعادة ضبط قص النهاية إلى نهاية المقطع</string>
     <string name="upload_mic_studio_trim_start_a11y">مقبض قص البداية</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">تحريك قص البداية للخلف</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">تحريك قص البداية للأمام</string>
+    <string name="upload_mic_studio_trim_start_label">البداية</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">إعادة ضبط قص البداية إلى بداية المقطع</string>
     <string name="upload_mic_use_clip">استخدام التسجيل</string>
     <string name="upload_pbr_apply_after_upload">تطبيق على الوجه المعاين بعد الرفع</string>
     <string name="upload_pbr_error_incomplete_texture_set">مجموعة الأنسجة المؤكدة غير مكتملة</string>

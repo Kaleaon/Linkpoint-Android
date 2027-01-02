@@ -23,11 +23,12 @@ internal fun liquidGlassCanvasCompositeEnvelope(
     highlight: Color,
     isLight: Boolean,
     refractionStrength: Float,
+    accent: Color = highlight,
 ): List<Color> {
     val plainOverBlack = tint.compositeOver(ColorContrast.BLACK)
     val plainOverWhite = tint.compositeOver(ColorContrast.WHITE)
     val specular = highlight.copy(alpha = liquidGlassCanvasTopSpecularAlpha(isLight))
-    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength) +
+    return ColorContrast.liquidGlassCompositeEnvelope(tint, highlight, isLight, refractionStrength, accent = accent) +
         listOf(
             plainOverBlack,
             plainOverWhite,
@@ -43,6 +44,7 @@ fun resolveLiquidGlassCanvasTint(
     isLight: Boolean,
     refractionStrength: Float,
     minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    accent: Color = highlight,
 ): Color {
     val initial = ColorContrast.resolveLiquidGlassTint(
         baseTint,
@@ -51,9 +53,16 @@ fun resolveLiquidGlassCanvasTint(
         isLight,
         refractionStrength,
         minTextContrast = minTextContrast,
+        accent = accent,
     )
     val ink = if (isLight) ColorContrast.BLACK else ColorContrast.WHITE
-    fun feasible(tint: Color): Boolean = liquidGlassCanvasCompositeEnvelope(tint, highlight, isLight, refractionStrength).all {
+    fun feasible(tint: Color): Boolean = liquidGlassCanvasCompositeEnvelope(
+        tint = tint,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+        accent = accent,
+    ).all {
         ColorContrast.contrastRatio(ink, it) >= minTextContrast
     }
     if (feasible(initial)) return initial

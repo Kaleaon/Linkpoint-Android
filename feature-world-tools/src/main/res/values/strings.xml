@@ -2084,7 +2084,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_studio_selected_duration">%1$.1fs selected</string>
     <string name="upload_mic_studio_subtitle">44.1 kHz mono PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">End trim handle</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">Move end trim earlier</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">Move end trim later</string>
+    <string name="upload_mic_studio_trim_end_label">End</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">Reset end trim to clip end</string>
     <string name="upload_mic_studio_trim_start_a11y">Start trim handle</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">Move start trim earlier</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">Move start trim later</string>
+    <string name="upload_mic_studio_trim_start_label">Start</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">Reset start trim to clip start</string>
     <string name="upload_mic_use_clip">Use Recording</string>
     <string name="upload_pbr_apply_after_upload">Apply to previewed face after upload</string>
     <string name="upload_pbr_error_incomplete_texture_set">Incomplete confirmed texture set</string>
