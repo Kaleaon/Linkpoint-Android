@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderBevelStyle
 import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.ScreenHeaderSubtitlePresentation
@@ -239,10 +240,24 @@ fun ThemedScreenHeader(
             },
         )
         .then(
-            if (showHeadDecorators && resolvedStyle.useRaisedBevel) {
-                Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
-            } else {
-                Modifier
+            when {
+                showHeadDecorators &&
+                    (resolvedStyle.bevelStyle == ScreenHeaderBevelStyle.SHARP_RETRO || resolvedStyle.useRaisedBevel) ->
+                    Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
+
+                showContainerBackground &&
+                    showHeadDecorators &&
+                    resolvedStyle.bevelStyle == ScreenHeaderBevelStyle.ROUNDED_TACTILE &&
+                    !look.highContrast ->
+                    Modifier.roundedTactileBevel(
+                        cornerRadius = 0.dp,
+                        bottomCornerRadius = 0.dp,
+                        raised = true,
+                        drawRim = false,
+                        omitBottomEdgeWhenFlat = true,
+                    )
+
+                else -> Modifier
             },
         )
         .then(
