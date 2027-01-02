@@ -6,10 +6,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +54,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -73,6 +70,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -80,12 +78,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
@@ -1061,73 +1057,23 @@ fun BuildStudioPreciseNumericControlsSection(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
-    val stateText = stringResource(
-        if (expanded) {
-            BuildStudioR.string.world_build_studio_uv_numeric_expanded
-        } else {
-            BuildStudioR.string.world_build_studio_uv_numeric_collapsed
-        },
-    )
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_studio_uv_numeric_controls_title),
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        containerModifier = modifier,
+        modifier = Modifier.testTag("${tagPrefix}_numeric_toggle"),
+        expandedStateLabel = stringResource(BuildStudioR.string.world_build_studio_uv_numeric_expanded),
+        collapsedStateLabel = stringResource(BuildStudioR.string.world_build_studio_uv_numeric_collapsed),
     ) {
-        val headerShape = LocalLinkpointLook.current.tileShape
-        val headerInteractionSource = remember { MutableInteractionSource() }
-        ThemedSurface(
-            role = ThemedSurfaceRole.TILE,
-            containerColor = cs.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(headerShape)
-                    .themedInteractiveState(
-                        interactionSource = headerInteractionSource,
-                        shape = headerShape,
-                    )
-                    .audioClickable(
-                        interactionSource = headerInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = onToggleExpanded,
-                    )
-                    .semantics {
-                        stateDescription = stateText
-                    }
-                    .padding(horizontal = density.cardPadding, vertical = density.listSpacing)
-                    .testTag("${tagPrefix}_numeric_toggle"),
-                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(BuildStudioR.string.world_build_studio_uv_numeric_controls_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                )
-            }
-        }
-        if (expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("${tagPrefix}_numeric_content"),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                content = content,
-            )
-        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("${tagPrefix}_numeric_content"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            content = content,
+        )
     }
 }
 
