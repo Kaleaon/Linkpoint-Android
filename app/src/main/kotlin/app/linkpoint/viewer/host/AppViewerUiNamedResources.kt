@@ -300,6 +300,7 @@ internal object AppViewerUiNamedResources {
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
         "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
         "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
+        "world_build_floorplan_canvas_state" -> FeatureBuildStudioR.plurals.world_build_floorplan_canvas_state
         "world_build_floorplan_export_success" -> FeatureBuildStudioR.plurals.world_build_floorplan_export_success
         "world_build_floorplan_preflight_linkset_limit_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_linkset_limit_exceeded
         "world_build_floorplan_preflight_parcel_capacity_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_parcel_capacity_exceeded

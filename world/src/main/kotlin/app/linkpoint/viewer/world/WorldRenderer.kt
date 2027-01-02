@@ -517,7 +517,7 @@ class WorldRenderer(
         forceSync = true
     }
 
-    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier != ThermalHeadroomTier.NORMAL ||
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier == ThermalHeadroomTier.THROTTLED ||
         displayPowerMonitor.telemetry.value.powerState.thermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()

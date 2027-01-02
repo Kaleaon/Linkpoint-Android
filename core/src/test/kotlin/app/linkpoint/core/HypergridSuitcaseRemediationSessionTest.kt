@@ -1483,4 +1483,390 @@ class HypergridSuitcaseRemediationSessionTest {
             }
         }
     }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace rolls back attached copy when below-cap detach fails without COF sync`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Self-Locked Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val copiedBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Self-Locked Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.assetId,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                val ais = RecordingAis()
+                injectRepository(session, ais)
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to listOf(copiedBoots),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                val bootsObjId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = bootsObjId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                assertEquals(1, session.attachmentOccupancySnapshot().totalWorn)
+
+                // Lock only the original attachment object so the below-cap detach fails while rollback detach of copiedBoots succeeds.
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(bootsObjId, wardrobeBoots.name, "@detach=n")
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = copiedBoots,
+                )
+
+                assertFalse(itemResult.succeeded)
+                assertTrue(itemResult.skippedByRlva)
+                assertTrue("Expected RLVa error message, got ${itemResult.errorMessage}", !itemResult.errorMessage.isNullOrBlank())
+
+                val expectedWirePt = 8 or Messages.ATTACHMENT_ADD_FLAG
+                sim.attachmentEvents.awaitCondition(what = "below-cap rollback detach packet") {
+                    "attach:${copiedBoots.id}:$expectedWirePt" in sim.events &&
+                        "detach:${copiedBoots.id}" in sim.events
+                }
+                val attachIdx = sim.events.indexOf("attach:${copiedBoots.id}:$expectedWirePt")
+                val rollbackDetachIdx = sim.events.indexOf("detach:${copiedBoots.id}")
+                assertTrue("Expected rollback detach after attach, got ${sim.events}", attachIdx >= 0 && rollbackDetachIdx > attachIdx)
+                assertFalse(wardrobeBoots.id in sim.detachedAttachments)
+
+                // Flush any queued COF mutations and verify no COF links were created or deleted.
+                session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) { Unit }
+                assertTrue("Expected no COF links created on rollback, got ${ais.createdLinks}", ais.createdLinks.isEmpty())
+                assertTrue("Expected no COF links deleted on rollback, got ${ais.deletedItems}", ais.deletedItems.isEmpty())
+
+                val occupancy = session.attachmentOccupancySnapshot()
+                assertEquals(1, occupancy.totalWorn)
+                val wornIds = occupancy.slotsByPointId[8]?.items.orEmpty().map { it.itemId }.toSet()
+                assertTrue(wardrobeBoots.id in wornIds)
+                assertFalse(copiedBoots.id in wornIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace performs a single COF sync per remediated attachment`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Single Sync Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val copiedBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Single Sync Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.assetId,
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                val ais = RecordingAis()
+                injectRepository(session, ais)
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to listOf(copiedBoots),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = copiedBoots,
+                )
+
+                assertTrue(itemResult.succeeded)
+                // Flush the COF mutation queue to ensure no duplicate background sync was enqueued by attach.
+                session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) { Unit }
+                val linksForCopied = ais.createdLinks.filter { (_, targetId, _) -> targetId == copiedBoots.id.toString() }
+                assertEquals(
+                    "Expected exactly one COF link created for remediated attachment, got ${ais.createdLinks}",
+                    1,
+                    linksForCopied.size,
+                )
+                assertEquals(listOf(bootsLink.id.toString()), ais.deletedItems)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `remediateCopiedAttachmentInPlace cap-mode rollback does not enqueue extra COF sync`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val suitcaseId = UUID.randomUUID()
+        val wardrobeId = UUID.randomUUID()
+
+        val wardrobeBoots = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = wardrobeId,
+            name = "Cap Rollback Boots",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+            baseMask = InventoryPermissions.PERM_COPY or ObjectPermissionsLogic.PERM_EXPORT,
+        )
+        val unsupportedCopiedItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = suitcaseId,
+            name = "Corrupted Copy",
+            assetType = 7, // Notecard: cannot be attached
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val bootsLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = wardrobeBoots.name,
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            description = "",
+            assetId = wardrobeBoots.id,
+        )
+        val fillerAttachments = (1..37).map { index ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = suitcaseId,
+                name = "Filler Attachment $index",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID.randomUUID(),
+            )
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        FakeSim().use { sim ->
+            val session = connectOpenSimSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                suitcaseId = suitcaseId,
+                wardrobeId = wardrobeId,
+            )
+            try {
+                val ais = RecordingAis()
+                injectRepository(session, ais)
+                setInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = mapOf(
+                            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                            cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                            suitcaseId to InventoryFolder(suitcaseId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+                            wardrobeId to InventoryFolder(wardrobeId, rootId, "Wardrobe", -1, 1),
+                        ),
+                        items = mapOf(
+                            suitcaseId to (fillerAttachments + unsupportedCopiedItem),
+                            wardrobeId to listOf(wardrobeBoots),
+                            cofId to listOf(bootsLink),
+                        ),
+                        loaded = setOf(cofId, suitcaseId, wardrobeId),
+                    ),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 200L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 8,
+                        attachItemId = wardrobeBoots.id,
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(itemIds = setOf(wardrobeBoots.id), attachmentPt = 8)
+                fillerAttachments.forEachIndexed { idx, item ->
+                    val pt = (idx % 30) + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 300L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pt,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    session.attachmentStateReconciler.recordAttach(itemIds = setOf(item.id), attachmentPt = pt)
+                }
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, session.attachmentOccupancySnapshot().totalWorn)
+
+                val finding = HypergridAuditFinding(
+                    cofEntry = bootsLink,
+                    resolvedItem = wardrobeBoots,
+                    issues = setOf(HypergridAuditIssue.OUTSIDE_SUITCASE),
+                    canCopyToSuitcase = true,
+                )
+                val itemResult = session.remediateCopiedAttachmentInPlace(
+                    finding = finding,
+                    originalPointId = 8,
+                    originalPointName = "Right Foot",
+                    copiedItem = unsupportedCopiedItem,
+                )
+
+                assertFalse(itemResult.succeeded)
+                val expectedWirePt = 8 or Messages.ATTACHMENT_ADD_FLAG
+                sim.attachmentEvents.awaitCondition(what = "cap-mode rollback re-attach packet") {
+                    "detach:${wardrobeBoots.id}" in sim.events &&
+                        "attach:${wardrobeBoots.id}:$expectedWirePt" in sim.events
+                }
+
+                // Flush the COF mutation queue and verify cap-mode rollback did not create or delete any COF links.
+                session.appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) { Unit }
+                assertTrue("Expected no COF links created during cap-mode rollback, got ${ais.createdLinks}", ais.createdLinks.isEmpty())
+                assertTrue("Expected no COF links deleted during cap-mode rollback, got ${ais.deletedItems}", ais.deletedItems.isEmpty())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }

@@ -371,6 +371,13 @@
     <string name="inventory_settings_use_shared">Use Shared Environment</string>
     <string name="inventory_settings_use_shared_desc">Clear local override and restore region/parcel lighting</string>
     <string name="inventory_sheet_edit_material">Edit Material</string>
+    <string name="inventory_sheet_quick_actions_cd">Quick actions</string>
+    <string name="inventory_sheet_quick_move">Move</string>
+    <string name="inventory_sheet_quick_share">Share</string>
+    <string name="inventory_sheet_section_create">Create</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid and Dual-Pane</string>
+    <string name="inventory_sheet_section_organize">Organize</string>
+    <string name="inventory_sheet_section_share_and_links">Share and Links</string>
     <string name="inventory_sheet_view_material">View Material</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>

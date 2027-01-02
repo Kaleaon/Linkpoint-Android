@@ -42,6 +42,8 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.model.AppearanceSyncFailureReason
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
@@ -1670,5 +1672,162 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         val controlsPane = composeRule.onNodeWithTag("alpha_body_map_controls_pane", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertStackedPanes(canvasPane, controlsPane, "AlphaBodyMapSheet (640x360 compact height)")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setAppearanceSyncState(session: ViewerSession, state: AppearanceSyncState) {
+        val syncField = ViewerSession::class.java.getDeclaredField("_appearanceSyncState")
+        syncField.isAccessible = true
+        (syncField.get(session) as MutableStateFlow<AppearanceSyncState>).value = state
+    }
+
+    @Test
+    fun thrownCapOverflowBlocksOnSavedDismissalAndRetainsCachedChannelsForZeroFeeRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa9001-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb9001-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        val lowerAssetId = UUID.fromString("22222222-9001-4000-8000-000000000002")
+        val uploadCount = AtomicInteger(0)
+        val savedCount = AtomicInteger(0)
+        val dismissCount = AtomicInteger(0)
+        var failCapOnce = true
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = { val _ = dismissCount.incrementAndGet() },
+                    onSaved = { val _ = savedCount.incrementAndGet() },
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = {},
+                    requestUploadQuoteAction = { testUploadQuote(10) },
+                    uploadTextureAction = { _, _ ->
+                        val _ = uploadCount.incrementAndGet()
+                        UploadedAssetResult(assetId = lowerAssetId, inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
+                    },
+                    saveWearableAsCopyAction = { _, newName, _ ->
+                        if (failCapOnce) {
+                            failCapOnce = false
+                            setAppearanceSyncState(
+                                app.host.session,
+                                AppearanceSyncState.Failed(
+                                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                                        isCopy = true,
+                                        detail = "Maximum 60 worn wearables reached",
+                                    ),
+                                    retryable = false,
+                                    persisted = true,
+                                ),
+                            )
+                            throw IllegalStateException("Maximum 60 worn wearables reached")
+                        }
+                        WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), newName)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, uploadCount.get())
+        assertEquals("Cap overflow must not invoke onSaved", 0, savedCount.get())
+        assertEquals("Cap overflow must not dismiss sheet", 0, dismissCount.get())
+        composeRule.onNodeWithTag("alpha_body_map_error")
+            .assertIsDisplayed()
+            .assertTextContains("60", substring = true)
+
+        // Retry after freeing a slot: cached channel is reused with L$0 fee and 0 extra uploads.
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_cost", useUnmergedTree = true)
+            .assertTextContains("L$0", substring = true)
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Retry after cap overflow must not re-upload textures", 1, uploadCount.get())
+        assertEquals(1, savedCount.get())
+        assertEquals(1, dismissCount.get())
+    }
+
+    @Test
+    fun nonThrowingAppearanceSyncFailureBlocksOnSavedDismissalAndClearsPreviewWhenPersisted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val wornAlphaItemId = UUID.fromString("aaaa9002-0000-4000-8000-000000000001")
+        val wornAlphaAssetId = UUID.fromString("bbbb9002-0000-4000-8000-000000000001")
+        configureConnectedSessionWithModifiableAlpha(app.host.session, wornAlphaItemId, wornAlphaAssetId, "Body Alpha")
+
+        // Seed stale sync failure beforehand to verify clearAppearanceSyncStatus runs before save.
+        setAppearanceSyncState(
+            app.host.session,
+            AppearanceSyncState.Failed(AppearanceSyncFailureReason.ShapeSyncFailed("Stale sync error")),
+        )
+
+        val savedCount = AtomicInteger(0)
+        val dismissCount = AtomicInteger(0)
+        val clearPreviewCount = AtomicInteger(0)
+        var syncStateBeforeSave: AppearanceSyncState? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AlphaBodyMapSheet(
+                    host = app.host,
+                    onDismiss = { val _ = dismissCount.incrementAndGet() },
+                    onSaved = { val _ = savedCount.incrementAndGet() },
+                    previewDispatcher = Dispatchers.Unconfined,
+                    onPushAlphaPreviewMasks = {},
+                    onClearAlphaPreviewMasks = { val _ = clearPreviewCount.incrementAndGet() },
+                    requestUploadQuoteAction = { testUploadQuote(10) },
+                    uploadTextureAction = { _, _ ->
+                        UploadedAssetResult(assetId = UUID.randomUUID(), inventoryItemId = UUID.randomUUID(), folderId = UUID(0L, 0L))
+                    },
+                    saveWearableAsCopyAction = { _, newName, _ ->
+                        syncStateBeforeSave = app.host.session.appearanceSyncState.value
+                        setAppearanceSyncState(
+                            app.host.session,
+                            AppearanceSyncState.Failed(
+                                failureReason = AppearanceSyncFailureReason.GridBakeRequestFailed("Bake timed out"),
+                                retryable = true,
+                                persisted = true,
+                            ),
+                        )
+                        WornWearable(WearableType.ALPHA, UUID.randomUUID(), UUID.randomUUID(), newName)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+        composeRule.waitForIdle()
+        val clearsBeforeSave = clearPreviewCount.get()
+
+        composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Stale sync status must be cleared before saveWearableAsCopyAction runs",
+            AppearanceSyncState.Idle,
+            syncStateBeforeSave,
+        )
+        assertEquals("Non-throwing sync failure must not invoke onSaved", 0, savedCount.get())
+        assertEquals("Non-throwing sync failure must not dismiss sheet", 0, dismissCount.get())
+        assertTrue(
+            "Post-equip persisted bake failure must clear ephemeral alpha preview masks",
+            clearPreviewCount.get() > clearsBeforeSave,
+        )
+        composeRule.onNodeWithTag("alpha_body_map_error")
+            .assertIsDisplayed()
+            .assertTextContains("Bake timed out", substring = true)
     }
 }

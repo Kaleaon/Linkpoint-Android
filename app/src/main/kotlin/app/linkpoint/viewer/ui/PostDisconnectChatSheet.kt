@@ -39,6 +39,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -289,27 +290,43 @@ internal fun PostDisconnectChatSheet(
                 }
             }
 
+            val displayPrivacyPolicy = LocalDisplayPrivacyPolicy.current
+            val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
             val digestEnabled by host.chatAiDigestEnabled.collectAsStateWithLifecycle()
             val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
             val isThreadOptedOut = activeThreadKey in optedOutThreads
             val digestStates by host.chatIntelligenceController.digestStates.collectAsStateWithLifecycle()
-            val retainedDigestMessages = remember(displayedMessages) {
+            val retainedDigestMessages = remember(displayedMessages, displayPrivacyPolicy, hiddenLocationLabel) {
                 displayedMessages.map { msg ->
                     app.linkpoint.core.chat.ChatDigestMessage(
                         id = msg.id,
-                        senderName = msg.senderHeader,
-                        text = msg.bodyText,
+                        senderName = PrivacyShieldPolicy.redactName(
+                            rawName = msg.senderHeader,
+                            hideNames = displayPrivacyPolicy.hideNames,
+                            fallback = null,
+                        ).orEmpty(),
+                        text = PrivacyShieldPolicy.redactSlurlsInText(
+                            rawText = msg.bodyText,
+                            hideLocation = displayPrivacyPolicy.hideLocation,
+                            hiddenLocationLabel = hiddenLocationLabel,
+                        ),
                         timestampMs = msg.timestampMs,
                         isOutgoing = msg.outgoing,
                         isSystem = msg.isSystem,
+                        senderId = msg.senderId,
                     )
                 }
             }
-            LaunchedEffect(activeThreadKey, retainedDigestMessages, digestEnabled, isThreadOptedOut) {
+            val safeActiveThreadTitle = PrivacyShieldPolicy.redactName(
+                rawName = activeThreadTitle,
+                hideNames = displayPrivacyPolicy.hideNames,
+                fallback = null,
+            ).orEmpty()
+            LaunchedEffect(activeThreadKey, retainedDigestMessages, digestEnabled, isThreadOptedOut, displayPrivacyPolicy) {
                 if (digestEnabled && !isThreadOptedOut && retainedDigestMessages.size >= ChatIntelligenceController.DEFAULT_RETAINED_THREAD_MIN_MESSAGES) {
                     host.chatIntelligenceController.summarizeRetainedThread(
                         threadKey = activeThreadKey,
-                        threadTitle = activeThreadTitle,
+                        threadTitle = safeActiveThreadTitle,
                         messages = retainedDigestMessages,
                     )
                 }

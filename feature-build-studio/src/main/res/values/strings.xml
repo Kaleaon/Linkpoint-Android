@@ -255,6 +255,10 @@
     <string name="world_build_floorplan_auto_partition">Auto-Split Large Floorplan into Multiple Linksets</string>
     <string name="world_build_floorplan_budget_summary">Prims: %1$d · Land Impact: ~%2$d · Linksets: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D floorplan drawing canvas</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">%1$s tool, %2$d wall, grid %3$sm</item>
+        <item quantity="other">%1$s tool, %2$d walls, grid %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Include Ceiling Slab</string>
     <string name="world_build_floorplan_clear">Clear</string>
     <string name="world_build_floorplan_dimensions_summary">Footprint: %1$sm × %2$sm · Max span: %3$sm (limit %4$dm)</string>
@@ -301,7 +305,13 @@
     <string name="world_build_floorplan_tool_window">Window</string>
     <string name="world_build_floorplan_undo">Undo</string>
     <string name="world_build_floorplan_wall_height">Height %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Decrease wall height</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Increase wall height</string>
     <string name="world_build_floorplan_wall_thickness">Thick %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Decrease wall thickness</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Increase wall thickness</string>
+    <string name="world_build_floorplan_zoom_in_cd">Zoom in floorplan</string>
+    <string name="world_build_floorplan_zoom_out_cd">Zoom out floorplan</string>
     <string name="world_build_foliage_grass">Grass</string>
     <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
     <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
@@ -576,6 +586,7 @@
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">By Surrounding</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Max Distance</string>
     <string name="world_build_studio_filter_movable_chip">Movable</string>
     <string name="world_build_studio_filter_my_objects_chip">My Objects</string>
@@ -744,6 +755,10 @@
     <string name="world_build_studio_particles_burst_rate">Burst Rate</string>
     <string name="world_build_studio_particles_clear_texture">Clear</string>
     <string name="world_build_studio_particles_copy_lsl">Copy LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Script failed to compile on the simulator.</string>
+    <string name="world_build_studio_particles_deploy_failed">Failed to deploy particle script.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script created, but prim contents did not refresh in time.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Selected prim is no longer available.</string>
     <string name="world_build_studio_particles_deploy_script">Deploy Script to Prim</string>
     <string name="world_build_studio_particles_deploy_success">Particle script deployed to prim.</string>
     <string name="world_build_studio_particles_deploying">Deploying…</string>
@@ -959,6 +974,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cylinder</string>
     <string name="world_build_studio_sculpt_stitching_plane">Plane</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Sphere</string>
+    <string name="world_build_studio_select_by_surrounding_label">Select By Surrounding</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Only box-select objects fully inside the drag rectangle</string>
     <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
     <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
     <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
@@ -1069,6 +1086,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Material Swatches</string>
     <string name="world_build_studio_swatch_unpin_cd">Unpin swatch</string>
+    <string name="world_build_studio_sync_materials">Synchronize materials</string>
+    <string name="world_build_studio_sync_materials_summary">Lock Diffuse, Normal, and Specular UVs</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sync with Diffuse UV</string>
     <string name="world_build_studio_tab_align">Align</string>
     <string name="world_build_studio_tab_array">Array</string>
