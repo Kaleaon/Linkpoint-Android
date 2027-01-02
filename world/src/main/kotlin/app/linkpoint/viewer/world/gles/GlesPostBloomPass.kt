@@ -171,12 +171,10 @@ class GlesPostBloomPass(
             refractFboAllocated ||
             godRaysFboAllocated
     val isGodRaysFboUnsupported: Boolean get() = godRaysFboUnsupported
-    val isGodRaysFboReady: Boolean get() = isEs3 && godRaysFboAllocated && godRaysFbo != 0 && godRaysTex != 0
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
     val isHdrSsrTargetActive: Boolean get() = activeSsrTarget.isHdrFloat
     val isSceneDepthTexAllocated: Boolean get() = depthTexAllocated && sceneDepthTex != 0
     val isMaterialMaskReady: Boolean get() = isEs3 && materialMaskAllocated && sceneMaterialTex != 0
-    val isMaterialMaskActive: Boolean get() = activeOffscreen && isMaterialMaskReady
     val isDepthTexReady: Boolean get() = isSceneDepthTexAllocated && dofFboA != 0 && dofFboB != 0
     val isSsaoReady: Boolean get() = isSceneDepthTexAllocated && ssaoFboA != 0 && ssaoFboB != 0 && ssaoTexA != 0 && ssaoTexB != 0
     val isSsrReady: Boolean get() = isSceneDepthTexAllocated && isMaterialMaskReady && ssrFbo != 0 && ssrTex != 0

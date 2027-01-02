@@ -361,28 +361,6 @@ class ChatIntelligenceController(
         }
     }
 
-    /**
-     * Synchronously computes up to 3 contextual smart-reply choices for notification `RemoteInput`
-     * actions without blocking the notification posting path.
-     */
-    fun buildNotificationSmartReplies(
-        threadKey: String,
-        recentMessages: List<ChatDigestMessage>,
-        isPeerMuted: Boolean = false,
-    ): List<SmartReplySuggestion> {
-        if (!smartReplyEnabledProvider() || isPeerMuted || threadKey in optedOutThreadsProvider()) {
-            return emptyList()
-        }
-        return SecondLifeSmartReplyRanker.rank(
-            recentMessages = recentMessages,
-            mlKitSuggestions = emptyList(),
-            selfDisplayName = selfDisplayNameProvider(),
-            maxSuggestions = ChatIntelligenceEngine.DEFAULT_MAX_SUGGESTIONS,
-            isPeerMuted = isPeerMuted,
-            isOptedOut = false,
-        )
-    }
-
     fun updateMaxTrackedThreads(newMaxTrackedThreads: Int) {
         require(newMaxTrackedThreads > 0) { "maxTrackedThreads must be positive" }
         val jobsToCancel = synchronized(stateLock) {

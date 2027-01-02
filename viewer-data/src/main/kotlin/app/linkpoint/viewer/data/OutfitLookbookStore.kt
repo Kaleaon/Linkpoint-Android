@@ -1079,15 +1079,56 @@ class OutfitLookbookStore(
     fun deleteOutfit(
         accountScope: String,
         folderId: UUID,
+    ): Set<UUID> = deleteOutfits(accountScope, setOf(folderId))
+
+    /**
+     * Deletes thumbnail files, sidecar files, appearance snapshots, cached metadata entries,
+     * and pinned favorite entries for all [folderIds] in a single batched persistence pass.
+     */
+    fun deleteOutfits(
+        accountScope: String,
+        folderIds: Collection<UUID>,
     ): Set<UUID> {
         val scope = sanitizeScope(accountScope)
-        val _ = deleteThumbnail(scope, folderId)
-        val _ = deleteAppearanceSnapshot(scope, folderId)
-        val existingMeta = prefs.loadCachedOutfitMetadata(scope)
-        if (existingMeta.any { it.folderId == folderId }) {
-            prefs.saveCachedOutfitMetadata(scope, existingMeta.filterNot { it.folderId == folderId })
+        val targetIds = if (folderIds is Set<UUID>) folderIds else folderIds.toSet()
+        if (targetIds.isEmpty()) {
+            return prefs.loadPinnedOutfitIds(scope)
         }
-        return removePinned(scope, folderId)
+        synchronized(lock) {
+            var accountDir: File? = null
+            var deletedAnyFile = false
+            for (folderId in targetIds) {
+                val sidecar = thumbnailAssetIdFile(scope, folderId)
+                if (sidecar.exists() && sidecar.delete()) {
+                    deletedAnyFile = true
+                    accountDir = sidecar.parentFile
+                }
+                val thumb = thumbnailFile(scope, folderId)
+                if (thumb.exists() && thumb.delete()) {
+                    deletedAnyFile = true
+                    accountDir = thumb.parentFile
+                }
+                val snapshot = appearanceSnapshotFile(scope, folderId)
+                if (snapshot.exists() && snapshot.delete()) {
+                    deletedAnyFile = true
+                    accountDir = snapshot.parentFile
+                }
+            }
+            if (deletedAnyFile) {
+                pruneEmptyAccountDirLocked(accountDir, protectedDir = null)
+            }
+        }
+        val existingMeta = prefs.loadCachedOutfitMetadata(scope)
+        val filteredMeta = existingMeta.filterNot { it.folderId in targetIds }
+        if (filteredMeta.size != existingMeta.size) {
+            prefs.saveCachedOutfitMetadata(scope, filteredMeta)
+        }
+        val currentPinned = prefs.loadPinnedOutfitIds(scope)
+        val updatedPinned = currentPinned - targetIds
+        if (updatedPinned.size != currentPinned.size) {
+            prefs.savePinnedOutfitIds(scope, updatedPinned)
+        }
+        return updatedPinned
     }
 
     /** Deletes all thumbnail files, pinned favorite keys, and cached metadata for [accountScope]. */

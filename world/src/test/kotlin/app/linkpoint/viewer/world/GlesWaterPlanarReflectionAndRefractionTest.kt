@@ -851,7 +851,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
                     assertTrue("${id.name} ES3 must define main()", mainIdx >= 0)
                     val baseTexIdx = es3Fs.indexOf("texture(uTex,", startIndex = mainIdx)
                     val normalTexIdx = es3Fs.indexOf("texture(uNormalMap,", startIndex = mainIdx)
-                    val cotangentIdx = es3Fs.indexOf("cotangentFrame(", startIndex = mainIdx)
+                    val tangentFrameIdx = es3Fs.indexOf("tangentFrame(", startIndex = mainIdx)
                     val emissiveTexIdx = es3Fs.indexOf("texture(uEmissiveMap,", startIndex = mainIdx)
                     val lastMrTexIdx = es3Fs.lastIndexOf("texture(uMetallicRoughnessMap,")
                     val occlusionTexIdx = es3Fs.lastIndexOf("texture(uOcclusionMap,")
@@ -860,11 +860,11 @@ class GlesWaterPlanarReflectionAndRefractionTest {
 
                     assertTrue("${id.name} ES3 water clip must occur after base texture() sample", baseTexIdx in 0 until waterClipIdx)
                     assertTrue("${id.name} ES3 water clip must occur after normal texture() sample", normalTexIdx in 0 until waterClipIdx)
-                    assertTrue("${id.name} ES3 water clip must occur after cotangentFrame()", cotangentIdx in 0 until waterClipIdx)
+                    assertTrue("${id.name} ES3 water clip must occur after tangentFrame()", tangentFrameIdx in 0 until waterClipIdx)
                     assertTrue("${id.name} ES3 water clip must occur after emissive texture() sample", emissiveTexIdx in 0 until waterClipIdx)
                     assertTrue("${id.name} ES3 water clip must occur after metallic-roughness texture() samples", lastMrTexIdx in (mainIdx + 1) until waterClipIdx)
                     assertTrue("${id.name} ES3 water clip must occur after occlusion texture() sample", occlusionTexIdx in (mainIdx + 1) until waterClipIdx)
-                    assertTrue("${id.name} ES3 alpha cutoff discard must occur after cotangentFrame()", alphaDiscardIdx > cotangentIdx)
+                    assertTrue("${id.name} ES3 alpha cutoff discard must occur after tangentFrame()", alphaDiscardIdx > tangentFrameIdx)
                     assertTrue("${id.name} ES3 water clip must occur before sampleShadowPcf()", shadowPcfIdx > waterClipIdx)
                 }
 

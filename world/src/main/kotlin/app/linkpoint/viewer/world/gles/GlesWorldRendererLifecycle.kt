@@ -218,6 +218,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.initGpuResources()
         }
     texCache.collectActiveTextureIds = ::collectActiveTextureIds
+    texCache.collectActiveTextureIdsInto = ::collectActiveTextureIdsInto
     texCache.onAssetTextureUploaded = pendingTextureIndex::recordUploadedTexture
     texCache.onBeforeDestroyTexture = { textureId, oldGlId, replacementGlId ->
         textureDestroyEpoch++
@@ -416,6 +417,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     parcelHighlightOverlayRenderer.resetAfterContextLoss()
     renderMetadataOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
+    textures?.collectActiveTextureIdsInto = null
     textures?.onBeforeDestroyTexture = null
     textures?.onAssetTextureUploaded = null
     legacyBumpCache.onBeforeDestroyTexture = null
@@ -631,6 +633,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         lastMonoRenderHeight = 0
         lastMonoLinearSceneOutput = false
         textures?.collectActiveTextureIds = null
+        textures?.collectActiveTextureIdsInto = null
         textures?.onBeforeDestroyTexture = null
         textures?.onAssetTextureUploaded = null
         legacyBumpCache.onBeforeDestroyTexture = null

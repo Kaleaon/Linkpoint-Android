@@ -86,8 +86,8 @@ class WaterInteractiveMaterialsTest {
                 src.contains("{ type : float,  name : uUnderwaterCausticsStrength, default : 0.0 }"),
             )
             assertTrue(
-                "$name: uUnderwaterCausticsTime declared with live sentinel default -1.0",
-                src.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0 }"),
+                "$name: uUnderwaterCausticsTime declared with live sentinel default -1.0 and precision : high",
+                src.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0, precision : high }"),
             )
             assertTrue(
                 "$name: uUnderwaterCausticsColor declared",
@@ -120,8 +120,8 @@ class WaterInteractiveMaterialsTest {
             paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsStrength, default : 0.0 }"),
         )
         assertTrue(
-            "pbr_water_fog_params declares uUnderwaterCausticsTime with live sentinel default -1.0",
-            paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0 }"),
+            "pbr_water_fog_params declares uUnderwaterCausticsTime with live sentinel default -1.0 and precision : high",
+            paramsSrc.contains("{ type : float,  name : uUnderwaterCausticsTime, default : -1.0, precision : high }"),
         )
         assertTrue(
             "pbr_water_fog_params declares uUnderwaterCausticsColor",

@@ -234,6 +234,7 @@ data class VoiceCaptionState(
      */
     fun formatTranscript(
         locale: Locale = LocaleFormatters.defaultLocale(),
+        resolveSpeakerLabel: (VoiceCaptionSegment) -> String = { it.speakerName },
         formatTimestamp: (Long) -> String = { timestampMs -> formatCaptionTimestamp(timestampMs, locale) },
     ): String {
         val all = buildList {
@@ -245,6 +246,7 @@ data class VoiceCaptionState(
         }
         return all.joinToString(separator = "\n") { seg ->
             val time = formatTimestamp(seg.timestampMs)
+            val speaker = resolveSpeakerLabel(seg)
             val translated = seg.translatedText?.takeIf { it.isNotBlank() }
             if (translated != null) {
                 val src = seg.sourceLanguage?.takeIf { it.isNotBlank() }
@@ -254,9 +256,9 @@ data class VoiceCaptionState(
                 } else {
                     ""
                 }
-                "[$time] ${seg.speakerName}$langPair: $translated (${seg.text})"
+                "[$time] $speaker$langPair: $translated (${seg.text})"
             } else {
-                "[$time] ${seg.speakerName}: ${seg.text}"
+                "[$time] $speaker: ${seg.text}"
             }
         }
     }
@@ -1437,7 +1439,9 @@ class VoiceLiveCaptionController(
         val heldId = lastActiveSpeakerId
         val heldName = lastActiveSpeakerName
         if (heldId != null && heldName != null && (now - lastSpeakerSeenAtMs) <= speakerHoldWindowMs) {
-            return heldId to heldName
+            val resolvedHeldName = resolveDisplayName(heldId)
+            lastActiveSpeakerName = resolvedHeldName
+            return heldId to resolvedHeldName
         }
         return null to unknownSpeakerLabel
     }

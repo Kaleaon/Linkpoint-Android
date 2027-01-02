@@ -1295,6 +1295,14 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
         ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
+        else -> resolveGraphicsAndVoiceStringRes(key)
+    }
+
+    @StringRes
+    private fun resolveGraphicsAndVoiceStringRes(key: ViewerHostStringKey): Int = when (key) {
+        ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_EDITOR -> R.string.shell_subview_gestures_editor
+        ViewerHostStringKey.SHELL_SUBVIEW_GESTURES_LIST -> R.string.shell_subview_gestures_list
+        ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED -> R.string.social_voice_captions_speaker_redacted
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW -> R.string.enum_graphics_preset_low
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SHORT_LABEL -> R.string.enum_graphics_preset_low_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_LOW_SUMMARY -> R.string.enum_graphics_preset_low_summary
@@ -1316,6 +1324,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA -> R.string.enum_graphics_preset_ultra
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SHORT_LABEL -> R.string.enum_graphics_preset_ultra_short_label
         ViewerHostStringKey.ENUM_GRAPHICS_PRESET_ULTRA_SUMMARY -> R.string.enum_graphics_preset_ultra_summary
+        else -> error("Unhandled ViewerHostStringKey: $key")
     }
 
     @PluralsRes

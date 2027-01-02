@@ -488,7 +488,7 @@ fun ObjectBuySheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(cs.surfaceContainerLow, MaterialTheme.shapes.small)
+                    .background(cs.surfaceContainerLow, LocalLinkpointLook.current.tileShape)
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("object_buy_daily_spend_summary"),
                 horizontalArrangement = Arrangement.SpaceBetween,

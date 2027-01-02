@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
@@ -143,9 +144,9 @@ class All21ShellsRailChromeBudgetContractTest(
                 val safeScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
                 val cappedScale = safeScale.coerceAtMost(LCARS_ELBOW_LABEL_MAX_FONT_SCALE)
                 val expectedBadgeHeight = maxOf(
-                    LCARS_RAIL_MERGED_BADGE_HEIGHT,
-                    ceil(LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP * cappedScale).dp +
-                        (LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING * 2),
+                    LcarsChromeTokens.Default.railMergedBadgeHeight,
+                    ceil(LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_SP * cappedScale).dp +
+                        (LcarsChromeTokens.Default.railMergedBadgeVerticalPadding * 2),
                 )
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
