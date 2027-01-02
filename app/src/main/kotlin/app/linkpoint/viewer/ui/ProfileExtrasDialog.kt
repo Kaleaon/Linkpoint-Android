@@ -800,7 +800,7 @@ private fun ProfileExtrasBodyWithQuickActions(
     bodyContent: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     val adaptiveTwoColumn = LocalAdaptiveDialogSpec.current.twoColumn
     val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
