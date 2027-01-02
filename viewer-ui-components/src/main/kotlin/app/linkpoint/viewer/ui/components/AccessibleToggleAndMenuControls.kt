@@ -774,12 +774,6 @@ fun ThemedDropdownSelector(
     )
     val tonalExpanded = expanded && look.look.card == CardStyle.TONAL && !look.highContrast
     val containerColor = if (tonalExpanded) cs.secondaryContainer else look.inputContainer
-    val primaryTextColor = when {
-        !enabled -> cs.onSurfaceVariant
-        tonalExpanded -> cs.onSecondaryContainer
-        else -> look.inputTextColor
-    }
-    val secondaryTextColor = if (tonalExpanded) cs.onSecondaryContainer else cs.onSurfaceVariant
     Box(modifier = Modifier.fillMaxWidth()) {
         ThemedClickableSurface(
             onClick = { onExpandedChange(!expanded) },
@@ -804,6 +798,14 @@ fun ThemedDropdownSelector(
                     ),
                 ),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
+            val surfaceLook = LocalLinkpointLook.current
+            val primaryTextColor = when {
+                !enabled -> surfaceCs.onSurfaceVariant
+                tonalExpanded -> surfaceCs.onSecondaryContainer
+                else -> surfaceLook.inputTextColor
+            }
+            val secondaryTextColor = if (tonalExpanded) surfaceCs.onSecondaryContainer else surfaceCs.onSurfaceVariant
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

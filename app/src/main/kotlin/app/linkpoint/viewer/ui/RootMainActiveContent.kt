@@ -185,8 +185,38 @@ internal fun RootMainActiveContent(
                     ScreenSubViewRegistry.hasLiveShellConsumer(it) &&
                     (!suppressTopSubViewBar || dockBottomSubViewBar || LocalLcarsRailHostedSubViewKey.current == it)
             }
-            if (!isZen && !suppressTopSubViewBar) {
-                SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
+            val topSubViewBarChrome: (@Composable () -> Unit)? = if (
+                !isZen &&
+                !suppressTopSubViewBar &&
+                shellSubViewKey != null &&
+                ScreenSubViewRegistry.hasLiveShellConsumer(shellSubViewKey)
+            ) {
+                {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = shellSubViewKey,
+                        bookMaxWidthDp = subViewBookMaxWidthDp,
+                    )
+                }
+            } else {
+                null
+            }
+            val bottomSubViewBarChrome: (@Composable () -> Unit)? = if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
+                {
+                    Box(
+                        modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                            .fillMaxWidth()
+                            .testTag("shell_pipboy_bottom_subview_bar"),
+                    ) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = shellSubViewKey,
+                            bookMaxWidthDp = subViewBookMaxWidthDp,
+                        )
+                    }
+                }
+            } else {
+                null
             }
             var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
             CompositionLocalProvider(LocalShellHostedSubViewKey provides hostedSubViewKey) {
@@ -474,21 +504,24 @@ internal fun RootMainActiveContent(
                                 hasExplicitPaneMode = explicitSidePaneModeDestination == effectiveSplitDestination,
                                 activeMoreSubscreen = shellActiveMoreState.value,
                                 activePeopleHubTab = shellActivePeopleHubTab,
+                                primaryTopChrome = topSubViewBarChrome,
+                                primaryBottomChrome = bottomSubViewBarChrome,
                                 primaryContent = destinationBody,
                             )
                         } else {
-                            destinationBody()
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                topSubViewBarChrome?.invoke()
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                ) {
+                                    destinationBody()
+                                }
+                                bottomSubViewBarChrome?.invoke()
+                            }
                         }
                     }
-                }
-            }
-            if (!isZen && dockBottomSubViewBar && !shellImeVisible) {
-                Box(
-                    modifier = (subViewBookMaxWidthDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
-                        .fillMaxWidth()
-                        .testTag("shell_pipboy_bottom_subview_bar"),
-                ) {
-                    SubViewBarHost(host = host, screenKey = shellSubViewKey, bookMaxWidthDp = subViewBookMaxWidthDp)
                 }
             }
             val safeHomeDestination = resolveHomeDestination(

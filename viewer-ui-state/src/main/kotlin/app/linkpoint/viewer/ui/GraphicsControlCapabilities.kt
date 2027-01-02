@@ -88,6 +88,7 @@ enum class DynamicResolutionSummaryKey {
 }
 
 enum class GlowBloomSummaryKey {
+    UNSUPPORTED_ES2,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     THERMAL_PRE_THROTTLE,
@@ -109,6 +110,7 @@ enum class AdaptiveExposureSummaryKey {
 }
 
 enum class BloomStrengthSummaryKey {
+    UNSUPPORTED_ES2,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
     THERMAL_PRE_THROTTLE,
@@ -834,6 +836,7 @@ data class GraphicsControlCapabilities(
     fun effectiveGlowBloomChecked(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
 
     fun glowBloomSummaryKey(rawGlowOn: Boolean): GlowBloomSummaryKey = when {
+        backend.isGles2Only -> GlowBloomSummaryKey.UNSUPPORTED_ES2
         batterySaverEnabled -> GlowBloomSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> GlowBloomSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> GlowBloomSummaryKey.CONSTRAINED_TIER
@@ -863,6 +866,7 @@ data class GraphicsControlCapabilities(
     fun effectiveBloomLensFlareChecked(rawGlowOn: Boolean, rawLensFlare: Boolean): Boolean = isFilamentBloomOptionsEnabled(rawGlowOn) && rawLensFlare
 
     fun bloomStrengthSummaryKey(rawGlowOn: Boolean): BloomStrengthSummaryKey = when {
+        backend.isGles2Only -> BloomStrengthSummaryKey.UNSUPPORTED_ES2
         batterySaverEnabled -> BloomStrengthSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> BloomStrengthSummaryKey.THERMAL_THROTTLING
         tierPolicy.capOptionalPostFx -> BloomStrengthSummaryKey.CONSTRAINED_TIER
@@ -1253,6 +1257,12 @@ fun resolveGraphicsControlCapabilities(
 
     val filamentQualityEnabled = !backend.isGlesActive
     val postProcessingQualityEnabled = !backend.isGles2Only
+    val glowBloomEnabled = postProcessingQualityEnabled && optionalPostFxEnabled
+    val glowBloomBadgeKey = if (!postProcessingQualityEnabled) {
+        GraphicsCapabilityBadgeKey.ES_3_0_PLUS
+    } else {
+        optionalPostFxBadgeKey
+    }
     val filamentBloomOptionsBadgeKey = when {
         !postProcessingQualityEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
@@ -1437,9 +1447,9 @@ fun resolveGraphicsControlCapabilities(
         projectorsShadowSummaryKey = projectorsShadowSummaryKey,
         optionalPostFxEnabled = optionalPostFxEnabled,
         optionalPostFxBadgeKey = optionalPostFxBadgeKey,
-        glowBloomEnabled = optionalPostFxEnabled,
-        glowBloomBadgeKey = optionalPostFxBadgeKey,
-        bloomStrengthBadgeKey = optionalPostFxBadgeKey,
+        glowBloomEnabled = glowBloomEnabled,
+        glowBloomBadgeKey = glowBloomBadgeKey,
+        bloomStrengthBadgeKey = glowBloomBadgeKey,
         filamentBloomOptionsBadgeKey = filamentBloomOptionsBadgeKey,
         godRaysEnabled = optionalPostFxEnabled,
         godRaysBadgeKey = optionalPostFxBadgeKey,

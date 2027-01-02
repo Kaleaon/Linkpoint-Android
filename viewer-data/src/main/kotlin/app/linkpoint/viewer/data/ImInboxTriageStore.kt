@@ -166,32 +166,6 @@ object ImInboxTriageCodec {
     private const val TAG_SNOOZE = "S"
     private const val TAG_BOOKMARK = "B"
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\")
-        .replace("|", "\\p")
-        .replace("\r", "")
-        .replace("\n", "\\n")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    'n' -> sb.append('\n')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     private fun parseNonZeroUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
         ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
 
@@ -213,8 +187,8 @@ object ImInboxTriageCodec {
             if (snooze.peerId.mostSignificantBits == 0L && snooze.peerId.leastSignificantBits == 0L) continue
             sb.append(TAG_SNOOZE).append('|')
                 .append(snooze.peerId).append('|')
-                .append(esc(snooze.peerName)).append('|')
-                .append(esc(snooze.preview)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(snooze.peerName)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(snooze.preview)).append('|')
                 .append(snooze.snoozeUntilMs).append('|')
                 .append(snooze.snoozedAtMs).append('|')
                 .append(snooze.deliveredAtMs)
@@ -224,15 +198,15 @@ object ImInboxTriageCodec {
             val bookmark = rawBookmark.sanitized()
             if (bookmark.bodyText.isEmpty()) continue
             sb.append(TAG_BOOKMARK).append('|')
-                .append(esc(bookmark.id)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(bookmark.id)).append('|')
                 .append(bookmark.peerId?.toString().orEmpty()).append('|')
-                .append(esc(bookmark.peerName)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(bookmark.peerName)).append('|')
                 .append(bookmark.senderId?.toString().orEmpty()).append('|')
-                .append(esc(bookmark.senderName)).append('|')
-                .append(esc(bookmark.bodyText)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(bookmark.senderName)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(bookmark.bodyText)).append('|')
                 .append(bookmark.timestampMs).append('|')
                 .append(bookmark.savedAtMs).append('|')
-                .append(esc(bookmark.slurl.orEmpty())).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(bookmark.slurl.orEmpty())).append('|')
                 .append(if (bookmark.isOutgoing) "1" else "0")
                 .append('\n')
         }
@@ -260,8 +234,8 @@ object ImInboxTriageCodec {
                 TAG_SNOOZE -> {
                     if (parts.size < 7) continue
                     val peerId = parseNonZeroUuid(parts[1]) ?: continue
-                    val peerName = unesc(parts[2]).trim()
-                    val preview = unesc(parts[3]).trim()
+                    val peerName = DelimitedTextCodec.unescapePipeMultiline(parts[2]).trim()
+                    val preview = DelimitedTextCodec.unescapePipeMultiline(parts[3]).trim()
                     val snoozeUntilMs = parts[4].trim().toLongOrNull() ?: continue
                     val snoozedAtMs = parts[5].trim().toLongOrNull() ?: 0L
                     val deliveredAtMs = parts[6].trim().toLongOrNull() ?: 0L
@@ -278,17 +252,17 @@ object ImInboxTriageCodec {
 
                 TAG_BOOKMARK -> {
                     if (parts.size < 11) continue
-                    val id = unesc(parts[1]).trim()
+                    val id = DelimitedTextCodec.unescapePipeMultiline(parts[1]).trim()
                     if (id.isEmpty() || !seenBookmarkIds.add(id)) continue
                     val peerId = parseNonZeroUuid(parts[2])
-                    val peerName = unesc(parts[3]).trim()
+                    val peerName = DelimitedTextCodec.unescapePipeMultiline(parts[3]).trim()
                     val senderId = parseNonZeroUuid(parts[4])
-                    val senderName = unesc(parts[5]).trim()
-                    val bodyText = unesc(parts[6]).trim()
+                    val senderName = DelimitedTextCodec.unescapePipeMultiline(parts[5]).trim()
+                    val bodyText = DelimitedTextCodec.unescapePipeMultiline(parts[6]).trim()
                     if (bodyText.isEmpty()) continue
                     val timestampMs = parts[7].trim().toLongOrNull() ?: 0L
                     val savedAtMs = parts[8].trim().toLongOrNull() ?: timestampMs
-                    val slurl = unesc(parts[9]).trim().takeIf { it.isNotEmpty() }
+                    val slurl = DelimitedTextCodec.unescapePipeMultiline(parts[9]).trim().takeIf { it.isNotEmpty() }
                     val isOutgoing = parts[10].trim() == "1"
                     bookmarks += ImMessageBookmark(
                         id = id,

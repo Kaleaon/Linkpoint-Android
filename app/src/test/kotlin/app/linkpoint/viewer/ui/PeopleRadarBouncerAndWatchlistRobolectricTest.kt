@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -9,12 +12,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.SafetyWatchlistTier
+import app.linkpoint.viewer.BouncerBatchAction
+import app.linkpoint.viewer.BouncerBatchTarget
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.removeSafetyWatchlistEntry
 import app.linkpoint.viewer.safetyWatchlist
@@ -24,12 +31,14 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.upsertSafetyWatchlistEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class PeopleRadarBouncerAndWatchlistRobolectricTest {
@@ -197,5 +206,77 @@ class PeopleRadarBouncerAndWatchlistRobolectricTest {
             host.setRlvaEnabled(false)
             val _ = host.removeSafetyWatchlistEntry(targetId)
         }
+    }
+
+    @Test
+    fun bouncerConfirmSheetShowsErrorTextAndSemanticsForInvalidBanHours() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedError = app.getString(
+            FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_hours_invalid,
+        )
+        val targetId = UUID.fromString("ffffffff-6666-6666-6666-666666666666")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                BouncerBatchConfirmSheet(
+                    pending = PendingBouncerBatchAction(
+                        action = BouncerBatchAction.PARCEL_BAN,
+                        targets = listOf(
+                            BouncerBatchTarget(
+                                avatarId = targetId,
+                                displayName = "Vex Disruptor",
+                            ),
+                        ),
+                    ),
+                    isConnected = true,
+                    canModerateParcelAvatars = true,
+                    canModerateLand = true,
+                    canManageEstate = false,
+                    hideNames = false,
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            }
+        }
+
+        val hoursInput = composeRule.onNodeWithTag("radar_bouncer_ban_hours_input")
+        val confirmButton = composeRule.onNodeWithTag("radar_bouncer_confirm_btn")
+
+        assertNull(hoursInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        composeRule.onNodeWithText(expectedError).assertDoesNotExist()
+        confirmButton.assertIsEnabled()
+
+        hoursInput.performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedError).assertIsDisplayed()
+        assertEquals(
+            expectedError,
+            hoursInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
+        )
+        confirmButton.assertIsNotEnabled()
+
+        hoursInput.performTextReplacement("0")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedError).assertIsDisplayed()
+        assertEquals(
+            expectedError,
+            hoursInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
+        )
+        confirmButton.assertIsNotEnabled()
+
+        hoursInput.performTextReplacement("9999")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedError).assertIsDisplayed()
+        assertEquals(
+            expectedError,
+            hoursInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error),
+        )
+        confirmButton.assertIsNotEnabled()
+
+        hoursInput.performTextReplacement("24")
+        composeRule.waitForIdle()
+        assertNull(hoursInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error))
+        composeRule.onNodeWithText(expectedError).assertDoesNotExist()
+        confirmButton.assertIsEnabled()
     }
 }
