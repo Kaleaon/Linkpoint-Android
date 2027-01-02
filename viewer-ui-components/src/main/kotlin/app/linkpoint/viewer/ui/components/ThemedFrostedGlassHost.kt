@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -250,5 +251,27 @@ fun ThemedFrostedGlassHost(
         ) {
             content()
         }
+    }
+}
+
+/**
+ * Resets inherited frosted and Aero gloss backdrop host locals at standalone window or preview
+ * boundaries (modals, dialogs, sheets, popups, and live theme previews) so nested
+ * [ThemedFrostedGlassHost] and [ThemedSurface] containers can activate their own standalone
+ * surface treatments instead of inheriting an outer panel's backdrop state.
+ *
+ * Intentionally leaves [LocalGlassEffectsEnabled], [LocalLinkpointLook], and
+ * [LocalLinkpointLayout] unchanged.
+ */
+@Composable
+fun ProvideStandaloneModalSurfaceScope(
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalFrostedBackdropHost provides false,
+        LocalAeroGlossHost provides false,
+        LocalFrostedCompositeEnvelope provides emptyList(),
+    ) {
+        content()
     }
 }

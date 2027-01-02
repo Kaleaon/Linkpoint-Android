@@ -7860,7 +7860,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             find_frosted_host_reset_missing_aero_gloss_reset_violations,
         )
 
-        missing_src = """
+        missing_aero_src = """
             @Composable
             fun Example() {
                 CompositionLocalProvider(
@@ -7872,13 +7872,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             }
         """
         violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
-            missing_src,
+            missing_aero_src,
             "viewer-ui-components/src/main/kotlin/Example.kt",
         )
         self.assertEqual(len(violations), 1)
         self.assertIn("LocalAeroGlossHost provides false", violations[0])
 
-        parity_src = """
+        missing_envelope_src = """
             @Composable
             fun Example() {
                 CompositionLocalProvider(
@@ -7889,22 +7889,140 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 }
             }
         """
+        envelope_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            missing_envelope_src,
+            "viewer-ui-components/src/main/kotlin/Example.kt",
+        )
+        self.assertEqual(len(envelope_violations), 1)
+        self.assertIn("LocalFrostedCompositeEnvelope provides emptyList()", envelope_violations[0])
+
+        full_parity_src = """
+            @Composable
+            fun Example() {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides false,
+                    LocalAeroGlossHost provides false,
+                    LocalFrostedCompositeEnvelope provides emptyList(),
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
         self.assertEqual(
             find_frosted_host_reset_missing_aero_gloss_reset_violations(
-                parity_src,
+                full_parity_src,
                 "viewer-ui-components/src/main/kotlin/Example.kt",
+            ),
+            [],
+        )
+
+        modal_missing_reset_src = """
+            @Composable
+            fun ModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        modal_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            modal_missing_reset_src,
+            "viewer-ui-components/src/main/kotlin/ModalExample.kt",
+        )
+        self.assertEqual(len(modal_violations), 1)
+        self.assertIn("ProvideStandaloneModalSurfaceScope", modal_violations[0])
+
+        spread_modal_missing_reset_src = """
+            @Composable
+            fun SpreadModalExample() {
+                val providedLocals = listOfNotNull(
+                    LocalInsideModalWindow provides true,
+                ).toTypedArray()
+                CompositionLocalProvider(*providedLocals) {
+                    Text("Hello")
+                }
+            }
+        """
+        spread_modal_violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            spread_modal_missing_reset_src,
+            "viewer-ui-components/src/main/kotlin/SpreadModalExample.kt",
+        )
+        self.assertEqual(len(spread_modal_violations), 1)
+        self.assertIn("ProvideStandaloneModalSurfaceScope", spread_modal_violations[0])
+
+        modal_with_scope_src = """
+            @Composable
+            fun CompliantModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                ) {
+                    ProvideStandaloneModalSurfaceScope {
+                        Text("Hello")
+                    }
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                modal_with_scope_src,
+                "viewer-ui-components/src/main/kotlin/CompliantModalExample.kt",
+            ),
+            [],
+        )
+
+        spread_modal_with_scope_src = """
+            @Composable
+            fun CompliantSpreadModalExample() {
+                val providedLocals = listOfNotNull(
+                    LocalInsideModalWindow provides true,
+                ).toTypedArray()
+                CompositionLocalProvider(*providedLocals) {
+                    ProvideStandaloneModalSurfaceScope {
+                        Text("Hello")
+                    }
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                spread_modal_with_scope_src,
+                "viewer-ui-components/src/main/kotlin/CompliantSpreadModalExample.kt",
+            ),
+            [],
+        )
+
+        modal_with_explicit_resets_src = """
+            @Composable
+            fun ExplicitModalExample() {
+                CompositionLocalProvider(
+                    LocalInsideModalWindow provides true,
+                    LocalFrostedBackdropHost provides false,
+                    LocalAeroGlossHost provides false,
+                    LocalFrostedCompositeEnvelope provides emptyList(),
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                modal_with_explicit_resets_src,
+                "viewer-ui-components/src/main/kotlin/ExplicitModalExample.kt",
             ),
             [],
         )
 
         non_reset_and_comment_src = """
             // CompositionLocalProvider(LocalFrostedBackdropHost provides false)
+            // CompositionLocalProvider(LocalInsideModalWindow provides true)
             @Composable
             fun Example() {
                 CompositionLocalProvider(
                     LocalFrostedBackdropHost provides true,
                 ) {
                     Text("CompositionLocalProvider(LocalFrostedBackdropHost provides false)")
+                    Text("CompositionLocalProvider(LocalInsideModalWindow provides true)")
                 }
             }
         """
