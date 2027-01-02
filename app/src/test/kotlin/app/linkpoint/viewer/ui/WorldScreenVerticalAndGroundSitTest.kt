@@ -84,11 +84,11 @@ class WorldScreenVerticalAndGroundSitTest {
         )
         assertTrue(
             "Up/Jump context label must switch on useFlightLabels",
-            src.contains("if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump"),
+            src.contains("if (useFlightLabels) UiComponentsR.string.world_world_up else FeatureWorldToolsR.string.world_world_jump"),
         )
         assertTrue(
             "Down/Crouch context label must switch on useFlightLabels",
-            src.contains("if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch"),
+            src.contains("if (useFlightLabels) FeatureWorldToolsR.string.world_world_down else FeatureWorldToolsR.string.world_world_crouch"),
         )
         assertTrue("world_fly_up test tag must remain stable", src.contains("testTag = \"world_fly_up\""))
         assertTrue("world_fly_down test tag must remain stable", src.contains("testTag = \"world_fly_down\""))
