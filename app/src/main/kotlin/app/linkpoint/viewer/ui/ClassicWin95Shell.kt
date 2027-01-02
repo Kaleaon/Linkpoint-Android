@@ -344,9 +344,7 @@ internal fun Win95ClassicShell(
                         containerModifier = Modifier.retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED),
                         modifier = Modifier.testTag("shell_win95_taskbar"),
                     ) {
-                        val taskbarItems =
-                            (if (state.isWide) state.navLayout.wideItems else state.navLayout.compactItems)
-                                .filterNot { it == NavDestination.MORE }
+                        val taskbarItems = resolveWin95PrimaryDestinations(state)
                         val selectedTaskbarItem =
                             if (state.isWide) {
                                 state.navLayout.wideSelectionFor(state.selectedDestination)
@@ -542,7 +540,7 @@ internal fun Win95ClassicShell(
     }
 }
 
-private enum class Win95MenuSection(
+internal enum class Win95MenuSection(
     val testTagKey: String,
     @param:androidx.annotation.StringRes val labelRes: Int,
 ) {
@@ -550,6 +548,32 @@ private enum class Win95MenuSection(
     VIEW("view", R.string.shell_classic_menu_view),
     WORLD("world", R.string.shell_classic_menu_world),
     HELP("help", R.string.shell_classic_menu_help),
+}
+
+/**
+ * Partitions each [NavDestination] into its canonical [Win95MenuSection] dropdown:
+ * communication, inventory, avatar, and account destinations under [Win95MenuSection.VIEW],
+ * spatial and social destinations under [Win95MenuSection.WORLD], and [NavDestination.MORE]
+ * under [Win95MenuSection.HELP].
+ */
+internal fun resolveWin95MenuSectionForDestination(destination: NavDestination): Win95MenuSection = when (destination) {
+    NavDestination.CHAT,
+    NavDestination.INVENTORY,
+    NavDestination.OUTFITS,
+    NavDestination.TRANSACTIONS,
+    NavDestination.MUTE_LIST,
+    -> Win95MenuSection.VIEW
+
+    NavDestination.WORLD,
+    NavDestination.MAP,
+    NavDestination.RADAR,
+    NavDestination.FRIENDS,
+    NavDestination.GROUPS,
+    NavDestination.OBJECTS,
+    NavDestination.PARCEL,
+    -> Win95MenuSection.WORLD
+
+    NavDestination.MORE -> Win95MenuSection.HELP
 }
 
 @Composable
@@ -560,6 +584,15 @@ private fun Win95MenuBarStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     var openMenu by remember { mutableStateOf<Win95MenuSection?>(null) }
+    val primaryDestinations = remember(state.isWide, state.navLayout) {
+        resolveWin95PrimaryDestinations(state)
+    }
+    val viewDestinations = remember(primaryDestinations) {
+        primaryDestinations.filter { resolveWin95MenuSectionForDestination(it) == Win95MenuSection.VIEW }
+    }
+    val worldDestinations = remember(primaryDestinations) {
+        primaryDestinations.filter { resolveWin95MenuSectionForDestination(it) == Win95MenuSection.WORLD }
+    }
 
     Row(
         modifier = modifier
@@ -643,75 +676,35 @@ private fun Win95MenuBarStrip(
                                 },
                                 modifier = Modifier.testTag("win95_menu_item_appearance"),
                             )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_chat)) },
-                                selected = state.isDestinationActive(NavDestination.CHAT),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.CHAT)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_chat"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_inventory)) },
-                                selected = state.isDestinationActive(NavDestination.INVENTORY),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.INVENTORY)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_inventory"),
-                            )
+                            viewDestinations.forEach { dest ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(localizedTabLabel(dest, useRailLabel = true)) },
+                                    selected = state.isDestinationActive(dest),
+                                    // ui-audio-quiet: destination switch audio is dispatched centrally on route change
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        openMenu = null
+                                        state.onSelectDestination(dest)
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_${dest.testTagKey}"),
+                                )
+                            }
                         }
 
                         Win95MenuSection.WORLD -> {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_world_rail)) },
-                                selected = state.isDestinationActive(NavDestination.WORLD),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.WORLD)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_world"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_map)) },
-                                selected = state.isDestinationActive(NavDestination.MAP),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.MAP)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_map"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_radar)) },
-                                selected = state.isDestinationActive(NavDestination.RADAR),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.RADAR)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_radar"),
-                            )
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.tab_friends)) },
-                                selected = state.isDestinationActive(NavDestination.FRIENDS),
-                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                                playInteractionSound = false,
-                                onClick = {
-                                    openMenu = null
-                                    state.onSelectDestination(NavDestination.FRIENDS)
-                                },
-                                modifier = Modifier.testTag("win95_menu_item_friends"),
-                            )
+                            worldDestinations.forEach { dest ->
+                                ThemedDropdownMenuItem(
+                                    text = { Text(localizedTabLabel(dest, useRailLabel = true)) },
+                                    selected = state.isDestinationActive(dest),
+                                    // ui-audio-quiet: destination switch audio is dispatched centrally on route change
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        openMenu = null
+                                        state.onSelectDestination(dest)
+                                    },
+                                    modifier = Modifier.testTag("win95_menu_item_${dest.testTagKey}"),
+                                )
+                            }
                         }
 
                         Win95MenuSection.HELP -> {

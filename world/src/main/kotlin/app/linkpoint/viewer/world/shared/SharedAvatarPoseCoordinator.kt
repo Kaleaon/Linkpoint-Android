@@ -619,6 +619,7 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             ownAvatarId = ownAvatarId,
+            avatarOverrides = avatarOverrides,
         )
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         val animeshRoots = ArrayList<SimObject>()
@@ -801,6 +802,7 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             isolatedLocalId = isolatedLocalId,
             ownAvatarId = ownAvatarId,
+            avatarOverrides = avatarOverrides,
         )
         val avatarObjects = scene.avatars()
         resolveCrowdDemotedAvatars(

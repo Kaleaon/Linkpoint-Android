@@ -17,7 +17,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
 import app.linkpoint.core.scene.AltitudeRelation
 import app.linkpoint.core.scene.MiniMapAvatarPip
+import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapRelationshipKind
+import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -145,17 +147,72 @@ object MinimapAccessibility {
         formatWithWaypointActive: (String) -> String = { orientation ->
             "$orientation, waypoint active"
         },
+        crosshairCoords: Pair<Float, Float>? = null,
+        crosshairPinTitle: String? = null,
+        formatCrosshairWithLocation: (Int, Int) -> String = { x, y -> "crosshair $x, $y" },
+        crosshairLocationHiddenLabel: String = "crosshair location hidden",
+        formatCrosshairPin: (String) -> String = { title -> "pin $title" },
     ): String {
         val orientation = if (rotateWithCamera) cameraUpLabel else northUpLabel
-        val waypoint = activeWaypoint ?: return orientation
-        return if (rlvaCanShowLocation) {
+        val base = if (activeWaypoint == null) {
+            orientation
+        } else if (rlvaCanShowLocation) {
             val target =
-                waypoint.label?.takeIf { it.isNotBlank() }
-                    ?: "${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()}"
+                activeWaypoint.label?.takeIf { it.isNotBlank() }
+                    ?: "${activeWaypoint.x.roundToInt()}, ${activeWaypoint.y.roundToInt()}"
             formatWithWaypoint(orientation, target)
         } else {
             formatWithWaypointActive(orientation)
         }
+        val crosshair = crosshairCoords ?: return base
+        val crosshairClause = if (rlvaCanShowLocation) {
+            formatCrosshairWithLocation(crosshair.first.roundToInt(), crosshair.second.roundToInt())
+        } else {
+            crosshairLocationHiddenLabel
+        }
+        val pinClause = crosshairPinTitle?.takeIf { it.isNotBlank() }?.let(formatCrosshairPin)
+        return buildString {
+            append(base)
+            append(", ")
+            append(crosshairClause)
+            if (pinClause != null) {
+                append(", ")
+                append(pinClause)
+            }
+        }
+    }
+
+    fun resolveCrosshairPin(
+        pins: List<MiniMapSpatialPin>,
+        selfPos: Vec3,
+        panOffsetX: Float,
+        panOffsetY: Float,
+        canvasWidthPx: Float,
+        canvasHeightPx: Float,
+        spanMeters: Float,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        hitRadiusPx: Float,
+    ): MiniMapSpatialPin? {
+        if (pins.isEmpty() || canvasWidthPx <= 0f || canvasHeightPx <= 0f || hitRadiusPx <= 0f) return null
+        val (cx, cy) = MiniMapNavigation.viewportCenter(
+            selfPos = selfPos,
+            panOffsetX = panOffsetX,
+            panOffsetY = panOffsetY,
+        )
+        return MiniMapNavigation.hitTestPin(
+            pins = pins,
+            tapX = canvasWidthPx * 0.5f,
+            tapY = canvasHeightPx * 0.5f,
+            canvasWidth = canvasWidthPx,
+            canvasHeight = canvasHeightPx,
+            centerX = cx,
+            centerY = cy,
+            spanMeters = spanMeters,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+            hitRadiusPx = hitRadiusPx,
+        )
     }
 
     fun findNearestPip(pips: List<MiniMapAvatarPip>, selfPos: Vec3): MiniMapAvatarPip? = pips.minByOrNull { pip ->
@@ -169,6 +226,9 @@ object MinimapAccessibility {
         val formatInspectTarget: (String) -> String = { "Inspect $it" },
         val formatWalkTarget: (String) -> String = { "Walk to $it" },
         val formatTeleportTarget: (String) -> String = { "Teleport to $it" },
+        val inspectCrosshair: String = "Inspect parcel at crosshair",
+        val openPinFallback: String = "Open Pin",
+        val formatOpenPin: (String) -> String = { "Open pin $it" },
     ) {
         companion object {
             val DEFAULT = MinimapCanvasSemanticsLabels()
@@ -185,6 +245,9 @@ object MinimapAccessibility {
             formatInspectTarget = { target -> res.getString(FeatureSocialR.string.world_minimap_action_inspect_target, target) },
             formatWalkTarget = { target -> res.getString(FeatureSocialR.string.world_minimap_action_walk_target, target) },
             formatTeleportTarget = { target -> res.getString(FeatureSocialR.string.world_minimap_action_teleport_target, target) },
+            inspectCrosshair = stringResource(FeatureSocialR.string.world_minimap_action_inspect_crosshair),
+            openPinFallback = stringResource(FeatureSocialR.string.world_minimap_soft_key_open_pin),
+            formatOpenPin = { title -> res.getString(FeatureSocialR.string.world_minimap_action_open_pin, title) },
         )
     }
 
@@ -208,6 +271,9 @@ object MinimapAccessibility {
         onPanSouth: (() -> Unit)? = null,
         onPanEast: (() -> Unit)? = null,
         onPanWest: (() -> Unit)? = null,
+        crosshairPin: MiniMapSpatialPin? = null,
+        onSelectCrosshairPin: ((MiniMapSpatialPin) -> Unit)? = null,
+        onInspectCrosshair: (() -> Unit)? = null,
         performUiAudio: (UiInteractionSound) -> Unit = {},
     ): SemanticsPropertyReceiver.() -> Unit = {
         contentDescription = description
@@ -288,6 +354,25 @@ object MinimapAccessibility {
                     },
                 )
             }
+            if (crosshairPin != null && onSelectCrosshairPin != null) {
+                val pinLabel = crosshairPin.title.takeIf { it.isNotBlank() }
+                    ?.let(labels.formatOpenPin)
+                    ?: labels.openPinFallback
+                add(
+                    audioCustomAccessibilityAction(pinLabel, performUiAudio) {
+                        onSelectCrosshairPin(crosshairPin)
+                        true
+                    },
+                )
+            }
+            if (onInspectCrosshair != null) {
+                add(
+                    audioCustomAccessibilityAction(labels.inspectCrosshair, performUiAudio) {
+                        onInspectCrosshair()
+                        true
+                    },
+                )
+            }
         }
     }
 
@@ -301,6 +386,7 @@ object MinimapAccessibility {
         onPanSouth: (() -> Unit)? = null,
         onPanEast: (() -> Unit)? = null,
         onPanWest: (() -> Unit)? = null,
+        onInspect: (() -> Unit)? = null,
     ): Boolean {
         if (type != KeyEventType.KeyDown) return false
         return when (key) {
@@ -308,6 +394,11 @@ object MinimapAccessibility {
                 if (isShiftPressed) onTeleport() else onWalk()
                 true
             }
+
+            Key.Menu, Key.SoftLeft -> onInspect?.let {
+                it()
+                true
+            } ?: false
 
             Key.DirectionUp -> onPanNorth?.let {
                 it()

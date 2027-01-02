@@ -130,6 +130,7 @@ fun OfflineBuildStudioViewport(
     onMarqueeSelect: (List<Long>) -> Unit = {},
     onGroundTap: ((app.linkpoint.core.scene.Vec3) -> Unit)? = null,
     marqueeCandidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)? = null,
+    selectBySurrounding: Boolean = false,
     onMeasureReset: () -> Unit = {},
     onMeasureSwapPins: () -> Unit = {},
     onMeasureAvatarSilhouetteToggle: () -> Unit = {},
@@ -147,6 +148,7 @@ fun OfflineBuildStudioViewport(
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
     arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview? = null,
+    sitTargetGhostPreview: app.linkpoint.core.scene.SitTargetGhostPreview? = null,
     particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride? = null,
     editedMeshRevision: Long = 0L,
     lastEditedMeshLocalId: Long? = null,
@@ -302,15 +304,9 @@ fun OfflineBuildStudioViewport(
         }
     }
 
-    LaunchedEffect(activeRenderer, deviceTier) {
-        activeRenderer?.applyDeviceTier(deviceTier)
-    }
-    LaunchedEffect(activeRenderer, renderSettings) {
-        activeRenderer?.updateSettings(renderSettings)
-    }
-    LaunchedEffect(activeRenderer, cameraState) {
-        activeRenderer?.updateCamera(cameraState)
-    }
+    LaunchedEffect(activeRenderer, deviceTier) { activeRenderer?.applyDeviceTier(deviceTier) }
+    LaunchedEffect(activeRenderer, renderSettings) { activeRenderer?.updateSettings(renderSettings) }
+    LaunchedEffect(activeRenderer, cameraState) { activeRenderer?.updateCamera(cameraState) }
     LaunchedEffect(activeRenderer, lightingPreset) {
         activeRenderer?.setLightingPreset(lightingPreset)
     }
@@ -337,6 +333,7 @@ fun OfflineBuildStudioViewport(
     SyncBuildStudioViewportPreviewEffects(
         activeRenderer = activeRenderer,
         arrayGhostPreview = arrayGhostPreview,
+        sitTargetGhostPreview = sitTargetGhostPreview,
         particlePreviewOverride = particlePreviewOverride,
     )
     LaunchedEffect(activeRenderer, editedMeshRevision, lastEditedMeshLocalId) {
@@ -364,6 +361,7 @@ fun OfflineBuildStudioViewport(
     val currentOnMarqueeSelect by rememberUpdatedState(onMarqueeSelect)
     val currentOnGroundTap by rememberUpdatedState(onGroundTap)
     val currentMarqueeFilter by rememberUpdatedState(marqueeCandidateFilter)
+    val currentSelectBySurrounding by rememberUpdatedState(selectBySurrounding)
     val currentSubObjectEditLocalId by rememberUpdatedState(subObjectEditLocalId)
     val currentOnSubObjectPick by rememberUpdatedState(onSubObjectPick)
     val currentUiDensity by rememberUpdatedState(uiDensity)
@@ -491,16 +489,14 @@ fun OfflineBuildStudioViewport(
                                 }
                             }
                             if (marqueeDragging && !multiTouchSeen) {
-                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(
-                                    startX = startPos.x,
-                                    startY = startPos.y,
-                                    endX = lastCentroid.x,
-                                    endY = lastCentroid.y,
-                                )
+                                val startX = startPos.x
+                                val startY = startPos.y
+                                val committedRect = app.linkpoint.viewer.world.shared.MarqueeSelectionRect(startX, startY, lastCentroid.x, lastCentroid.y)
                                 marqueeRect = null
                                 val ids = activeRenderer.selectInMarqueePixels(
                                     rect = committedRect,
                                     candidateFilter = currentMarqueeFilter,
+                                    selectBySurrounding = currentSelectBySurrounding,
                                 )
                                 currentOnMarqueeSelect(ids)
                             } else if (!multiTouchSeen && totalTravelPx <= TAP_SLOP_PX) {
@@ -752,10 +748,14 @@ private fun SubObjectMeshOverlay(
 private fun SyncBuildStudioViewportPreviewEffects(
     activeRenderer: BuildStudioViewportRenderer?,
     arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview?,
+    sitTargetGhostPreview: app.linkpoint.core.scene.SitTargetGhostPreview?,
     particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride?,
 ) {
     LaunchedEffect(activeRenderer, arrayGhostPreview) {
         activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
+    }
+    LaunchedEffect(activeRenderer, sitTargetGhostPreview) {
+        activeRenderer?.setSitTargetGhostPreview(sitTargetGhostPreview)
     }
     LaunchedEffect(activeRenderer, particlePreviewOverride) {
         activeRenderer?.setParticlePreviewOverride(particlePreviewOverride)
@@ -763,6 +763,7 @@ private fun SyncBuildStudioViewportPreviewEffects(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.setArrayGhostPreview(null)
+            activeRenderer?.setSitTargetGhostPreview(null)
             activeRenderer?.setParticlePreviewOverride(null)
         }
     }

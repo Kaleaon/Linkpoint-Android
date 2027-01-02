@@ -1339,6 +1339,7 @@ object PrimforgeProjectCodec {
                 limitSelectDistance = grid.limitSelectDistance,
                 maxSelectDistanceMeters = grid.maxSelectDistanceMeters,
                 editAxisAtRoot = grid.editAxisAtRoot,
+                selectBySurrounding = grid.selectBySurrounding,
             ),
             targetParcelBudget = sanitized.targetParcelBudget,
             copySelectionKeepTool = sanitized.copySelectionKeepTool,
@@ -1362,6 +1363,7 @@ object PrimforgeProjectCodec {
             limitSelectDistance = dto.gridSettings.limitSelectDistance,
             maxSelectDistanceMeters = dto.gridSettings.maxSelectDistanceMeters,
             editAxisAtRoot = dto.gridSettings.editAxisAtRoot,
+            selectBySurrounding = dto.gridSettings.selectBySurrounding,
         ),
         targetParcelBudget = dto.targetParcelBudget,
         copySelectionKeepTool = dto.copySelectionKeepTool,
@@ -1388,6 +1390,7 @@ internal data class PfsBuildGridSettingsDto(
     val limitSelectDistance: Boolean = true,
     val maxSelectDistanceMeters: Float = BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS,
     val editAxisAtRoot: Boolean = false,
+    val selectBySurrounding: Boolean = false,
 )
 
 @Serializable
