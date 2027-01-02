@@ -621,6 +621,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         (self.root / "tools/ci/device_baseline_ratchet.json").write_text(json.dumps({
             "emulatorMacrobenchmarkFailOnNew": False,
             "physicalMacrobenchmarkFailOnNew": False,
+            "physicalPssSoakFailOnNew": False,
+            "physicalThermalStabilityFailOnNew": False,
         }), encoding="utf-8")
         guardrails_copy = self.root / "tools/ci/check_repo_guardrails.sh"
         guardrails_text = guardrails_copy.read_text(encoding="utf-8")
@@ -2780,6 +2782,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertEqual(set(ratchet_config), {
             "emulatorMacrobenchmarkFailOnNew",
             "physicalMacrobenchmarkFailOnNew",
+            "physicalPssSoakFailOnNew",
+            "physicalThermalStabilityFailOnNew",
         })
         self.assertTrue(all(type(value) is bool for value in ratchet_config.values()))
 

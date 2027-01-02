@@ -40,6 +40,7 @@ internal class OfflineBuildStudioScreenState(
     fallbackRetainedAssetsVersionState: MutableIntState,
     activeAssetPickerState: MutableState<OfflineAssetPickerRequest?>,
     activeTabState: MutableState<BuildStudioTab>,
+    val sectionState: BuildStudioSectionState,
     arrayGhostPreviewState: MutableState<ProceduralArrayGhostPreview?>,
     sitTargetGhostPreviewState: MutableState<SitTargetGhostPreview?>,
     particlePreviewOverrideState: MutableState<ParticlePreviewOverride?>,
@@ -146,6 +147,7 @@ internal fun rememberOfflineBuildStudioScreenState(
         mutableStateOf<OfflineAssetPickerRequest?>(null)
     }
     val activeTabState = rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
+    val sectionState = rememberBuildStudioSectionState()
     val arrayGhostPreviewState = remember { mutableStateOf<ProceduralArrayGhostPreview?>(null) }
     val sitTargetGhostPreviewState = remember { mutableStateOf<SitTargetGhostPreview?>(null) }
     val particlePreviewOverrideState = remember { mutableStateOf<ParticlePreviewOverride?>(null) }
@@ -195,6 +197,7 @@ internal fun rememberOfflineBuildStudioScreenState(
         measurePointAState,
         measurePointBState,
         cameraStateHolder,
+        sectionState,
     ) {
         OfflineBuildStudioScreenState(
             fallbackRetainedPbrMaterialsState = fallbackRetainedPbrMaterialsState,
@@ -202,6 +205,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             fallbackRetainedAssetsVersionState = fallbackRetainedAssetsVersionState,
             activeAssetPickerState = activeAssetPickerState,
             activeTabState = activeTabState,
+            sectionState = sectionState,
             arrayGhostPreviewState = arrayGhostPreviewState,
             sitTargetGhostPreviewState = sitTargetGhostPreviewState,
             particlePreviewOverrideState = particlePreviewOverrideState,

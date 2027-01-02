@@ -635,6 +635,7 @@ fun Modifier.chromeSurfaceFrame(
     includeCyberpunkCornerTicks: Boolean = false,
     artDecoDrawOuterPerimeter: Boolean = true,
     highContrast: Boolean = false,
+    artDecoShimmerPhase: () -> Float = { 0f },
 ): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
     SurfaceCornerFrame.NONE -> this
 
@@ -702,6 +703,7 @@ fun Modifier.chromeSurfaceFrame(
         artDecoSteppedFrame(
             style = resolvedStyle,
             drawOuterPerimeter = artDecoDrawOuterPerimeter,
+            shimmerPhase = artDecoShimmerPhase,
         )
     }
 }
@@ -737,6 +739,9 @@ fun Modifier.rememberChromeSurfaceFrame(
         surfaceBackground = containerColor,
         highContrast = highContrast,
     )
+    val artDecoShimmerPhaseState = artDecoMetallicStyle?.let { style ->
+        rememberArtDecoShimmerPhase(style = style, isFocused = true)
+    }
     return chromeSurfaceFrame(
         pack = pack,
         colorScheme = colorScheme,
@@ -756,6 +761,7 @@ fun Modifier.rememberChromeSurfaceFrame(
         includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
         artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
         highContrast = highContrast,
+        artDecoShimmerPhase = { artDecoShimmerPhaseState?.value ?: 0f },
     )
 }
 

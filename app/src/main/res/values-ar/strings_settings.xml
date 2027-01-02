@@ -464,6 +464,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">قوائم أمنيات التسوق</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">ملفات استوديو الصوت المؤقتة</string>
     <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>
     <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
     <string name="settings_cache_shared_studio_local_textures_label">خامات استوديو البناء المحلية</string>

@@ -522,6 +522,7 @@ class DesktopChromeComposeRobolectricPart8Test : DesktopChromeComposeRobolectric
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun desktopMenuBar_avatarMenuDisplaysRecoveryCommandsDispatchesActionsAndReleasesFocus() {
         val actions = mutableListOf<DesktopMenuAction>()
         var focusReleases = 0
