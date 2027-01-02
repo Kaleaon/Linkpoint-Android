@@ -2792,17 +2792,111 @@ def compare_latency_against_baseline(latency_reports, baseline_doc, *, test_name
     return rows
 
 
+def get_active_pending_calibration(
+    baseline_doc,
+    *,
+    expected_instrumentation_sha256=None,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
+):
+    """Return the validated ``pendingCalibration`` dict when active, unexpired, and digest-matched.
+
+    Returns ``None`` if ``baseline_doc`` has no ``pendingCalibration`` block or if the
+    calibration window is malformed, expired, stale, digest-mismatched, or already
+    superseded by a matching ``commit.instrumentationSha256``.
+    """
+    if not isinstance(baseline_doc, dict) or "pendingCalibration" not in baseline_doc:
+        return None
+    pending = baseline_doc.get("pendingCalibration")
+    if not isinstance(pending, dict):
+        return None
+
+    try:
+        max_age_days = _require_finite_number(
+            max_pending_calibration_age_days,
+            "max_pending_calibration_age_days",
+            non_negative=True,
+        )
+    except ValueError:
+        return None
+    if max_age_days <= 0.0:
+        return None
+
+    reason = pending.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return None
+
+    target_digest = pending.get("targetInstrumentationSha256")
+    if not is_valid_sha256_hex(target_digest):
+        return None
+    target_digest = target_digest.strip()
+
+    if expected_instrumentation_sha256 is not None:
+        if not is_valid_sha256_hex(expected_instrumentation_sha256):
+            return None
+        expected_clean = expected_instrumentation_sha256.strip()
+        if target_digest != expected_clean:
+            return None
+        raw_commit = baseline_doc.get("commit") if isinstance(baseline_doc.get("commit"), dict) else {}
+        commit_digest = raw_commit.get("instrumentationSha256")
+        if isinstance(commit_digest, str) and commit_digest.strip() == expected_clean:
+            return None
+
+    current_time = (
+        datetime.now(timezone.utc)
+        if now_utc is None
+        else (
+            now_utc.astimezone(timezone.utc)
+            if now_utc.tzinfo is not None
+            else now_utc.replace(tzinfo=timezone.utc)
+        )
+    )
+    expires_ts = _parse_utc_timestamp(pending.get("expiresAtUtc"))
+    if expires_ts is None or current_time > expires_ts:
+        return None
+
+    raw_commit = baseline_doc.get("commit") if isinstance(baseline_doc.get("commit"), dict) else {}
+    marker_raw = (
+        pending.get("createdAtUtc")
+        or pending.get("markedAtUtc")
+        or baseline_doc.get("generatedAtUtc")
+        or raw_commit.get("timestampUtc")
+    )
+    marker_ts = _parse_utc_timestamp(marker_raw)
+    if marker_ts is None or expires_ts <= marker_ts:
+        return None
+    window_days = (expires_ts - marker_ts).total_seconds() / 86400.0
+    if window_days > max_age_days:
+        return None
+    age_days = (current_time - marker_ts).total_seconds() / 86400.0
+    if age_days > max_age_days:
+        return None
+
+    return pending
+
+
 def emit_latency_baseline_annotations(
     latency_comparison,
     stream=None,
     *,
     fail_on_new=False,
     fail_on_regression=True,
+    pending_calibration=None,
 ):
     out = stream or sys.stdout
+    pending_active = isinstance(pending_calibration, dict)
+    pending_suffix = ""
+    if pending_active:
+        expires_at = str(pending_calibration.get("expiresAtUtc") or "").strip()
+        if expires_at:
+            pending_suffix = f" (advisory warning while pendingCalibration is active until {expires_at})"
+        else:
+            pending_suffix = " (advisory warning while pendingCalibration is active)"
+
     for row in latency_comparison or []:
         status = row.get("status")
         if status == "NEW" and fail_on_new:
+            level = "warning" if pending_active else "error"
             title = escape_annotation_property(f"Unbaselined Live Latency Metric: {row['key']}")
             if row.get("unit") == "ratio" and row.get("currentValue") is not None:
                 current_str = f"{row['currentValue'] * 100.0:.2f}%"
@@ -2813,29 +2907,32 @@ def emit_latency_baseline_annotations(
             body = escape_annotation_value(
                 f"Live latency metric {row['key']} (measured {current_str}) is missing from the "
                 f"latency baseline; add a calibrated baseline entry or run the refresh workflow."
+                f"{pending_suffix}"
             )
-            print(f"::error title={title}::{body}", file=out)
+            print(f"::{level} title={title}::{body}", file=out)
             continue
         if status not in ("WARN", "FAIL", "MISSING"):
             continue
         if status == "MISSING":
+            level = "warning" if pending_active else "error"
             op_status = row.get("operationStatus")
             if op_status:
                 title = escape_annotation_property(f"Missing Live Latency Telemetry: {row['key']}")
                 note_suffix = f" ({row['note']})" if row.get("note") else ""
                 body = escape_annotation_value(
                     f"Latency metric {row['key']} reported missing-telemetry status "
-                    f"{op_status}{note_suffix}."
+                    f"{op_status}{note_suffix}.{pending_suffix}"
                 )
             else:
                 title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
                 body = escape_annotation_value(
                     f"Expected baselined latency metric {row['key']} "
-                    f"(baseline {_format_ms_metric(row['baselineMs'])}) did not run."
+                    f"(baseline {_format_ms_metric(row['baselineMs'])}) did not run.{pending_suffix}"
                 )
-            print(f"::error title={title}::{body}", file=out)
+            print(f"::{level} title={title}::{body}", file=out)
             continue
-        level = "error" if status == "FAIL" and fail_on_regression else "warning"
+        level = "error" if status == "FAIL" and fail_on_regression and not pending_active else "warning"
+        downgrade_suffix = pending_suffix if status == "FAIL" and pending_active else ""
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
         if row.get("unit") == "ratio":
             cur_pct = row["currentValue"] * 100.0
@@ -2849,7 +2946,7 @@ def emit_latency_baseline_annotations(
                 thresh_str = f"thresholds warn>=+{warn_pp:.2f}pp fail>=+{fail_pp:.2f}pp"
             body = escape_annotation_value(
                 f"{row['key']} measured {cur_pct:.2f}% vs baseline {base_pct:.2f}% "
-                f"({delta_pp:+.2f}pp, {thresh_str})"
+                f"({delta_pp:+.2f}pp, {thresh_str}){downgrade_suffix}"
             )
             print(f"::{level} title={title}::{body}", file=out)
             continue
@@ -2857,6 +2954,7 @@ def emit_latency_baseline_annotations(
         body = escape_annotation_value(
             f"{row['key']} measured {_format_ms_metric(row['currentMs'])} vs baseline {_format_ms_metric(row['baselineMs'])} "
             f"({_format_ms_metric(row['deltaMs'], signed=True)} / {pct_str}, thresholds warn>={row['softThresholdPct']:.0f}% fail>={row['hardThresholdPct']:.0f}%)"
+            f"{downgrade_suffix}"
         )
         print(f"::{level} title={title}::{body}", file=out)
 
@@ -3110,6 +3208,7 @@ def render_markdown(
     latency_reports=None,
     latency_comparison=None,
     latency_comparison_skipped=False,
+    pending_calibration=None,
     slice_diagnostics=None,
 ):
     lines = [f"## {title}", ""]
@@ -3223,6 +3322,19 @@ def render_markdown(
         lines.extend([
             "#### Live Latency Baseline Comparison",
             "",
+        ])
+        if isinstance(pending_calibration, dict):
+            expires_at = str(pending_calibration.get("expiresAtUtc") or "").strip()
+            reason = str(pending_calibration.get("reason") or "").strip()
+            expiry_clause = f" (expires `{expires_at}`)" if expires_at else ""
+            reason_clause = f" Reason: {reason}" if reason else ""
+            lines.append(
+                f"> **Pending calibration window active{expiry_clause}:** "
+                f"`FAIL`, `MISSING`, and `NEW` latency findings are downgraded to advisory warnings "
+                f"until a refreshed baseline is promoted.{reason_clause}"
+            )
+            lines.append("")
+        lines.extend([
             "| Test / Operation | Current (ms) | Baseline (ms) | Delta | Status |",
             "| :--- | ---: | ---: | ---: | :--- |",
         ])
@@ -3370,7 +3482,11 @@ def build_arg_parser():
     ap.add_argument(
         "--check-instrumentation-root",
         default="",
-        help="When used with --validate-latency-baseline, verify commit.instrumentationSha256 matches live-test instrumentation files under this repo root.",
+        help=(
+            "Verify baseline commit.instrumentationSha256 (or pendingCalibration.targetInstrumentationSha256) "
+            "matches live-test instrumentation files under this repo root when using "
+            "--validate-latency-baseline or --latency-baseline."
+        ),
     )
     ap.add_argument(
         "--allow-pending-calibration",
@@ -3628,12 +3744,24 @@ def main(argv=None):
     totals, failures = parse_junit_reports(result_inputs, slowest_limit=args.slowest_tests)
     latency_reports = parse_latency_reports(args.latency_dirs)
     latency_baseline = None
+    active_pending_calibration = None
     if args.latency_baseline:
         try:
+            expected_digest = (
+                compute_live_instrumentation_digest(args.check_instrumentation_root)
+                if args.check_instrumentation_root
+                else None
+            )
             latency_baseline = load_latency_baseline(
                 args.latency_baseline,
+                expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=True,
                 enforce_outlier_guards=True,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
+            )
+            active_pending_calibration = get_active_pending_calibration(
+                latency_baseline,
+                expected_instrumentation_sha256=expected_digest,
                 max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -3716,6 +3844,7 @@ def main(argv=None):
         latency_comparison,
         fail_on_new=args.fail_on_new,
         fail_on_regression=args.fail_on_latency_regression,
+        pending_calibration=active_pending_calibration,
     )
 
     include_log = False
@@ -3780,6 +3909,7 @@ def main(argv=None):
         latency_reports=aggregated_latency_reports,
         latency_comparison=latency_comparison,
         latency_comparison_skipped=latency_comparison_skipped,
+        pending_calibration=active_pending_calibration,
         slice_diagnostics=slice_diagnostics,
     )
 
@@ -3791,14 +3921,15 @@ def main(argv=None):
         print(markdown)
     if min_sample_violations:
         return 1
-    if args.fail_on_latency_regression and any(
-        r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
-    ):
-        return 1
-    if args.fail_on_new and any(
-        r.get("status") == "NEW" for r in latency_comparison
-    ):
-        return 1
+    if not active_pending_calibration:
+        if args.fail_on_latency_regression and any(
+            r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
+        ):
+            return 1
+        if args.fail_on_new and any(
+            r.get("status") == "NEW" for r in latency_comparison
+        ):
+            return 1
     return 0
 
 

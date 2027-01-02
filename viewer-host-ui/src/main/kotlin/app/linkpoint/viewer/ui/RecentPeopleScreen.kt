@@ -518,6 +518,7 @@ fun RecentPeopleScreen(host: ViewerHost) {
             ),
             showVerticalDivider = true,
             wrapExpandedEmptyListInResponsiveContainer = true,
+            sheetScrollableBody = false,
             primaryContent = listContent,
             detailContent = { detailMod ->
                 selectedPerson?.let { person ->

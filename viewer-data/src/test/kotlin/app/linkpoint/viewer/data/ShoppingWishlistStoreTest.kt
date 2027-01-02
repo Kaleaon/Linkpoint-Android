@@ -484,4 +484,127 @@ class ShoppingWishlistStoreTest {
         assertEquals(1_800, runway.wishlistBuyLinden)
         assertEquals(2, runway.wishlistRunwayDeltaDays)
     }
+
+    @Test
+    fun `store persists sale countdown and linked hunt stop and decodes legacy json without them`() {
+        val dir = tempFolder.newFolder("wishlists_sales")
+        val store = ShoppingWishlistStore(dir)
+        val deadlineMs = 1_800_000_000_000L
+
+        val (snap1, item) = ShoppingWishlistReducer.pinOrUpdateItem(
+            snapshot = ShoppingWishlistSnapshot(),
+            title = "Weekend Cyber Jacket",
+            creatorName = "Neon Atelier",
+            priceLinden = 60,
+            storeSlurl = "secondlife://FiftyLinden/100/120/25",
+            regionName = "FiftyLinden",
+            x = 100,
+            y = 120,
+            z = 25,
+            gridScope = "secondlife_agni",
+            category = "Outfits",
+            nowMs = 1_000L,
+            saleEndsAtMs = deadlineMs,
+            reminderLeadTimeMinutes = 45,
+            linkedHuntStopId = "hunt-stop-7",
+        )
+        store.save(accountAgniA, snap1)
+
+        val reloaded = ShoppingWishlistStore(dir).load(accountAgniA).items.single()
+        assertEquals(item.id, reloaded.id)
+        assertEquals(deadlineMs, reloaded.saleEndsAtMs)
+        assertEquals(45, reloaded.reminderLeadTimeMinutes)
+        assertEquals("hunt-stop-7", reloaded.linkedHuntStopId)
+
+        // Legacy JSON payload omitting new optional fields still decodes cleanly.
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "items": [
+                {
+                  "id": "legacy-1",
+                  "title": "Classic Dress",
+                  "creatorName": "Old Store",
+                  "priceLinden": 250,
+                  "storeSlurl": "secondlife://Ahern/128/128/25",
+                  "regionName": "Ahern",
+                  "x": 128,
+                  "y": 128,
+                  "z": 25,
+                  "gridScope": "secondlife_agni",
+                  "category": "Outfits",
+                  "decision": "BUY"
+                }
+              ]
+            }
+        """.trimIndent()
+        val decodedLegacy = requireNotNull(ShoppingWishlistStore.decode(legacyJson))
+        assertEquals(1, decodedLegacy.items.size)
+        val legacyItem = decodedLegacy.items.single()
+        assertEquals("legacy-1", legacyItem.id)
+        assertNull(legacyItem.saleEndsAtMs)
+        assertNull(legacyItem.reminderLeadTimeMinutes)
+        assertNull(legacyItem.linkedHuntStopId)
+    }
+
+    @Test
+    fun `expiringSoonItems and sortBySaleDeadline prioritize urgent active sales`() {
+        val nowMs = 1_750_000_000_000L
+        val hourMs = 60L * 60L * 1000L
+        val urgent = ShoppingWishlistItem(
+            id = "urgent",
+            title = "Flash Boots",
+            priceLinden = 50,
+            category = "Boots",
+            decision = WishlistDecision.CONSIDERING,
+            saleEndsAtMs = nowMs + 2 * hourMs,
+        )
+        val later = ShoppingWishlistItem(
+            id = "later",
+            title = "Weekend Hair",
+            priceLinden = 75,
+            category = "Hair",
+            decision = WishlistDecision.BUY,
+            saleEndsAtMs = nowMs + 20 * hourMs,
+        )
+        val farFuture = ShoppingWishlistItem(
+            id = "far",
+            title = "Next Week Gown",
+            priceLinden = 200,
+            category = "Outfits",
+            decision = WishlistDecision.CONSIDERING,
+            saleEndsAtMs = nowMs + 72 * hourMs,
+        )
+        val expired = ShoppingWishlistItem(
+            id = "expired",
+            title = "Ended Sale",
+            priceLinden = 50,
+            category = "Hair",
+            decision = WishlistDecision.CONSIDERING,
+            saleEndsAtMs = nowMs - hourMs,
+        )
+        val purchasedUrgent = ShoppingWishlistItem(
+            id = "purchased",
+            title = "Already Bought Sale",
+            priceLinden = 50,
+            category = "Hair",
+            decision = WishlistDecision.PURCHASED,
+            saleEndsAtMs = nowMs + hourMs,
+        )
+        val noSale = ShoppingWishlistItem(
+            id = "none",
+            title = "Regular Item",
+            priceLinden = 300,
+            category = "Hair",
+            decision = WishlistDecision.BUY,
+            saleEndsAtMs = null,
+        )
+
+        val all = listOf(noSale, expired, farFuture, purchasedUrgent, later, urgent)
+        val expiring = ShoppingWishlistReducer.expiringSoonItems(all, nowMs = nowMs)
+        assertEquals(listOf("urgent", "later"), expiring.map { it.id })
+
+        val sorted = ShoppingWishlistReducer.sortBySaleDeadline(all, nowMs = nowMs)
+        assertEquals(listOf("purchased", "urgent", "later", "far", "none", "expired"), sorted.map { it.id })
+    }
 }

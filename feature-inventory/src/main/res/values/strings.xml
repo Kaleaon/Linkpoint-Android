@@ -157,6 +157,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Spend cap hard block is active in checkout.</string>
     <string name="commerce_wishlist_buy_tour_started">Buy Tour started · Stops (%1$d)</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Clean Demos (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Clean Demos</string>
     <string name="commerce_wishlist_close_cd">Close Shopping Wishlist</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Compare Demos</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Daily spend cap hard block is active in checkout.</string>
@@ -172,6 +174,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Unlink Demo</string>
     <string name="commerce_wishlist_empty_body">Pin vendors from World or Area Search to compare demos, track planned spend, and launch a Buy Tour.</string>
     <string name="commerce_wishlist_empty_title">No pinned vendors yet</string>
+    <string name="commerce_wishlist_expiring_soon_title">Expiring Soon</string>
     <string name="commerce_wishlist_launch_buy_tour">Launch Buy Tour (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Link Demo</string>
     <string name="commerce_wishlist_mark_purchased_body">You just bought \"%1$s\". Mark it as Purchased on your Shopping Wishlist?</string>
@@ -184,6 +187,9 @@
     <string name="commerce_wishlist_planned_total">%1$s planned</string>
     <string name="commerce_wishlist_price_less">%1$s less</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Remind</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Enable notifications to schedule sale reminders.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Sale reminder set for %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remove %1$s from wishlist</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Est. balance runway: %1$d day</item>
@@ -193,6 +199,9 @@
         <item quantity="one">Reduces balance runway by %1$d day (%2$d left)</item>
         <item quantity="other">Reduces balance runway by %1$d days (%2$d left)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Sale ended</string>
+    <string name="commerce_wishlist_sale_ends_in">Ends in %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Sale deadline</string>
     <string name="commerce_wishlist_teleport_cd">Teleport to %1$s</string>
     <string name="commerce_wishlist_title">Shopping Wishlist</string>
     <string name="commerce_wishlist_today_spent">Today: %1$s</string>

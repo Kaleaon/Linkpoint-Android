@@ -929,6 +929,12 @@
     <string name="shortcut_upload_texture_long">Upload Texture</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
     <string name="simulator_alert_dont_show_again">Don\'t show this again</string>
+    <string name="snapshot_preview_360_back_cd">Close full-screen panorama</string>
+    <string name="snapshot_preview_360_badge" translatable="false">360°</string>
+    <string name="snapshot_preview_360_fullscreen_title">360° Panorama Preview</string>
+    <string name="snapshot_preview_360_missing_subtitle">Capture a new 360° panorama to inspect it here.</string>
+    <string name="snapshot_preview_360_missing_title">Panorama unavailable</string>
+    <string name="snapshot_preview_360_view">360° View</string>
     <string name="snapshot_preview_animated_webp_failed">Could not export animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_label">Animated WebP loop</string>
     <string name="snapshot_preview_animated_webp_summary">Export 15 fps looping WebP (up to 3s, 5 MB max) for Discord and messaging</string>
@@ -955,6 +961,7 @@
     <string name="snapshot_preview_destination_group_label">Export Destination</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Encoding JPEG2000 &amp; requesting fee quote…</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">Expand full screen</string>
     <string name="snapshot_preview_fee_free">Fee: Free</string>
     <string name="snapshot_preview_fee_paid">Paid: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Fee: Quote on upload</string>
@@ -1007,6 +1014,8 @@
     <string name="snapshot_preview_framing_group_label">Image Framing</string>
     <string name="snapshot_preview_freeze_frame_label">Freeze Frame</string>
     <string name="snapshot_preview_freeze_frame_summary">Pause local avatars, particles, water, and weather while framing</string>
+    <string name="snapshot_preview_gyro_label">Gyro</string>
+    <string name="snapshot_preview_gyro_off">Off</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
     <string name="snapshot_preview_include_location_label">Include location &amp; SLURL</string>
     <string name="snapshot_preview_include_location_summary">Embed region, parcel, and SLURL in photo metadata and share caption</string>
@@ -1055,6 +1064,8 @@
     <string name="snapshot_preview_profile_posting">Posting to Profile Feed…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">Sign in to a Second Life region to post to your Profile Feed.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Profile Feed posting is not available on this grid.</string>
+    <string name="snapshot_preview_raw_2d">2D Frame</string>
+    <string name="snapshot_preview_recenter_label">Center</string>
     <string name="snapshot_preview_resolution_group_label">Snapshot Resolution</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_save_device">Save to Device</string>
