@@ -193,6 +193,173 @@ class VoiceActionCoordinatorTest {
     }
 
     @Test
+    fun resetClearsErrorBannersScopeKeysLastFailureAndInFlightGroups() = runTest {
+        val coordinator = VoiceActionCoordinator()
+        val channelGate = CompletableDeferred<VoiceActionResult>()
+
+        val callResult = coordinator.runAction(
+            group = VoiceActionGroup.CALL_SIGNALING,
+            scopeKey = "im:alice",
+            formatFailure = { "Call failed" },
+        ) {
+            VoiceActionResult.Failure(VoiceFailure.MissingCapability("ChatSessionRequest"))
+        }
+        assertTrue(callResult is VoiceActionResult.Failure)
+
+        val modResult = coordinator.runAction(
+            group = VoiceActionGroup.MODERATION,
+            scopeKey = "parcel:1",
+            formatFailure = { "Moderation failed" },
+        ) {
+            VoiceActionResult.Failure(VoiceFailure.SignalingError(httpCode = 503))
+        }
+        assertTrue(modResult is VoiceActionResult.Failure)
+
+        val channelJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = "Switching…",
+            scopeKey = "channel:spatial",
+            formatFailure = { "Switch failed" },
+        ) { channelGate.await() }
+        assertNotNull(channelJob)
+        assertTrue(coordinator.isBusy(VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN))
+
+        coordinator.reset()
+
+        for (group in VoiceActionGroup.entries) {
+            assertFalse("group $group should not be busy after reset", coordinator.isBusy(group))
+            assertEquals(
+                "group $group state should be reset to default",
+                VoiceActionGroupState(),
+                coordinator.stateFor(group).value,
+            )
+        }
+
+        channelGate.complete(VoiceActionResult.Success)
+        channelJob?.join()
+        assertEquals(VoiceActionGroupState(), coordinator.channelState.value)
+    }
+
+    @Test
+    fun resetDropsStaleInFlightCompletionsFailuresExceptionsAndCancellations() = runTest {
+        val coordinator = VoiceActionCoordinator()
+        val staleCallGate = CompletableDeferred<VoiceActionResult>()
+        val staleModGate = CompletableDeferred<VoiceActionResult>()
+        val staleChannelGate = CompletableDeferred<VoiceActionResult>()
+        val newCallGate = CompletableDeferred<VoiceActionResult>()
+
+        val staleCallJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.CALL_SIGNALING,
+            runningLabel = "Old call…",
+            scopeKey = "im:old",
+            formatFailure = { "Old call failed" },
+        ) { staleCallGate.await() }
+        val staleModJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.MODERATION,
+            runningLabel = "Old mod…",
+            scopeKey = "mod:old",
+            formatFailure = { "Old mod failed" },
+        ) { staleModGate.await() }
+        val staleChannelJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.CHANNEL_SWITCH_OR_REJOIN,
+            runningLabel = "Old switch…",
+            scopeKey = "chan:old",
+            formatFailure = { "Old switch failed" },
+        ) {
+            val _ = staleChannelGate.await()
+            error("stale boom")
+        }
+        assertNotNull(staleCallJob)
+        assertNotNull(staleModJob)
+        assertNotNull(staleChannelJob)
+
+        coordinator.reset()
+
+        // Launch a new call action in the post-reset generation.
+        val newCallJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.CALL_SIGNALING,
+            runningLabel = "New call…",
+            scopeKey = "im:new",
+            formatFailure = { "New call failed" },
+        ) { newCallGate.await() }
+        assertNotNull(newCallJob)
+
+        // Settle all stale pre-reset actions (failure, success, exception).
+        staleCallGate.complete(VoiceActionResult.Failure(VoiceFailure.SignalingError(httpCode = 500)))
+        staleModGate.complete(VoiceActionResult.Success)
+        staleChannelGate.complete(VoiceActionResult.Success)
+        staleCallJob?.join()
+        staleModJob?.join()
+        staleChannelJob?.join()
+
+        // Stale call failure must not overwrite the active post-reset call state or release its lock.
+        assertTrue(coordinator.isBusy(VoiceActionGroup.CALL_SIGNALING))
+        assertEquals(
+            VoiceActionGroupState(
+                feedback = AsyncActionFeedback.Running("New call…"),
+                scopeKey = "im:new",
+            ),
+            coordinator.callState.value,
+        )
+        // Stale moderation success and stale channel exception must not write to cleared groups.
+        assertEquals(VoiceActionGroupState(), coordinator.moderationState.value)
+        assertEquals(VoiceActionGroupState(), coordinator.channelState.value)
+
+        // Also verify a stale CancellationException does not clobber a post-reset action.
+        val cancelStarted = CompletableDeferred<Unit>()
+        val cancelGate = CompletableDeferred<VoiceActionResult>()
+        val staleCancelJob = launch {
+            val _ = coordinator.runAction(
+                group = VoiceActionGroup.MODERATION,
+                runningLabel = "Old cancel…",
+                scopeKey = "mod:cancel",
+                formatFailure = { "err" },
+            ) {
+                val _ = cancelStarted.complete(Unit)
+                cancelGate.await()
+            }
+        }
+        cancelStarted.await()
+        coordinator.reset()
+        val newModGate = CompletableDeferred<VoiceActionResult>()
+        val newModJob = coordinator.tryLaunch(
+            scope = this,
+            group = VoiceActionGroup.MODERATION,
+            runningLabel = "New mod…",
+            scopeKey = "mod:new",
+            formatFailure = { "err" },
+        ) { newModGate.await() }
+        assertNotNull(newModJob)
+
+        staleCancelJob.cancel(CancellationException("stale cancel"))
+        staleCancelJob.join()
+
+        assertTrue(coordinator.isBusy(VoiceActionGroup.MODERATION))
+        assertEquals(
+            VoiceActionGroupState(
+                feedback = AsyncActionFeedback.Running("New mod…"),
+                scopeKey = "mod:new",
+            ),
+            coordinator.moderationState.value,
+        )
+
+        newCallGate.complete(VoiceActionResult.Success)
+        newModGate.complete(VoiceActionResult.Success)
+        newCallJob?.join()
+        newModJob?.join()
+        assertFalse(coordinator.isBusy(VoiceActionGroup.MODERATION))
+        assertEquals(
+            VoiceActionGroupState(feedback = AsyncActionFeedback.Idle, scopeKey = "mod:new"),
+            coordinator.moderationState.value,
+        )
+    }
+
+    @Test
     fun formatVoiceFailureProducesLocalizedActionableMessages() {
         val ctx = RuntimeEnvironment.getApplication()
         val fallback = "Fallback failure"
