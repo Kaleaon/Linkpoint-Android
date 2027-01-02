@@ -8,8 +8,6 @@
 # (or run `python3 tools/ci/check_kotlin_function_size.py --write-allowlist`).
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
-app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt::resolveStringRes 1285
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1345
 build-logic/src/main/kotlin/app/linkpoint/buildlogic/SkinContractsVerifier.kt::runSelfTests 611
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionCapabilitiesAndEventsHandler.kt::startCaps 573
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionLegacyBakeTransferHandler.kt::performLegacyBake 555
