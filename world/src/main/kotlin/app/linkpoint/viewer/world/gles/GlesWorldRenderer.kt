@@ -214,6 +214,7 @@ class GlesWorldRenderer(
     internal var envPasses: GlesEnvironmentPasses? = null
     internal var skyIblManager: GlesSkyIblManager? = null
     internal var lastAppliedDynamicSkyIbl: Boolean? = null
+    internal var lastAppliedStaticSkyIbl: Boolean? = null
     internal var lastAllowedDynamicSkyIblRebuild: Boolean? = null
     internal var enclosingLocalProbeObj: SimObject? = null
     internal val localProbeAmbiance = LocalReflectionProbeAmbiance()

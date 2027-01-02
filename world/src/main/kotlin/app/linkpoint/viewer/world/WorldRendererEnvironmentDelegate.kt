@@ -502,11 +502,15 @@ internal class WorldRendererEnvironmentDelegate(
                 splitFractions = options.splitFractions,
             )
             if (needsOptions) {
+                val clampedCascades = cascades.coerceIn(1, 4)
+                val cascadeSplitPositions =
+                    FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, clampedCascades)
                 val shadowOptions = buildSunShadowOptions(
                     requestedMapSize = options.mapSize,
                     maxMapSize = maxMapSize,
-                    cascades = cascades,
+                    cascades = clampedCascades,
                     splitFractions = options.splitFractions,
+                    cascadeSplitPositions = cascadeSplitPositions,
                     shadowFar = shadowFar,
                     contactShadows = contactShadows,
                 )

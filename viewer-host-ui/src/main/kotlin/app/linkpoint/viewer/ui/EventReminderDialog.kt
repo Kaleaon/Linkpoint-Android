@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,13 +51,14 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -589,86 +591,61 @@ private fun ReadyKitAccordionSection(
         noneLabel
     }
 
-    ThemedSurface(
-        modifier = Modifier
+    ThemedAccordionSection(
+        title = stringResource(UiComponentsR.string.event_ready_kit_accordion_title),
+        expanded = expanded,
+        onToggle = onToggleExpanded,
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("event_reminder_ready_kit_section"),
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier.testTag("event_reminder_ready_kit_toggle"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            shape = look.cardShape,
+            boxedContentPadding = PaddingValues(0.dp),
+        ) { bodyPadding ->
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(look.tileShape)
-                    .themedAudioClickable(shape = look.tileShape, drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
-                    .testTag("event_reminder_ready_kit_toggle"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(bodyPadding)
+                    .testTag("event_reminder_ready_kit_body"),
             ) {
-                Text(
-                    text = stringResource(UiComponentsR.string.event_ready_kit_accordion_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f),
+                ReadyKitPickerRow(
+                    icon = LinkpointIcons.Avatar.Outfit,
+                    label = stringResource(UiComponentsR.string.event_ready_kit_outfit_label),
+                    value = outfitLabel ?: noneLabel,
+                    isSelectedValue = outfitLabel != null,
+                    onClick = onPickOutfit,
+                    modifier = Modifier.testTag("event_reminder_ready_kit_outfit_row"),
                 )
-                Icon(
-                    imageVector = if (expanded) {
-                        LinkpointIcons.Nav.ChevronUp
-                    } else {
-                        LinkpointIcons.Nav.ChevronDown
-                    },
-                    contentDescription = null,
-                    tint = contentCs.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                ThemedHorizontalDivider()
+                ReadyKitPickerRow(
+                    icon = LinkpointIcons.System.ThemeStudio,
+                    label = stringResource(UiComponentsR.string.event_ready_kit_look_label),
+                    value = lookPresetName ?: noneLabel,
+                    isSelectedValue = lookPresetName != null,
+                    onClick = onPickLookPreset,
+                    modifier = Modifier.testTag("event_reminder_ready_kit_look_row"),
                 )
-            }
-            if (expanded) {
-                Column(
+                ThemedHorizontalDivider()
+                ReadyKitPickerRow(
+                    icon = LinkpointIcons.Nav.FriendsGroups,
+                    label = stringResource(UiComponentsR.string.event_ready_kit_friends_label),
+                    value = friendsValue,
+                    isSelectedValue = selectedFriendCount > 0,
+                    onClick = onPickFriends,
+                    modifier = Modifier.testTag("event_reminder_ready_kit_friends_row"),
+                )
+                ThemedHorizontalDivider()
+                ThemedSwitchRow(
+                    title = stringResource(UiComponentsR.string.event_ready_kit_offline_slurl_toggle),
+                    checked = sendOfflineSlurl,
+                    onCheckedChange = onSendOfflineSlurlChange,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("event_reminder_ready_kit_body"),
-                ) {
-                    ThemedHorizontalDivider()
-                    ReadyKitPickerRow(
-                        icon = LinkpointIcons.Avatar.Outfit,
-                        label = stringResource(UiComponentsR.string.event_ready_kit_outfit_label),
-                        value = outfitLabel ?: noneLabel,
-                        isSelectedValue = outfitLabel != null,
-                        onClick = onPickOutfit,
-                        modifier = Modifier.testTag("event_reminder_ready_kit_outfit_row"),
-                    )
-                    ThemedHorizontalDivider()
-                    ReadyKitPickerRow(
-                        icon = LinkpointIcons.System.ThemeStudio,
-                        label = stringResource(UiComponentsR.string.event_ready_kit_look_label),
-                        value = lookPresetName ?: noneLabel,
-                        isSelectedValue = lookPresetName != null,
-                        onClick = onPickLookPreset,
-                        modifier = Modifier.testTag("event_reminder_ready_kit_look_row"),
-                    )
-                    ThemedHorizontalDivider()
-                    ReadyKitPickerRow(
-                        icon = LinkpointIcons.Nav.FriendsGroups,
-                        label = stringResource(UiComponentsR.string.event_ready_kit_friends_label),
-                        value = friendsValue,
-                        isSelectedValue = selectedFriendCount > 0,
-                        onClick = onPickFriends,
-                        modifier = Modifier.testTag("event_reminder_ready_kit_friends_row"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(UiComponentsR.string.event_ready_kit_offline_slurl_toggle),
-                        checked = sendOfflineSlurl,
-                        onCheckedChange = onSendOfflineSlurlChange,
-                        modifier = Modifier
-                            .padding(horizontal = density.cardPadding)
-                            .testTag("event_reminder_ready_kit_offline_switch"),
-                    )
-                }
+                        .padding(horizontal = density.cardPadding)
+                        .testTag("event_reminder_ready_kit_offline_switch"),
+                )
             }
         }
     }

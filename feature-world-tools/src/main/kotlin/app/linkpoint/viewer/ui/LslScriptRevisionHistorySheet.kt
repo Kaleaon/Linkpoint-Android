@@ -331,6 +331,7 @@ fun LslScriptRevisionHistoryDialog(
                                         val isSelected = selectedRevision == null
                                         ThemedClickableSurface(
                                             onClick = { selectedRevisionId = null },
+                                            selected = isSelected,
                                             color = if (isSelected) {
                                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                                             } else {
@@ -585,6 +586,7 @@ private fun RevisionRowItem(
 
     ThemedClickableSurface(
         onClick = onSelect,
+        selected = selected,
         color = if (selected) {
             cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         } else {

@@ -823,6 +823,7 @@ private fun WorldInlineCamPresetRow(
             selected = camMode == CameraMode.ORBIT,
             accent = cs.primary,
             contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_cam_orbit_cd),
+            scale = scaleTokens.clampedScale,
             onClick = onSelectOrbit,
             modifier = Modifier
                 .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
@@ -833,6 +834,7 @@ private fun WorldInlineCamPresetRow(
             selected = camMode == CameraMode.MOUSELOOK,
             accent = cs.primary,
             contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_cam_mouselook_cd),
+            scale = scaleTokens.clampedScale,
             onClick = onSelectMouselook,
             modifier = Modifier
                 .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)

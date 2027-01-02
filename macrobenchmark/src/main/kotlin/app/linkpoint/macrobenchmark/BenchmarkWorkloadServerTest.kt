@@ -1170,13 +1170,14 @@ class BenchmarkWorkloadServerTest {
             slices = slices,
             traceStartTs = 1_000_000_000L,
             convergenceSnapshot = partialSnapshot,
-            requireFullConvergence = false,
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
         )
         assertEquals(150.0, warmResult.timeToFirst3DFrameMs, 0.01)
         assertEquals(600.0, warmResult.sceneRez90Ms, 0.01)
         assertEquals(600.0, warmResult.sceneRez100Ms, 0.01)
         assertTrue(warmResult.usedFirst3DFrameSlice)
         assertFalse(warmResult.usedPerfettoConvergedSlice)
+        assertFalse(warmResult.usedClientAssetSlices)
     }
 
     @Test
@@ -1211,6 +1212,154 @@ class BenchmarkWorkloadServerTest {
         assertEquals(750.0, result.sceneRez100Ms, 0.01)
         assertTrue(result.usedFirst3DFrameSlice)
         assertFalse(result.usedPerfettoConvergedSlice)
+        assertFalse(result.usedClientAssetSlices)
+    }
+
+    @Test
+    fun sceneRezMetricWarmClientSlicesComputes90And100PercentAndExcludesPreStartSlices() {
+        val query = SceneRezMetric.buildSliceQuery("app.linkpoint")
+        assertTrue(query.contains("Linkpoint.TextureDecode"))
+        assertTrue(query.contains("Linkpoint.MeshDecode"))
+        assertTrue(query.contains("Linkpoint.GpuTextureUpload"))
+        assertTrue(query.contains("Linkpoint.AssetDecode.%"))
+
+        // startTs = 1000ms via launching slice; pre-start decode slice ends at 950ms and must be ignored.
+        // 10 post-start client slices finish at +100ms, +120ms, ..., +280ms (out-of-order input).
+        // 90% of 10 = 9th slice (+260ms); 100% = 10th slice (+280ms).
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 900_000_000L, 50_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_080_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_270_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_090_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.MeshDecode", 1_110_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.AssetDecode.Material", 1_130_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_150_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_170_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.MeshDecode", 1_190_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.AssetDecode.Sculpt map", 1_210_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_230_000_000L, 10_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_250_000_000L, 10_000_000L),
+        )
+
+        val result = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 900_000_000L,
+            convergenceSnapshot = null,
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+            allowZeroClientAssetSlicesForVramResidency = false,
+        )
+
+        assertEquals(80.0, result.timeToFirst3DFrameMs, 0.01)
+        assertEquals(260.0, result.sceneRez90Ms, 0.01)
+        assertEquals(280.0, result.sceneRez100Ms, 0.01)
+        assertTrue(result.usedFirst3DFrameSlice)
+        assertFalse(result.usedPerfettoConvergedSlice)
+        assertTrue(result.usedClientAssetSlices)
+    }
+
+    @Test
+    fun sceneRezMetricWarmCombinesPartialHttpSnapshotWithClientAssetSlicesUsingMaxOf() {
+        val slices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_100_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.TextureDecode", 1_180_000_000L, 20_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.GpuTextureUpload", 1_260_000_000L, 40_000_000L),
+        )
+        // Residual HTTP fetch finishes at +250ms (between client 90%/100% or after client slices).
+        val partialHttpFasterThanClient100 = RegionRezConvergenceSnapshot(
+            regionIndex = 0,
+            expectedTotalAssets = 10,
+            fetchedUniqueTextures = 2,
+            expectedTextures = 5,
+            fetchedUniqueMeshes = 0,
+            expectedMeshes = 3,
+            fetchedUniquePbrMaterials = 0,
+            expectedPbrMaterials = 1,
+            fetchedUniqueLegacyMaterials = 0,
+            expectedLegacyMaterials = 1,
+            windowStartNanos = 1_000_000_000L,
+            rez90TimestampNanos = 1_250_000_000L,
+            rez100TimestampNanos = null,
+        )
+        val combined1 = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = partialHttpFasterThanClient100,
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+        )
+        assertEquals(100.0, combined1.timeToFirst3DFrameMs, 0.01)
+        assertEquals(300.0, combined1.sceneRez90Ms, 0.01)
+        assertEquals(300.0, combined1.sceneRez100Ms, 0.01)
+        assertTrue(combined1.usedClientAssetSlices)
+
+        // Residual HTTP fetch finishes later at +450ms: maxOf must preserve the 450ms tail.
+        val partialHttpSlowerThanClient100 = partialHttpFasterThanClient100.copy(
+            rez90TimestampNanos = 1_450_000_000L,
+        )
+        val combined2 = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = slices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = partialHttpSlowerThanClient100,
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+        )
+        assertEquals(100.0, combined2.timeToFirst3DFrameMs, 0.01)
+        assertEquals(450.0, combined2.sceneRez90Ms, 0.01)
+        assertEquals(450.0, combined2.sceneRez100Ms, 0.01)
+        assertTrue(combined2.usedClientAssetSlices)
+    }
+
+    @Test
+    fun sceneRezMetricWarmRejectsMissingClientSlicesUnlessVramResidencyOptInEnabled() {
+        val warmLoginSlices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("launching: app.linkpoint", 1_000_000_000L, 5_000_000L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.First3DFrame", 1_140_000_000L, 0L),
+        )
+        val loginFailure = runCatching {
+            SceneRezMetric.computeRezResult(
+                pkg = "app.linkpoint",
+                slices = warmLoginSlices,
+                traceStartTs = 1_000_000_000L,
+                convergenceSnapshot = null,
+                convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+                allowZeroClientAssetSlicesForVramResidency = false,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected IllegalStateException on warm login when server convergence and client asset slices are both absent, got $loginFailure",
+            loginFailure is IllegalStateException,
+        )
+
+        val warmReturnSlices = listOf(
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.SceneRezWindowStart", 2_000_000_000L, 0L),
+            ResilientFrameTimingMetric.TraceSlice("Linkpoint.RegionFirst3DFrame", 2_090_000_000L, 0L),
+        )
+        val vramResidentResult = SceneRezMetric.computeRezResult(
+            pkg = "app.linkpoint",
+            slices = warmReturnSlices,
+            traceStartTs = 1_000_000_000L,
+            convergenceSnapshot = null,
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+            allowZeroClientAssetSlicesForVramResidency = true,
+        )
+        assertEquals(90.0, vramResidentResult.timeToFirst3DFrameMs, 0.01)
+        assertEquals(90.0, vramResidentResult.sceneRez90Ms, 0.01)
+        assertEquals(90.0, vramResidentResult.sceneRez100Ms, 0.01)
+        assertFalse(vramResidentResult.usedClientAssetSlices)
+        assertFalse(vramResidentResult.usedPerfettoConvergedSlice)
+    }
+
+    @Test
+    fun sceneRezBenchmarkWarmRepeatFetchCeilingBoundsCacheMisses() {
+        assertEquals(0, SceneRezBenchmark.maxWarmRepeatFetchCeiling(0))
+        assertEquals(0, SceneRezBenchmark.maxWarmRepeatFetchCeiling(1))
+        assertEquals(0, SceneRezBenchmark.maxWarmRepeatFetchCeiling(4))
+        assertEquals(1, SceneRezBenchmark.maxWarmRepeatFetchCeiling(5))
+        assertEquals(2, SceneRezBenchmark.maxWarmRepeatFetchCeiling(10))
+        assertEquals(10, SceneRezBenchmark.maxWarmRepeatFetchCeiling(50))
     }
 
     private fun extractSimPort(loginXml: String): Int {

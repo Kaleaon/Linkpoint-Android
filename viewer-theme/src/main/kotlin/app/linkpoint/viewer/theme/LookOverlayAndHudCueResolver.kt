@@ -294,6 +294,7 @@ internal fun resolveHudOverlayLookTokens(
     panelSurface: Color,
     highContrast: Boolean,
     chromeFloor: Double,
+    glassEnabled: Boolean = true,
 ): HudOverlayLookTokens {
     val controlBorderWidth = layout.borderWidth.coerceAtLeast(if (highContrast) 2.dp else 1.dp)
     val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
@@ -312,16 +313,17 @@ internal fun resolveHudOverlayLookTokens(
     }
     val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
     val hudOverlayBorderWidth = if (usesWireframeHud || highContrast) controlBorderWidth else 1.5.dp
-    val hudOverlaySurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-    val hudBannerSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-    val hudMacroStripSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+    val opaqueHudOverlays = isBrutalist || highContrast || !glassEnabled
+    val hudOverlaySurfaceAlpha = if (opaqueHudOverlays) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+    val hudBannerSurfaceAlpha = if (opaqueHudOverlays) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
+    val hudMacroStripSurfaceAlpha = if (opaqueHudOverlays) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
     val hudBorderSurfaces = listOf(
         cardContrastSurface,
         panelSurface,
         colorScheme.surfaceContainer,
         colorScheme.background,
     )
-    val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
+    val hudBannerBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast || !glassEnabled) {
         1.0f
     } else {
         ColorContrast.resolveInteractiveBorderColor(
@@ -330,7 +332,7 @@ internal fun resolveHudOverlayLookTokens(
             minRatio = chromeFloor,
         ).alpha
     }
-    val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast) {
+    val hudOverlayBorderAlpha = if (isBrutalist || isCyberpunkOrWireframeHud || highContrast || !glassEnabled) {
         1.0f
     } else {
         ColorContrast.resolveInteractiveBorderColor(
