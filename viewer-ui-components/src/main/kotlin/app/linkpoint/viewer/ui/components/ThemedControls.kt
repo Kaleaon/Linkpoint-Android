@@ -286,7 +286,11 @@ fun ThemedButton(
         applySkeuomorphBevel -> Modifier.skeuomorphRoundedBevelForShape(
             shape = resolvedShape,
             fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-            raised = !isPressed,
+            raised = resolveThemedButtonSkeuomorphBevelRaised(
+                checked = checked,
+                selected = selected,
+                isPressed = isPressed,
+            ),
             drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
             omitBottomEdgeWhenFlat = false,
             enabled = enabled,
@@ -538,6 +542,12 @@ fun ThemedButton(
         }
     }
 }
+
+internal fun resolveThemedButtonSkeuomorphBevelRaised(
+    checked: Boolean?,
+    selected: Boolean?,
+    isPressed: Boolean,
+): Boolean = !(checked == true || selected == true) && !isPressed
 
 internal fun Modifier.applyThemedControlBorder(
     width: Dp,

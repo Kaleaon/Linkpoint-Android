@@ -9,8 +9,8 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 857
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 947
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 830
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt::BomLayerManagerTab 903
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt::ChangeThumbnailSheet 589
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 533
@@ -22,5 +22,5 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/NotecardEditorDialog.k
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OfflineInventoryTab.kt::OfflineInventoryTab 662
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt::OutfitLookbookSheet 725
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt::OutfitsSavedSubView 508
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 765
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 723
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 543

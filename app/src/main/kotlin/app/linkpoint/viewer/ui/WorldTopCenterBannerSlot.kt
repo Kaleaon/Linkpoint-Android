@@ -107,6 +107,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val parcelObjectHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
     val parcelHighlightedLocalIds by host.session.parcelHighlightedLocalIds.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
     val isTryOnActive = tryOnSession != null
     val windowClass = currentLinkpointWindowClass()
     val bannerStartPadding = if (
@@ -237,6 +238,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                             onResetLayout = onReset2dHudLayout,
                             onDone = onExitHud2dEditLayoutMode,
                             orientation = active2dOrientation,
+                            gridDensity = hudOverlayLayout.gridDensity,
+                            snapToGrid = hudOverlayLayout.snapToGrid,
+                            onGridDensityChange = host::setHud2dGridDensity,
+                            onSnapToGridChange = host::setHud2dSnapToGrid,
                             dimmedForDragOverlap = isHud2dDragOverlappingBanner(
                                 activeDragGuide = active2dDragGuide,
                                 bannerBoundsDp = topBannerBoundsDp,

@@ -811,7 +811,12 @@ private fun RetroBevelTextFieldDecoration(
         isFocused -> colors.focusedIndicatorColor
         else -> Color.Transparent
     }
-    val useDottedFocusStroke = !isError && isFocused && focusRingStyle == FocusRingStyle.DOTTED
+    val useDottedFocusStroke = resolveRetroTextFieldUsesDottedFocusStroke(
+        isError = isError,
+        isFocused = isFocused,
+        focusRingStyle = focusRingStyle,
+        highContrast = highContrast,
+    )
     val bevelInset = resolveRetroTextFieldBevelInset(retroBevel)
     val indicatorStrokeWidth = resolveThemedTextFieldBorderThickness(
         look = look,
@@ -898,6 +903,18 @@ private fun RetroBevelTextFieldDecoration(
         containerColors = containerColors,
     )
 }
+
+/**
+ * Resolves whether a Retro OS bevel text field should paint a dotted focus stroke, enforcing solid
+ * focus strokes whenever [highContrast] is enabled even if [focusRingStyle] is
+ * [FocusRingStyle.DOTTED].
+ */
+fun resolveRetroTextFieldUsesDottedFocusStroke(
+    isError: Boolean,
+    isFocused: Boolean,
+    focusRingStyle: FocusRingStyle,
+    highContrast: Boolean,
+): Boolean = !highContrast && !isError && isFocused && focusRingStyle == FocusRingStyle.DOTTED
 
 @Composable
 private fun FrostedTextFieldDecoration(

@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.OxpReadLimits
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.sim.IarReadLimits
+import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.core.sim.PfsReadLimits
@@ -625,6 +626,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 256 * 1024,
             maxImportedAssetBytes = 16L * 1024L * 1024L,
             maxImportedAssetCount = CONSTRAINED_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = 64,
         )
         val STANDARD_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 8,
@@ -633,6 +635,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 512 * 1024,
             maxImportedAssetBytes = 32L * 1024L * 1024L,
             maxImportedAssetCount = STANDARD_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = 128,
         )
         val HIGH_END_LOCAL_GRID_SERVER_CONFIG: LocalGridServerConfig = LocalGridServerConfig(
             maxHttpWorkers = 16,
@@ -641,6 +644,7 @@ data class DeviceTierDefaults(
             udpSocketBufferBytes = 1 * 1024 * 1024,
             maxImportedAssetBytes = 64L * 1024L * 1024L,
             maxImportedAssetCount = HIGH_END_IAR_READ_LIMITS.maxEntries,
+            maxSavedLinksetSnapshots = LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS,
         )
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(

@@ -14,5 +14,5 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::Group
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubView.kt::GroupsNoticesDigestSubView 646
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 931
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 924
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 753

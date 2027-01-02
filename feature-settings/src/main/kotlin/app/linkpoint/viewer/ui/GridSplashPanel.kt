@@ -324,7 +324,10 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
+                        suppressTopRule = selectedDestination == null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("grid_splash_card"),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
@@ -370,7 +373,10 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
+                        suppressTopRule = selectedDestination == null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("grid_destinations_card"),
                     ) {
                         val frostedCs = MaterialTheme.colorScheme
                         Column(

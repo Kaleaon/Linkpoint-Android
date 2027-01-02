@@ -158,6 +158,7 @@ fun ToolPanelCloseButton(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
                 .then(tagModifier),
+            // ui-audio-quiet: handleClose emits panel close transition audio
             playInteractionSound = false,
         ) {
             Icon(
@@ -191,6 +192,7 @@ fun ToolPanelCloseButton(
                         indication = ripple(bounded = false),
                         enabled = closeEnabled,
                         role = Role.Button,
+                        // ui-audio-quiet: handleClose emits panel close transition audio
                         sound = null,
                         onClick = handleClose,
                     )
