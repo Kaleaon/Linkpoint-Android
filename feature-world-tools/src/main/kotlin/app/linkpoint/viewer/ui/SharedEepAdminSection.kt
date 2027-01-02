@@ -597,6 +597,7 @@ private fun SharedEepEditorModal(
         softKeyRight = if (!eepWorking && !eepCanDismiss) {
             SoftKeyAction(
                 label = closeSoftKeyLabel,
+                // ui-audio-quiet: closing modal soft-key emits modal close transition audio
                 sound = null,
                 allowDuringTextInput = true,
                 onInvoke = {

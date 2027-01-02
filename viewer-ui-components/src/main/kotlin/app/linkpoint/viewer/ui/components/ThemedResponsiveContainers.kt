@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -306,6 +308,8 @@ fun ResponsiveLazyColumn(
     }
 }
 
+private val LocalParentMovableFocusController = compositionLocalOf<MovableFocusController?> { null }
+
 class MovableFocusController(initialKey: Any?) {
     val focusRequester = FocusRequester()
     var hasFocus: Boolean = false
@@ -314,6 +318,7 @@ class MovableFocusController(initialKey: Any?) {
     var lastKnownKey: Any? = initialKey
     var restoreFocusPending by mutableStateOf(false)
     var transitionToken by mutableIntStateOf(0)
+    internal var focusedChildController: MovableFocusController? = null
 
     fun onTransitionKey(nextKey: Any?) {
         if (nextKey != lastKnownKey) {
@@ -331,6 +336,19 @@ class MovableFocusController(initialKey: Any?) {
             val _ = focusRequester.saveFocusedChildSafely()
         }
         isRestoreDeferred = deferRestore
+    }
+
+    internal fun restoreDeepestFocusedChild(): Boolean {
+        val child = focusedChildController
+        if (child != null) {
+            if (child.restoreDeepestFocusedChild()) {
+                return true
+            }
+            if (child.focusRequester.requestFocusSafely()) {
+                return true
+            }
+        }
+        return focusRequester.restoreFocusedChildSafely()
     }
 }
 
@@ -359,11 +377,18 @@ fun Modifier.movableFocusPreserving(
     deferRestore: Boolean = false,
 ): Modifier {
     if (controller == null) return this
+    val parentController = LocalParentMovableFocusController.current
     LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
         if (controller.restoreFocusPending && !deferRestore) {
-            controller.restoreFocusPending = false
-            if (!controller.isCurrentlyFocused && !controller.focusRequester.restoreFocusedChildSafely()) {
-                val _ = controller.focusRequester.requestFocusSafely()
+            // Wait until after the current frame's measure/layout pass so a soon-to-be-deactivated
+            // LazyColumn item does not consume restoreFocusPending while it still holds focus
+            // before the destination pane composes its slot.
+            withFrameNanos { }
+            if (controller.restoreFocusPending && !deferRestore) {
+                controller.restoreFocusPending = false
+                if (!controller.isCurrentlyFocused && !controller.restoreDeepestFocusedChild()) {
+                    val _ = controller.focusRequester.requestFocusSafely()
+                }
             }
         }
     }
@@ -374,6 +399,7 @@ fun Modifier.movableFocusPreserving(
             val restoreDeferred = deferRestore || controller.isRestoreDeferred
             if (state.hasFocus) {
                 controller.hasFocus = true
+                parentController?.focusedChildController = controller
                 if (!controller.restoreFocusPending && !restoreDeferred) {
                     val _ = controller.focusRequester.saveFocusedChildSafely()
                 }
@@ -426,7 +452,9 @@ fun rememberMovableHeaderSlot(
     return remember {
         movableContentOf {
             Box(modifier = Modifier.movableFocusPreserving(currentFocusController.value)) {
-                currentContent.value()
+                CompositionLocalProvider(LocalParentMovableFocusController provides currentFocusController.value) {
+                    currentContent.value()
+                }
             }
         }
     }
@@ -486,13 +514,13 @@ fun <T> rememberMovableSlot(
     val currentDeferRestore = rememberUpdatedState(deferRestore)
     return remember {
         movableContentOf<T> { param ->
-            currentContent.value(
-                param,
-                Modifier.movableFocusPreserving(
-                    controller = currentFocusController.value,
-                    deferRestore = currentDeferRestore.value,
-                ),
+            val focusModifier = Modifier.movableFocusPreserving(
+                controller = currentFocusController.value,
+                deferRestore = currentDeferRestore.value,
             )
+            CompositionLocalProvider(LocalParentMovableFocusController provides currentFocusController.value) {
+                currentContent.value(param, focusModifier)
+            }
         }
     }
 }
@@ -513,7 +541,10 @@ fun rememberMovableSlot(
     val currentFocusController = rememberUpdatedState(focusController)
     return remember {
         movableContentOf<Modifier> { slotModifier ->
-            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
+            val focusModifier = slotModifier.movableFocusPreserving(currentFocusController.value)
+            CompositionLocalProvider(LocalParentMovableFocusController provides currentFocusController.value) {
+                currentContent.value(focusModifier)
+            }
         }
     }
 }
@@ -533,7 +564,10 @@ fun rememberMovableSlot(
     val currentFocusController = rememberUpdatedState(focusController)
     return remember {
         movableContentOf<Modifier> { slotModifier ->
-            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
+            val focusModifier = slotModifier.movableFocusPreserving(currentFocusController.value)
+            CompositionLocalProvider(LocalParentMovableFocusController provides currentFocusController.value) {
+                currentContent.value(focusModifier)
+            }
         }
     }
 }
@@ -567,7 +601,9 @@ fun MovableFoldableHeaderList(
     val movableHeader = remember {
         movableContentOf<Boolean> { folded ->
             Box(modifier = Modifier.movableFocusPreserving(currentFocusController.value)) {
-                currentHeader.value(folded)
+                CompositionLocalProvider(LocalParentMovableFocusController provides currentFocusController.value) {
+                    currentHeader.value(folded)
+                }
             }
         }
     }
@@ -635,22 +671,24 @@ fun MovableTwoPaneLayout(
     val currentDeferSecondaryFocusRestore = rememberUpdatedState(deferSecondaryFocusRestore)
     val movablePrimary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentPrimaryContent.value(
-                paneModifier.movableFocusPreserving(
-                    controller = currentPrimaryFocusController.value,
-                    deferRestore = currentDeferPrimaryFocusRestore.value,
-                ),
+            val focusModifier = paneModifier.movableFocusPreserving(
+                controller = currentPrimaryFocusController.value,
+                deferRestore = currentDeferPrimaryFocusRestore.value,
             )
+            CompositionLocalProvider(LocalParentMovableFocusController provides currentPrimaryFocusController.value) {
+                currentPrimaryContent.value(focusModifier)
+            }
         }
     }
     val movableSecondary = remember {
         movableContentOf<Modifier> { paneModifier ->
-            currentSecondaryContent.value(
-                paneModifier.movableFocusPreserving(
-                    controller = currentSecondaryFocusController.value,
-                    deferRestore = currentDeferSecondaryFocusRestore.value,
-                ),
+            val focusModifier = paneModifier.movableFocusPreserving(
+                controller = currentSecondaryFocusController.value,
+                deferRestore = currentDeferSecondaryFocusRestore.value,
             )
+            CompositionLocalProvider(LocalParentMovableFocusController provides currentSecondaryFocusController.value) {
+                currentSecondaryContent.value(focusModifier)
+            }
         }
     }
     content(movablePrimary, movableSecondary)

@@ -66,18 +66,14 @@ suspend fun ingestBulkUriToItem(
     val defaultAssetName = resolvedName.substringBeforeLast('.').ifBlank { resolvedName }.take(63)
     val reportedSize = metadata.reportedSizeBytes
 
-    fun skippedItem(reason: String, kind: UploadAssetKind? = null): BulkUriIngestionOutcome = BulkUriIngestionOutcome(
-        item = BulkUploadItem(
-            id = itemId,
-            sourceUri = uri.toString(),
-            stagedFilePath = stagedFilePath,
-            fileName = resolvedName,
-            assetName = defaultAssetName,
-            kind = kind,
-            status = BulkUploadItemStatus.SKIPPED,
-            skipReason = reason,
-        ),
-        thumbnail = null,
+    fun skippedItem(reason: String, kind: UploadAssetKind? = null): BulkUriIngestionOutcome = buildBulkSkippedOutcome(
+        itemId = itemId,
+        sourceUri = uri.toString(),
+        stagedFilePath = stagedFilePath,
+        fileName = resolvedName,
+        assetName = defaultAssetName,
+        reason = reason,
+        kind = kind,
     )
 
     fun buildReadyOutcome(
@@ -85,72 +81,19 @@ suspend fun ingestBulkUriToItem(
         inspection: AssetInspection,
         encodedPayload: ByteArray,
         thumbnail: Bitmap?,
-    ): BulkUriIngestionOutcome {
-        val spooler = spoolPayload
-        if (spooler == null) {
-            return BulkUriIngestionOutcome(
-                item = BulkUploadItem(
-                    id = itemId,
-                    sourceUri = uri.toString(),
-                    stagedFilePath = stagedFilePath,
-                    encodedByteSize = encodedPayload.size.toLong(),
-                    fileName = resolvedName,
-                    assetName = defaultAssetName,
-                    kind = kind,
-                    status = BulkUploadItemStatus.READY,
-                    inspection = inspection,
-                    payloadBytes = encodedPayload,
-                ),
-                thumbnail = thumbnail,
-            )
-        }
-        return when (val writeResult = spooler(itemId, encodedPayload)) {
-            is BulkSpoolWriteResult.Written -> BulkUriIngestionOutcome(
-                item = BulkUploadItem(
-                    id = itemId,
-                    sourceUri = uri.toString(),
-                    stagedFilePath = stagedFilePath,
-                    spooledPayloadPath = writeResult.file.absolutePath,
-                    encodedByteSize = writeResult.byteSize,
-                    fileName = resolvedName,
-                    assetName = defaultAssetName,
-                    kind = kind,
-                    status = BulkUploadItemStatus.READY,
-                    inspection = AssetUploadLogic.stripEncodedBytes(inspection),
-                    payloadBytes = null,
-                ),
-                thumbnail = thumbnail,
-            )
-
-            is BulkSpoolWriteResult.BudgetExceeded -> {
-                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
-                val limitLabel = AssetUploadLogic.formatByteSize(
-                    writeResult.maxSpoolBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                )
-                skippedItem(
-                    reason = ctx.getString(FeatureWorldToolsR.string.upload_bulk_spool_budget_exceeded, limitLabel),
-                    kind = kind,
-                )
-            }
-
-            is BulkSpoolWriteResult.LowFreeSpace -> {
-                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
-                skippedItem(
-                    reason = ctx.getString(FeatureWorldToolsR.string.upload_bulk_spool_low_storage),
-                    kind = kind,
-                )
-            }
-
-            is BulkSpoolWriteResult.Error -> {
-                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
-                skippedItem(
-                    reason = writeResult.cause?.toUserFacingError(ctx, ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset."))
-                        ?: ctx.getString(ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset.")),
-                    kind = kind,
-                )
-            }
-        }
-    }
+    ): BulkUriIngestionOutcome = buildBulkReadyOutcome(
+        ctx = ctx,
+        itemId = itemId,
+        sourceUri = uri.toString(),
+        stagedFilePath = stagedFilePath,
+        fileName = resolvedName,
+        assetName = defaultAssetName,
+        kind = kind,
+        inspection = inspection,
+        encodedPayload = encodedPayload,
+        thumbnail = thumbnail,
+        spoolPayload = spoolPayload,
+    )
 
     var resolvedKindForError: UploadAssetKind? = preferredKind
     try {
@@ -242,22 +185,20 @@ suspend fun ingestBulkUriToItem(
 
                     is BoundedReadResult.Success -> readResult.bytes
                 }
-                val outcome = transcodeAndInspectSound(ctx, audioTranscoder, rawBytes, resolvedName)
-                val encoded = outcome.inspection.encodedVorbisBytes
-                val issueMsg = outcome.parseError
-                    ?: outcome.inspection.warningIssue?.formatLocalized(ctx)
-                    ?: outcome.inspection.warning
-                if (encoded == null || encoded.isEmpty() || issueMsg != null) {
-                    return@withContext skippedItem(
-                        reason = issueMsg ?: ctx.getString(ViewerResourceBridge.stringResByName("commerce_upload_error_audio_transcode_failed", "Audio transcoding to Ogg Vorbis failed.")),
-                        kind = UploadAssetKind.SOUND,
-                    )
-                }
-                buildReadyOutcome(
-                    kind = UploadAssetKind.SOUND,
-                    inspection = outcome.inspection,
-                    encodedPayload = encoded,
-                    thumbnail = null,
+                transcodeAndSpoolSoundBytes(
+                    ctx = ctx,
+                    audioTranscoder = audioTranscoder,
+                    rawBytes = rawBytes,
+                    fileName = resolvedName,
+                    skippedItem = ::skippedItem,
+                    buildReadyOutcome = { inspection, encoded ->
+                        buildReadyOutcome(
+                            kind = UploadAssetKind.SOUND,
+                            inspection = inspection,
+                            encodedPayload = encoded,
+                            thumbnail = null,
+                        )
+                    },
                 )
             }
 
@@ -364,6 +305,220 @@ suspend fun ingestBulkUriToItem(
             err.toUserFacingError(ctx, ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset.")),
             resolvedKindForError,
         )
+    }
+}
+
+/**
+ * Inspect, transcode, and spool in-memory audio [rawBytes] (such as a Waveform Sound Studio
+ * [app.linkpoint.core.audio.SplitSoundChunk]) directly into the bulk upload queue without staging
+ * raw WAV files to disk. Enforces [AssetUploadLogic.maxIngestionBytes] and [spoolPayload] budgets.
+ */
+suspend fun ingestBulkSoundBytesToItem(
+    ctx: Context,
+    audioTranscoder: AudioUploadTranscoder,
+    itemId: Int,
+    rawBytes: ByteArray,
+    fileName: String,
+    sourceUri: String = "",
+    stagedFilePath: String? = null,
+    spoolPayload: ((itemId: Int, payloadBytes: ByteArray) -> BulkSpoolWriteResult)? = null,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): BulkUriIngestionOutcome = withContext(Dispatchers.IO) {
+    val resolvedName = fileName.ifBlank { "asset_$itemId.wav" }
+    val defaultAssetName = resolvedName.substringBeforeLast('.').ifBlank { resolvedName }.take(63)
+
+    fun skippedItem(reason: String, kind: UploadAssetKind? = UploadAssetKind.SOUND): BulkUriIngestionOutcome = buildBulkSkippedOutcome(
+        itemId = itemId,
+        sourceUri = sourceUri,
+        stagedFilePath = stagedFilePath,
+        fileName = resolvedName,
+        assetName = defaultAssetName,
+        reason = reason,
+        kind = kind,
+    )
+
+    if (rawBytes.isEmpty()) {
+        return@withContext skippedItem(
+            ctx.getString(ViewerResourceBridge.stringResByName("commerce_upload_error_selected_file_empty", "Selected file is empty or unreadable.")),
+            UploadAssetKind.SOUND,
+        )
+    }
+
+    val maxBytes = AssetUploadLogic.maxIngestionBytes(UploadAssetKind.SOUND, deviceTier)
+    if (rawBytes.size.toLong() > maxBytes) {
+        return@withContext skippedItem(
+            AssetUploadLogic.formatTooLargeError(UploadAssetKind.SOUND, maxBytes),
+            UploadAssetKind.SOUND,
+        )
+    }
+
+    try {
+        transcodeAndSpoolSoundBytes(
+            ctx = ctx,
+            audioTranscoder = audioTranscoder,
+            rawBytes = rawBytes,
+            fileName = resolvedName,
+            skippedItem = ::skippedItem,
+            buildReadyOutcome = { inspection, encoded ->
+                buildBulkReadyOutcome(
+                    ctx = ctx,
+                    itemId = itemId,
+                    sourceUri = sourceUri,
+                    stagedFilePath = stagedFilePath,
+                    fileName = resolvedName,
+                    assetName = defaultAssetName,
+                    kind = UploadAssetKind.SOUND,
+                    inspection = inspection,
+                    encodedPayload = encoded,
+                    thumbnail = null,
+                    spoolPayload = spoolPayload,
+                )
+            },
+        )
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (err: Exception) {
+        skippedItem(
+            err.toUserFacingError(ctx, ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset.")),
+            UploadAssetKind.SOUND,
+        )
+    }
+}
+
+private suspend fun transcodeAndSpoolSoundBytes(
+    ctx: Context,
+    audioTranscoder: AudioUploadTranscoder,
+    rawBytes: ByteArray,
+    fileName: String,
+    skippedItem: (reason: String, kind: UploadAssetKind?) -> BulkUriIngestionOutcome,
+    buildReadyOutcome: (inspection: AssetInspection, encodedPayload: ByteArray) -> BulkUriIngestionOutcome,
+): BulkUriIngestionOutcome {
+    val outcome = transcodeAndInspectSound(ctx, audioTranscoder, rawBytes, fileName)
+    val encoded = outcome.inspection.encodedVorbisBytes
+    val issueMsg = outcome.parseError
+        ?: outcome.inspection.warningIssue?.formatLocalized(ctx)
+        ?: outcome.inspection.warning
+    if (encoded == null || encoded.isEmpty() || issueMsg != null) {
+        return skippedItem(
+            issueMsg ?: ctx.getString(ViewerResourceBridge.stringResByName("commerce_upload_error_audio_transcode_failed", "Audio transcoding to Ogg Vorbis failed.")),
+            UploadAssetKind.SOUND,
+        )
+    }
+    return buildReadyOutcome(outcome.inspection, encoded)
+}
+
+private fun buildBulkSkippedOutcome(
+    itemId: Int,
+    sourceUri: String,
+    stagedFilePath: String?,
+    fileName: String,
+    assetName: String,
+    reason: String,
+    kind: UploadAssetKind?,
+): BulkUriIngestionOutcome = BulkUriIngestionOutcome(
+    item = BulkUploadItem(
+        id = itemId,
+        sourceUri = sourceUri,
+        stagedFilePath = stagedFilePath,
+        fileName = fileName,
+        assetName = assetName,
+        kind = kind,
+        status = BulkUploadItemStatus.SKIPPED,
+        skipReason = reason,
+    ),
+    thumbnail = null,
+)
+
+private fun buildBulkReadyOutcome(
+    ctx: Context,
+    itemId: Int,
+    sourceUri: String,
+    stagedFilePath: String?,
+    fileName: String,
+    assetName: String,
+    kind: UploadAssetKind,
+    inspection: AssetInspection,
+    encodedPayload: ByteArray,
+    thumbnail: Bitmap?,
+    spoolPayload: ((itemId: Int, payloadBytes: ByteArray) -> BulkSpoolWriteResult)?,
+): BulkUriIngestionOutcome {
+    if (spoolPayload == null) {
+        return BulkUriIngestionOutcome(
+            item = BulkUploadItem(
+                id = itemId,
+                sourceUri = sourceUri,
+                stagedFilePath = stagedFilePath,
+                encodedByteSize = encodedPayload.size.toLong(),
+                fileName = fileName,
+                assetName = assetName,
+                kind = kind,
+                status = BulkUploadItemStatus.READY,
+                inspection = inspection,
+                payloadBytes = encodedPayload,
+            ),
+            thumbnail = thumbnail,
+        )
+    }
+    return when (val writeResult = spoolPayload(itemId, encodedPayload)) {
+        is BulkSpoolWriteResult.Written -> BulkUriIngestionOutcome(
+            item = BulkUploadItem(
+                id = itemId,
+                sourceUri = sourceUri,
+                stagedFilePath = stagedFilePath,
+                spooledPayloadPath = writeResult.file.absolutePath,
+                encodedByteSize = writeResult.byteSize,
+                fileName = fileName,
+                assetName = assetName,
+                kind = kind,
+                status = BulkUploadItemStatus.READY,
+                inspection = AssetUploadLogic.stripEncodedBytes(inspection),
+                payloadBytes = null,
+            ),
+            thumbnail = thumbnail,
+        )
+
+        is BulkSpoolWriteResult.BudgetExceeded -> {
+            if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+            val limitLabel = AssetUploadLogic.formatByteSize(
+                writeResult.maxSpoolBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            )
+            buildBulkSkippedOutcome(
+                itemId = itemId,
+                sourceUri = sourceUri,
+                stagedFilePath = stagedFilePath,
+                fileName = fileName,
+                assetName = assetName,
+                reason = ctx.getString(FeatureWorldToolsR.string.upload_bulk_spool_budget_exceeded, limitLabel),
+                kind = kind,
+            )
+        }
+
+        is BulkSpoolWriteResult.LowFreeSpace -> {
+            if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+            buildBulkSkippedOutcome(
+                itemId = itemId,
+                sourceUri = sourceUri,
+                stagedFilePath = stagedFilePath,
+                fileName = fileName,
+                assetName = assetName,
+                reason = ctx.getString(FeatureWorldToolsR.string.upload_bulk_spool_low_storage),
+                kind = kind,
+            )
+        }
+
+        is BulkSpoolWriteResult.Error -> {
+            if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+            buildBulkSkippedOutcome(
+                itemId = itemId,
+                sourceUri = sourceUri,
+                stagedFilePath = stagedFilePath,
+                fileName = fileName,
+                assetName = assetName,
+                reason = writeResult.cause?.toUserFacingError(ctx, ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset."))
+                    ?: ctx.getString(ViewerResourceBridge.stringResByName("commerce_upload_error_load_selected_asset", "Failed to load selected asset.")),
+                kind = kind,
+            )
+        }
     }
 }
 
