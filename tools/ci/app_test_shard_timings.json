@@ -1,5 +1,8 @@
 {
-  "classCount": 1044,
+  "schemaVersion": 1,
+  "source": "app/build/test-results/testDebugUnitTest",
+  "classCount": 1047,
+  "totalSeconds": 3470.37,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -15,6 +18,7 @@
     "app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest": 0.13,
     "app/linkpoint/viewer/BuildManifestIntegrityTest": 0.385,
     "app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest": 0.13,
+    "app/linkpoint/viewer/CompanionPaneActivityTest": 15.619,
     "app/linkpoint/viewer/ExactAlarmPermissionResyncRobolectricTest": 0.97,
     "app/linkpoint/viewer/FlickrOAuthCallbackTest": 1.39,
     "app/linkpoint/viewer/ForegroundAlertRouterTest": 0.325,
@@ -57,7 +61,7 @@
     "app/linkpoint/viewer/PresenceLocalizationTest": 0.97,
     "app/linkpoint/viewer/PrivacyShieldTest": 0.31,
     "app/linkpoint/viewer/ReactivePreloadingPolicyTest": 2.3,
-    "app/linkpoint/viewer/RobolectricConfigGuardrailTest": 7.371,
+    "app/linkpoint/viewer/RobolectricConfigGuardrailTest": 13.926,
     "app/linkpoint/viewer/RoutineUriTriggerConfirmationRobolectricTest": 1.25,
     "app/linkpoint/viewer/RuntimeTierPropagationAppTest": 1.53,
     "app/linkpoint/viewer/SafTruncatingExportGuardrailTest": 0.085,
@@ -96,6 +100,7 @@
     "app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest": 0.13,
     "app/linkpoint/viewer/groups/ScheduledGroupNoticeCoordinatorRobolectricTest": 3.0,
     "app/linkpoint/viewer/handoff/AndroidHandoffSettingsAndIntentTest": 2.0,
+    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.205,
     "app/linkpoint/viewer/input/WorldInputTest": 0.94,
     "app/linkpoint/viewer/land/LandWatchdogControllerTest": 1.53,
     "app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest": 0.355,
@@ -156,6 +161,7 @@
     "app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest": 0.32,
     "app/linkpoint/viewer/ui/AlphaBodyMapSheetComposeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/AnimationExplorerComposeRobolectricTest": 5.3,
+    "app/linkpoint/viewer/ui/AppCanvasStrokeTokenMigrationTest": 0.866,
     "app/linkpoint/viewer/ui/AppThemedSurfaceEnabledForwardingComposeRobolectricTest": 0.617,
     "app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest": 6.8,
     "app/linkpoint/viewer/ui/AppearanceTexturePreviewComposeRobolectricTest": 1.7,
@@ -1045,8 +1051,5 @@
     "app/linkpoint/viewer/world/ViewportVideoRecorderTest": 6.99,
     "app/linkpoint/viewer/world/WaterFogMaterialTest": 0.205,
     "app/linkpoint/viewer/xr/OpenXrSessionManagerTest": 1.81
-  },
-  "schemaVersion": 1,
-  "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3447.125
+  }
 }
