@@ -496,8 +496,14 @@ fun ThemedAccordionSection(
     countBadgeTestTag: String? = null,
     isHeading: Boolean = true,
     isDanger: Boolean = false,
+    enabled: Boolean = true,
+    toggleEnabled: Boolean = true,
+    invertBevelWhenExpanded: Boolean = true,
+    onClickLabel: String? = null,
+    headerContentDescription: String? = null,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     headerAccessory: (@Composable RowScope.() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -525,6 +531,8 @@ fun ThemedAccordionSection(
     val headerBevelRaised = rememberBevelRaised(
         look = look,
         interactionSource = headerInteractionSource,
+        selectedOrActive = invertBevelWhenExpanded && expanded,
+        enabled = enabled,
     )
     val headerBg = resolveThemedAccordionHeaderSurfaceContainerColor(
         look = look,
@@ -690,6 +698,7 @@ fun ThemedAccordionSection(
                 fallbackShape = look.tileShape,
             ),
             borderColor = headerBorder,
+            enabled = enabled,
             bevelRaised = headerBevelRaised,
             modifier = Modifier
                 .fillMaxWidth()
@@ -700,13 +709,17 @@ fun ThemedAccordionSection(
             ThemedExpandableRow(
                 expanded = expanded,
                 onClick = onToggle,
+                enabled = toggleEnabled,
                 role = Role.Button,
+                onClickLabel = onClickLabel,
+                contentDescription = headerContentDescription,
                 expandedStateLabel = expandedStateLabel,
                 collapsedStateLabel = collapsedStateLabel,
                 contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 interactionSource = headerInteractionSource,
+                sound = sound,
                 modifier = headerModifier,
             ) {
                 SectionTitleLeadingIndicatorChrome(

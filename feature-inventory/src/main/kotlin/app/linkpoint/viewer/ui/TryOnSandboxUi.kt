@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
@@ -388,11 +390,17 @@ fun TryOnFloatingBar(
     val arcDeltaLabel = formatArcDeltaLabel(state.diff.complexity.deltaArc, numberFormat)
     val subtitleText = stringResource(ViewerResourceBridge.stringResByName("try_on_bar_subtitle", "%1\$s · %2\$s"), slotsLabel, arcDeltaLabel)
     val expandCd = stringResource(FeatureInventoryR.string.try_on_bar_expand_cd, state.activeDemoName)
+    val barInteractionSource = remember { MutableInteractionSource() }
+    val barBevelRaised = rememberBevelRaised(
+        look = look,
+        interactionSource = barInteractionSource,
+    )
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        bevelRaised = barBevelRaised,
         modifier = modifier
             .widthIn(max = maxWidth)
             .fillMaxWidth()
@@ -403,7 +411,12 @@ fun TryOnFloatingBar(
             AdaptiveContentActionRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 56.dp)
-                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onExpandDiff)
+                    .themedAudioClickable(
+                        drawBorder = false,
+                        role = Role.Button,
+                        interactionSource = barInteractionSource,
+                        onClick = onExpandDiff,
+                    )
                     .semantics { contentDescription = expandCd },
                 contentPadding = PaddingValues(
                     horizontal = LocalLinkpointDensity.current.screenPadding,
