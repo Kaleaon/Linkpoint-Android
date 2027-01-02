@@ -16,7 +16,7 @@ class DesktopWindowAccessibilityControlsTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
-    fun stepDesktopFloaterRectPreservesShadedYOnHeightResizeAndClampsHeightBounds() {
+    fun stepDesktopFloaterRectIgnoresDeltaHeightWhenShadedAndAllowsHorizontalAndUnshadedResize() {
         val viewport = LpViewport(1280, 800)
         val parkedShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
 
@@ -27,7 +27,7 @@ class DesktopWindowAccessibilityControlsTest {
             shaded = true,
             headerHeightDp = 26,
         )
-        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464), taller)
+        assertEquals(parkedShaded, taller)
 
         val shorter = stepDesktopFloaterRect(
             rect = parkedShaded,
@@ -36,35 +36,57 @@ class DesktopWindowAccessibilityControlsTest {
             shaded = true,
             headerHeightDp = 26,
         )
-        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 416), shorter)
+        assertEquals(parkedShaded, shorter)
 
-        val clampedMinHeight = stepDesktopFloaterRect(
+        val extremeShrink = stepDesktopFloaterRect(
             rect = parkedShaded,
             viewport = viewport,
             deltaHeightDp = -1000,
             shaded = true,
             headerHeightDp = 26,
         )
-        assertEquals(
-            LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = LayoutPackStateController.MIN_FLOATER_HEIGHT_DP),
-            clampedMinHeight,
-        )
+        assertEquals(parkedShaded, extremeShrink)
 
-        val clampedMaxHeight = stepDesktopFloaterRect(
+        val extremeGrow = stepDesktopFloaterRect(
             rect = parkedShaded,
             viewport = viewport,
             deltaHeightDp = 1000,
             shaded = true,
             headerHeightDp = 26,
         )
+        assertEquals(parkedShaded, extremeGrow)
+
+        // Horizontal resize and movement still apply while shaded and keep stored heightDp intact.
+        val widerWhileShaded = stepDesktopFloaterRect(
+            rect = parkedShaded,
+            viewport = viewport,
+            deltaXDp = 12,
+            deltaYDp = 10,
+            deltaWidthDp = 24,
+            deltaHeightDp = 48,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 52, yDp = 710, widthDp = 444, heightDp = 440), widerWhileShaded)
+
+        // Unshaded vertical resize still updates and clamps heightDp normally.
+        val unshaded = LpRect(xDp = 40, yDp = 100, widthDp = 420, heightDp = 440)
         assertEquals(
-            LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = viewport.height),
-            clampedMaxHeight,
+            LpRect(xDp = 40, yDp = 100, widthDp = 420, heightDp = 464),
+            stepDesktopFloaterRect(rect = unshaded, viewport = viewport, deltaHeightDp = 24, shaded = false),
+        )
+        assertEquals(
+            LpRect(xDp = 40, yDp = 100, widthDp = 420, heightDp = LayoutPackStateController.MIN_FLOATER_HEIGHT_DP),
+            stepDesktopFloaterRect(rect = unshaded, viewport = viewport, deltaHeightDp = -1000, shaded = false),
+        )
+        assertEquals(
+            LpRect(xDp = 40, yDp = 0, widthDp = 420, heightDp = viewport.height),
+            stepDesktopFloaterRect(rect = unshaded, viewport = viewport, deltaHeightDp = 1000, shaded = false),
         )
     }
 
     @Test
-    fun buildFloaterResizeCustomActionsPreservesShadedYAndUnshadeReclampsToExpandedHeight() {
+    fun buildFloaterResizeCustomActionsLocksHeightWhileShadedAndRestoresStoredHeightOnUnshade() {
         val viewport = LpViewport(1280, 800)
         var overrides: Map<String, String> = emptyMap()
         val controller = LayoutPackStateController(
@@ -97,7 +119,7 @@ class DesktopWindowAccessibilityControlsTest {
 
         assertTrue(resizeActions.first { it.label == "Taller" }.action())
         assertEquals(
-            LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464),
+            LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440),
             controller.layoutState.value.panels["inventory"]?.floatRectDp,
         )
 
@@ -107,16 +129,17 @@ class DesktopWindowAccessibilityControlsTest {
             controller.layoutState.value.panels["inventory"]?.floatRectDp,
         )
 
-        assertTrue(resizeActions.first { it.label == "Taller" }.action())
+        // Horizontal resize remains active while shaded.
+        assertTrue(resizeActions.first { it.label == "Wider" }.action())
         assertEquals(
-            LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 464),
+            LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440),
             controller.layoutState.value.panels["inventory"]?.floatRectDp,
         )
 
-        // Unshading clamps yDp against the updated expanded height (800 - 464 = 336).
+        // Unshading clamps yDp against the preserved expanded height (800 - 440 = 360).
         assertFalse(controller.togglePanelShaded("inventory"))
         assertEquals(
-            LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464),
+            LpRect(xDp = 40, yDp = 800 - 440, widthDp = 444, heightDp = 440),
             controller.layoutState.value.panels["inventory"]?.floatRectDp,
         )
     }

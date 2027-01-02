@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -161,6 +162,31 @@ private fun resolveFloaterLeadingChromeBudget(
 }
 
 /**
+ * Resolves the effective outer height of a shaded floating window for viewport clamping.
+ *
+ * When [wrapExtraActionToSecondRow] is `false`, returns [singleRowOuterHeightDp] unchanged.
+ * When `true`, adds [measuredWrappedExtraActionRowHeightDp] when available, or a safe minimum
+ * fallback height (`minTouchTarget + titleBarPadding.top + titleBarPadding.bottom`) before the
+ * first layout measurement of `floater_extra_action_row_$panelId` completes.
+ */
+fun resolveEffectiveShadedFloaterOuterHeightDp(
+    singleRowOuterHeightDp: Dp,
+    wrapExtraActionToSecondRow: Boolean,
+    measuredWrappedExtraActionRowHeightDp: Dp?,
+    minTouchTarget: Dp,
+    titleBarPadding: PaddingValues,
+): Dp {
+    if (!wrapExtraActionToSecondRow) return singleRowOuterHeightDp
+    val fallbackWrappedRowHeightDp = minTouchTarget +
+        titleBarPadding.calculateTopPadding() +
+        titleBarPadding.calculateBottomPadding()
+    val wrappedRowHeightDp = measuredWrappedExtraActionRowHeightDp
+        ?.takeIf { it > 0.dp }
+        ?: fallbackWrappedRowHeightDp
+    return singleRowOuterHeightDp + wrappedRowHeightDp
+}
+
+/**
  * Computes whether a floating window's titlebar is too narrow to fit its elbow badge, all visible
  * inline caption buttons at [minTouchTarget], any [extraActionWidth], titlebar gaps/padding, and a
  * minimum [minTitleWidth] reservation for the title text.
@@ -310,9 +336,23 @@ fun handleFloaterKeyEvent(
     val isResize = resizeOnly || event.isShiftPressed
     val next = when (event.key) {
         Key.DirectionLeft -> if (isResize) rect.copy(widthDp = rect.widthDp - step) else rect.copy(xDp = rect.xDp - step)
+
         Key.DirectionRight -> if (isResize) rect.copy(widthDp = rect.widthDp + step) else rect.copy(xDp = rect.xDp + step)
-        Key.DirectionUp -> if (isResize) rect.copy(heightDp = rect.heightDp - step) else rect.copy(yDp = rect.yDp - step)
-        Key.DirectionDown -> if (isResize) rect.copy(heightDp = rect.heightDp + step) else rect.copy(yDp = rect.yDp + step)
+
+        Key.DirectionUp -> if (isResize) {
+            if (shaded) return true
+            rect.copy(heightDp = rect.heightDp - step)
+        } else {
+            rect.copy(yDp = rect.yDp - step)
+        }
+
+        Key.DirectionDown -> if (isResize) {
+            if (shaded) return true
+            rect.copy(heightDp = rect.heightDp + step)
+        } else {
+            rect.copy(yDp = rect.yDp + step)
+        }
+
         else -> return false
     }
     val clamped = LayoutPackStateController.enforceFloaterRect(
