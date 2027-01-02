@@ -8,7 +8,6 @@
 # (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
-app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt::NonWorldSplitHost 534
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt::AreaSearchFilterSheet 635
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt::AreaSearchPanel 985
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt::AreaSearchResultRow 502
