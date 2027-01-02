@@ -39,6 +39,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class BubbleChatActivityHostResolutionTest {
@@ -68,10 +70,10 @@ class BubbleChatActivityHostResolutionTest {
 
             assertNull("Cold BubbleChatActivity launch must not initialize ViewerHost", app.hostOrNull)
             val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_unavailable)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_open_in_app)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app)).assertIsDisplayed()
             composeRule.onNodeWithTag("bubble_chat_panel").assertDoesNotExist()
 
-            val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_open_in_app)).performClick()
+            val _ = composeRule.onNodeWithText(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app)).performClick()
             composeRule.waitForIdle()
 
             val startedIntent = Shadows.shadowOf(activity).nextStartedActivity
@@ -399,9 +401,9 @@ class BubbleChatActivityHostResolutionTest {
                 warmHost.softKeyHost.activeEntry.value,
             )
             val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(R.string.bubble_chat_open_in_app))
-            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals(activity.getString(R.string.shell_soft_key_select))
-            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(R.string.shell_soft_key_close))
+            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app))
+            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals(activity.getString(FeatureWorldToolsR.string.shell_soft_key_select))
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(FeatureWorldToolsR.string.shell_soft_key_close))
 
             // With KeypadModeOverride.FORCE_ON, LocalKeypadMode is active so DPAD_UP does not recall sent history.
             val _ = composer.performKeyInput { pressKey(Key.DirectionUp) }
@@ -570,9 +572,9 @@ class BubbleChatActivityHostResolutionTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(R.string.bubble_chat_open_in_app))
-            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals(activity.getString(R.string.shell_soft_key_select))
-            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(R.string.shell_soft_key_close))
+            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app))
+            val _ = composeRule.onNodeWithTag("soft_key_center").assertTextEquals(activity.getString(FeatureWorldToolsR.string.shell_soft_key_select))
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(FeatureWorldToolsR.string.shell_soft_key_close))
 
             val callback = requireNotNull(activity.window.callback)
             assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
@@ -668,8 +670,8 @@ class BubbleChatActivityHostResolutionTest {
             activity.softKeyHost.pop(modalEntryId)
             Shadows.shadowOf(activity.mainLooper).idle()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(R.string.bubble_chat_open_in_app))
-            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(R.string.shell_soft_key_close))
+            val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app))
+            val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals(activity.getString(FeatureWorldToolsR.string.shell_soft_key_close))
         } finally {
             warmHost.setKeypadModeOverride(KeypadModeOverride.AUTO)
             val _ = controller.pause().stop().destroy()

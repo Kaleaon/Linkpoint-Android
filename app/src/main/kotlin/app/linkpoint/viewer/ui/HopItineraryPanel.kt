@@ -72,6 +72,9 @@ import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * PlacesDrawer "Tours" tab content for creating, renaming, reordering, duplicating, deleting,
@@ -245,7 +248,7 @@ fun ColumnScope.HopItineraryPanel(
         HopItineraryNameDialog(
             title = stringResource(R.string.hop_itinerary_rename_dialog_title),
             initialName = target.name,
-            confirmLabel = stringResource(R.string.world_map_bookmark_save),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.world_map_bookmark_save),
             onDismiss = { renameTarget = null },
             onConfirm = { newName ->
                 onRenameItinerary(target.id, newName)
@@ -297,7 +300,7 @@ fun ColumnScope.HopItineraryPanel(
             title = stringResource(R.string.hop_itinerary_delete_confirm_title),
             message = message,
             confirmLabel = stringResource(R.string.hop_itinerary_action_delete),
-            dismissLabel = stringResource(R.string.action_cancel),
+            dismissLabel = stringResource(UiComponentsR.string.action_cancel),
             confirmTestTag = "hop_itinerary_delete_confirm",
             dismissTestTag = "hop_itinerary_delete_dismiss",
             onDismiss = { deleteTarget = null },
@@ -475,7 +478,7 @@ private fun HopItineraryCard(
                             )
                             if (index > 0) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
+                                    text = { Text(stringResource(FeatureSocialR.string.hop_itinerary_action_move_up)) },
                                     leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -485,7 +488,7 @@ private fun HopItineraryCard(
                             }
                             if (index < totalCount - 1) {
                                 ThemedDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
+                                    text = { Text(stringResource(FeatureSocialR.string.hop_itinerary_action_move_down)) },
                                     leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -659,7 +662,7 @@ private fun HopItineraryStopRow(
                 val contentCs = MaterialTheme.colorScheme
                 if (index > 0) {
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
+                        text = { Text(stringResource(FeatureSocialR.string.hop_itinerary_action_move_up)) },
                         leadingIcon = { Icon(LinkpointIcons.Nav.ArrowUpward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
@@ -669,7 +672,7 @@ private fun HopItineraryStopRow(
                 }
                 if (index < totalStops - 1) {
                     ThemedDropdownMenuItem(
-                        text = { Text(stringResource(R.string.hop_itinerary_action_move_down)) },
+                        text = { Text(stringResource(FeatureSocialR.string.hop_itinerary_action_move_down)) },
                         leadingIcon = { Icon(LinkpointIcons.Nav.ArrowDownward, contentDescription = null) },
                         onClick = {
                             stopMenuExpanded = false
@@ -721,7 +724,7 @@ private fun HopItineraryNameDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
@@ -772,7 +775,7 @@ private fun HopItineraryImportDialog(
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(UiComponentsR.string.action_cancel))
             }
         },
     ) {
