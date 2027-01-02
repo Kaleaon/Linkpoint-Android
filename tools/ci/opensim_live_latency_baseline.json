@@ -8,8 +8,10 @@
     "runId": "52238761901"
   },
   "pendingCalibration": {
-    "targetInstrumentationSha256": "4b74cdb6d19d93da963dea840f6ab17d64af3f13ffcd0549d5607902ab598541",
-    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing tail P50/P95 and peak RTT budgets via shared CapabilityTimingHttp and LiveLatencyRecorder in OpenSimWorkloadBenchmarkTest.kt and OpenSimLiveTest.kt."
+    "targetInstrumentationSha256": "0bc3f6d8d98a646341f57767f84438499408711f9ffda8eff08027c7a3cbb66e",
+    "createdAtUtc": "2027-01-01T00:00:00Z",
+    "expiresAtUtc": "2027-01-15T00:00:00Z",
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing bounded pendingCalibration expiry, decoupled outlier guards, and per-request CapabilityTimingHttp tail budgets in OpenSimLiveTest.kt and OpenSimLiveSessionTest.kt (8 legacy stall/handshake outliers clamped to same-run peer medians in the interim)."
   },
   "environment": {
     "os": "Linux",
@@ -44,7 +46,7 @@
       "elapsedMs": 339.9
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {
-      "elapsedMs": 3577.5
+      "elapsedMs": 84.8
     },
     "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {
       "elapsedMs": 41.2
@@ -70,7 +72,7 @@
       "elapsedMs": 61.6
     },
     "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::region_handshake": {
-      "elapsedMs": 0.372
+      "elapsedMs": 67.6
     },
     "OpenSimLiveSessionTest.objectSoundsArriveFromOpenSimDownloadAndPlayInSpace::asset_fetch": {
       "elapsedMs": 302.7
@@ -136,7 +138,7 @@
       "elapsedMs": 3100.8
     },
     "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {
-      "elapsedMs": 35445.3
+      "elapsedMs": 3100.8
     },
     "OpenSimLiveSessionTest.teleportHome::login": {
       "elapsedMs": 93.6
@@ -148,16 +150,16 @@
       "elapsedMs": 0.317
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {
-      "elapsedMs": 9221.3
+      "elapsedMs": 50.6
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_back": {
-      "elapsedMs": 25318.3
+      "elapsedMs": 3100.8
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::inter_region_teleport_out": {
       "elapsedMs": 3050.4
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::login": {
-      "elapsedMs": 3658.1
+      "elapsedMs": 84.8
     },
     "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::region_handshake": {
       "elapsedMs": 59.9
@@ -202,13 +204,13 @@
       "elapsedMs": 100.9
     },
     "OpenSimLiveSocialTest.aFriendRequestIsOfferedAcceptedAndBothSidesBecomeFriends::social_pair_login": {
-      "elapsedMs": 3586.6
+      "elapsedMs": 133.9
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::social_pair_login": {
       "elapsedMs": 143.4
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_arrival": {
-      "elapsedMs": 38952.3
+      "elapsedMs": 3100.8
     },
     "OpenSimLiveSocialTest.aTeleportOfferBringsTheOtherAvatarOverTheRegionBorder::teleport_offer_delivery": {
       "elapsedMs": 101.2

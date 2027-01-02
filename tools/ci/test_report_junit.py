@@ -3178,9 +3178,11 @@ class SharedReportJunitTest(unittest.TestCase):
                     )
 
         # pendingCalibration is rejected when allow_pending_calibration=False, accepted when allowed
-        # and targeting expected_digest, and rejected when targeting a stale digest.
+        # with valid expiresAtUtc and clean metrics targeting expected_digest, and rejected when
+        # targeting a stale digest, missing/expired expiresAtUtc, or carrying any outlier.
         pending_doc = {
             **base_doc,
+            "generatedAtUtc": "2027-01-01T00:00:00Z",
             "commit": {
                 "sha": "c" * 40,
                 "branch": "main",
@@ -3189,29 +3191,51 @@ class SharedReportJunitTest(unittest.TestCase):
             },
             "pendingCalibration": {
                 "targetInstrumentationSha256": expected_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
                 "reason": "Pending refresh on main.",
             },
             "metrics": {
-                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 0.025},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 42.0},
             },
         }
+        now_valid = report_junit.datetime(2027, 1, 5, 0, 0, 0, tzinfo=report_junit.timezone.utc)
         with self.assertRaisesRegex(ValueError, "pendingCalibration"):
             report_junit.validate_latency_baseline_document(
                 pending_doc,
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=False,
+                now_utc=now_valid,
             )
         report_junit.validate_latency_baseline_document(
             pending_doc,
             require_run_provenance=True,
             expected_instrumentation_sha256=expected_digest,
             allow_pending_calibration=True,
+            now_utc=now_valid,
         )
+        # Decoupled outlier guard: sub-ms handshake fails even when pendingCalibration is valid.
+        pending_outlier_doc = {
+            **pending_doc,
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 0.025},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "sub-millisecond"):
+            report_junit.validate_latency_baseline_document(
+                pending_outlier_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
         stale_pending_doc = {
             **pending_doc,
             "pendingCalibration": {
                 "targetInstrumentationSha256": stale_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
                 "reason": "Outdated target.",
             },
         }
@@ -3221,6 +3245,7 @@ class SharedReportJunitTest(unittest.TestCase):
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=True,
+                now_utc=now_valid,
             )
 
     def test_zero_baseline_ping_rtt_honors_ping_min_delta_and_pass_warn_fail_thresholds(self):
@@ -3461,17 +3486,188 @@ class SharedReportJunitTest(unittest.TestCase):
                         expected_instrumentation_sha256=expected_digest,
                     )
 
-        # Committed baseline with pendingCalibration removed without re-calibration fails strict provenance.
+        # Committed baseline with pendingCalibration removed without commit.instrumentationSha256 fails strict provenance,
+        # and injecting any outlier fails even when pendingCalibration is active.
         committed_path = os.path.join(os.path.dirname(__file__), "opensim_live_latency_baseline.json")
         committed_raw = report_junit.load_json_strict(committed_path)
         stripped = {k: v for k, v in committed_raw.items() if k != "pendingCalibration"}
-        stripped["commit"] = {**stripped["commit"], "instrumentationSha256": expected_digest}
-        with self.assertRaisesRegex(ValueError, "outlier|sub-millisecond"):
+        with self.assertRaisesRegex(ValueError, "instrumentationSha256"):
             report_junit.validate_latency_baseline_document(
                 stripped,
                 require_run_provenance=True,
                 expected_instrumentation_sha256=expected_digest,
             )
+        with_pending_and_outlier = json.loads(json.dumps(committed_raw))
+        with_pending_and_outlier["metrics"][
+            "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home"
+        ]["elapsedMs"] = 35445.3
+        committed_target_digest = committed_raw["pendingCalibration"]["targetInstrumentationSha256"]
+        with self.assertRaisesRegex(ValueError, "teleport stall outlier"):
+            report_junit.validate_latency_baseline_document(
+                with_pending_and_outlier,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=committed_target_digest,
+                allow_pending_calibration=True,
+            )
+
+    def test_pending_calibration_expiration_and_main_comparison_outlier_rejection(self):
+        expected_digest = "a" * 64
+        clean_pending_doc = {
+            "schemaVersion": 1,
+            "generatedAtUtc": "2027-01-01T00:00:00Z",
+            "commit": {
+                "sha": "b" * 40,
+                "branch": "main",
+                "workflow": "OpenSim Live Latency Baseline Refresh",
+                "runId": "52238761901",
+            },
+            "pendingCalibration": {
+                "targetInstrumentationSha256": expected_digest,
+                "createdAtUtc": "2027-01-01T00:00:00Z",
+                "expiresAtUtc": "2027-01-15T00:00:00Z",
+                "reason": "Bounded pending calibration.",
+            },
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": 150.0,
+            },
+            "metrics": {
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::login": {"elapsedMs": 85.0},
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake": {"elapsedMs": 42.0},
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home": {"elapsedMs": 3100.0},
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo": {"elapsedMs": 50.0},
+            },
+        }
+        now_valid = report_junit.datetime(2027, 1, 10, 0, 0, 0, tzinfo=report_junit.timezone.utc)
+        now_expired = report_junit.datetime(2027, 1, 15, 0, 0, 1, tzinfo=report_junit.timezone.utc)
+
+        # Valid bounded pendingCalibration passes before expiry.
+        report_junit.validate_latency_baseline_document(
+            clean_pending_doc,
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_digest,
+            allow_pending_calibration=True,
+            now_utc=now_valid,
+        )
+
+        # Missing expiresAtUtc fails closed.
+        missing_expiry = json.loads(json.dumps(clean_pending_doc))
+        missing_expiry["pendingCalibration"].pop("expiresAtUtc", None)
+        with self.assertRaisesRegex(ValueError, "expiresAtUtc"):
+            report_junit.validate_latency_baseline_document(
+                missing_expiry,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
+
+        # Expired pendingCalibration fails closed.
+        with self.assertRaisesRegex(ValueError, "expired"):
+            report_junit.validate_latency_baseline_document(
+                clean_pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_expired,
+            )
+
+        # Unbounded far-future expiresAtUtc (> max_pending_calibration_age_days window) fails closed.
+        far_future = json.loads(json.dumps(clean_pending_doc))
+        far_future["pendingCalibration"]["expiresAtUtc"] = "2027-06-01T00:00:00Z"
+        with self.assertRaisesRegex(ValueError, "exceeds 14.0-day limit"):
+            report_junit.validate_latency_baseline_document(
+                far_future,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                now_utc=now_valid,
+            )
+
+        # Stale pendingCalibration exceeding max_pending_calibration_age_days fails closed.
+        with self.assertRaisesRegex(ValueError, "stale|exceeds"):
+            report_junit.validate_latency_baseline_document(
+                clean_pending_doc,
+                require_run_provenance=True,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=True,
+                max_pending_calibration_age_days=5.0,
+                now_utc=now_valid,
+            )
+
+        # All 4 outlier guards fail even when pendingCalibration is active and unexpired,
+        # and main() rejects such baselines during CI --latency-baseline comparison.
+        outlier_cases = [
+            (
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::region_handshake",
+                0.372,
+                "sub-millisecond",
+            ),
+            (
+                "OpenSimLiveSessionTest.canLogOutAndInAgain::login",
+                3577.5,
+                "login retry outlier",
+            ),
+            (
+                "OpenSimLiveSessionTest.teleportHome::inter_region_teleport_home",
+                35445.3,
+                "teleport stall outlier",
+            ),
+            (
+                "OpenSimLiveSessionTest.teleportToTheNeighbourAndBackByName::chat_echo",
+                9221.3,
+                "chat_echo stall outlier",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_dir = os.path.join(tmp, "xml")
+            latency_dir = os.path.join(tmp, "latency")
+            os.makedirs(xml_dir, exist_ok=True)
+            os.makedirs(latency_dir, exist_ok=True)
+            with open(os.path.join(xml_dir, "TEST-OpenSimLiveSessionTest.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveSessionTest" tests="1" failures="0" errors="0" time="1.0">\n'
+                    '  <testcase classname="app.linkpoint.core.OpenSimLiveSessionTest" name="canLogOutAndInAgain" time="1.0"/>\n'
+                    "</testsuite>\n"
+                )
+            for idx, (metric_key, bad_val, pattern) in enumerate(outlier_cases):
+                bad_doc = json.loads(json.dumps(clean_pending_doc))
+                bad_doc["metrics"][metric_key]["elapsedMs"] = bad_val
+                bad_path = os.path.join(tmp, f"bad_baseline_{idx}.json")
+                with open(bad_path, "w", encoding="utf-8") as fh:
+                    json.dump(bad_doc, fh)
+                out = io.StringIO()
+                err = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = report_junit.main([
+                        "--results-dir", xml_dir,
+                        "--latency-dir", latency_dir,
+                        "--latency-baseline", bad_path,
+                    ])
+                self.assertEqual(rc, 1, f"Expected main() to reject {metric_key}={bad_val}")
+                self.assertRegex(err.getvalue(), pattern)
+
+            # Expired pendingCalibration is also rejected by main() during --latency-baseline comparison.
+            expired_doc = json.loads(json.dumps(clean_pending_doc))
+            expired_doc["pendingCalibration"]["createdAtUtc"] = "2026-12-01T00:00:00Z"
+            expired_doc["pendingCalibration"]["expiresAtUtc"] = "2026-12-10T00:00:00Z"
+            expired_path = os.path.join(tmp, "expired_baseline.json")
+            with open(expired_path, "w", encoding="utf-8") as fh:
+                json.dump(expired_doc, fh)
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = report_junit.main([
+                    "--results-dir", xml_dir,
+                    "--latency-dir", latency_dir,
+                    "--latency-baseline", expired_path,
+                ])
+            self.assertEqual(rc, 1)
+            self.assertIn("expired", err.getvalue())
 
     def test_parses_orchestrator_per_test_xml_with_isolated_crash(self):
         with tempfile.TemporaryDirectory() as tmp:
