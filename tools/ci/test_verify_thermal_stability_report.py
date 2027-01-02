@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -3472,6 +3473,330 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             any("savedWifiPrefsPreserved is False" in e for e in bad_errors),
             bad_errors,
         )
+
+    def test_compare_live_soak_against_baseline_fail_on_new_rejects_unbaselined_entries(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(self._valid_live_soak_report("filament-vulkan")), encoding="utf-8"
+            )
+
+            # With fail_on_new=True, missing liveSoak entries fail rather than falling back to phases.elevated.
+            _, _, strict_errors, _, strict_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+                fail_on_new=True,
+            )
+            self.assertTrue(
+                any("Unbaselined live-soak thermal stability metric filament-vulkan::live_soak::finalEmaFrameTimeMs" in e for e in strict_errors),
+                strict_errors,
+            )
+            self.assertFalse(strict_comp["liveSoakSummaries"][0]["passed"])
+            live_rows = {row["key"]: row for row in strict_comp["rows"] if "::live_soak::" in row["key"]}
+            self.assertEqual(live_rows["filament-vulkan::live_soak::finalEmaFrameTimeMs"]["status"], verifier.STATUS_FAIL)
+
+            # Partial liveSoak block missing p95Ms also fails under fail_on_new=True.
+            partial_baseline = json.loads(json.dumps(baseline))
+            partial_baseline["backends"]["filament"]["liveSoak"] = {
+                "finalEmaFrameTimeMs": 16.5,
+                "maxEmaFrameTimeMs": 22.0,
+                "pacingRatio": 0.99,
+                "jankPercent": 2.0,
+            }
+            _, _, partial_errors, _, partial_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=partial_baseline,
+                fail_on_new=True,
+            )
+            self.assertTrue(
+                any("filament-vulkan::live_soak::p95Ms" in e for e in partial_errors),
+                partial_errors,
+            )
+            self.assertFalse(partial_comp["liveSoakSummaries"][0]["passed"])
+
+            # Complete liveSoak block passes under fail_on_new=True.
+            calibrated_baseline = json.loads(json.dumps(partial_baseline))
+            calibrated_baseline["backends"]["filament"]["liveSoak"]["p95Ms"] = 24.0
+            _, _, ok_errors, _, ok_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=calibrated_baseline,
+                fail_on_new=True,
+            )
+            self.assertEqual(ok_errors, [])
+            self.assertTrue(ok_comp["liveSoakSummaries"][0]["passed"])
+
+    def test_allow_ceiling_breach_candidate_writes_candidate_under_require_hardware_soak(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report_dir = root / "reports"
+            report_dir.mkdir()
+            for backend in ("filament", "gles"):
+                report = _valid_report(backend)
+                report["usedSoftwareGlFallback"] = False
+                report["isSoftwareEmulator"] = False
+                report["enforceStrictHardwarePacingGate"] = True
+                report["executionProfile"] = "physical_hardware"
+                report["soakClassification"] = verifier.HARDWARE_SOAK_CLASSIFICATION
+                report["viewportWidthPx"] = 1080
+                report["viewportHeightPx"] = 2400
+                report["phaseSampleCount"] = verifier.HARDWARE_MIN_PHASE_SAMPLE_COUNT
+                report["phaseSampleIntervalMs"] = verifier.HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
+                report["phaseSamplingWindowMs"] = verifier.HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS
+                if backend == "filament":
+                    report["passed"] = False
+                    report["phases"][0]["pacingBudgetPassed"] = False
+                    report["phases"][0]["finalEmaFrameTimeMs"] = 36.0
+                    report["phases"][0]["emaFrameTimeMs"] = 36.0
+                    report["phases"][0]["maxEmaFrameTimeMs"] = 42.0
+                    report["phases"][0]["pacingRatio"] = 36.0 / 16.67
+                    report["violations"] = ["[filament] Phase nominal exceeded pacing budget"]
+                (report_dir / f"thermal-stability-report-{backend}.json").write_text(
+                    json.dumps(report), encoding="utf-8"
+                )
+            (report_dir / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            breached_live = self._valid_live_soak_report(
+                "filament-vulkan",
+                final_ema_ms=40.0,
+                max_ema_ms=52.0,
+                target_ms=16.67,
+            )
+            breached_live["passed"] = False
+            breached_live["usedSoftwareGlFallback"] = False
+            breached_live["isSoftwareEmulator"] = False
+            breached_live["soakClassification"] = verifier.HARDWARE_SOAK_CLASSIFICATION
+            breached_live["viewportWidthPx"] = 1080
+            breached_live["viewportHeightPx"] = 2400
+            breached_live["violations"] = ["[filament-vulkan] Live soak exceeded pacing ceiling"]
+            (report_dir / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(breached_live), encoding="utf-8"
+            )
+
+            # Without --allow-ceiling-breach-candidate, --require-hardware-soak refuses candidate output.
+            strict_candidate = root / "strict_candidate.json"
+            strict_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(strict_err):
+                rc_strict = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--require-hardware-soak",
+                    "--write-baseline", str(strict_candidate),
+                    "--no-fail-on-regression",
+                    "--provenance-commit-sha", "a" * 40,
+                    "--provenance-timestamp-utc", "2026-12-26T22:00:00Z",
+                    "--provenance-device-profile", "panther-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                    "--provenance-workflow", "Physical Device Lab (Vulkan & OpenGL ES)",
+                    "--provenance-run-id", "123456789",
+                ])
+            self.assertEqual(rc_strict, 1)
+            self.assertFalse(strict_candidate.exists())
+            self.assertIn("::error::", strict_err.getvalue())
+
+            # With --allow-ceiling-breach-candidate, hardware-valid reports with only ceiling breaches
+            # emit candidate JSON and warning annotations.
+            candidate_path = root / "hardware_candidate.json"
+            refresh_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(refresh_err):
+                rc_refresh = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--require-hardware-soak",
+                    "--write-baseline", str(candidate_path),
+                    "--soft-threshold-pct", "15",
+                    "--hard-threshold-pct", "35",
+                    "--provenance-commit-sha", "a" * 40,
+                    "--provenance-timestamp-utc", "2026-12-26T22:00:00Z",
+                    "--provenance-device-profile", "panther-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                    "--provenance-workflow", "Physical Device Lab (Vulkan & OpenGL ES)",
+                    "--provenance-run-id", "123456789",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_refresh, 0, refresh_err.getvalue())
+            self.assertTrue(candidate_path.is_file())
+            self.assertIn("::warning::", refresh_err.getvalue())
+            self.assertNotIn("::error::", refresh_err.getvalue())
+            candidate_doc = json.loads(candidate_path.read_text(encoding="utf-8"))
+            self.assertIn("liveSoak", candidate_doc["backends"]["filament"])
+            self.assertAlmostEqual(candidate_doc["backends"]["filament"]["liveSoak"]["finalEmaFrameTimeMs"], 40.0, places=2)
+
+            # Hardware fidelity errors still block candidate output even with --allow-ceiling-breach-candidate.
+            swgl_report = json.loads((report_dir / "thermal-stability-report-gles.json").read_text(encoding="utf-8"))
+            swgl_report["usedSoftwareGlFallback"] = True
+            (report_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(swgl_report), encoding="utf-8"
+            )
+            blocked_candidate = root / "blocked_candidate.json"
+            blocked_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(blocked_err):
+                rc_blocked = verifier.main([
+                    "--results-dir", str(report_dir),
+                    "--baseline", baseline_path,
+                    "--require-hardware-soak",
+                    "--write-baseline", str(blocked_candidate),
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                    "--provenance-commit-sha", "a" * 40,
+                    "--provenance-timestamp-utc", "2026-12-26T22:00:00Z",
+                    "--provenance-device-profile", "panther-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                    "--provenance-workflow", "Physical Device Lab (Vulkan & OpenGL ES)",
+                    "--provenance-run-id", "123456789",
+                ])
+            self.assertEqual(rc_blocked, 1)
+            self.assertFalse(blocked_candidate.exists())
+            self.assertIn("::error::", blocked_err.getvalue())
+
+    def test_fail_on_new_honors_bounded_pending_calibration_for_region_crossing(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        committed_baseline = verifier.load_baseline(baseline_path)
+        assert committed_baseline is not None
+
+        def _make_thermal_dir(root: Path, *, include_extra_backend: bool = False) -> None:
+            for backend in ("filament", "gles"):
+                std_rep = _valid_report(backend)
+                (root / f"thermal-stability-report-{backend}.json").write_text(
+                    json.dumps(std_rep), encoding="utf-8"
+                )
+                (root / f"thermal-stability-diagnostics-{backend}-nominal.json").write_text(
+                    json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+                )
+                rc_rep = _valid_report(backend)
+                rc_rep["suiteName"] = "ThermalStabilityRegionCrossingInstrumentationTest"
+                rc_rep["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+                (root / f"thermal-stability-region-crossing-report-{backend}.json").write_text(
+                    json.dumps(rc_rep), encoding="utf-8"
+                )
+                (root / f"thermal-stability-region-crossing-diagnostics-{backend}-nominal.json").write_text(
+                    json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+                )
+            if include_extra_backend:
+                extra_rep = _valid_report("vulkan")
+                (root / "thermal-stability-report-vulkan.json").write_text(
+                    json.dumps(extra_rep), encoding="utf-8"
+                )
+
+        # 1. Valid synthetic filament + gles standard + region-crossing reports exit 0 with ::warning annotations.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_thermal_dir(root)
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc, 0, stdout_buf.getvalue() + stderr_buf.getvalue())
+            self.assertIn("::warning::Unbaselined thermal stability metric filament::region-crossing", stderr_buf.getvalue())
+            self.assertIn("::warning::Unbaselined thermal stability metric gles::region-crossing", stderr_buf.getvalue())
+            self.assertNotIn("::error::", stderr_buf.getvalue())
+
+            # 2. Expired expiresAtUtc fails closed with exit status 1.
+            expired_doc = json.loads(json.dumps(committed_baseline))
+            expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2026-12-25T00:00:00Z"
+            expired_path = root / "expired_baseline.json"
+            expired_path.write_text(json.dumps(expired_doc), encoding="utf-8")
+            exp_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(exp_stderr):
+                rc_exp = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", str(expired_path),
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_exp, 1)
+            self.assertIn("expired", exp_stderr.getvalue())
+
+            # 3. Exceeding max-pending-calibration-age-days fails closed.
+            _, _, stale_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 2, 1, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertTrue(
+                any("strict pendingCalibration enforcement" in e for e in stale_errors),
+                stale_errors,
+            )
+
+            # 4. Removing pendingCalibration causes unbaselined region-crossing metrics to fail closed.
+            canonical_doc = json.loads(json.dumps(committed_baseline))
+            canonical_doc["workloadContract"] = baseline_common.build_baseline_workload_contract(
+                verifier.REQUIRED_BASELINE_WORKLOAD_TIERS
+            )
+            no_pending_path = root / "no_pending_baseline.json"
+            no_pending_path.write_text(json.dumps(canonical_doc), encoding="utf-8")
+            no_pend_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(no_pend_stderr):
+                rc_no_pend = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", str(no_pending_path),
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_no_pend, 1)
+            self.assertIn("::error::Unbaselined thermal stability metric filament::region-crossing", no_pend_stderr.getvalue())
+
+            # 5. Unbaselined metric for a calibrated tier (teleport-churn) fails closed.
+            _make_thermal_dir(root, include_extra_backend=True)
+            extra_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(extra_stderr):
+                rc_extra = verifier.main([
+                    "--results-dir", str(root),
+                    "--baseline", baseline_path,
+                    "--fail-on-new",
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_extra, 1)
+            self.assertIn("::error::Unbaselined thermal stability metric vulkan::nominal::finalEmaFrameTimeMs", extra_stderr.getvalue())
+
+            # 6. Hard regressions and missing baseline metrics are never downgraded while pendingCalibration is active.
+            summaries, _, _, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=None,
+            )
+            summaries = [s for s in summaries if s["backend"] in ("filament", "gles")]
+            for s in summaries:
+                if s["backend"] == "filament" and s["workloadTierId"] == "teleport-churn":
+                    s["phases"]["nominal"]["finalEmaFrameTimeMs"] = 999.0
+                if s["backend"] == "gles" and s["workloadTierId"] == "teleport-churn":
+                    s["phases"]["nominal"].pop("p95Ms", None)
+            comp_reg = verifier.compare_against_baseline(
+                summaries,
+                committed_baseline,
+                fail_on_new=True,
+                strict_pending_calibration=True,
+                max_pending_calibration_age_days=14.0,
+                now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertTrue(comp_reg["regressionFailures"], comp_reg)
+            self.assertTrue(comp_reg["missingFailures"], comp_reg)
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.ScriptTeleportRequestEvent
+import app.linkpoint.core.scene.SafetyWatchlistEntry
 import app.linkpoint.viewer.audio.SpokenAlertEvent
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -104,6 +105,7 @@ class ForegroundAlertRouter(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
     private val selfNameProvider: () -> String? = { null },
+    private val resolveWatchlistEntry: (UUID) -> SafetyWatchlistEntry? = { null },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -528,12 +530,25 @@ class ForegroundAlertRouter(
                 val playChime = shouldPlayRadarPresenceSound(event)
                 val speak = shouldSpeakRadarPresence(event)
                 if (playChime || speak) {
-                    val classification = AlertEventClassifier.classifyRadarPresence(event)
+                    val watchlistEntry = resolveWatchlistEntry(event.avatarId)
+                    val matchedWatchlist = watchlistEntry?.takeIf {
+                        RadarAlertFormatter.isWatchlistAlertTrigger(event, it)
+                    }
+                    val classification = AlertEventClassifier.classifyRadarPresence(
+                        event = event,
+                        watchlistEntry = matchedWatchlist,
+                    )
                     if (playChime) {
                         dispatch(classification)
                     }
                     if (speak) {
-                        onSpokenAlert(SpokenAlertEvent.RadarPresence(event = event, classification = classification))
+                        onSpokenAlert(
+                            SpokenAlertEvent.RadarPresence(
+                                event = event,
+                                classification = classification,
+                                watchlistTier = matchedWatchlist?.tier,
+                            ),
+                        )
                     }
                 }
             }

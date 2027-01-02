@@ -181,6 +181,7 @@ class UiTokenExemptionManifest:
     unshaped_modal_exempt_files: frozenset[str] = frozenset()
     raw_modal_surface_container_high_allowlist: Mapping[str, str] = None  # type: ignore[assignment]
     brutalist_wireframe_chrome_identity_exempt_files: frozenset[str] = frozenset()
+    rigid_adaptive_row_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.non_spacing_inline_exemption_allowlists is None:
@@ -463,13 +464,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                     "on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
                 ),
             ),
-            "HudPrecisionLoupeOverlay.kt": BrutalistUiWashCanvasExemption(
-                functions=("HudPrecisionLoupeOverlay",),
-                rationale=(
-                    "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner "
-                    "reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
-                ),
-            ),
             "ProjectedWorldLabelOverlaySupport.kt": BrutalistUiWashCanvasExemption(
                 functions=("resolveAvatarNameplateAccentColors",),
                 rationale=(
@@ -478,9 +472,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 ),
             ),
             "ParcelBoundsSelector.kt": BrutalistUiWashCanvasExemption(
-                line_ranges=((387, 394),),
+                line_ranges=((388, 395),),
                 rationale=(
-                    "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
+                    "L388-L395: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
                     "partial alpha keeps parcel grid lines and map terrain legible."
                 ),
             ),
@@ -524,6 +518,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         brutalist_wireframe_chrome_identity_exempt_files=frozenset(
             {"components/ThemedDialogChromeTokens.kt"}
         ),
+        rigid_adaptive_row_exempt_files=frozenset(),
     )
 
 
@@ -736,6 +731,17 @@ def load_ui_token_exemption_manifest(
     else:
         brutalist_wireframe_exempt = list(brutalist_wireframe_exempt_raw)
 
+    rigid_adaptive_row_exempt_raw = raw.get("rigid_adaptive_row_exempt_files", [])
+    rigid_adaptive_row_exempt: list[str] = []
+    if not isinstance(rigid_adaptive_row_exempt_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in rigid_adaptive_row_exempt_raw
+    ):
+        errors.append(
+            f"{rel}:1: 'rigid_adaptive_row_exempt_files' must be a list of non-empty strings"
+        )
+    else:
+        rigid_adaptive_row_exempt = list(rigid_adaptive_row_exempt_raw)
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -783,6 +789,7 @@ def load_ui_token_exemption_manifest(
         unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
         raw_modal_surface_container_high_allowlist=raw_modal_sch_allowlist,
         brutalist_wireframe_chrome_identity_exempt_files=frozenset(brutalist_wireframe_exempt),
+        rigid_adaptive_row_exempt_files=frozenset(rigid_adaptive_row_exempt),
     )
     return manifest, errors
 
@@ -4694,6 +4701,7 @@ def check_ui_semantic_token_invariants(
     matched_unshaped_modal: set[str] = set()
     matched_raw_modal_surface_container_high: set[str] = set()
     matched_brutalist_wireframe_exempt: set[str] = set()
+    matched_rigid_adaptive_row_exempt: set[str] = set()
     seen_rel_ui: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
@@ -4746,6 +4754,13 @@ def check_ui_semantic_token_invariants(
                 matched_brutalist_wireframe_exempt.add(rel_ui)
         else:
             violations.extend(find_raw_brutalist_wireframe_gating_violations(source, display))
+
+        # 5c. Rigid unwrapped Row containers with side-by-side form inputs or weighted chip pairs
+        if rel_ui in manifest.rigid_adaptive_row_exempt_files:
+            if find_rigid_adaptive_row_violations(source, display):
+                matched_rigid_adaptive_row_exempt.add(rel_ui)
+        else:
+            violations.extend(find_rigid_adaptive_row_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
         if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
@@ -5388,6 +5403,18 @@ def check_ui_semantic_token_invariants(
             )
             violations.append(
                 f"{stale_display}:1: stale brutalist_wireframe_chrome_identity_exempt_files entry (0 remaining raw ChromeProfile.BRUTALIST wireframe gating checks; remove exemption)"
+            )
+        for rel in sorted(
+            manifest.rigid_adaptive_row_exempt_files - matched_rigid_adaptive_row_exempt
+        ):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
+            violations.append(
+                f"{stale_display}:1: stale rigid_adaptive_row_exempt_files entry (0 remaining rigid Row form/chip layouts; remove exemption)"
             )
         for rel in sorted(manifest.raw_dropdown_menu_exempt_files - matched_raw_dropdown):
             violations.append(
@@ -6769,6 +6796,201 @@ def find_raw_brutalist_wireframe_gating_violations(
             f"{display_path}:{line_no}: raw ChromeProfile.BRUTALIST wireframe gating ({snippet}); "
             f"use look.usesWireframeChromePolicy or a ResolvedLook-aware resolver overload"
         )
+    return violations
+
+
+_RIGID_ROW_START_RE = re.compile(r"\bRow\s*(?:\(|\{)")
+_RIGID_ROW_CONTROL_CALL_RE = re.compile(r"\b(ThemedTextField|ThemedButton|ThemedChip)\s*\(")
+_RIGID_ROW_WEIGHT_RE = re.compile(r"\.weight\s*\(")
+_RIGID_ROW_NESTED_CONTAINER_RE = re.compile(r"\b(Row|Column|LazyColumn)\s*(?:\(|\{)")
+_RIGID_ROW_WHEN_RE = re.compile(r"\bwhen\b")
+
+
+def _find_matching_delimiter(text: str, start: int, open_ch: str, close_ch: str) -> int:
+    depth = 0
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _find_trailing_brace_block(text: str, match_end: int) -> tuple[int, int] | None:
+    pos = match_end - 1
+    if text[pos] == "(":
+        end_paren = _find_matching_delimiter(text, pos, "(", ")")
+        if end_paren == -1:
+            return None
+        j = end_paren + 1
+        while j < len(text) and text[j] in " \t\r\n":
+            j += 1
+        if j >= len(text) or text[j] != "{":
+            return None
+        brace_start = j
+    else:
+        brace_start = pos
+    brace_end = _find_matching_delimiter(text, brace_start, "{", "}")
+    if brace_end == -1:
+        return None
+    return brace_start, brace_end
+
+
+def _split_top_level_when_branches(when_body: str) -> list[str]:
+    """Split a masked `when { ... }` body into branch slices separated by top-level `->`."""
+    arrow_positions: list[int] = []
+    paren = 0
+    brace = 0
+    bracket = 0
+    i = 0
+    n = len(when_body)
+    while i < n - 1:
+        ch = when_body[i]
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "-" and when_body[i + 1] == ">" and paren == 0 and brace == 0 and bracket == 0:
+            arrow_positions.append(i + 2)
+            i += 2
+            continue
+        i += 1
+    if not arrow_positions:
+        return [when_body]
+    branches: list[str] = []
+    for idx, start in enumerate(arrow_positions):
+        end = arrow_positions[idx + 1] - 2 if idx + 1 < len(arrow_positions) else n
+        branches.append(when_body[start:end])
+    return branches
+
+
+def _count_concurrent_row_controls(body: str) -> tuple[int, int, int, int]:
+    """Return `(text_fields, weighted_text_fields, buttons, weighted_chips)` concurrently visible in `body`.
+
+    Skips nested `Row`/`Column`/`LazyColumn` bodies (nested `Row`s are checked on their own
+    pass, and `Column`/`LazyColumn` stack children vertically) and takes the element-wise max
+    across mutually exclusive `when (...) { ... }` branches.
+    """
+    tf_count = 0
+    tf_weighted = 0
+    btn_count = 0
+    chip_weighted = 0
+    skip_ranges: list[tuple[int, int]] = []
+
+    for nm in _RIGID_ROW_NESTED_CONTAINER_RE.finditer(body):
+        if nm.start() > 0 and body[nm.start() - 1] == ".":
+            continue
+        block = _find_trailing_brace_block(body, nm.end())
+        if block is not None:
+            skip_ranges.append((nm.start(), block[1] + 1))
+
+    for wm in _RIGID_ROW_WHEN_RE.finditer(body):
+        if any(s <= wm.start() < e for s, e in skip_ranges):
+            continue
+        j = wm.end()
+        while j < len(body) and body[j] in " \t\r\n":
+            j += 1
+        if j < len(body) and body[j] == "(":
+            end_paren = _find_matching_delimiter(body, j, "(", ")")
+            if end_paren == -1:
+                continue
+            j = end_paren + 1
+            while j < len(body) and body[j] in " \t\r\n":
+                j += 1
+        if j >= len(body) or body[j] != "{":
+            continue
+        brace_end = _find_matching_delimiter(body, j, "{", "}")
+        if brace_end == -1:
+            continue
+        skip_ranges.append((wm.start(), brace_end + 1))
+        when_body = body[j + 1 : brace_end]
+        max_tf = max_tf_w = max_btn = max_chip_w = 0
+        for branch in _split_top_level_when_branches(when_body):
+            b_tf, b_tf_w, b_btn, b_chip_w = _count_concurrent_row_controls(branch)
+            max_tf = max(max_tf, b_tf)
+            max_tf_w = max(max_tf_w, b_tf_w)
+            max_btn = max(max_btn, b_btn)
+            max_chip_w = max(max_chip_w, b_chip_w)
+        tf_count += max_tf
+        tf_weighted += max_tf_w
+        btn_count += max_btn
+        chip_weighted += max_chip_w
+
+    for cm in _RIGID_ROW_CONTROL_CALL_RE.finditer(body):
+        if any(s <= cm.start() < e for s, e in skip_ranges):
+            continue
+        if cm.start() > 0 and body[cm.start() - 1] == ".":
+            continue
+        name = cm.group(1)
+        cp_start = cm.end() - 1
+        cp_end = _find_matching_delimiter(body, cp_start, "(", ")")
+        args = body[cp_start : cp_end + 1] if cp_end != -1 else ""
+        has_weight = bool(_RIGID_ROW_WEIGHT_RE.search(args))
+        if name == "ThemedTextField":
+            tf_count += 1
+            if has_weight:
+                tf_weighted += 1
+        elif name == "ThemedButton":
+            btn_count += 1
+        elif name == "ThemedChip" and has_weight:
+            chip_weighted += 1
+
+    return tf_count, tf_weighted, btn_count, chip_weighted
+
+
+def find_rigid_adaptive_row_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag unwrapped `Row { ... }` containers with side-by-side form inputs or weighted chips.
+
+    UI surfaces must use shared adaptive row primitives (`AdaptiveTwoColumnFormRow`,
+    `AdaptiveInputActionRow`, `AdaptiveActionButtonGroup`, or `MovableReflowRowOrColumn`) so
+    paired inputs, input+button rows, and weighted chip pairs stack cleanly at narrow widths
+    (`<= 320.dp`) and `2.0x` font scale without text collapse or IME focus loss.
+    """
+    if "Row" not in source or (
+        "ThemedTextField" not in source and "ThemedChip" not in source
+    ):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _RIGID_ROW_START_RE.finditer(masked):
+        if match.start() > 0 and masked[match.start() - 1] == ".":
+            continue
+        block = _find_trailing_brace_block(masked, match.end())
+        if block is None:
+            continue
+        brace_start, brace_end = block
+        body = masked[brace_start + 1 : brace_end]
+        tf_count, tf_weighted, btn_count, chip_weighted = _count_concurrent_row_controls(body)
+        line_no = masked.count("\n", 0, match.start()) + 1
+        if tf_count >= 2:
+            violations.append(
+                f"{display_path}:{line_no}: rigid Row contains {tf_count} ThemedTextField inputs; "
+                f"use AdaptiveTwoColumnFormRow instead"
+            )
+        elif tf_weighted >= 1 and btn_count >= 1:
+            violations.append(
+                f"{display_path}:{line_no}: rigid Row pairs weighted ThemedTextField with ThemedButton; "
+                f"use AdaptiveInputActionRow instead"
+            )
+        elif chip_weighted >= 2:
+            violations.append(
+                f"{display_path}:{line_no}: rigid Row contains {chip_weighted} weighted ThemedChip items; "
+                f"use AdaptiveActionButtonGroup or MovableReflowRowOrColumn instead"
+            )
     return violations
 
 

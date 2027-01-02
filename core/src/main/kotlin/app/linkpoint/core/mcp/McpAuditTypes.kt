@@ -291,6 +291,30 @@ sealed interface McpAuditEvent {
         override val englishNote: String get() = "Tool is not exposed to AppFunctions"
     }
 
+    data class OutboundEventDispatched(
+        val channel: String,
+        val targetLabel: String,
+        val eventName: String,
+        val statusDetail: String,
+    ) : McpAuditEvent {
+        override val actionCode: String get() = "OUTBOUND_${channel.uppercase()}"
+        override val englishSummary: String
+            get() = "Dispatched outbound $channel '$eventName' to $targetLabel"
+        override val englishNote: String get() = statusDetail
+    }
+
+    data class OutboundEventBlocked(
+        val channel: String,
+        val targetLabel: String,
+        val eventName: String,
+        val reason: String,
+    ) : McpAuditEvent {
+        override val actionCode: String get() = "OUTBOUND_BLOCKED"
+        override val englishSummary: String
+            get() = "Blocked outbound $channel '$eventName' to $targetLabel"
+        override val englishNote: String get() = reason
+    }
+
     companion object {
         const val NO_ARGUMENTS_ENGLISH: String = "(no arguments)"
     }

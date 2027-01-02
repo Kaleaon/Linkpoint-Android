@@ -40,6 +40,7 @@ import app.linkpoint.viewer.data.loadChatAutoReplaceLists
 import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadMediaFilterRules
 import app.linkpoint.viewer.data.loadRlvaTrustedOwnersForAccount
+import app.linkpoint.viewer.data.loadSafetyWatchlist
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
@@ -180,6 +181,11 @@ internal fun ViewerHost.reloadAccountScopedPreferencesFromStoreImpl() {
         clearTemporary = false,
         selfAvatarId = session.selfId,
     )
+    safetyWatchlistStore.load(
+        newEntries = prefs.loadSafetyWatchlist(accountKey, legacyAccount),
+        selfAvatarId = session.selfId,
+    )
+    latestWatchlistAlert.value = null
     mediaDomainFilterStore.loadPermanent(
         rules = prefs.loadMediaFilterRules(accountKey, legacyAccount),
         clearSession = false,
@@ -763,6 +769,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
     resetGuestHandoffOnLogout()
+    companionWindowRegistry.closeAllForSessionDisconnect()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()

@@ -72,8 +72,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
-import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -862,14 +860,13 @@ fun ThemedPopup(
                     ),
                 ) {
                     ProvideModalTransitionAudioScope(transitionAudio) {
-                        CompositionLocalProvider(
-                            LocalFrostedBackdropHost provides false,
-                            LocalAeroGlossHost provides false,
-                            LocalFrostedCompositeEnvelope provides emptyList(),
-                            LocalEmbeddedInPanelSpine provides false,
-                            LocalPanelSpineHeaderHeightReporter provides null,
-                        ) {
-                            popupScope.content()
+                        ProvideStandaloneModalSurfaceScope {
+                            CompositionLocalProvider(
+                                LocalEmbeddedInPanelSpine provides false,
+                                LocalPanelSpineHeaderHeightReporter provides null,
+                            ) {
+                                popupScope.content()
+                            }
                         }
                     }
                 }
