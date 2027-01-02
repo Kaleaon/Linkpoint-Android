@@ -339,6 +339,7 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override fun openNotificationDrawer() {
         with(host) {
+            if (isGuestHandoffActive) return
             notificationDrawerOpen.value = true
             backgroundNotifications.clearWorldAlerts()
         }

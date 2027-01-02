@@ -167,6 +167,7 @@ object VisualLensLinkExtractor {
                 is PairingPayload.LocalRegion,
                 is PairingPayload.McpClient,
                 is PairingPayload.RoutineTrigger,
+                is PairingPayload.RoutineRecipe,
                 is PairingPayload.HopTour,
                 is PairingPayload.ResidentPass,
                 is PairingPayload.GroupInvite,

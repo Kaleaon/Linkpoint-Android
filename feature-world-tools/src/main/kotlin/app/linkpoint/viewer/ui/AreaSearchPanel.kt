@@ -517,7 +517,7 @@ fun AreaSearchPanel(
         onClose = onClose,
         embeddedInFloater = embeddedInFloater,
         fillHeight = true,
-        widthPolicy = PanelContentWidthPolicy.READING,
+        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (snapshot.showInlineInspect) {

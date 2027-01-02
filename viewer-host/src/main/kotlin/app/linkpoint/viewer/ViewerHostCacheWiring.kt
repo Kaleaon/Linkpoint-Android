@@ -14,6 +14,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
+import app.linkpoint.viewer.ui.SoundStudioChunkStager
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.ViewportVideoRecorder
@@ -578,7 +579,7 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-        ) + localPersistenceExternalStorageContributors(),
+        ) + soundStudioChunkStorageContributor() + localPersistenceExternalStorageContributors(),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
@@ -629,6 +630,25 @@ private fun safPendingActionsContributor(runtime: ViewerHostRuntime): ExternalSt
     reclaimer = { bytesToFree ->
         with(runtime.host) {
             SafPendingActionStore.reclaimStaleBytes(
+                cacheDir = app.cacheDir,
+                bytesToFree = bytesToFree,
+            )
+        }
+    },
+    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+)
+
+private fun ViewerHostRuntime.soundStudioChunkStorageContributor(): ExternalStorageContributor = ExternalStorageContributor(
+    id = AssetCacheManager.CONTRIBUTOR_SOUND_STUDIO_CHUNKS,
+    purgePriority = -4,
+    bytesUsedProvider = {
+        with(host) {
+            SoundStudioChunkStager.stagedBytesUsed(app.cacheDir)
+        }
+    },
+    reclaimer = { bytesToFree ->
+        with(host) {
+            SoundStudioChunkStager.reclaimStaleBytes(
                 cacheDir = app.cacheDir,
                 bytesToFree = bytesToFree,
             )

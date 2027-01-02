@@ -1216,6 +1216,12 @@ class OverlayMatrixCompletenessTest {
                 "Private generic inline option-picker ThemedDialog helper scoped to PersonaStudioSheet.",
             "RoutinesAndRulesScreen.kt#AutomationRuleEditorSheet" to
                 "Private inline automation rule editor sheet helper scoped to RoutinesAndRulesScreen.",
+            "RoutineStudioDryRunAndRecipeUi.kt#RoutineRecipeShareSheet" to
+                "Inline routine recipe QR/deep-link/JSON share sheet helper scoped to RoutinesAndRulesScreen.",
+            "RoutineStudioDryRunAndRecipeUi.kt#RoutineRecipeImportSheet" to
+                "Inline routine recipe import review & dry-run confirmation sheet helper scoped to RoutinesAndRulesScreen.",
+            "RoutineStudioDryRunAndRecipeUi.kt#AutomationRuleDryRunSheet" to
+                "Inline automation rule dry-run simulator sheet helper scoped to RoutinesAndRulesScreen.",
             "SoundParcelStreamSection.kt#BookmarkEditDialog" to
                 "Private inline stream bookmark edit dialog helper scoped to SoundScreen.",
             "ViewerUriActionSheets.kt#UriExperienceInspectorSheetHost" to
@@ -1422,8 +1428,8 @@ class OverlayMatrixCompletenessTest {
                 "List section helper with inline object detail ThemedBottomSheet; covered via RadarScreen.",
             "PhototoolsCaptureTab.kt#WorldPhototoolsDrawer" to
                 "Thin WorldScreenState receiver adapter delegating directly to PhototoolsDrawer.",
-            "RoutinesAndRulesScreen.kt#RoutinesAndRulesContent" to
-                "Screen content composable with inline ThemedAlertDialog confirmation; covered via RoutinesAndRulesScreen.",
+            "RoutinesAndRulesScreen.kt#RoutinesAndRulesOverlayHosts" to
+                "Screen overlay host composable with inline ThemedAlertDialog confirmation; covered via RoutinesAndRulesScreen.",
             "update/UpdateGate.kt#UpdateGate" to
                 "Host-state update coordinator conditionally rendering an update ThemedAlertDialog.",
             "AltMonitorSheet.kt#AltMonitorSheetContent" to
