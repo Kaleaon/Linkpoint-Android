@@ -119,6 +119,7 @@ internal class LslScriptEditorUiState(
     val pendingRecoveredRevision: ScriptRevision?,
     val onDismissRecoveredDraft: () -> Unit,
     val preprocConfig: LslPreprocessorConfig,
+    val editorFontSizeSp: Int,
     val isLslTarget: Boolean,
     val activeTab: LslEditorTab,
     val onSelectTab: (LslEditorTab) -> Unit,
@@ -168,6 +169,7 @@ private class LslScriptEditorCoreState(
     val runState: ScriptRunStatus?,
     val supportsSlua: Boolean,
     val preprocConfig: LslPreprocessorConfig,
+    val editorFontSizeSp: Int,
     val editHistory: ScriptEditHistory,
     val vScroll: ScrollState,
     val hScroll: ScrollState,
@@ -304,6 +306,7 @@ private fun rememberLslScriptEditorCoreState(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val scriptEditorTrimEvent by host.scriptEditorTrimEvent.collectAsStateWithLifecycle()
     val preprocConfig by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
+    val editorFontSizeSp by host.scriptEditorFontSizeSp.collectAsStateWithLifecycle()
 
     var savedInlineSource by rememberSaveable(itemId) { mutableStateOf("") }
     var savedDraftToken by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
@@ -431,6 +434,7 @@ private fun rememberLslScriptEditorCoreState(
         runState = runState,
         supportsSlua = supportsSlua,
         preprocConfig = preprocConfig,
+        editorFontSizeSp = editorFontSizeSp,
         editHistory = editHistory,
         vScroll = vScroll,
         hScroll = hScroll,
@@ -1133,6 +1137,7 @@ private fun assembleLslScriptEditorUiState(
     pendingRecoveredRevision = core.getPendingRecoveredRevision(),
     onDismissRecoveredDraft = { core.setPendingRecoveredRevision(null) },
     preprocConfig = core.preprocConfig,
+    editorFontSizeSp = core.editorFontSizeSp,
     isLslTarget = isLslTarget,
     activeTab = activeTab,
     onSelectTab = core.setActiveTab,
