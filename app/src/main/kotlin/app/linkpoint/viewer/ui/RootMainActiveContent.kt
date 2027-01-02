@@ -270,6 +270,7 @@ internal fun RootMainActiveContent(
                     }
                     worldViewportFocusController?.onTransitionKey(worldViewportHostBranch)
                     if (useDesktopFloaters) {
+                        val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
                         val showDesktopMoreModal = shouldShowDesktopMoreModal(desktopMoreModalOpen, isZen)
                         val activeMoreScreen = if (showDesktopMoreModal) {
                             shellActiveMoreState.value?.let { name ->
@@ -314,6 +315,7 @@ internal fun RootMainActiveContent(
                             floaterFocusRequestNonce = desktopFloaterFocusRequestNonce,
                             onReturnFocusToViewport = onReturnFocusToViewport,
                             destinationBadges = currentDestinationBadgesState.value,
+                            hudScale = hudOverlayLayout.desktopCameraHudScale,
                         )
                     } else if (useSplitCockpit) {
                         RootSplitCockpitContent(
