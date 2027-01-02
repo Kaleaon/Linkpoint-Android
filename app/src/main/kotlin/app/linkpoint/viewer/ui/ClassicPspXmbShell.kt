@@ -60,6 +60,7 @@ internal fun PspXmbShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val activeHaloShape = RoundedCornerShape(layout.cornerLarge)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val isTabletopPosture = LocalWindowPosture.current.isTabletop ||
         LocalWindowPosture.current.kind == DevicePostureKind.TABLETOP
     val renderedNavChromeMode = state.renderedNavChromeMode ?: resolveRenderedNavChromeMode(
@@ -69,10 +70,20 @@ internal fun PspXmbShell(
         suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || isTabletopPosture,
     )
     val railBaseGap = panelGap.coerceIn(6.dp, 12.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
 
     Box(
@@ -199,7 +210,6 @@ internal fun PspXmbShell(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
                 topBar = {
-                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     val xmbHeaderHorizontalPadding = (spacingUnit * 1.5f).coerceIn(10.dp, 16.dp)
                     ShellTopBarFrame(
                         host = state.host,
@@ -216,7 +226,7 @@ internal fun PspXmbShell(
                         ),
                     ) {
                         ShellHeaderWithBottomRule(
-                            overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                            overlayRule = collapseHeader,
                             rule = {
                                 if (renderedNavChromeMode == RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT) {
                                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
@@ -352,7 +362,7 @@ internal fun PspXmbShell(
                                         xmbPivotStripContent()
                                     }
                                 }
-                                if (!compactPolicy.collapseHeaderToSingleLine) {
+                                if (!collapseHeader) {
                                     Spacer(Modifier.height((spacingUnit * 0.5f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing)))
                                 }
                                 ThemedHorizontalDivider(
