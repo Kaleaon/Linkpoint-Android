@@ -1089,6 +1089,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de devolución automática actualizado (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Introduce 0 o un número positivo de minutos.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Privacidad de avatares</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Todos en la parcela pueden reproducir sonidos de gestos y adjuntos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Solo los miembros del grupo pueden reproducir sonidos de gestos y adjuntos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Los sonidos de gestos y adjuntos de avatares están silenciados en esta parcela.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Todos</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Grupo</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Desactivado</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Sonidos de avatar</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Esta región no admite límites de sonidos de avatar en parcelas.</string>
     <string name="settings_parcel_admin_ban_duration_always">Siempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Bloqueo permanente hasta eliminarlo manualmente</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>

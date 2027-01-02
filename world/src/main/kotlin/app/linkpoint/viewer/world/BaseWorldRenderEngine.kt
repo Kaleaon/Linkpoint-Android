@@ -265,15 +265,78 @@ abstract class BaseWorldRenderEngine internal constructor(
         thermalThrottling = isEffectiveThermalThrottlingActive(),
     )
 
-    /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
     @Volatile
-    override var stereoPreviewEnabled: Boolean = false
+    private var stereoPreviewPreference: Boolean = false
+
+    @Volatile
+    private var frameEffectiveStereoLatched: Boolean = false
+
+    @Volatile
+    private var frameEffectiveStereoValue: Boolean = false
+
+    /**
+     * Frame-scoped effective stereo preview state latched once at frame start by the active
+     * renderer (`WorldRenderer` or `GlesWorldRenderer`) from [evaluateEffectiveStereoPreviewActive]
+     * and the active cubemap capture state. Outside an active frame, falls back to the live
+     * policy gate and cubemap override state.
+     */
+    internal val activeFrameEffectiveStereoActive: Boolean
+        get() = if (frameEffectiveStereoLatched) {
+            frameEffectiveStereoValue
+        } else {
+            cubemapPoseOverride == null && resolveEffectiveStereoPreviewActive()
+        }
+
+    /** OpenXR-ready side-by-side stereo rendering preview (split viewport). */
+    override var stereoPreviewEnabled: Boolean
+        get() = stereoPreviewPreference
         set(value) {
-            if (field != value) {
-                field = value
+            if (stereoPreviewPreference != value) {
+                stereoPreviewPreference = value
                 onStereoPreviewEnabledChanged(value)
             }
         }
+
+    /**
+     * Sole internal policy gate that reads [stereoPreviewPreference] and delegates to
+     * [shouldAllowStereoPreviewForRenderer] so renderer delegates never branch on the raw
+     * user preference directly.
+     */
+    internal fun evaluateEffectiveStereoPreviewActive(
+        viewportWidth: Int,
+        effectiveBatterySaver: Boolean = isEffectiveBatterySaverActive(),
+        appliedThermalTier: ThermalHeadroomTier = framePacing.appliedThermalTier,
+        powerStateThermalThrottling: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = currentBudgetTier(),
+    ): Boolean = shouldAllowStereoPreviewForRenderer(
+        stereoPreviewEnabled = stereoPreviewPreference,
+        viewportWidth = viewportWidth,
+        deviceTier = deviceTier,
+        effectiveBatterySaver = effectiveBatterySaver,
+        appliedThermalTier = appliedThermalTier,
+        powerStateThermalThrottling = powerStateThermalThrottling,
+        budgetTier = budgetTier,
+    )
+
+    /**
+     * Latches the authoritative per-frame effective stereo state once at frame start so scene
+     * sync, culling, overlay projection, offscreen passes, and post-frame gates all observe the
+     * exact same stereo decision with zero mid-frame drift.
+     */
+    internal fun beginFrameEffectiveStereoState(
+        cubemapActive: Boolean,
+        effectiveStereoPreviewActive: Boolean,
+    ): Boolean {
+        val active = !cubemapActive && effectiveStereoPreviewActive
+        frameEffectiveStereoValue = active
+        frameEffectiveStereoLatched = true
+        return active
+    }
+
+    /** Clears the per-frame effective stereo latch at frame end. */
+    internal fun endFrameEffectiveStereoState() {
+        frameEffectiveStereoLatched = false
+    }
 
     protected open fun onStereoPreviewEnabledChanged(enabled: Boolean) = Unit
 
