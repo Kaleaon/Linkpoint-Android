@@ -446,7 +446,7 @@ fun resolveThemedSurfacePolicy(
         highContrast = look.highContrast,
         surfaceTreatment = if (allowSurfaceTreatment) look.surfaceTreatment else SurfaceTreatment.STANDARD,
         colorScheme = colorScheme,
-        glassEnabled = glassEnabled && allowSurfaceTreatment,
+        glassEnabled = glassEnabled,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
         callerBorder = if (effectiveBorder != null) style.border else null,

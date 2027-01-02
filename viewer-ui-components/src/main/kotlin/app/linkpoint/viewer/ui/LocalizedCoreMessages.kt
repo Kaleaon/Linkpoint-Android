@@ -246,23 +246,14 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
     SessionNoticeReason.RlvaGestureRestricted ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_gesture_restricted)
 
-    SessionNoticeReason.RlvaTeleportLocationRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_location_restricted)
-
-    SessionNoticeReason.RlvaTeleportHomeRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_home_restricted)
-
-    SessionNoticeReason.RlvaTeleportLandmarkRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_landmark_restricted)
-
-    SessionNoticeReason.RlvaTeleportSeatedRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_seated_restricted)
-
-    SessionNoticeReason.RlvaTeleportLureRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
-
-    SessionNoticeReason.RlvaTeleportRequestRestricted ->
-        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_request_restricted)
+    SessionNoticeReason.RlvaTeleportLocationRestricted,
+    SessionNoticeReason.RlvaTeleportHomeRestricted,
+    SessionNoticeReason.RlvaTeleportLandmarkRestricted,
+    SessionNoticeReason.RlvaTeleportSeatedRestricted,
+    SessionNoticeReason.RlvaTeleportLureRestricted,
+    SessionNoticeReason.RlvaTeleportRequestRestricted,
+    SessionNoticeReason.RlvaLocationRestricted,
+    -> toRlvaTeleportOrLocationSpec()
 
     SessionNoticeReason.RlvaFlyingRestricted ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_flying_restricted)
@@ -864,6 +855,31 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
 
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))
+}
+
+private fun SessionNoticeReason.toRlvaTeleportOrLocationSpec(): LocalizedMessageSpec = when (this) {
+    SessionNoticeReason.RlvaTeleportLocationRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_location_restricted)
+
+    SessionNoticeReason.RlvaTeleportHomeRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_home_restricted)
+
+    SessionNoticeReason.RlvaTeleportLandmarkRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_landmark_restricted)
+
+    SessionNoticeReason.RlvaTeleportSeatedRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_seated_restricted)
+
+    SessionNoticeReason.RlvaTeleportLureRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_lure_restricted)
+
+    SessionNoticeReason.RlvaTeleportRequestRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_teleport_request_restricted)
+
+    SessionNoticeReason.RlvaLocationRestricted ->
+        LocalizedStringSpec(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+    else -> error("Unexpected non-teleport/location RLVa notice reason: $this")
 }
 
 private fun OutfitFolderAction.toCofDisallowedStringRes(): Int = when (this) {
