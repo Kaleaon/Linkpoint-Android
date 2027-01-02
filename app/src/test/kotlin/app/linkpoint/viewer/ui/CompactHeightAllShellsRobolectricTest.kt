@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
@@ -47,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.rememberGuardedThemedBottomSheetState
@@ -929,5 +933,157 @@ class CompactHeightAllShellsRobolectricTest {
                 bounds.height > 0.dp,
             )
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun titlelessThemedBottomSheet_defaultScrollableBody_scrollsAt15xAnd20xFontScalesOn360dpPortrait() {
+        var activeFontScale by mutableStateOf(1.5f)
+        var bottomActionClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        paneTitleText = "Share Location",
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            repeat(16) { idx ->
+                                Text(
+                                    text = "Overflowing share description line $idx",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp),
+                                )
+                            }
+                            ThemedButton(
+                                onClick = { bottomActionClicks++ },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("titleless_portrait_bottom_action"),
+                            ) {
+                                Text("Scan QR Code")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((index, scale) in listOf(1.5f, 2.0f).withIndex()) {
+            composeRule.runOnUiThread {
+                activeFontScale = scale
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("titleless_portrait_bottom_action")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Expected bottom action in default-scrolling titleless ThemedBottomSheet to be tappable at ${scale}x font scale",
+                index + 1,
+                bottomActionClicks,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun movableListDetailContainer_sheetScrollableBodyDefaultAndOptOut_on360dpPortrait2xFontScale() {
+        var useLazyDetail by mutableStateOf(false)
+        var staticActionClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (!useLazyDetail) {
+                        MovableListDetailContainer(
+                            useTwoPane = false,
+                            showDetail = true,
+                            onDismissDetail = {},
+                            detailSheetTitle = "Static Detail Sheet",
+                            primaryContent = { mod -> Box(mod.fillMaxSize()) },
+                            detailContent = { mod ->
+                                Column(modifier = mod.fillMaxWidth()) {
+                                    repeat(16) { idx ->
+                                        Text(
+                                            text = "Detail attribute row $idx",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(64.dp),
+                                        )
+                                    }
+                                    ThemedButton(
+                                        onClick = { staticActionClicks++ },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("movable_static_detail_bottom_action"),
+                                    ) {
+                                        Text("Confirm Detail Action")
+                                    }
+                                }
+                            },
+                        )
+                    } else {
+                        MovableListDetailContainer(
+                            useTwoPane = false,
+                            showDetail = true,
+                            onDismissDetail = {},
+                            detailSheetTitle = "Lazy Detail Sheet",
+                            sheetScrollableBody = false,
+                            primaryContent = { mod -> Box(mod.fillMaxSize()) },
+                            detailContent = { mod ->
+                                LazyColumn(
+                                    modifier = mod
+                                        .fillMaxWidth()
+                                        .height(320.dp)
+                                        .testTag("movable_lazy_detail_list"),
+                                ) {
+                                    items(8) { idx ->
+                                        Text(
+                                            text = "Lazy detail item $idx",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("movable_lazy_detail_item_$idx"),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("movable_static_detail_bottom_action")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expected MovableListDetailContainer default sheetScrollableBody = true to scroll static detail action into view",
+            1,
+            staticActionClicks,
+        )
+
+        composeRule.runOnUiThread {
+            useLazyDetail = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("movable_lazy_detail_list").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("movable_lazy_detail_item_0").assertIsDisplayed()
     }
 }

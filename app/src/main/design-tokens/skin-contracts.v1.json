@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
-  "contentHash": "sha256:57850ad5c9a033be14d934190fe7130a23ed963a9b11388b5efa8b727645b455",
-  "sourceContentHash": "sha256:57850ad5c9a033be14d934190fe7130a23ed963a9b11388b5efa8b727645b455",
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
+  "contentHash": "sha256:e883aa9702439f2254947d80fc5b79cfcf0e8c4f5f0c5c591859856d332b8e86",
+  "sourceContentHash": "sha256:e883aa9702439f2254947d80fc5b79cfcf0e8c4f5f0c5c591859856d332b8e86",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -327,7 +327,7 @@
       "name": "MAC_AQUA",
       "surfaceTreatment": "AQUA_PORCELAIN",
       "webCardLook": "soft",
-      "sliderTrackStyle": "TACTILE_GROOVE",
+      "sliderTrackStyle": "ROUNDED",
       "loginHeaderStyle": "MAC_AQUA_TITLEBAR",
       "previewCardChrome": "MAC_AQUA_PINSTRIPE",
       "requiresExplicitControlBranch": true,
