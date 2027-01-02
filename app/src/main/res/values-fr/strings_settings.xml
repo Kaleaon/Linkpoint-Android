@@ -1249,6 +1249,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parcelle subdivisée (confirmé par le simulateur).</string>
     <string name="settings_parcel_bounds_subdividing">Envoi de la demande de subdivision…</string>
     <string name="settings_parcel_bounds_subtitle">Glissez sur la carte de région de 256 m pour sélectionner un rectangle aligné sur 4 m afin de subdiviser ou fusionner.</string>
+    <string name="settings_parcel_bounds_terrain_applied">%1$s appliqué à la zone sélectionnée de %2$s m².</string>
+    <string name="settings_parcel_bounds_terrain_apply">Appliquer %1$s à la sélection</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">Appliquer %1$s sur la zone sélectionnée de %2$s m² (O %3$dm, S %4$dm, E %5$dm, N %6$dm) ?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">Appliquer %1$s à la sélection ?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Rétablir le terrain sur la zone sélectionnée de %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) vers la carte de hauteur d\'origine de la région ?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Rétablir le terrain sélectionné ?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Intensité</string>
+    <string name="settings_parcel_bounds_terrain_title">Terrain sur la sélection</string>
     <string name="settings_parcel_bounds_timeout">Demande de limites envoyée, mais aucune réponse du simulateur n\'est encore arrivée.</string>
     <string name="settings_parcel_bounds_title">Sélecteur de limites de parcelle (grille 4 m)</string>
     <string name="settings_parcel_bounds_unauthorized">Seul le propriétaire de la parcelle, le propriétaire du domaine ou un officier du groupe disposant du droit de diviser/fusionner les terrains peut subdiviser ou fusionner des parcelles.</string>

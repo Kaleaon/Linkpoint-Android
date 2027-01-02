@@ -1306,6 +1306,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Участок разделён (подтверждено симулятором).</string>
     <string name="settings_parcel_bounds_subdividing">Отправка запроса на разделение…</string>
     <string name="settings_parcel_bounds_subtitle">Проведите по карте региона 256 м, чтобы выбрать прямоугольник по сетке 4 м для разделения или объединения.</string>
+    <string name="settings_parcel_bounds_terrain_applied">Действие «%1$s» применено к выбранной области (%2$s м²).</string>
+    <string name="settings_parcel_bounds_terrain_apply">Применить «%1$s» к выделению</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">Применить «%1$s» к выбранной области %2$s м² (З %3$dм, Ю %4$dм, В %5$dм, С %6$dм)?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">Применить «%1$s» к выделению?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Сбросить рельеф в выбранной области %1$s м² (З %2$dм, Ю %3$dм, В %4$dм, С %5$dм) к исходной карте высот региона?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Сбросить выделенный рельеф?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Сила</string>
+    <string name="settings_parcel_bounds_terrain_title">Рельеф на выделении</string>
     <string name="settings_parcel_bounds_timeout">Запрос на изменение границ отправлен, но ответ симулятора ещё не поступил.</string>
     <string name="settings_parcel_bounds_title">Выбор границ участка (сетка 4 м)</string>
     <string name="settings_parcel_bounds_unauthorized">Разделять и объединять участки могут только владелец участка, владелец поместья или офицер группы с правом разделения и объединения земли.</string>

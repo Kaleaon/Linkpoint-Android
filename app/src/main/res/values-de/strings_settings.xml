@@ -1192,6 +1192,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parzelle geteilt (vom Simulator bestätigt).</string>
     <string name="settings_parcel_bounds_subdividing">Anfrage zum Teilen wird gesendet…</string>
     <string name="settings_parcel_bounds_subtitle">Ziehe auf der 256-m-Regionskarte ein am 4-m-Raster ausgerichtetes Rechteck zum Teilen oder Zusammenführen auf.</string>
+    <string name="settings_parcel_bounds_terrain_applied">%1$s auf den ausgewählten Bereich (%2$s m²) angewendet.</string>
+    <string name="settings_parcel_bounds_terrain_apply">%1$s auf Auswahl anwenden</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">%1$s auf den ausgewählten Bereich von %2$s m² (W %3$dm, S %4$dm, O %5$dm, N %6$dm) anwenden?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">%1$s auf Auswahl anwenden?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">Gelände im ausgewählten Bereich von %1$s m² (W %2$dm, S %3$dm, O %4$dm, N %5$dm) auf die ursprüngliche Höhenkarte der Region zurücksetzen?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">Ausgewähltes Gelände zurücksetzen?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Stärke</string>
+    <string name="settings_parcel_bounds_terrain_title">Gelände auf Auswahl</string>
     <string name="settings_parcel_bounds_timeout">Grenzanfrage gesendet, aber noch keine Antwort vom Simulator erhalten.</string>
     <string name="settings_parcel_bounds_title">Parzellengrenzen-Auswahl (4-m-Raster)</string>
     <string name="settings_parcel_bounds_unauthorized">Nur der Parzelleneigentümer, der Estate-Eigentümer oder ein Gruppenoffizier mit Land-Recht zum Teilen/Zusammenführen kann Parzellen teilen oder zusammenführen.</string>

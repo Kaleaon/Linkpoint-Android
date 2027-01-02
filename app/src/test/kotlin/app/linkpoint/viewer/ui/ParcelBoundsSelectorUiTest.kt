@@ -55,6 +55,9 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelOverlayFlags
 import app.linkpoint.core.model.ParcelOverlayGrid
 import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.core.model.RegionFlags
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.R
@@ -141,6 +144,15 @@ class ParcelBoundsSelectorUiTest {
         val parcelField = ViewerSession::class.java.getDeclaredField("_parcel")
         parcelField.isAccessible = true
         (parcelField.get(session) as MutableStateFlow<ParcelInfo?>).value = parcel
+
+        val regionField = ViewerSession::class.java.getDeclaredField("_region")
+        regionField.isAccessible = true
+        (regionField.get(session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
+            name = "Sandbox Plaza",
+            handle = 0L,
+            access = 21,
+            regionFlags = 0L,
+        )
 
         val overlayField = ViewerSession::class.java.getDeclaredField("_parcelOverlay")
         overlayField.isAccessible = true
@@ -876,6 +888,163 @@ class ParcelBoundsSelectorUiTest {
             "Dismissed parcel grid must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    @Test
+    fun terrainSelectionControlsEnableOnlyWhenConnectedPermittedAndSelected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ParcelBoundsSelectorSection(
+                    host = app.host,
+                    parcel = parcel,
+                    onFeedback = {},
+                )
+            }
+        }
+
+        // Before selection, Apply is disabled while Undo is enabled for permitted connected users
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_apply_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_undo_btn").performScrollTo().assertIsEnabled()
+
+        // Verify 48dp minimum touch targets on all new terrain controls
+        val terrainTags = TerraformAction.entries.map { "parcel_selection_terrain_action_${it.name.lowercase()}" } +
+            listOf(
+                "parcel_selection_terrain_strength_small",
+                "parcel_selection_terrain_strength_medium",
+                "parcel_selection_terrain_strength_large",
+                "parcel_selection_terrain_apply_btn",
+                "parcel_selection_terrain_undo_btn",
+            )
+        for (tag in terrainTags) {
+            val bounds = composeRule.onNodeWithTag(tag).performScrollTo().getUnclippedBoundsInRoot()
+            assertTrue("Expected $tag height >= 48dp, got ${bounds.height}", bounds.height >= 48.dp)
+        }
+
+        // Switching region to blockTerraform = true disables Apply and Undo and shows inline notice
+        val regionField = ViewerSession::class.java.getDeclaredField("_region")
+        regionField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val regionFlow = regionField.get(app.host.session) as MutableStateFlow<RegionInfo?>
+        regionFlow.value = RegionInfo(
+            name = "Locked Region",
+            handle = 0L,
+            access = 21,
+            regionFlags = RegionFlags.BLOCK_TERRAFORM,
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_blocked_notice").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_apply_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_undo_btn").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun terrainSelectionSmallApplySucceedsAndUndoPreservesSelection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        val smallBounds = ParcelSelectionBounds(16f, 16f, 32f, 32f) // 256 m² (no confirm dialog)
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ParcelBoundsSelectorSection(
+                    host = app.host,
+                    parcel = parcel,
+                    onFeedback = { feedbackEvents.add(it) },
+                    initialSelection = smallBounds,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_action_raise").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_strength_large").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        // <= 256 m² non-Revert applies immediately without confirmation dialog and preserves selection
+        composeRule.onNodeWithTag("parcel_confirm_terrain_apply").assertDoesNotExist()
+        assertTrue(
+            "Expected Success feedback after applying Raise, got $feedbackEvents",
+            feedbackEvents.last() is AsyncActionFeedback.Success,
+        )
+        val _ = composeRule.onNodeWithTag("parcel_selection_area_text").performScrollTo().assertTextContains("256 m²", substring = true)
+
+        // Tapping Undo Last Terrain Edit invokes undoTerraform() and shows success feedback
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_undo_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            AsyncActionFeedback.Success(app.getString(R.string.settings_parcel_admin_undo_terrain_requested)),
+            feedbackEvents.last(),
+        )
+        // Selection remains intact after Undo
+        val _ = composeRule.onNodeWithTag("parcel_selection_area_text").performScrollTo().assertTextContains("256 m²", substring = true)
+    }
+
+    @Test
+    fun terrainSelectionRevertAndLargeAreaRequireConfirmation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        val smallBounds = ParcelSelectionBounds(16f, 16f, 32f, 32f) // 256 m²
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ParcelBoundsSelectorSection(
+                    host = app.host,
+                    parcel = parcel,
+                    onFeedback = { feedbackEvents.add(it) },
+                    initialSelection = smallBounds,
+                )
+            }
+        }
+
+        // Revert must trigger ConfirmDestructiveDialog even on <= 256 m²
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_action_revert").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_apply_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_confirm_terrain_apply").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected Success feedback after confirming Revert, got $feedbackEvents",
+            feedbackEvents.last() is AsyncActionFeedback.Success,
+        )
+        val _ = composeRule.onNodeWithTag("parcel_selection_area_text").performScrollTo().assertTextContains("256 m²", substring = true)
+    }
+
+    @Test
+    fun terrainSelectionLargeAreaRequiresConfirmationForFlatten() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        val largeBounds = ParcelSelectionBounds(64f, 96f, 96f, 128f) // 1,024 m² > 256 m²
+        val feedbackEvents = mutableListOf<AsyncActionFeedback>()
+        configureSession(app.host.session, ConnectionState.CONNECTED, ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ParcelBoundsSelectorSection(
+                    host = app.host,
+                    parcel = parcel,
+                    onFeedback = { feedbackEvents.add(it) },
+                    initialSelection = largeBounds,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_selection_terrain_apply_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_confirm_terrain_apply").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected Success feedback after confirming large-area Flatten, got $feedbackEvents",
+            feedbackEvents.last() is AsyncActionFeedback.Success,
+        )
+        val _ = composeRule.onNodeWithTag("parcel_selection_area_text").performScrollTo().assertTextContains("1,024 m²", substring = true)
     }
 
     private fun assertParcelButtonTextNotClipped(
