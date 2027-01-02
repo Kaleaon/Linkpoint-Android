@@ -45,7 +45,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/MoreHubNavigationComposeRobolectricT
 app/src/test/kotlin/app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest.kt:2009
 app/src/test/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioComposeRobolectricTest.kt:2763
 app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudFrostedContrastTest.kt:3094
-app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudShellOverlayComposeRobolectricTest.kt:5573
+app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudShellOverlayComposeRobolectricTest.kt:5771
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryConcreteEntries.kt:4827
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryEmbeddedEntries.kt:2057
 app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminalUiTest.kt:3522
@@ -66,7 +66,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/SkinControlProfileComposeRobolectric
 app/src/test/kotlin/app/linkpoint/viewer/ui/StargateTacticalFramingComposeRobolectricTest.kt:4068
 app/src/test/kotlin/app/linkpoint/viewer/ui/SystemDialogAndCsubTest.kt:2465
 app/src/test/kotlin/app/linkpoint/viewer/ui/TabletRailNonOverflowContractRobolectricTest.kt:2115
-app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt:6057
+app/src/test/kotlin/app/linkpoint/viewer/ui/UiSemanticTokenGuardrailTest.kt:6205
 app/src/test/kotlin/app/linkpoint/viewer/ui/WindowPostureTest.kt:3030
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldChatBarTest.kt:3359
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldHudFoldableHingeSafeComposeRobolectricTest.kt:2081
@@ -76,7 +76,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/WorldPresentationAndCockpitTest.kt:3
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/AccessibleControlsTest.kt:5179
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ArtDecoChromeTest.kt:2674
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/Bevel3DFrameTest.kt:2125
-app/src/test/kotlin/app/linkpoint/viewer/ui/components/CardStyleRuleHairlineComposeRobolectricTest.kt:2184
+app/src/test/kotlin/app/linkpoint/viewer/ui/components/CardStyleRuleHairlineComposeRobolectricTest.kt:2229
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ControlAudioCuesComposeTest.kt:2901
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/HingeSafeModalFrameComposeRobolectricTest.kt:2698
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStatesComposeRobolectricTest.kt:4119

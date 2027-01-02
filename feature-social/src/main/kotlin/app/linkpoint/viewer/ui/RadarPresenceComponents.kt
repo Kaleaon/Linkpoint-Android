@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -30,6 +29,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -408,17 +408,10 @@ fun RadarElevationBadge(
             val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
                 tone = StatusBadgeTone.WARNING,
                 surface = parentSurface,
-                surfaceVariant = cs.surfaceVariant,
-                onSurface = cs.onSurface,
-                onSurfaceVariant = cs.onSurfaceVariant,
-                primary = cs.primary,
-                error = cs.error,
-                ok = lp.ok,
-                warn = lp.warn,
-                outlineVariant = cs.outlineVariant,
+                colorScheme = cs,
+                linkpointColors = lp,
+                look = look,
                 blendFraction = 0.22f,
-                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-                highContrast = look.highContrast,
             )
             containerColor = badgeColors.containerColor
             borderColor = badgeColors.borderColor
@@ -459,6 +452,8 @@ fun resolveRadarDistanceChipColors(
     brutalist: Boolean = false,
     textFloor: Double = ColorContrast.WCAG_AA_TEXT,
     chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+    highContrast: Boolean = false,
+    inactiveBorderColor: Color = colorScheme.outlineVariant,
 ): RadarDistanceChipColors {
     val tintSource = when (distanceBand) {
         RadarDistanceBand.WHISPER -> colorScheme.primary
@@ -472,6 +467,7 @@ fun resolveRadarDistanceChipColors(
             tintSource = tintSource,
             blendFraction = 0.14f,
             brutalist = brutalist,
+            highContrast = highContrast,
         )
         return RadarDistanceChipColors(
             containerColor = badgeColors.containerColor,
@@ -482,7 +478,7 @@ fun resolveRadarDistanceChipColors(
     }
     val bgColor = colorScheme.surfaceContainerLow
     val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-        fg = colorScheme.outlineVariant,
+        fg = inactiveBorderColor,
         bg1 = parentSurface,
         bg2 = bgColor,
         minRatio = chromeFloor,
@@ -500,6 +496,29 @@ fun resolveRadarDistanceChipColors(
     )
 }
 
+/**
+ * [ResolvedLook]-aware overload of [resolveRadarDistanceChipColors] deriving
+ * `brutalist = look.usesWireframeChromePolicy`, `highContrast = look.highContrast`,
+ * contrast floors, and `inactiveBorderColor = look.wireframeInactiveBorderColor(colorScheme)`.
+ */
+fun resolveRadarDistanceChipColors(
+    distanceBand: RadarDistanceBand,
+    parentSurface: Color,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+    look: ResolvedLook,
+): RadarDistanceChipColors = resolveRadarDistanceChipColors(
+    distanceBand = distanceBand,
+    parentSurface = parentSurface,
+    colorScheme = colorScheme,
+    linkpointColors = linkpointColors,
+    brutalist = look.usesWireframeChromePolicy,
+    textFloor = look.textFloor,
+    chromeFloor = look.chromeFloor,
+    highContrast = look.highContrast,
+    inactiveBorderColor = look.wireframeInactiveBorderColor(colorScheme),
+)
+
 @Composable
 fun RadarDistanceChip(
     distanceMeters: Float,
@@ -515,9 +534,7 @@ fun RadarDistanceChip(
         parentSurface = parentSurface,
         colorScheme = cs,
         linkpointColors = lp,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        textFloor = look.textFloor,
-        chromeFloor = look.chromeFloor,
+        look = look,
     )
     val roundedMeters = RadarAccessibility.displayRoundedMeters(distanceMeters)
     val bandLabel = stringResource(
