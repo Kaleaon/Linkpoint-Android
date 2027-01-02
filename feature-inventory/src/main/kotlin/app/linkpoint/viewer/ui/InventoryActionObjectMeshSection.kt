@@ -88,7 +88,7 @@ internal fun InventoryActionObjectMeshSection(
             onClick = { onRezItem(item) },
         )
         if (!inv.isLibraryItem(resolved)) {
-            val restoreEnabled = caps.canRestoreToLastPosition
+            val restoreEnabled = uiState.itemEligibility?.canRez == true && caps.canRestoreToLastPosition
             SafeListItem(
                 enabled = restoreEnabled,
                 headlineContent = {
@@ -468,7 +468,7 @@ internal fun InventoryActionObjectMeshSection(
     }
     if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
         val workingUnpack = uiState.unpackProgress as? UnpackProgressState.Working
-        val unpackEnabled = !uiState.unpackRunning && caps.canRez
+        val unpackEnabled = !uiState.unpackRunning && uiState.itemEligibility?.canRez == true
         SafeListItem(
             enabled = unpackEnabled,
             headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_unpack_box_rez_copy_contents)) },

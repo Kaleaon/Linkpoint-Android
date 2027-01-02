@@ -19,6 +19,7 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     WORLD_EVENTS(UiSoundCategory.WORLD_EVENTS),
     COMBAT_DAMAGE(UiSoundCategory.WORLD_EVENTS),
     RADAR_ALERT(UiSoundCategory.WORLD_EVENTS),
+    RADAR_WATCHLIST_ALERT(UiSoundCategory.WORLD_EVENTS),
     ALERT(UiSoundCategory.WORLD_EVENTS),
     DEBIT_ALERT(UiSoundCategory.WORLD_EVENTS),
     KEYWORD_ALERT(UiSoundCategory.WORLD_EVENTS),
@@ -56,6 +57,8 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
             UiSoundEffect.HEALTH_REDUCTION -> COMBAT_DAMAGE
 
             UiSoundEffect.RADAR_ALERT -> RADAR_ALERT
+
+            UiSoundEffect.RADAR_WATCHLIST_ALERT -> RADAR_WATCHLIST_ALERT
 
             UiSoundEffect.ALERT -> ALERT
 

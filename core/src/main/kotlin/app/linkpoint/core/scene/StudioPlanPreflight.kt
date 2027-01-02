@@ -342,7 +342,8 @@ fun evaluateStudioProjectPreflight(
         for (prim in project.prims) {
             primsByLocalId[prim.localId] = prim
         }
-        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
+        val linkablePrims = project.prims.filterNot { PCode.isFoliage(it.pcode) }
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(linkablePrims)
         for (members in linksetsByRoot.values) {
             if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
                 blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = members.size, maxPrims = LinksetRules.MAX_LINKSET_PRIMS)
