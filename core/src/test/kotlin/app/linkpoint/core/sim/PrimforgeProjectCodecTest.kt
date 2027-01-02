@@ -858,6 +858,7 @@ class PrimforgeProjectCodecTest {
                 limitSelectDistance = false,
                 maxSelectDistanceMeters = 96.0f,
                 editAxisAtRoot = true,
+                selectBySurrounding = true,
             ),
             targetParcelBudget = 1250,
             copySelectionKeepTool = true,
@@ -947,6 +948,7 @@ class PrimforgeProjectCodecTest {
         assertEquals(BuildGridSettings.MIN_ROTATION_STEP_DEGREES, sanitized.gridSettings.rotationStepDegrees, 1e-6f)
         assertEquals(BuildGridSettings.MAX_DECIMAL_PRECISION, sanitized.gridSettings.decimalPrecision)
         assertEquals(BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS, sanitized.gridSettings.maxSelectDistanceMeters, 1e-6f)
+        assertFalse(sanitized.gridSettings.selectBySurrounding)
         assertEquals(null, sanitized.targetParcelBudget)
         assertTrue(sanitized.copySelectionKeepTool)
         assertFalse(sanitized.copySelectionCenterCopy)

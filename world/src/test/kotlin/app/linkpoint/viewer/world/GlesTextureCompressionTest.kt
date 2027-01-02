@@ -545,8 +545,8 @@ class GlesTextureCompressionTest {
                 es3Fs.contains("texture(uNormalMap, normSampleUv)"),
             )
             assertTrue(
-                "${litId.name} ES3 must build normal-map TBN from vertex tangent with uKhrNormalRot",
-                es3Fs.contains("tangentFrame(geomN, geomT, normTbnRot)") &&
+                "${litId.name} ES3 must build normal-map TBN from vertex tangent with composed UV Jacobian",
+                es3Fs.contains("tangentFrame(geomN, geomT, normUvJ)") &&
                     es3Fs.contains("uKhrNormalRot") &&
                     !es3Fs.contains("cotangentFrame("),
             )

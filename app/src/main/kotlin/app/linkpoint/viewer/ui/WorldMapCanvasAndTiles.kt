@@ -73,7 +73,7 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -217,10 +217,10 @@ internal fun WorldMapCanvasPanel(
         val mapLook = LocalLinkpointLook.current
         val isPipBoyMap = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
         val pipBoyMapAccent = if (isPipBoyMap) {
-            resolvePipBoyTacticalAccentColor(
+            rememberPipBoyTacticalAccentColor(
                 accentColor = cs.primary,
                 surfaceBackground = cs.background,
-                highContrast = mapLook.highContrast,
+                look = mapLook,
             )
         } else {
             cs.primary

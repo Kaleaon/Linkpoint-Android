@@ -13,6 +13,7 @@ import app.linkpoint.viewer.ui.components.LiquidGlassDrawCache
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveEtchedDividerColors
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
@@ -1915,5 +1916,69 @@ class SystemHighContrastPropagationTest {
         assertContrast("custom elbowBadgeSeparator/titleBarBg", customInactive.elbowBadge.separatorColor, customInactive.titleBarBackground, HIGH_CONTRAST_CHROME_FLOOR)
         assertContrast("custom elbowBadgeSeparator/elbowBadgeBackground", customInactive.elbowBadge.separatorColor, customInactive.elbowBadge.background, HIGH_CONTRAST_CHROME_FLOOR)
         assertContrast("custom elbowBadgeForeground/elbowBadgeBackground", customInactive.elbowBadge.foreground, customInactive.elbowBadge.background, HIGH_CONTRAST_TEXT_FLOOR)
+    }
+
+    @Test
+    fun pipBoyHighContrastTokensAndBracketStrokeWidthHonorEffectiveHighContrastOnStandardLook() {
+        val pipBoyPalettes = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual")
+        for (paletteKey in pipBoyPalettes) {
+            val palette = Palettes.byKey(paletteKey)
+            val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, stdScheme, highContrast = false)
+            val stdLook = LookResolver.resolve(
+                layout = LayoutPacks.PIP_BOY,
+                colorScheme = stdScheme,
+                extra = stdExtra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = false,
+            )
+            assertFalse("$paletteKey stdLook must have highContrast=false", stdLook.highContrast)
+            assertEquals(
+                "$paletteKey standard bracket stroke width must remain 1.5.dp",
+                1.5.dp,
+                stdLook.cornerTickStrokeWidth(baseWidth = 1.5.dp, highContrast = false),
+            )
+            assertTrue(
+                "$paletteKey effective high-contrast bracket stroke width on standard look must be >= 2.dp",
+                stdLook.cornerTickStrokeWidth(baseWidth = 1.5.dp, highContrast = true) >= 2.dp,
+            )
+
+            for ((bgName, bg) in listOf(
+                "background" to stdScheme.background,
+                "surfaceContainerLow" to stdScheme.surfaceContainerLow,
+                "viewportOverlaySurface" to stdLook.viewportOverlaySurface,
+            )) {
+                val accent = resolvePipBoyTacticalAccentColor(
+                    accentColor = stdScheme.primary,
+                    surfaceBackground = bg,
+                    highContrast = true,
+                )
+                assertContrast("$paletteKey tacticalAccent/$bgName", accent, bg, HIGH_CONTRAST_CHROME_FLOOR)
+            }
+
+            val telemetry = pipBoyTelemetryColors(
+                colorScheme = stdScheme,
+                accentColor = stdScheme.primary,
+                surfaceBackground = stdLook.viewportOverlaySurface,
+                highContrast = true,
+            )
+            val telemetryBg = ColorContrast.compositeOver(stdLook.viewportOverlaySurface, stdScheme.surface.copy(alpha = 1f))
+            assertContrast("$paletteKey telemetry.border", telemetry.border, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetry.segmentFilled", telemetry.segmentFilled, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetry.segmentEmpty", telemetry.segmentEmpty, telemetryBg, HIGH_CONTRAST_CHROME_FLOOR)
+
+            val runtimeTokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = stdScheme,
+                isLight = stdExtra.isLight,
+                trackOutline = stdExtra.trackOutline,
+                highContrast = true,
+            )
+            assertContrast("$paletteKey composerBorder/background", runtimeTokens.composerBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey sectionDivider/surface", runtimeTokens.sectionDivider, stdScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey incomingRowBorder/background", runtimeTokens.incomingRowBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey outgoingLiveRowBorder/background", runtimeTokens.outgoingLiveRowBorder, stdScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$paletteKey telemetryIdleBar/surfaceContainerLow", runtimeTokens.telemetryIdleBar, stdScheme.surfaceContainerLow, HIGH_CONTRAST_CHROME_FLOOR)
+        }
     }
 }

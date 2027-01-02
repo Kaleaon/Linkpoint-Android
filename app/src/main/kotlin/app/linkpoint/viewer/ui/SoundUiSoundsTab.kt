@@ -94,6 +94,7 @@ import kotlin.math.roundToInt
 @StringRes
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.CHAT_MESSAGE -> R.string.sound_ui_event_chat_message
+    UiSoundEffect.CHAT_TYPING -> R.string.sound_ui_event_chat_typing
     UiSoundEffect.IM_RECEIVED -> R.string.sound_ui_event_im_received
     UiSoundEffect.VIP_FRIEND_IM -> R.string.sound_ui_event_vip_friend_im
     UiSoundEffect.GROUP_CHAT_MESSAGE -> R.string.sound_ui_event_group_chat_message
