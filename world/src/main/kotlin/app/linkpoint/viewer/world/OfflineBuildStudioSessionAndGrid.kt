@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SitTargetGhostPreview
 import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
@@ -924,6 +925,8 @@ interface BuildStudioViewportRenderer :
     fun markSceneTransformsDirty()
 
     fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {}
+
+    fun setSitTargetGhostPreview(preview: SitTargetGhostPreview?) {}
 
     fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {}
 

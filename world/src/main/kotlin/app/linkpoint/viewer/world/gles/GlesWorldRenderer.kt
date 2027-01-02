@@ -238,6 +238,7 @@ class GlesWorldRenderer(
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
+    internal val sitTargetGhostOverlayRenderer = GlesSitTargetGhostOverlayRenderer()
     internal val parcelHighlightOverlayRenderer = GlesParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
     internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)

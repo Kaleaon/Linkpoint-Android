@@ -398,6 +398,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
     val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: GlesRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     val arrayGhostOverlay: GlesArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val sitTargetGhostOverlay: GlesSitTargetGhostOverlayRenderer? = sitTargetGhostOverlayRenderer
     val ubo: GlesUniformBuffers? = uniformBuffers
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
@@ -420,6 +421,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
+        sitTargetGhostOverlayGeometryBytes = sitTargetGhostOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,

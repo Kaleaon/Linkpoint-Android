@@ -77,6 +77,9 @@ internal fun GlesWorldRenderer.drainPendingTrim(
             if (aggressive || arrayGhostPreview == null) {
                 arrayGhostOverlayRenderer.clearGpuResources()
             }
+            if (aggressive || sitTargetGhostPreview == null) {
+                sitTargetGhostOverlayRenderer.clearGpuResources()
+            }
             if (aggressive || parcelHighlightedLocalIds.isEmpty()) {
                 parcelHighlightOverlayRenderer.clearGpuResources()
             }

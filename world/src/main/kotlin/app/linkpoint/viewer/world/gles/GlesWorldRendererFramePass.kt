@@ -1553,14 +1553,12 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
-        arrayGhostOverlayRenderer.syncAndDraw(
+        renderBuildStudioGhostOverlaysPass(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
             whiteTextureId = tex.whiteTextureId,
-            preview = arrayGhostPreview,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
-            counters = frameCounters,
         )
         parcelHighlightOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
@@ -1723,6 +1721,33 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         waterDepthCapturedInPass = waterDepthCapturedInPass,
         shaderTimeSeconds = shaderTimeSeconds,
         linearSceneOutput = linearSceneOutput,
+    )
+}
+
+private fun GlesWorldRenderer.renderBuildStudioGhostOverlaysPass(
+    program: GlesProgram?,
+    viewProj: FloatArray,
+    whiteTextureId: Int,
+    isEs3: Boolean,
+    directToneMap: Boolean,
+) {
+    arrayGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = arrayGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
+    )
+    sitTargetGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = sitTargetGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
     )
 }
 
