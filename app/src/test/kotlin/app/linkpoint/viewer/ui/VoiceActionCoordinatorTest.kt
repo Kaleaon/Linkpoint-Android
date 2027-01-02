@@ -233,5 +233,9 @@ class VoiceActionCoordinatorTest {
             ctx.getString(R.string.voice_error_listen_only_fallback),
             formatVoiceFailure(ctx, VoiceFailure.ListenOnlyFallback(), fallback),
         )
+        assertEquals(
+            ctx.getString(R.string.voice_error_rlva_restricted),
+            formatVoiceFailure(ctx, VoiceFailure.RlvaRestricted(), fallback, isCallAction = true),
+        )
     }
 }

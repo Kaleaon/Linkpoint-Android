@@ -433,6 +433,13 @@
     <string name="experiences_unsupported_title">このグリッドではエクスペリエンスがサポートされていません</string>
     <string name="experiences_view_allowed">許可済みを表示</string>
     <string name="experiences_view_blocked">ブロック済みを表示</string>
+    <string name="grid_search_web_category_all">すべて</string>
+    <string name="grid_search_web_category_land">土地</string>
+    <string name="grid_search_web_empty_body">%1$s ではウェブ検索 URL が公開されていません。場所タブに切り替えてグリッドディレクトリを検索してください。</string>
+    <string name="grid_search_web_empty_title">ウェブ検索がありません</string>
+    <string name="grid_search_web_input_placeholder">%1$s を検索…</string>
+    <string name="grid_search_web_reload_cd">ウェブ検索を再読み込み</string>
+    <string name="grid_search_web_webview_cd">%1$s のウェブ検索</string>
     <string name="hop_itinerary_cross_grid_body">%1$s の対象グリッド (%2$s) は現在のグリッド (%3$s) と異なります。このままテレポートしますか？</string>
     <string name="hop_itinerary_cross_grid_confirm">このままテレポート</string>
     <string name="hop_itinerary_cross_grid_title">別グリッドの警告</string>
@@ -833,6 +840,7 @@
     <string name="phototools_scene_preset_skip_battery">バッテリーセーバー</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">カメラ利用不可</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 制限</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">節約モード</string>
     <string name="phototools_scene_preset_skip_inventory">EEP アセット利用不可</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa によりロック中</string>

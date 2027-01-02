@@ -303,6 +303,7 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
@@ -310,10 +311,12 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val reducedMotion = rememberEffectiveLinkpointMotion().isMotionCollapsed
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
-    val resolvedShape = look.progressTrackShape
+    val resolvedShape = options.shape ?: look.progressTrackShape
     val defaultHeight = 12.dp
-    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else defaultHeight / 2
+    val effectiveHeight = options.height ?: defaultHeight
+    val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else effectiveHeight / 2
     val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
+    val resolvedBorderColor = options.borderColor ?: lp.trackOutline
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -365,13 +368,18 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
     } else {
         ProgressBarRangeInfo.Indeterminate
     }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = rangeInfo
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = rangeInfo
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = defaultHeight)
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = defaultHeight)
             .clip(resolvedShape)
             .background(trackColor)
             .then(
@@ -387,7 +395,7 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
                     Modifier
                 },
             )
-            .themedBorder(color = lp.trackOutline, width = borderWidth, shape = resolvedShape),
+            .themedBorder(color = resolvedBorderColor, width = borderWidth, shape = resolvedShape),
     ) {
         Canvas(
             modifier = Modifier
@@ -404,11 +412,20 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
                 isRtl = isRtl,
             )
             if (bounds.widthPx > 0f) {
-                drawRect(
-                    color = color,
-                    topLeft = Offset(bounds.leftPx, 0f),
-                    size = Size(bounds.widthPx, size.height),
-                )
+                val fillBrush = options.fillBrush
+                if (fillBrush != null) {
+                    drawRect(
+                        brush = fillBrush,
+                        topLeft = Offset(bounds.leftPx, 0f),
+                        size = Size(bounds.widthPx, size.height),
+                    )
+                } else {
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(bounds.leftPx, 0f),
+                        size = Size(bounds.widthPx, size.height),
+                    )
+                }
                 if (fillSheenBrush != null) {
                     drawRect(
                         brush = fillSheenBrush,
@@ -418,6 +435,15 @@ internal fun SkinSkeuomorphLinearProgressIndicator(
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -433,6 +459,23 @@ fun SkinRetroLinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    SkinRetroLinearProgressIndicatorInternal(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        options = LinearTrackRenderOptions.Default,
+    )
+}
+
+@Composable
+internal fun SkinRetroLinearProgressIndicatorInternal(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
 ) {
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
@@ -468,13 +511,18 @@ fun SkinRetroLinearProgressIndicator(
     } else {
         ProgressBarRangeInfo.Indeterminate
     }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = rangeInfo
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = rangeInfo
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 16.dp)
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 16.dp)
             .clip(RectangleShape)
             .background(trackColor)
             .sunkenWellBevel(
@@ -487,9 +535,11 @@ fun SkinRetroLinearProgressIndicator(
                 .matchParentSize()
                 .testTag("skin_progress_linear_win95"),
         ) {
-            val insetPx = resolveRetroLinearProgressInset(retroBevel, highContrast).toPx()
-            val innerWidth = size.width - insetPx * 2f
-            val innerHeight = size.height - insetPx * 2f
+            val baseInsetPx = resolveRetroLinearProgressInset(retroBevel, highContrast).toPx()
+            val horizontalInsetPx = baseInsetPx.coerceAtMost(((size.width - 4.dp.toPx()).coerceAtLeast(0f)) / 2f)
+            val verticalInsetPx = baseInsetPx.coerceAtMost(((size.height - 2.dp.toPx()).coerceAtLeast(0f)) / 2f)
+            val innerWidth = size.width - horizontalInsetPx * 2f
+            val innerHeight = size.height - verticalInsetPx * 2f
             if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
 
             val blockWidthPx = 8.dp.toPx()
@@ -497,6 +547,7 @@ fun SkinRetroLinearProgressIndicator(
             val pitchPx = blockWidthPx + gapPx
             val totalBlocks = ((innerWidth + gapPx) / pitchPx).toInt().coerceAtLeast(1)
             val isRtl = layoutDirection == LayoutDirection.Rtl
+            val fillBrush = options.fillBrush
 
             if (clampedProgress != null) {
                 val filledBlocks = if (clampedProgress <= 0f) {
@@ -506,7 +557,7 @@ fun SkinRetroLinearProgressIndicator(
                 }
                 for (i in 0 until filledBlocks) {
                     val bounds = resolveRetroLinearProgressBlockBounds(
-                        insetPx = insetPx,
+                        insetPx = horizontalInsetPx,
                         innerWidth = innerWidth,
                         blockIndex = i,
                         blockWidthPx = blockWidthPx,
@@ -514,11 +565,19 @@ fun SkinRetroLinearProgressIndicator(
                         isRtl = isRtl,
                     )
                     if (bounds.widthPx > 0f) {
-                        drawRect(
-                            color = color,
-                            topLeft = Offset(bounds.leftPx, insetPx),
-                            size = Size(bounds.widthPx, innerHeight),
-                        )
+                        if (fillBrush != null) {
+                            drawRect(
+                                brush = fillBrush,
+                                topLeft = Offset(bounds.leftPx, verticalInsetPx),
+                                size = Size(bounds.widthPx, innerHeight),
+                            )
+                        } else {
+                            drawRect(
+                                color = color,
+                                topLeft = Offset(bounds.leftPx, verticalInsetPx),
+                                size = Size(bounds.widthPx, innerHeight),
+                            )
+                        }
                     }
                 }
             } else {
@@ -533,7 +592,7 @@ fun SkinRetroLinearProgressIndicator(
                     val idx = startIdx + offset
                     if (idx in 0 until totalBlocks) {
                         val bounds = resolveRetroLinearProgressBlockBounds(
-                            insetPx = insetPx,
+                            insetPx = horizontalInsetPx,
                             innerWidth = innerWidth,
                             blockIndex = idx,
                             blockWidthPx = blockWidthPx,
@@ -541,16 +600,33 @@ fun SkinRetroLinearProgressIndicator(
                             isRtl = isRtl,
                         )
                         if (bounds.widthPx > 0f) {
-                            drawRect(
-                                color = color,
-                                topLeft = Offset(bounds.leftPx, insetPx),
-                                size = Size(bounds.widthPx, innerHeight),
-                            )
+                            if (fillBrush != null) {
+                                drawRect(
+                                    brush = fillBrush,
+                                    topLeft = Offset(bounds.leftPx, verticalInsetPx),
+                                    size = Size(bounds.widthPx, innerHeight),
+                                )
+                            } else {
+                                drawRect(
+                                    color = color,
+                                    topLeft = Offset(bounds.leftPx, verticalInsetPx),
+                                    size = Size(bounds.widthPx, innerHeight),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 

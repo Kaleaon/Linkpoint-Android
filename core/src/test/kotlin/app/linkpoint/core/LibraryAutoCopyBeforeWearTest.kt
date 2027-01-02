@@ -478,7 +478,7 @@ class LibraryAutoCopyBeforeWearTest {
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(personalShirt, libraryJacket, personalLinkToLibrary),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(libFolder),
-        )
+        ).succeeded
         assertTrue(ok)
         assertEquals(1, ais.createdLinks.size)
         assertEquals(personalShirt.id.toString(), ais.createdLinks.single().targetId)

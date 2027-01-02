@@ -54,6 +54,7 @@ object MarqueeSelectionProjector {
         transformProvider: (SimObject) -> Pair<Vec3, Quat>? = { scene.worldTransform(it) },
         candidateFilter: ((SimObject, Vec3) -> Boolean)? = null,
         maxCount: Int = MAX_WIRE_SELECTION_COUNT,
+        selectBySurrounding: Boolean = false,
     ): List<Long> {
         if (viewWidth <= 0 || viewHeight <= 0 || maxCount <= 0) return emptyList()
         val rectLeft = rect.left.coerceIn(0f, viewWidth.toFloat())
@@ -74,7 +75,8 @@ object MarqueeSelectionProjector {
             if (objFullId != null && objFullId in derenderedIds) continue
 
             val (worldPos, worldRot) = transformProvider(obj) ?: (obj.position to obj.rotation)
-            if (!overlapsMarquee(
+            val matched = if (selectBySurrounding) {
+                enclosedByMarquee(
                     worldPos = worldPos,
                     worldRot = worldRot,
                     scale = obj.scale,
@@ -89,7 +91,24 @@ object MarqueeSelectionProjector {
                     viewWidth = viewWidth,
                     viewHeight = viewHeight,
                 )
-            ) {
+            } else {
+                overlapsMarquee(
+                    worldPos = worldPos,
+                    worldRot = worldRot,
+                    scale = obj.scale,
+                    rectLeft = rectLeft,
+                    rectTop = rectTop,
+                    rectRight = rectRight,
+                    rectBottom = rectBottom,
+                    pose = pose,
+                    fovDegrees = fovDegrees,
+                    nearPlane = nearPlane,
+                    farPlane = farPlane,
+                    viewWidth = viewWidth,
+                    viewHeight = viewHeight,
+                )
+            }
+            if (!matched) {
                 continue
             }
 
@@ -191,5 +210,59 @@ object MarqueeSelectionProjector {
         }
         if (projectedCount == 0) return false
         return maxX >= rectLeft && minX <= rectRight && maxY >= rectTop && minY <= rectBottom
+    }
+
+    private fun enclosedByMarquee(
+        worldPos: Vec3,
+        worldRot: Quat,
+        scale: Vec3,
+        rectLeft: Float,
+        rectTop: Float,
+        rectRight: Float,
+        rectBottom: Float,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+    ): Boolean {
+        if (rectRight <= rectLeft || rectBottom <= rectTop) return false
+        val center = WorldLabelProjector.projectWorldPoint(
+            worldPoint = worldPos,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = nearPlane,
+            farPlane = farPlane,
+            width = viewWidth,
+            height = viewHeight,
+        ) ?: return false
+        if (center.x !in rectLeft..rectRight || center.y !in rectTop..rectBottom) {
+            return false
+        }
+
+        val hx = abs(scale.x) * 0.5f
+        val hy = abs(scale.y) * 0.5f
+        val hz = abs(scale.z) * 0.5f
+        for (sx in -1..1 step 2) {
+            for (sy in -1..1 step 2) {
+                for (sz in -1..1 step 2) {
+                    val corner = worldPos + worldRot.rotate(Vec3(sx * hx, sy * hy, sz * hz))
+                    val proj = WorldLabelProjector.projectWorldPoint(
+                        worldPoint = corner,
+                        pose = pose,
+                        fovDegrees = fovDegrees,
+                        nearPlane = nearPlane,
+                        farPlane = farPlane,
+                        width = viewWidth,
+                        height = viewHeight,
+                    ) ?: return false
+                    if (proj.x !in rectLeft..rectRight || proj.y !in rectTop..rectBottom) {
+                        return false
+                    }
+                }
+            }
+        }
+        return true
     }
 }

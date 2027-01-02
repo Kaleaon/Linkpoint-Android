@@ -11,6 +11,7 @@ import java.util.UUID
  */
 enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     LOCAL_CHAT(UiSoundCategory.CHAT),
+    CHAT_TYPING(UiSoundCategory.CHAT),
     PRIVATE_IM(UiSoundCategory.IM_AND_GROUPS),
     VIP_FRIEND_IM(UiSoundCategory.IM_AND_GROUPS),
     IM_AND_GROUPS(UiSoundCategory.IM_AND_GROUPS),
@@ -29,6 +30,8 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
     companion object {
         fun defaultFor(effect: UiSoundEffect): UiSoundCooldownBucket = when (effect) {
             UiSoundEffect.CHAT_MESSAGE -> LOCAL_CHAT
+
+            UiSoundEffect.CHAT_TYPING -> CHAT_TYPING
 
             UiSoundEffect.VIP_FRIEND_IM -> VIP_FRIEND_IM
 

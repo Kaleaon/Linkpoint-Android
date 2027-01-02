@@ -294,4 +294,68 @@ class PrivacyShieldPolicyRedactionTest {
             ),
         )
     }
+
+    @Test
+    fun redactNotificationToastForPolicyAppliesGranularNameAndLocationRedaction() {
+        val friendToast = app.linkpoint.core.model.NotificationRecord(
+            id = "fp-1",
+            category = app.linkpoint.core.model.NotificationCategory.ALERTS,
+            kind = app.linkpoint.core.model.NotificationKind.FRIEND_PRESENCE,
+            title = "Maya Lin",
+            subtitle = "",
+            body = "is now online",
+            senderId = "00000000-0000-0000-0000-000000000001",
+            senderName = "Maya Lin",
+            referenceId = app.linkpoint.core.model.NotificationRecord.FRIEND_PRESENCE_ONLINE,
+            timestampMs = 2_000L,
+        )
+
+        assertEquals(
+            friendToast,
+            PrivacyShieldPolicy.redactNotificationToastForPolicy(
+                record = friendToast,
+                policy = NotificationPrivacyPolicy.UNRESTRICTED,
+            ),
+        )
+
+        val hideNamesOnly = PrivacyShieldPolicy.redactNotificationToastForPolicy(
+            record = friendToast,
+            policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false),
+            anonymousResidentLabel = "Resident",
+        )
+        assertEquals("Resident", hideNamesOnly.title)
+        assertEquals("is now online", hideNamesOnly.body)
+        assertEquals(null, hideNamesOnly.senderId)
+        assertEquals(null, hideNamesOnly.senderName)
+        assertFalse(hideNamesOnly.body.contains("Privacy Shield"))
+
+        val friendToastNoSenderName = friendToast.copy(senderName = null)
+        val redactedNoSender = PrivacyShieldPolicy.redactNotificationToastForPolicy(
+            record = friendToastNoSenderName,
+            policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false),
+            anonymousResidentLabel = "Resident",
+        )
+        assertEquals("Resident", redactedNoSender.title)
+        assertEquals(null, redactedNoSender.senderId)
+
+        val slurlAlert = app.linkpoint.core.model.NotificationRecord(
+            id = "sim-1",
+            category = app.linkpoint.core.model.NotificationCategory.ALERTS,
+            kind = app.linkpoint.core.model.NotificationKind.SIMULATOR_ALERT,
+            title = "Simulator Alert",
+            body = "Meet at secondlife://Secret%20Sim/128/128/25 now",
+            senderId = "00000000-0000-0000-0000-000000000002",
+            senderName = "Region Host",
+            timestampMs = 2_001L,
+        )
+        val hideLocationOnly = PrivacyShieldPolicy.redactNotificationToastForPolicy(
+            record = slurlAlert,
+            policy = NotificationPrivacyPolicy(hideNames = false, hideLocation = true),
+            hiddenLocationLabel = "Location Hidden",
+        )
+        assertEquals("Simulator Alert", hideLocationOnly.title)
+        assertEquals("Meet at Location Hidden now", hideLocationOnly.body)
+        assertEquals("00000000-0000-0000-0000-000000000002", hideLocationOnly.senderId)
+        assertEquals("Region Host", hideLocationOnly.senderName)
+    }
 }

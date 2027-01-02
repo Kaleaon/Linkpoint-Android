@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
@@ -397,6 +398,28 @@ internal class BulkUploadController(
         }
         jobRef = job
         val _ = activeIngestJobs.add(job)
+    }
+
+    /**
+     * Enqueues pre-staged WAV sound chunks streamed from the Waveform Sound Studio into the bulk
+     * upload queue so residents receive itemized L$ quotes per chunk without holding PCM or WAV
+     * byte arrays in memory.
+     */
+    @JvmName("enqueueStagedSoundChunks")
+    fun enqueueSoundChunks(
+        chunks: List<StagedWavSoundChunk>,
+        bvhOptions: BvhEncodeOptions,
+        onBeforeEnqueue: () -> Unit = {},
+    ) {
+        if (chunks.isEmpty()) return
+        enqueueUris(
+            uris = chunks.map { Uri.fromFile(File(it.filePath)) },
+            preferredKind = UploadAssetKind.SOUND,
+            bvhOptions = bvhOptions,
+            displayNames = chunks.map { "${it.plan.suggestedName}.wav" },
+            stagedPaths = chunks.map { it.filePath },
+            onBeforeEnqueue = onBeforeEnqueue,
+        )
     }
 
     /**

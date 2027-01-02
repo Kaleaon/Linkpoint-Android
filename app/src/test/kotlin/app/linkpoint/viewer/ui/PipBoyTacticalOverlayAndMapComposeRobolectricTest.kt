@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
@@ -33,22 +36,35 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.PipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
+import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.rememberPipBoyBracketStrokeWidth
+import app.linkpoint.viewer.ui.components.rememberPipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -524,5 +540,269 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
         composeRule.runOnUiThread { highContrast = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertIsDisplayed()
+    }
+
+    @Test
+    fun pipBoyHighContrastHelpersMergeLocalAndLookFlagsIndependently() {
+        val palette = Palettes.byKey("pipboy_green")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, cs, highContrast = false)
+        val standardLook = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = false)
+        val hcLook = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = true)
+        val lowContrastAccent = ColorContrast.blend(cs.background, cs.primary, 0.35f)
+
+        var localFlag by mutableStateOf(false)
+        var lookHighContrast by mutableStateOf(false)
+        var resolvedEffectiveHc = false
+        var resolvedAccent = Color.Unspecified
+        var resolvedTokens: PipBoyRuntimeContrastTokens? = null
+        var resolvedTelemetry: PipBoyTelemetryColors? = null
+        var resolvedBracketWidth = 0.dp
+
+        composeRule.setContent {
+            val activeLook = if (lookHighContrast) hcLook else standardLook
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = false,
+            ) {
+                CompositionLocalProvider(
+                    LocalHighContrastEnabled provides localFlag,
+                    LocalLinkpointLook provides activeLook,
+                ) {
+                    resolvedEffectiveHc = rememberEffectiveHighContrast(activeLook)
+                    resolvedAccent = rememberPipBoyTacticalAccentColor(
+                        accentColor = lowContrastAccent,
+                        surfaceBackground = cs.background,
+                        look = activeLook,
+                    )
+                    resolvedTokens = rememberPipBoyRuntimeContrastTokens(
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        trackOutline = lp.trackOutline,
+                        look = activeLook,
+                    )
+                    resolvedTelemetry = rememberPipBoyTelemetryColors(
+                        colorScheme = cs,
+                        accentColor = lowContrastAccent,
+                        surfaceBackground = activeLook.viewportOverlaySurface,
+                        look = activeLook,
+                    )
+                    resolvedBracketWidth = rememberPipBoyBracketStrokeWidth(
+                        baseWidth = 1.5.dp,
+                        look = activeLook,
+                    )
+                }
+            }
+        }
+
+        val scenarios = listOf(
+            Triple(false, false, false),
+            Triple(true, false, true),
+            Triple(false, true, true),
+            Triple(true, true, true),
+        )
+        for ((localHc, lookHc, expectedEffective) in scenarios) {
+            composeRule.runOnUiThread {
+                localFlag = localHc
+                lookHighContrast = lookHc
+            }
+            composeRule.waitForIdle()
+
+            val tag = "local=$localHc,look=$lookHc"
+            assertEquals("$tag effectiveHighContrast", expectedEffective, resolvedEffectiveHc)
+            val expectedFloor = ColorContrast.chromeFloor(expectedEffective)
+            val activeLook = if (lookHc) hcLook else standardLook
+
+            assertEquals(
+                "$tag tactical accent must match pure resolver",
+                resolvePipBoyTacticalAccentColor(lowContrastAccent, cs.background, highContrast = expectedEffective),
+                resolvedAccent,
+            )
+            assertTrue(
+                "$tag accent contrast must be >= $expectedFloor:1",
+                ColorContrast.contrastRatio(resolvedAccent, cs.background.copy(alpha = 1f)) >= expectedFloor,
+            )
+
+            val tokens = resolvedTokens
+            assertNotNull("$tag runtime tokens must be resolved", tokens)
+            assertEquals(
+                "$tag runtime tokens must match pure resolver",
+                resolvePipBoyRuntimeContrastTokens(cs, lp.isLight, lp.trackOutline, highContrast = expectedEffective),
+                tokens,
+            )
+            assertTrue(
+                "$tag composerBorder contrast must be >= $expectedFloor:1",
+                ColorContrast.contrastRatio(tokens!!.composerBorder, cs.background.copy(alpha = 1f)) >= expectedFloor,
+            )
+            assertTrue(
+                "$tag sectionDivider contrast must be >= $expectedFloor:1",
+                ColorContrast.contrastRatio(tokens.sectionDivider, cs.surface.copy(alpha = 1f)) >= expectedFloor,
+            )
+
+            val telemetry = resolvedTelemetry
+            assertNotNull("$tag telemetry colors must be resolved", telemetry)
+            assertEquals(
+                "$tag telemetry colors must match pure resolver",
+                pipBoyTelemetryColors(cs, lowContrastAccent, activeLook.viewportOverlaySurface, highContrast = expectedEffective),
+                telemetry,
+            )
+            val telemetryBg = ColorContrast.compositeOver(activeLook.viewportOverlaySurface, cs.surface.copy(alpha = 1f))
+            assertTrue(
+                "$tag telemetry border contrast must be >= $expectedFloor:1",
+                ColorContrast.contrastRatio(telemetry!!.border, telemetryBg) >= expectedFloor,
+            )
+            assertTrue(
+                "$tag telemetry empty segment contrast must be >= $expectedFloor:1",
+                ColorContrast.contrastRatio(telemetry.segmentEmpty, telemetryBg) >= expectedFloor,
+            )
+
+            if (expectedEffective) {
+                assertTrue("$tag bracket stroke width must be >= 2.dp", resolvedBracketWidth >= 2.dp)
+            } else {
+                assertFalse("Standard mode must keep effectiveHighContrast=false", resolvedEffectiveHc)
+                assertEquals("$tag standard bracket stroke width must stay 1.5.dp", 1.5.dp, resolvedBracketWidth)
+            }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun pipBoySixSurfacesRenderUnderIndependentLocalAndLookHighContrastFlags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRlvaEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+        val regionField = host.session.javaClass.getDeclaredField("_region")
+        regionField.isAccessible = true
+        (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
+            name = "Vault 101",
+            access = 13,
+            handle = MapTiles.regionHandle(1000, 1000),
+            waterHeight = 20f,
+        )
+
+        val palette = Palettes.byKey("pipboy_green")
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, cs, highContrast = false)
+        val standardLook = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = false)
+        val hcLook = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = true)
+        val cameraRig = CameraRig()
+        val presentationState = ExternalPresentationState(
+            theaterModeEnabled = true,
+            activeDisplayId = 1,
+            activeDisplayName = "RobCo Terminal",
+            activeDisplayWidthPx = 1920,
+            activeDisplayHeightPx = 1080,
+            externalSurfaceReady = true,
+        )
+
+        var localHc by mutableStateOf(false)
+        var lookHc by mutableStateOf(false)
+        var activeSurface by mutableStateOf(0)
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            val activeLook = if (lookHc) hcLook else standardLook
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.PIP_BOY,
+                    highContrastOverride = false,
+                ) {
+                    CompositionLocalProvider(
+                        LocalHighContrastEnabled provides localHc,
+                        LocalLinkpointLook provides activeLook,
+                    ) {
+                        when (activeSurface) {
+                            0 -> WorldTouchCockpit(
+                                presentationState = presentationState,
+                                cameraRig = cameraRig,
+                                bodyYawRadiansProvider = { 0f },
+                                onToggleShowWornHuds = {},
+                                onExitTheaterMode = {},
+                                chatContent = { Text("Chat") },
+                                radarContent = { Text("Radar") },
+                                inventoryContent = { Text("Inventory") },
+                                phototoolsContent = { Text("Phototools") },
+                            )
+
+                            1 -> MapScreen(host = host)
+
+                            2 -> WorldPerformanceMonitorOverlay(
+                                stats = WorldStats(fps = 45, targetFps = 60, frameTimeMs = 22.2f),
+                                vramBudgetMb = 512,
+                                preloadTelemetry = PredictivePreloadTelemetry(),
+                                diagnosticHudEnabled = false,
+                                onDisableOverlay = {},
+                            )
+
+                            3 -> PipBoyInventoryInspectorPane(
+                                target = null,
+                                inv = InventoryState(),
+                                host = host,
+                                wornWearables = emptyMap(),
+                                wornAttachmentIds = emptySet(),
+                                isConnected = true,
+                                isOutfitSwapBusy = false,
+                                mutationBusy = false,
+                                isWidePane = true,
+                                expanded = true,
+                                onToggleExpanded = {},
+                                onOpenFolder = {},
+                                onOpenItem = {},
+                                onTeleportLandmark = {},
+                                onAttachPicker = {},
+                                onWearFolderOutfit = { _, _ -> },
+                                onRemoveFolderOutfit = {},
+                                onOpenMoreSheet = {},
+                                onOutfitNotice = {},
+                                onOutfitError = {},
+                            )
+
+                            else -> Composer(
+                                host = host,
+                                text = "",
+                                onText = {},
+                                hint = "Say something...",
+                                dictationKey = ChatDraftKey.Local,
+                                isLocalChat = true,
+                                onSend = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val surfaceTags = listOf(
+            0 to listOf("world_touch_cockpit", "world_touch_cockpit_trackpad_surface"),
+            1 to listOf("world_map_canvas", "world_map_pipboy_scrim"),
+            2 to listOf("world_performance_monitor_overlay"),
+            3 to listOf("inventory_pipboy_inspector_pane"),
+            4 to listOf("chat_composer_bar"),
+        )
+        val flagCombinations = listOf(
+            false to false,
+            true to false,
+            false to true,
+        )
+
+        for ((surfaceIndex, expectedTags) in surfaceTags) {
+            for ((localFlag, lookFlag) in flagCombinations) {
+                composeRule.runOnUiThread {
+                    activeSurface = surfaceIndex
+                    localHc = localFlag
+                    lookHc = lookFlag
+                }
+                repeat(3) {
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    composeRule.mainClock.advanceTimeByFrame()
+                }
+                for (tag in expectedTags) {
+                    val _ = composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                }
+            }
+        }
     }
 }

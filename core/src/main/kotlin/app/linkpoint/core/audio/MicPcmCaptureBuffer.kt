@@ -1,5 +1,6 @@
 package app.linkpoint.core.audio
 
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
@@ -152,6 +153,67 @@ class MicPcmCaptureBuffer(
                 val _ = bb.putShort(sample)
             }
             return out
+        }
+
+        /**
+         * Stream mono 16-bit PCM samples in `[startIndex, endIndex)` into [output] as a standard
+         * 44-byte-header RIFF WAVE (`.wav`) container without materializing the full WAV payload
+         * in memory. Byte-for-byte compatible with [encodePcm16MonoToWav] and [WavPcmParser].
+         */
+        fun writePcm16MonoToWav(
+            pcm16Mono: ShortArray,
+            output: OutputStream,
+            sampleRateHz: Int = DEFAULT_SAMPLE_RATE_HZ,
+            startIndex: Int = 0,
+            endIndex: Int = pcm16Mono.size,
+        ) {
+            require(sampleRateHz > 0) { "sampleRateHz must be positive ($sampleRateHz)" }
+            val safeStart = startIndex.coerceIn(0, pcm16Mono.size)
+            val safeEnd = endIndex.coerceIn(safeStart, pcm16Mono.size)
+            val sampleCount = safeEnd - safeStart
+            val channels = 1
+            val bitsPerSample = 16
+            val bytesPerSample = bitsPerSample / 8
+            val byteRate = sampleRateHz * channels * bytesPerSample
+            val blockAlign = channels * bytesPerSample
+            val dataSize = sampleCount * bytesPerSample
+            val riffChunkSize = 36 + dataSize
+
+            val header = ByteArray(44)
+            val hbb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            // RIFF header
+            val _ = hbb.put('R'.code.toByte()).put('I'.code.toByte()).put('F'.code.toByte()).put('F'.code.toByte())
+            val _ = hbb.putInt(riffChunkSize)
+            val _ = hbb.put('W'.code.toByte()).put('A'.code.toByte()).put('V'.code.toByte()).put('E'.code.toByte())
+            // fmt chunk
+            val _ = hbb.put('f'.code.toByte()).put('m'.code.toByte()).put('t'.code.toByte()).put(' '.code.toByte())
+            val _ = hbb.putInt(16) // PCM fmt chunk size
+            val _ = hbb.putShort(1) // AudioFormat = 1 (PCM)
+            val _ = hbb.putShort(channels.toShort())
+            val _ = hbb.putInt(sampleRateHz)
+            val _ = hbb.putInt(byteRate)
+            val _ = hbb.putShort(blockAlign.toShort())
+            val _ = hbb.putShort(bitsPerSample.toShort())
+            // data chunk
+            val _ = hbb.put('d'.code.toByte()).put('a'.code.toByte()).put('t'.code.toByte()).put('a'.code.toByte())
+            val _ = hbb.putInt(dataSize)
+            output.write(header)
+
+            // Stream PCM payload in bounded 16 KB (8,192-sample) little-endian chunks.
+            val chunkSamples = 8192
+            val buf = ByteArray(chunkSamples * bytesPerSample)
+            var offset = safeStart
+            while (offset < safeEnd) {
+                val count = min(chunkSamples, safeEnd - offset)
+                var outIdx = 0
+                for (i in 0 until count) {
+                    val sample = pcm16Mono[offset + i].toInt()
+                    buf[outIdx++] = (sample and 0xFF).toByte()
+                    buf[outIdx++] = ((sample ushr 8) and 0xFF).toByte()
+                }
+                output.write(buf, 0, outIdx)
+                offset += count
+            }
         }
     }
 }

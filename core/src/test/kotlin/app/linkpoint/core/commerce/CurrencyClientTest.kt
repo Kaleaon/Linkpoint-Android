@@ -24,6 +24,8 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -494,6 +496,99 @@ class CurrencyClientTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun networkAndPolicyFailuresPreserveStructuredReasonAndCause() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+
+        val timeoutException = SocketTimeoutException("Read timed out to currency.php")
+        val timeoutResult = CurrencyClient(
+            http = CapturingHttp { _, _, _, _ -> throw timeoutException },
+        ).getCurrencyQuote(
+            helperUri = Grid.AGNI.helperUri,
+            agentId = agentId,
+            secureSessionId = secureSessionId,
+            currencyBuy = 500,
+        )
+        assertTrue(timeoutResult is CurrencyQuoteResult.NetworkError)
+        val timeoutError = timeoutResult as CurrencyQuoteResult.NetworkError
+        assertEquals(CurrencyFailureReason.TIMEOUT, timeoutError.reason)
+        assertEquals(timeoutException, timeoutError.cause)
+
+        val dnsException = UnknownHostException("Unable to resolve host secondlife.com")
+        val dnsResult = CurrencyClient(
+            http = CapturingHttp { _, _, _, _ -> throw dnsException },
+        ).buyCurrency(
+            helperUri = Grid.AGNI.helperUri,
+            agentId = agentId,
+            secureSessionId = secureSessionId,
+            currencyBuy = 500,
+            estimatedCostCents = 210,
+        )
+        assertTrue(dnsResult is CurrencyPurchaseResult.NetworkError)
+        val dnsError = dnsResult as CurrencyPurchaseResult.NetworkError
+        assertEquals(CurrencyFailureReason.NETWORK, dnsError.reason)
+        assertEquals(dnsException, dnsError.cause)
+
+        val policyResult = CurrencyClient(
+            http = CapturingHttp { _, _, _, _ -> HttpResponse(200, ByteArray(0)) },
+            endpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        ).getCurrencyQuote(
+            helperUri = "http://127.0.0.1:9000/helpers/",
+            agentId = agentId,
+            secureSessionId = secureSessionId,
+            currencyBuy = 500,
+        )
+        assertTrue(policyResult is CurrencyQuoteResult.NetworkError)
+        val policyError = policyResult as CurrencyQuoteResult.NetworkError
+        assertEquals(CurrencyFailureReason.ENDPOINT_BLOCKED, policyError.reason)
+        assertTrue(policyError.cause is EndpointBlockedException)
+
+        val httpErrorResult = CurrencyClient(
+            http = CapturingHttp { _, _, _, _ -> HttpResponse(503, ByteArray(0)) },
+        ).buyCurrency(
+            helperUri = Grid.AGNI.helperUri,
+            agentId = agentId,
+            secureSessionId = secureSessionId,
+            currencyBuy = 500,
+            estimatedCostCents = 210,
+        )
+        assertTrue(httpErrorResult is CurrencyPurchaseResult.NetworkError)
+        val httpError = httpErrorResult as CurrencyPurchaseResult.NetworkError
+        assertEquals(CurrencyFailureReason.HTTP_ERROR, httpError.reason)
+
+        val scope = liveIoTestScope()
+        val disconnectedSession = createTestViewerSession(
+            http = CapturingHttp { _, _, _, _ -> HttpResponse(200, ByteArray(0)) },
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val disconnectedQuote = disconnectedSession.getCurrencyQuote(
+                helperUri = Grid.AGNI.helperUri,
+                currencyBuy = 500,
+            )
+            assertTrue(disconnectedQuote is CurrencyQuoteResult.NetworkError)
+            assertEquals(
+                CurrencyFailureReason.DISCONNECTED,
+                (disconnectedQuote as CurrencyQuoteResult.NetworkError).reason,
+            )
+
+            val disconnectedBuy = disconnectedSession.buyCurrency(
+                helperUri = Grid.AGNI.helperUri,
+                currencyBuy = 500,
+                estimatedCostCents = 210,
+            )
+            assertTrue(disconnectedBuy is CurrencyPurchaseResult.NetworkError)
+            assertEquals(
+                CurrencyFailureReason.DISCONNECTED,
+                (disconnectedBuy as CurrencyPurchaseResult.NetworkError).reason,
+            )
+        } finally {
+            scope.cancel()
         }
     }
 }

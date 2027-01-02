@@ -1,6 +1,9 @@
 package app.linkpoint.core.audio
 
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -28,6 +31,21 @@ data class SplitSoundChunk(
 /** Result of splitting a long trimmed audio clip into Second Life chunks and a companion LSL player. */
 data class SoundChunkSplitResult(
     val chunks: List<SplitSoundChunk>,
+    val lslScriptSource: String,
+    val lslScriptName: String,
+    val estimatedTotalFeeLinden: Int,
+)
+
+/** Descriptor for a mono 44.1 kHz WAV chunk already streamed to disk. */
+data class StagedWavSoundChunk(
+    val plan: SoundChunkPlan,
+    val filePath: String,
+    val fileSizeBytes: Long,
+)
+
+/** Result of streaming a long trimmed audio clip into staged WAV files and a companion LSL player. */
+data class SoundChunkFileSplitResult(
+    val chunks: List<StagedWavSoundChunk>,
     val lslScriptSource: String,
     val lslScriptName: String,
     val estimatedTotalFeeLinden: Int,
@@ -128,27 +146,19 @@ object SoundChunkSplicer {
             baseName = cleanBase,
             sampleRateHz = sampleRateHz,
         )
-        val crossfadeSamples = if (crossfadeMs > 0 && plans.size > 1) {
-            ((sampleRateHz.toDouble() * crossfadeMs.toDouble()) / 1000.0).roundToInt().coerceAtLeast(0)
-        } else {
-            0
-        }
+        val crossfadeSamples = computeCrossfadeSamples(
+            sampleRateHz = sampleRateHz,
+            crossfadeMs = crossfadeMs,
+            chunkCount = plans.size,
+        )
 
         val chunks = plans.map { plan ->
             val slice = pcm16Mono.copyOfRange(plan.startSample, plan.endSample)
-            if (crossfadeSamples > 0 && plans.size > 1) {
-                val maxSeamFade = slice.size / 4
-                val fadeIn = if (plan.index > 0) min(crossfadeSamples, maxSeamFade) else 0
-                val fadeOut = if (plan.index < plan.totalChunks - 1) min(crossfadeSamples, maxSeamFade) else 0
-                if (fadeIn > 0 || fadeOut > 0) {
-                    SoundStudioDsp.applyFadesInPlace(
-                        pcm = slice,
-                        fadeInSamples = fadeIn,
-                        fadeOutSamples = fadeOut,
-                        curve = FadeCurve.EQUAL_POWER,
-                    )
-                }
-            }
+            applySeamCrossfadesInPlace(
+                slice = slice,
+                plan = plan,
+                crossfadeSamples = crossfadeSamples,
+            )
             SplitSoundChunk(
                 plan = plan,
                 pcm16Mono = slice,
@@ -172,6 +182,122 @@ object SoundChunkSplicer {
             lslScriptName = lslName,
             estimatedTotalFeeLinden = totalFee,
         )
+    }
+
+    /**
+     * Slice [pcm16Mono] one chunk at a time according to [planChunks], apply short boundary
+     * cross-fades in place, stream each chunk directly to a WAV file inside [outputDir], and
+     * discard the slice before starting the next chunk.
+     *
+     * If an exception or cancellation occurs mid-export, any partially written WAV files created
+     * by this call are deleted before rethrowing.
+     */
+    fun splitToWavFilesAndGenerateLsl(
+        pcm16Mono: ShortArray,
+        baseName: String,
+        outputDir: File,
+        sampleRateHz: Int = WavPcmParser.SL_SAMPLE_RATE_HZ,
+        crossfadeMs: Int = DEFAULT_CROSSFADE_MS,
+        loopPlayback: Boolean = true,
+        feePerChunkLinden: Int = DEFAULT_UPLOAD_FEE_LINDEN_PER_CHUNK,
+        fileNamePrefix: String = UUID.randomUUID().toString(),
+        onBeforeWriteChunk: ((SoundChunkPlan) -> Unit)? = null,
+    ): SoundChunkFileSplitResult {
+        val cleanBase = sanitizeBaseName(baseName)
+        val plans = planChunks(
+            totalSamples = pcm16Mono.size,
+            baseName = cleanBase,
+            sampleRateHz = sampleRateHz,
+        )
+        val crossfadeSamples = computeCrossfadeSamples(
+            sampleRateHz = sampleRateHz,
+            crossfadeMs = crossfadeMs,
+            chunkCount = plans.size,
+        )
+        if (!outputDir.exists()) {
+            val _ = outputDir.mkdirs()
+        }
+
+        val stagedChunks = ArrayList<StagedWavSoundChunk>(plans.size)
+        val createdFiles = ArrayList<File>(plans.size)
+        try {
+            for (plan in plans) {
+                onBeforeWriteChunk?.invoke(plan)
+                val slice = pcm16Mono.copyOfRange(plan.startSample, plan.endSample)
+                applySeamCrossfadesInPlace(
+                    slice = slice,
+                    plan = plan,
+                    crossfadeSamples = crossfadeSamples,
+                )
+                val outFile = File(outputDir, "${fileNamePrefix}_${plan.suggestedName}")
+                val _ = createdFiles.add(outFile)
+                FileOutputStream(outFile).buffered().use { out ->
+                    MicPcmCaptureBuffer.writePcm16MonoToWav(
+                        pcm16Mono = slice,
+                        output = out,
+                        sampleRateHz = sampleRateHz,
+                    )
+                }
+                val _ = stagedChunks.add(
+                    StagedWavSoundChunk(
+                        plan = plan,
+                        filePath = outFile.absolutePath,
+                        fileSizeBytes = outFile.length(),
+                    ),
+                )
+            }
+        } catch (t: Throwable) {
+            for (file in createdFiles) {
+                val _ = runCatching { file.delete() }
+            }
+            throw t
+        }
+
+        val soundRefs = stagedChunks.map { it.plan.suggestedName.substringBeforeLast('.') }
+        val durations = stagedChunks.map { it.plan.durationSec }
+        val lslSource = generateLslSequentialPlayerScript(
+            soundReferences = soundRefs,
+            chunkDurationsSec = durations,
+            baseName = cleanBase,
+            loop = loopPlayback,
+        )
+        val lslName = "${cleanBase.take(48)}_player.lsl"
+        val totalFee = stagedChunks.size * feePerChunkLinden.coerceAtLeast(0)
+        return SoundChunkFileSplitResult(
+            chunks = stagedChunks,
+            lslScriptSource = lslSource,
+            lslScriptName = lslName,
+            estimatedTotalFeeLinden = totalFee,
+        )
+    }
+
+    private fun computeCrossfadeSamples(
+        sampleRateHz: Int,
+        crossfadeMs: Int,
+        chunkCount: Int,
+    ): Int = if (crossfadeMs > 0 && chunkCount > 1) {
+        ((sampleRateHz.toDouble() * crossfadeMs.toDouble()) / 1000.0).roundToInt().coerceAtLeast(0)
+    } else {
+        0
+    }
+
+    private fun applySeamCrossfadesInPlace(
+        slice: ShortArray,
+        plan: SoundChunkPlan,
+        crossfadeSamples: Int,
+    ) {
+        if (crossfadeSamples <= 0 || plan.totalChunks <= 1) return
+        val maxSeamFade = slice.size / 4
+        val fadeIn = if (plan.index > 0) min(crossfadeSamples, maxSeamFade) else 0
+        val fadeOut = if (plan.index < plan.totalChunks - 1) min(crossfadeSamples, maxSeamFade) else 0
+        if (fadeIn > 0 || fadeOut > 0) {
+            SoundStudioDsp.applyFadesInPlace(
+                pcm = slice,
+                fadeInSamples = fadeIn,
+                fadeOutSamples = fadeOut,
+                curve = FadeCurve.EQUAL_POWER,
+            )
+        }
     }
 
     /**

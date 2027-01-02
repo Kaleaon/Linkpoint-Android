@@ -45,11 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -200,6 +203,73 @@ class PocketModeCommuterDeckComposeRobolectricTest {
         assertTrue(unknown.size == 1)
         assertEquals("—", unknown[0].displayName)
         assertEquals(null, unknown[0].distanceMeters)
+
+        val locationHidden = formatPocketDeckNearbyEntries(
+            raw,
+            redacted = false,
+            limit = 2,
+            hideLocation = true,
+        )
+        assertEquals(listOf("Near Resident", "Mid Resident"), locationHidden.map { it.displayName })
+        assertEquals(listOf(null, null), locationHidden.map { it.distanceMeters })
+    }
+
+    @Test
+    fun pocketModeCommuterDeckRespectsRlvaHideLocationAndHideNamesViaLocalDisplayPrivacyPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousRegion = host.session.region.value
+        val previousNearby = host.session.nearby.value
+        val previousShield = host.privacyShieldState.value.manualEnabled
+        host.setPrivacyShieldManualEnabled(false)
+        host.onScreenRecordingStateChanged(false)
+        setSessionFlow(host.session, "_region", RegionInfo(name = "Caledon Oxbridge", access = 13, handle = 42L))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(id = UUID.randomUUID(), name = "Aria Vance", x = 100, y = 100, z = 25, distance = 4.2),
+                NearbyAvatar(id = UUID.randomUUID(), name = "Kaelen Thorne", x = 110, y = 100, z = 25, distance = 12.1),
+            ),
+        )
+        var policy by mutableStateOf(NotificationPrivacyPolicy(hideNames = false, hideLocation = true))
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDisplayPrivacyPolicy provides policy) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        PocketModeCommuterDeck(
+                            host = host,
+                            onOpenRadar = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // With Privacy Shield off and @showloc=n active, region is hidden and distance meters are omitted.
+            val _ = composeRule.onNodeWithText("2 nearby in Location Hidden").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Caledon Oxbridge", substring = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithText("Aria Vance").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Kaelen Thorne").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("4 m", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithText("12 m", substring = true).assertDoesNotExist()
+
+            // With Privacy Shield off and @shownames=n active, generic resident placeholders replace raw names.
+            composeRule.runOnUiThread {
+                policy = NotificationPrivacyPolicy(hideNames = true, hideLocation = false)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText("2 nearby in Caledon Oxbridge").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Resident 1 · 4 m").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Resident 2 · 12 m").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Aria Vance", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithText("Kaelen Thorne", substring = true).assertDoesNotExist()
+        } finally {
+            setSessionFlow(host.session, "_region", previousRegion)
+            setSessionFlow(host.session, "_nearby", previousNearby)
+            host.setPrivacyShieldManualEnabled(previousShield)
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -789,5 +859,26 @@ class PocketModeCommuterDeckComposeRobolectricTest {
             }
         }
         return out
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: Any, fieldName: String, value: T) {
+        val owner: Any = runCatching {
+            session.javaClass.getDeclaredField(fieldName)
+            session
+        }.getOrElse {
+            session.javaClass.declaredFields
+                .filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session)
+                    runCatching { delegate.javaClass.getDeclaredField(fieldName) }
+                        .map { delegate }
+                        .getOrNull()
+                }
+        }
+        val field = owner.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(owner) as MutableStateFlow<T>).value = value
     }
 }

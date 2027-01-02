@@ -877,7 +877,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                 totalApplied = effectiveWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
             },
             cofMutation = {
-                var removeOk = true
+                var removeOutcome = CofMutationOutcome.NO_OP_SUCCESS
                 if (replace && cofId != null) {
                     if (cofCoordinator.ensureCofLoaded(cofId)) {
                         val freshInv = _inventory.value
@@ -952,23 +952,23 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                             }
                         }
                         if (staleLinkIds.isNotEmpty()) {
-                            removeOk = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                            removeOutcome = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
                         }
                     } else {
                         cofLoaded = false
-                        removeOk = false
+                        removeOutcome = CofMutationOutcome.NO_OP_FAILURE
                     }
                 }
                 if (!cofLoaded) {
-                    false
+                    CofMutationOutcome.NO_OP_FAILURE
                 } else {
-                    val addOk = cofCoordinator.syncAddItems(
+                    val addOutcome = cofCoordinator.syncAddItems(
                         itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                         replacedItemIds = removedWearableIds,
                         baseOutfitUpdate = baseOutfitUpdate,
                         wearableOrderDescriptions = stackableOrderDescriptions,
                     )
-                    removeOk && addOk
+                    removeOutcome.combine(addOutcome)
                 }
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },

@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import kotlin.math.ceil
 
@@ -173,10 +174,28 @@ fun SkinMacAquaLinearProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
+    SkinMacAquaLinearProgressIndicatorInternal(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        options = LinearTrackRenderOptions.Default,
+    )
+}
+
+@Composable
+internal fun SkinMacAquaLinearProgressIndicatorInternal(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
+) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -226,13 +245,18 @@ fun SkinMacAquaLinearProgressIndicator(
     } else {
         ProgressBarRangeInfo.Indeterminate
     }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = rangeInfo
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = rangeInfo
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 12.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -300,8 +324,36 @@ fun SkinMacAquaLinearProgressIndicator(
                         val fillWidth = (innerWidth * clampedProgress).coerceAtLeast(1f)
                         val fillLeft = if (isRtl) innerLeft + innerWidth - fillWidth else innerLeft
                         clipPath(innerTrackPath) {
+                            val customFillBrush = options.fillBrush
                             val flatFill = gelPalette.flatFillColor
-                            if (flatFill != null) {
+                            if (customFillBrush != null) {
+                                drawRect(
+                                    brush = customFillBrush,
+                                    topLeft = Offset(fillLeft, innerTop),
+                                    size = Size(fillWidth, innerHeight),
+                                )
+                                if (policy.allowGelSpecular) {
+                                    val capH = (innerHeight * 0.44f).coerceAtLeast(1f).coerceAtMost(innerHeight)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = gelPalette.specularStops,
+                                            startY = innerTop,
+                                            endY = innerTop + capH,
+                                        ),
+                                        topLeft = Offset(fillLeft, innerTop),
+                                        size = Size(fillWidth, capH),
+                                    )
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = gelPalette.bottomBounceStops,
+                                            startY = innerTop + innerHeight * 0.6f,
+                                            endY = innerTop + innerHeight,
+                                        ),
+                                        topLeft = Offset(fillLeft, innerTop + innerHeight * 0.6f),
+                                        size = Size(fillWidth, innerHeight * 0.4f),
+                                    )
+                                }
+                            } else if (flatFill != null) {
                                 drawRect(
                                     color = flatFill,
                                     topLeft = Offset(fillLeft, innerTop),
@@ -317,7 +369,7 @@ fun SkinMacAquaLinearProgressIndicator(
                                     topLeft = Offset(fillLeft, innerTop),
                                     size = Size(fillWidth, innerHeight),
                                 )
-                                val capH = (innerHeight * 0.44f).coerceAtLeast(2f)
+                                val capH = (innerHeight * 0.44f).coerceAtLeast(1f).coerceAtMost(innerHeight)
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colors = gelPalette.specularStops,
@@ -419,6 +471,15 @@ fun SkinMacAquaLinearProgressIndicator(
                 style = Stroke(width = borderWidthPx),
             )
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
