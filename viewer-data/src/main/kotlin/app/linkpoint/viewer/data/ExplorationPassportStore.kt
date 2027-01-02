@@ -28,38 +28,13 @@ data class VisitedRegionRecord(
 object ExplorationPassportCodec {
     private const val HEADER_V1 = "v1"
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\")
-        .replace("|", "\\p")
-        .replace("\r", "")
-        .replace("\n", "")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     fun encode(records: List<VisitedRegionRecord>): String {
         val sb = StringBuilder(records.size * 64 + 8)
         sb.append(HEADER_V1).append('\n')
         for (r in records) {
             sb.append(r.gridX).append('|')
                 .append(r.gridY).append('|')
-                .append(esc(r.regionName)).append('|')
+                .append(DelimitedTextCodec.escapePipeSingleLine(r.regionName)).append('|')
                 .append(r.firstVisitedEpochMs).append('|')
                 .append(r.lastVisitedEpochMs).append('|')
                 .append(r.visitCount.coerceAtLeast(1))
@@ -78,7 +53,7 @@ object ExplorationPassportCodec {
             val gridX = parts[0].trim().toIntOrNull() ?: continue
             val gridY = parts[1].trim().toIntOrNull() ?: continue
             if (gridX < 0 || gridY < 0) continue
-            val regionName = unesc(parts[2]).trim()
+            val regionName = DelimitedTextCodec.unescapePipeSingleLine(parts[2]).trim()
             if (regionName.isEmpty()) continue
             val firstVisited = parts[3].trim().toLongOrNull() ?: 0L
             val lastVisited = parts[4].trim().toLongOrNull() ?: firstVisited

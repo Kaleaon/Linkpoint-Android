@@ -425,15 +425,20 @@ internal fun SubViewBarHost(
     } else {
         modifier
     }
-    val outerAvailableWidth = bookMaxWidthDp
-        ?: LocalCompactNavBarAvailableWidth.current
-        ?: rememberWindowWidthDp()
+    val localAvailableWidth = LocalCompactNavBarAvailableWidth.current
+    val outerAvailableWidth = when {
+        bookMaxWidthDp != null && localAvailableWidth != null -> minOf(bookMaxWidthDp, localAvailableWidth)
+        bookMaxWidthDp != null -> bookMaxWidthDp
+        localAvailableWidth != null -> localAvailableWidth
+        else -> rememberWindowWidthDp()
+    }
     val effectiveAvailableWidth = if (readingMeasureMaxWidthDp != null) {
         minOf(outerAvailableWidth, readingMeasureMaxWidthDp)
     } else {
         outerAvailableWidth
     }
-    val shouldProvideAvailableWidth = bookMaxWidthDp != null || readingMeasureMaxWidthDp != null
+    val shouldProvideAvailableWidth =
+        bookMaxWidthDp != null || localAvailableWidth != null || readingMeasureMaxWidthDp != null
     val isChatThreadOpen = if (trailingContent == null && screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
         rememberIsChatThreadOpen(
             host = host,

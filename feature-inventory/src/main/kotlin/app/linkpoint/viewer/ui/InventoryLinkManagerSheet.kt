@@ -52,7 +52,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
@@ -353,7 +352,7 @@ fun InventoryLinkManagerSheet(
         sheetState = sheetState,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 160.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 160.dp,
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {

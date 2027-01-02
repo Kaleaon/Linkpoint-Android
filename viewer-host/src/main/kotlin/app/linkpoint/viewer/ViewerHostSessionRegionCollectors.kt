@@ -1265,6 +1265,8 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                         )
                         mcpApprovalNotifications.cancelForSessionReset()
                         roleplayController.resetSessionState()
+                        voiceActionCoordinator.reset()
+                        parcelVideo.dismissPopOut()
                     }
                     if (!willAutoReconnect) {
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {

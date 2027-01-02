@@ -146,6 +146,14 @@
       "composable": "ExperiencesScreen"
     },
     {
+      "catalogId": "EVIDENCE_LOCKER",
+      "registryId": "evidence_locker",
+      "routeType": "more_screen",
+      "moreScreenEnum": "EVIDENCE_LOCKER",
+      "sourceFile": "IncidentEvidenceLockerSheet.kt",
+      "composable": "IncidentEvidenceLockerSheet"
+    },
+    {
       "catalogId": "DEBUG_SETTINGS",
       "registryId": "debug_settings",
       "routeType": "more_screen",

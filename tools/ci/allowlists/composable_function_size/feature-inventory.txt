@@ -15,7 +15,7 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.k
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/FavoriteWearablesTab.kt::FavoriteWearablesTab 626
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt::GestureEditorDialogContent 533
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDetailInspector.kt::InventoryDetailInspector 634
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt::InventoryLandmarkInspectorSheet 776
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt::InventoryLandmarkInspectorSheet 722
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt::InventoryLinkManagerSheetContent 661
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt::InventoryTexturePreviewDialog 738

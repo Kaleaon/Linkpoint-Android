@@ -21,7 +21,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarObj
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 655
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 751
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsoleShell 613
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
+app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 769
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 796
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 690
@@ -34,5 +34,5 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRe
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 680
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 552
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 586
-app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCaptureDialog 695
+app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCaptureDialog 693
 app/src/main/kotlin/app/linkpoint/viewer/ui/qr/QrPairingSheet.kt::QrPairingSheet 511

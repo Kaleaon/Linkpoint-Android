@@ -6,6 +6,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,9 @@ import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ScriptRunStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.InteractionBlueprint
+import app.linkpoint.core.scene.InteractionLslGenerator
+import app.linkpoint.core.scene.InteractionRuleSpec
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
@@ -155,6 +159,19 @@ fun BuildStudioContentsTab(
     var pendingNoCopyToInventoryItem by remember(selectedObject.localId, objId) {
         mutableStateOf<TaskInventoryItem?>(null)
     }
+    var showInteractionComposer by remember(selectedObject.localId, objId) {
+        mutableStateOf(false)
+    }
+    var editingComposerTarget by remember(selectedObject.localId, objId) {
+        mutableStateOf<Pair<TaskInventoryItem, InteractionRuleSpec>?>(null)
+    }
+    var composerSpecsByScriptKey by rememberDetectedComposerScripts(
+        backend = backend,
+        selectedLocalId = selectedObject.localId,
+        objId = objId,
+        scriptItems = scriptItems,
+        rlvaAllowsViewScript = rlvaAllowsViewScript,
+    )
     fun launchTaskItemCopy(item: TaskInventoryItem) {
         if (host == null) return
         if (item.itemId in activeCopyItemIds) return
@@ -261,7 +278,14 @@ fun BuildStudioContentsTab(
             rlvaAllowsViewNote = rlvaAllowsViewNote,
             rlvaAllowsViewScript = rlvaAllowsViewScript,
             readOnlyMsg = readOnlyMsg,
+            isConnected = isConnected,
+            lockedReadOnlyMsg = lockedReadOnlyMsg,
+            disconnectedMsg = disconnectedMsg,
             onShowAddItemDialog = onShowAddItemDialog,
+            onOpenInteractionComposer = {
+                editingComposerTarget = null
+                showInteractionComposer = true
+            },
             onStatus = onStatus,
         )
         if (scriptItems.isNotEmpty() && objId != null) {
@@ -389,6 +413,11 @@ fun BuildStudioContentsTab(
                 val readOnlyTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_read_only_tag)
                 val fixItemLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_item)
                 for (item in items) {
+                    val composerSpec = if (item.isScript) {
+                        composerSpecsByScriptKey[item.itemId to item.assetId]
+                    } else {
+                        null
+                    }
                     BuildStudioContentsItemRow(
                         item = item,
                         backend = backend,
@@ -434,6 +463,15 @@ fun BuildStudioContentsTab(
                         readOnlyTagLabel = readOnlyTagLabel,
                         fixItemLabel = fixItemLabel,
                         onEditScript = onEditScript,
+                        isComposerScript = composerSpec != null,
+                        onEditInComposer = if (composerSpec != null) {
+                            { targetItem ->
+                                editingComposerTarget = targetItem to composerSpec
+                                showInteractionComposer = true
+                            }
+                        } else {
+                            null
+                        },
                         onViewNotecard = onViewNotecard,
                         onRequestNoCopyMove = { pendingNoCopyToInventoryItem = it },
                         onLaunchTaskItemCopy = ::launchTaskItemCopy,
@@ -447,17 +485,13 @@ fun BuildStudioContentsTab(
 
     val noCopyMoveItem = pendingNoCopyToInventoryItem
     if (noCopyMoveItem != null && supportsServerInventory && host != null) {
-        ConfirmDestructiveDialog(
-            title = stringResource(BuildStudioR.string.world_build_studio_move_no_copy_title),
-            message = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_body, noCopyMoveItem.name),
-            confirmLabel = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_confirm),
+        BuildStudioNoCopyMoveDialog(
+            item = noCopyMoveItem,
             onConfirm = {
                 pendingNoCopyToInventoryItem = null
                 launchTaskItemCopy(noCopyMoveItem)
             },
             onDismiss = { pendingNoCopyToInventoryItem = null },
-            confirmTestTag = "contents_move_to_inventory_no_copy_confirm",
-            dismissTestTag = "contents_move_to_inventory_no_copy_dismiss",
         )
     }
 
@@ -479,9 +513,71 @@ fun BuildStudioContentsTab(
         )
     }
 
-    BuildStudioBulkScriptConfirmDialog(
+    BuildStudioContentsScriptOverlays(
         pendingBulkScriptAction = pendingBulkScriptAction,
         onPendingBulkScriptActionChange = { pendingBulkScriptAction = it },
+        showRecompileSheet = showRecompileSheet,
+        onDismissRecompileSheet = { showRecompileSheet = false },
+        showInteractionComposer = showInteractionComposer,
+        editingComposerTarget = editingComposerTarget,
+        onDismissInteractionComposer = {
+            showInteractionComposer = false
+            editingComposerTarget = null
+        },
+        onOpenComposerInRawEditor = { deployedItem ->
+            showInteractionComposer = false
+            editingComposerTarget = null
+            onEditScript(deployedItem)
+        },
+        onComposerDeployed = { savedItem, savedSpec ->
+            composerSpecsByScriptKey = composerSpecsByScriptKey + ((savedItem.itemId to savedItem.assetId) to savedSpec)
+        },
+        backend = backend,
+        selectedObject = selectedObject,
+        objId = objId,
+        boxName = boxName,
+        items = items,
+        scriptItems = scriptItems,
+        canModify = canModify,
+        canMutate = canMutate,
+        isConnected = isConnected,
+        rlvaAllowsViewScript = rlvaAllowsViewScript,
+        lockedReadOnlyMsg = lockedReadOnlyMsg,
+        disconnectedMsg = disconnectedMsg,
+        host = host,
+        onStatus = onStatus,
+    )
+}
+
+@Composable
+private fun BuildStudioContentsScriptOverlays(
+    pendingBulkScriptAction: BulkScriptAction?,
+    onPendingBulkScriptActionChange: (BulkScriptAction?) -> Unit,
+    showRecompileSheet: Boolean,
+    onDismissRecompileSheet: () -> Unit,
+    showInteractionComposer: Boolean,
+    editingComposerTarget: Pair<TaskInventoryItem, InteractionRuleSpec>?,
+    onDismissInteractionComposer: () -> Unit,
+    onOpenComposerInRawEditor: (TaskInventoryItem) -> Unit,
+    onComposerDeployed: (TaskInventoryItem, InteractionRuleSpec) -> Unit,
+    backend: BuildMutationBackend,
+    selectedObject: SimObject,
+    objId: UUID?,
+    boxName: String,
+    items: List<TaskInventoryItem>?,
+    scriptItems: List<TaskInventoryItem>,
+    canModify: Boolean,
+    canMutate: Boolean,
+    isConnected: Boolean,
+    rlvaAllowsViewScript: Boolean,
+    lockedReadOnlyMsg: String,
+    disconnectedMsg: String,
+    host: ViewerHost?,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    BuildStudioBulkScriptConfirmDialog(
+        pendingBulkScriptAction = pendingBulkScriptAction,
+        onPendingBulkScriptActionChange = onPendingBulkScriptActionChange,
         scriptItems = scriptItems,
         objId = objId,
         boxName = boxName,
@@ -499,9 +595,131 @@ fun BuildStudioContentsTab(
             isConnected = canMutate,
             disconnectedMsg = disconnectedMsg,
             onStatus = onStatus,
-            onDismiss = { showRecompileSheet = false },
+            onDismiss = onDismissRecompileSheet,
         )
     }
+    if (showInteractionComposer) {
+        BuildStudioContentsInteractionComposerHost(
+            backend = backend,
+            selectedObject = selectedObject,
+            boxName = boxName,
+            items = items,
+            editTarget = editingComposerTarget,
+            canModify = canModify,
+            isConnected = isConnected,
+            rlvaAllowsViewScript = rlvaAllowsViewScript,
+            lockedReadOnlyMsg = lockedReadOnlyMsg,
+            disconnectedMsg = disconnectedMsg,
+            host = host,
+            onOpenInRawEditor = onOpenComposerInRawEditor,
+            onDeployed = onComposerDeployed,
+            onStatus = onStatus,
+            onDismiss = onDismissInteractionComposer,
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioNoCopyMoveDialog(
+    item: TaskInventoryItem,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(BuildStudioR.string.world_build_studio_move_no_copy_title),
+        message = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_body, item.name),
+        confirmLabel = stringResource(BuildStudioR.string.world_build_studio_move_to_inventory_no_copy_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "contents_move_to_inventory_no_copy_confirm",
+        dismissTestTag = "contents_move_to_inventory_no_copy_dismiss",
+    )
+}
+
+@Composable
+private fun BuildStudioContentsInteractionComposerHost(
+    backend: BuildMutationBackend,
+    selectedObject: SimObject,
+    boxName: String,
+    items: List<TaskInventoryItem>?,
+    editTarget: Pair<TaskInventoryItem, InteractionRuleSpec>?,
+    canModify: Boolean,
+    isConnected: Boolean,
+    rlvaAllowsViewScript: Boolean,
+    lockedReadOnlyMsg: String,
+    disconnectedMsg: String,
+    host: ViewerHost?,
+    onOpenInRawEditor: (TaskInventoryItem) -> Unit,
+    onDeployed: (TaskInventoryItem, InteractionRuleSpec) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BuildStudioInteractionComposerSheet(
+        backend = backend,
+        selectedObject = selectedObject,
+        primName = boxName,
+        primItems = items.orEmpty(),
+        initialSpec = editTarget?.second ?: InteractionBlueprint.LIGHT_SWITCH.toRuleSpec(),
+        existingScriptItem = editTarget?.first,
+        canModify = canModify,
+        isConnected = isConnected,
+        rlvaAllowsViewScript = rlvaAllowsViewScript,
+        readOnlyMsg = lockedReadOnlyMsg,
+        disconnectedMsg = disconnectedMsg,
+        host = host,
+        onOpenInRawEditor = onOpenInRawEditor,
+        onDeployed = onDeployed,
+        onStatus = onStatus,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun rememberDetectedComposerScripts(
+    backend: BuildMutationBackend,
+    selectedLocalId: Long,
+    objId: UUID?,
+    scriptItems: List<TaskInventoryItem>,
+    rlvaAllowsViewScript: Boolean,
+): androidx.compose.runtime.MutableState<Map<Pair<UUID, UUID?>, InteractionRuleSpec?>> {
+    val state = remember(selectedLocalId, objId) {
+        mutableStateOf<Map<Pair<UUID, UUID?>, InteractionRuleSpec?>>(emptyMap())
+    }
+    val scriptContentRevisionFlow = backend.taskScriptContentRevision
+    val scriptContentRevision = if (scriptContentRevisionFlow != null) {
+        scriptContentRevisionFlow.collectAsStateWithLifecycle().value
+    } else {
+        0L
+    }
+    val scriptKeySnapshot = remember(scriptItems) {
+        scriptItems.map { it.itemId to it.assetId }
+    }
+    LaunchedEffect(
+        selectedLocalId,
+        objId,
+        scriptKeySnapshot,
+        scriptContentRevision,
+        rlvaAllowsViewScript,
+        backend.isLiveSession,
+    ) {
+        if (backend.isLiveSession && !rlvaAllowsViewScript) {
+            state.value = emptyMap()
+            return@LaunchedEffect
+        }
+        val currentKeys = scriptKeySnapshot.toSet()
+        val updated = LinkedHashMap<Pair<UUID, UUID?>, InteractionRuleSpec?>()
+        for (script in scriptItems) {
+            val key = script.itemId to script.assetId
+            if (backend.isLiveSession && key in state.value) {
+                updated[key] = state.value[key]
+            } else {
+                val source = runCatching { backend.readTaskScriptSource(script) }.getOrNull()
+                updated[key] = source?.let { InteractionLslGenerator.parseOrNull(it) }
+            }
+        }
+        state.value = updated.filterKeys { it in currentKeys }
+    }
+    return state
 }
 
 @Composable

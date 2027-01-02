@@ -456,6 +456,11 @@ internal fun BouncerBatchConfirmSheet(
                                 Text(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_hours_label))
                             },
                             isError = parsedBanHours == null,
+                            errorMessage = if (parsedBanHours == null) {
+                                stringResource(FeatureWorldToolsR.string.settings_parcel_admin_ban_duration_hours_invalid)
+                            } else {
+                                null
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
