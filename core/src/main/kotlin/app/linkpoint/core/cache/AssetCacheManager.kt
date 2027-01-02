@@ -997,6 +997,8 @@ class AssetCacheManager(
         const val CONTRIBUTOR_SCRIPT_REVISIONS: String = "script_revisions"
         const val CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES: String = "merchant_reply_templates"
         const val CONTRIBUTOR_EXPLORATION_PASSPORT: String = "exploration_passport"
+        const val CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER: String = "incident_evidence_locker"
+        const val CONTRIBUTOR_GROUP_TITLE_REGION_RULES: String = "group_title_region_rules"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

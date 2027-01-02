@@ -26,5 +26,5 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSh
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt::WorldCamFlyActionCluster 778
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 586
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 584
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 569
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt::WorldToolsMenuSheetContent 837

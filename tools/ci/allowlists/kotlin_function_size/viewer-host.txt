@@ -8,5 +8,5 @@
 # (or run `python3 tools/ci/check_kotlin_function_size.py --write-allowlist`).
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
-viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 733
+viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 685
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693

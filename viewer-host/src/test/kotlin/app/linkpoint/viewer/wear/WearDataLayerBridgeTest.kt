@@ -20,6 +20,7 @@ import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearColorVisionMode
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearGestureItem
@@ -207,6 +208,46 @@ class WearDataLayerBridgeTest {
         val decoded = SessionPresenceDataMapCodec.fromDataMap(dataMap)
         assertEquals(SessionPresenceSnapshot.OFFLINE, decoded)
         assertNull(decoded.regionName)
+    }
+
+    @Test
+    fun `codec and publisher propagate highContrast and colorVisionMode into DataMap`() {
+        val snapshot = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+        )
+        val encoded = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = snapshot,
+            updatedAtMs = 12_345L,
+            paletteKey = "amber",
+            highContrast = true,
+            colorVisionMode = WearColorVisionMode.PROTANOPIA,
+        )
+        assertTrue(encoded.getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST))
+        assertEquals(
+            WearColorVisionMode.PROTANOPIA.storageKey,
+            encoded.getString(WearPresenceKeys.KEY_COLOR_VISION_MODE),
+        )
+
+        val published = mutableListOf<DataMap>()
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.highContrastProvider = { true }
+        WearPresencePublisher.colorVisionModeProvider = { WearColorVisionMode.TRITANOPIA }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            if (path == WearDataLayerPaths.PRESENCE_DATA_PATH) {
+                published += map
+            }
+        }
+
+        assertTrue(WearPresencePublisher.publish(context, snapshot))
+        assertEquals(1, published.size)
+        assertTrue(published.single().getBoolean(WearPresenceKeys.KEY_HIGH_CONTRAST))
+        assertEquals(
+            WearColorVisionMode.TRITANOPIA.storageKey,
+            published.single().getString(WearPresenceKeys.KEY_COLOR_VISION_MODE),
+        )
     }
 
     @Test

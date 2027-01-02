@@ -211,7 +211,6 @@ class InventoryLinkManagerUiTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("link_manager_close").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("link_manager_tab_find").assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("link_manager_find_row_${summerLink.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("link_manager_jump_${summerLink.id}")

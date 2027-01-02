@@ -8,7 +8,6 @@
 # (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt::AlphaBodyMapSheet 515
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 834
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571

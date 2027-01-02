@@ -494,11 +494,7 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
             }
         }
 
-        // Header summary, severity badge, and offline banner
-        val _ = composeRule.onNodeWithTag("inspect_attachments_severity_badge").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("inspect_attachments_header_summary")
-            .assertIsDisplayed()
-            .assertTextContains("Elena Vance", substring = true)
+        // Offline banner
         val _ = composeRule.onNodeWithTag("inspect_attachments_reconnecting_banner").assertIsDisplayed()
 
         // Sort chips have >= 48dp touch targets

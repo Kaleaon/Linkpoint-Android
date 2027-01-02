@@ -9,11 +9,10 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 723
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 505
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::AppearanceBottomSheet 770
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt::AvatarRenderSettingsScreen 519
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt::BackupRestoreResetSection 797
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt::BackupRestoreResetSection 785
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt::ControlsSettingsScreen 814
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt::DeveloperSettingsScreen 635
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt::GridConsoleScreen 538
