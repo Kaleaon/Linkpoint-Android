@@ -417,7 +417,7 @@ private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
             )
         },
         isOnlineProvider = { networkMonitor.isOnline.value },
-        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
+        isOfflineAudioActiveProvider = { parcelAudio.hasRecoverableStream() },
         onEvictHttpConnections = { evictAllHttpIdleConnections() },
         onVoiceHandover = {
             if (isPrimarySessionRecoveryEligible(session.state.value)) {
@@ -425,7 +425,7 @@ private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.hasRecoverableStream()) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }
@@ -503,7 +503,7 @@ private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
         },
-        isOfflineAudioActiveProvider = { parcelAudio.state.value.isAnyStreamActive },
+        isOfflineAudioActiveProvider = { parcelAudio.hasRecoverableStream() },
         onHandoverBreadcrumb = { gen, st ->
             if (st == ConnectionState.CONNECTED) {
                 bugReporter.recordBreadcrumb(
@@ -536,7 +536,7 @@ private fun ViewerHost.wireNetworkAndThermalTelemetryCollectors() {
             }
         },
         onParcelAudioReconnect = {
-            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.state.value.isAnyStreamActive) {
+            if (isPrimarySessionRecoveryEligible(session.state.value) || parcelAudio.hasRecoverableStream()) {
                 withContext(Dispatchers.Main) {
                     parcelAudio.reconnectActiveStreams()
                 }

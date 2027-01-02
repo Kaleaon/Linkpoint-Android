@@ -11,6 +11,7 @@ import app.linkpoint.core.model.GiftBundleDeliveryPhase
 import app.linkpoint.core.model.GiftBundleDeliveryProgress
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.GiftBundleRecipient
+import app.linkpoint.core.model.GiftBundleStagingFolderDisposition
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.net.EndpointPolicy
@@ -48,10 +49,12 @@ class GiftBundleDeliveryTest {
     private val notecardsId = UUID.fromString("00000000-0000-4000-8000-000000000007")
     private val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
     private val sourceFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000aa")
+    private val noCopyFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ab")
 
     private val copyItemAId = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val copyItemBId = UUID.fromString("10000000-0000-4000-8000-000000000002")
     private val noCopyItemId = UUID.fromString("10000000-0000-4000-8000-000000000003")
+    private val noCopyFolderItemId = UUID.fromString("10000000-0000-4000-8000-000000000004")
 
     private val recipientA = GiftBundleRecipient(
         agentId = UUID.fromString("22222222-3333-4444-5555-666666666601"),
@@ -62,15 +65,18 @@ class GiftBundleDeliveryTest {
         displayName = "Kaelen Frost",
     )
 
-    private fun skeletonFolders() = listOf(
-        InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
-        InventoryFolder(objectsId, rootId, "Objects", 6, 1),
-        InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
-        InventoryFolder(trashId, rootId, "Trash", 14, 1),
-        InventoryFolder(sourceFolderId, rootId, "Gift Source", -1, 1),
-    )
+    private fun skeletonFolders(includeTrash: Boolean = true) = buildList {
+        add(InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1))
+        add(InventoryFolder(objectsId, rootId, "Objects", 6, 1))
+        add(InventoryFolder(notecardsId, rootId, "Notecards", 7, 1))
+        if (includeTrash) {
+            add(InventoryFolder(trashId, rootId, "Trash", 14, 1))
+        }
+        add(InventoryFolder(sourceFolderId, rootId, "Gift Source", -1, 1))
+        add(InventoryFolder(noCopyFolderId, rootId, "No-Copy Box", -1, 1))
+    }
 
-    private fun buildLogin(sim: FakeSim) = LoginResult(
+    private fun buildLogin(sim: FakeSim, includeTrash: Boolean = true) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",
@@ -85,7 +91,7 @@ class GiftBundleDeliveryTest {
         message = "",
         buddies = emptyList(),
         inventoryRootId = rootId.toString(),
-        inventorySkeleton = skeletonFolders(),
+        inventorySkeleton = skeletonFolders(includeTrash = includeTrash),
         mfaHash = null,
         raw = emptyMap(),
     )
@@ -165,6 +171,21 @@ class GiftBundleDeliveryTest {
                                 "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000002"),
                                 "permissions" to mapOf(
                                     "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                                ),
+                            ),
+                        )
+
+                        noCopyFolderId -> listOf(
+                            mapOf(
+                                "item_id" to noCopyFolderItemId,
+                                "parent_id" to noCopyFolderId,
+                                "name" to "Heirloom Token",
+                                "type" to 6,
+                                "inv_type" to 6,
+                                "desc" to "No-copy heirloom inside folder",
+                                "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000004"),
+                                "permissions" to mapOf(
+                                    "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
                                 ),
                             ),
                         )
@@ -369,6 +390,47 @@ class GiftBundleDeliveryTest {
         toId to (bucket.assetType to bucket.objectId)
     }
 
+    private data class RecordedFolderMove(val packetIndex: Int, val folderId: UUID, val newParentId: UUID)
+
+    private fun extractUdpFolderMoves(sim: FakeSim): List<RecordedFolderMove> = buildList {
+        sim.receivedPackets.forEachIndexed { index, (msgId, pktBody) ->
+            if (msgId != Msg.MoveInventoryFolder) return@forEachIndexed
+            val r = WireReader(pktBody)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val _ = r.bool() // Stamp
+            val count = r.u8()
+            repeat(count) {
+                val folderId = r.uuid()
+                val newParentId = r.uuid()
+                add(RecordedFolderMove(packetIndex = index, folderId = folderId, newParentId = newParentId))
+            }
+        }
+    }
+
+    private fun lastInventoryOfferPacketIndex(sim: FakeSim): Int {
+        var lastIndex = -1
+        sim.receivedPackets.forEachIndexed { index, (msgId, pktBody) ->
+            if (msgId != Msg.ImprovedInstantMessage) return@forEachIndexed
+            val r = WireReader(pktBody)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val _ = r.bool() // FromGroup
+            val _ = r.uuid() // ToAgentID
+            val _ = r.u32() // ParentEstateID
+            val _ = r.uuid() // RegionID
+            val _ = r.vec3() // Position
+            val _ = r.u8() // Offline
+            val dialog = r.u8()
+            if (dialog == ImDialog.INVENTORY_OFFERED) {
+                lastIndex = index
+            }
+        }
+        return lastIndex
+    }
+
+    private fun aisDeleteCalls(calls: List<RecordedHttpCall>): List<RecordedHttpCall> = calls.filter { it.method == "DELETE" && it.url.startsWith("https://sim.test/ais/") }
+
     @Test
     fun deliverGiftBundlePackagesCopyableTargetsNotecardDeliversToMultipleRecipientsAndCleansUp(): Unit = runBlocking {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
@@ -405,10 +467,19 @@ class GiftBundleDeliveryTest {
                 assertEquals(2, result.succeededCount)
                 assertEquals(0, result.failedCount)
                 assertTrue("Staging folder should be cleaned up when keepLocalCopy=false", result.stagingFolderCleanedUp)
+                assertEquals(GiftBundleStagingFolderDisposition.MOVED_TO_TRASH, result.stagingFolderDisposition)
                 assertNotNull(result.stagingFolderId)
-                assertNull(
-                    "Cleaned-up staging folder must be removed from local inventory",
-                    session.inventory.value.folders[result.stagingFolderId],
+                val stagingId = result.stagingFolderId!!
+                val movedStagingFolder = session.inventory.value.folders[stagingId]
+                assertNotNull(
+                    "Cleaned-up copyable staging folder must remain tracked in Trash",
+                    movedStagingFolder,
+                )
+                assertEquals(trashId, movedStagingFolder?.parentId)
+                assertTrue(session.inventory.value.isFolderInTrash(stagingId))
+                assertTrue(
+                    "Gift bundle cleanup must never issue AISv3 DELETE requests",
+                    aisDeleteCalls(calls).isEmpty(),
                 )
                 assertNotNull("Original copyable item must remain", session.inventory.value.findItem(copyItemAId))
                 assertNotNull("Original source folder must remain", session.inventory.value.folders[sourceFolderId])
@@ -420,7 +491,14 @@ class GiftBundleDeliveryTest {
                 assertEquals(listOf(recipientA.agentId, recipientB.agentId), offers.map { it.first })
                 assertTrue(
                     "Each offer must be a folder offer (AT_CATEGORY=8) pointing to the staging folder",
-                    offers.all { (_, bucket) -> bucket.first == 8 && bucket.second == result.stagingFolderId },
+                    offers.all { (_, bucket) -> bucket.first == 8 && bucket.second == stagingId },
+                )
+                val trashMoves = extractUdpFolderMoves(sim).filter { it.folderId == stagingId && it.newParentId == trashId }
+                assertEquals("Expected one UDP MoveInventoryFolder to Trash", 1, trashMoves.size)
+                val lastOfferIdx = lastInventoryOfferPacketIndex(sim)
+                assertTrue(
+                    "UDP move to Trash must be queued strictly after all INVENTORY_OFFERED packets",
+                    lastOfferIdx >= 0 && trashMoves.single().packetIndex > lastOfferIdx,
                 )
                 assertTrue(progressEvents.any { it.phase == GiftBundleDeliveryPhase.ASSEMBLING })
                 assertTrue(progressEvents.any { it.phase == GiftBundleDeliveryPhase.DELIVERING })
@@ -460,11 +538,16 @@ class GiftBundleDeliveryTest {
 
                 assertTrue(result.allSucceeded)
                 assertFalse(result.stagingFolderCleanedUp)
+                assertEquals(GiftBundleStagingFolderDisposition.RETAINED_LOCAL_COPY, result.stagingFolderDisposition)
                 assertNotNull(result.stagingFolderId)
+                val stagingFolder = session.inventory.value.folders[result.stagingFolderId]
                 assertNotNull(
                     "Staging folder must remain in local inventory when keepLocalCopy=true",
-                    session.inventory.value.folders[result.stagingFolderId],
+                    stagingFolder,
                 )
+                assertEquals(rootId, stagingFolder?.parentId)
+                assertTrue(aisDeleteCalls(calls).isEmpty())
+                assertTrue(extractUdpFolderMoves(sim).none { it.newParentId == trashId })
             } finally {
                 responder.cancel()
                 scope.cancel()
@@ -514,7 +597,23 @@ class GiftBundleDeliveryTest {
                 assertTrue("Single-recipient no-copy gift should succeed: $singleResult", singleResult.allSucceeded)
                 assertEquals(1, singleResult.succeededCount)
                 assertNull("No-copy item must be removed from local inventory after transfer", session.inventory.value.findItem(noCopyItemId))
-                assertTrue(singleResult.stagingFolderCleanedUp)
+                assertFalse(
+                    "No-copy gift staging folder must not be automatically cleaned up",
+                    singleResult.stagingFolderCleanedUp,
+                )
+                assertEquals(
+                    GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION,
+                    singleResult.stagingFolderDisposition,
+                )
+                val stagingFolder = session.inventory.value.folders[singleResult.stagingFolderId]
+                assertNotNull("Staging folder must remain intact to protect no-copy delivery", stagingFolder)
+                assertEquals(rootId, stagingFolder?.parentId)
+                assertFalse(session.inventory.value.isFolderInTrash(singleResult.stagingFolderId!!))
+                assertTrue("No AISv3 DELETE should be issued for no-copy gift cleanup", aisDeleteCalls(calls).isEmpty())
+                assertTrue(
+                    "No UDP move to Trash should be issued for no-copy gift cleanup",
+                    extractUdpFolderMoves(sim).none { it.newParentId == trashId },
+                )
             } finally {
                 responder.cancel()
                 scope.cancel()
@@ -566,11 +665,96 @@ class GiftBundleDeliveryTest {
                 assertEquals(1, result.succeededCount)
                 assertEquals(1, result.failedCount)
                 assertFalse("Staging folder must NOT be deleted when any recipient fails", result.stagingFolderCleanedUp)
+                assertEquals(GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE, result.stagingFolderDisposition)
                 assertNotNull(session.inventory.value.folders[result.stagingFolderId])
+                assertTrue(aisDeleteCalls(calls).isEmpty())
                 val bulkSummary = result.toBulkInventoryResult()
                 assertEquals(2, bulkSummary.total)
                 assertEquals(1, bulkSummary.succeeded)
                 assertEquals(1, bulkSummary.failed)
+            } finally {
+                responder.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deliverGiftBundleWithNoCopyFolderPreservesStagingFolderWhenKeepLocalCopyIsFalse(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = buildTestHttp(calls),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val responder = scope.launchInventoryMutationResponder(sim)
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(noCopyFolderId)
+
+                val result = session.deliverGiftBundleAsync(
+                    request = GiftBundleDeliveryRequest(
+                        folderName = "No-Copy Folder Gift",
+                        folderIds = listOf(noCopyFolderId),
+                        itemIds = emptyList(),
+                        recipients = listOf(recipientA),
+                        keepLocalCopy = false,
+                    ),
+                )
+
+                assertTrue("Expected delivery success: $result", result.allSucceeded)
+                assertFalse(result.stagingFolderCleanedUp)
+                assertEquals(GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION, result.stagingFolderDisposition)
+                val stagingFolder = session.inventory.value.folders[result.stagingFolderId]
+                assertNotNull("Staging folder must remain intact for no-copy folder gifts", stagingFolder)
+                assertEquals(rootId, stagingFolder?.parentId)
+                assertTrue(aisDeleteCalls(calls).isEmpty())
+                assertTrue(extractUdpFolderMoves(sim).none { it.newParentId == trashId })
+            } finally {
+                responder.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deliverGiftBundlePreservesStagingFolderSafelyWhenGridHasNoTrashFolder(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = buildTestHttp(calls),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val responder = scope.launchInventoryMutationResponder(sim)
+            try {
+                session.connect(buildLogin(sim, includeTrash = false))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(objectsId)
+
+                val result = session.deliverGiftBundleAsync(
+                    request = GiftBundleDeliveryRequest(
+                        folderName = "No Trash Grid Pack",
+                        folderIds = emptyList(),
+                        itemIds = listOf(copyItemAId),
+                        recipients = listOf(recipientA),
+                        keepLocalCopy = false,
+                    ),
+                )
+
+                assertTrue("Delivery must succeed even if grid has no Trash folder: $result", result.allSucceeded)
+                assertFalse(result.stagingFolderCleanedUp)
+                assertEquals(GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH, result.stagingFolderDisposition)
+                assertNotNull("Expected non-fatal cleanup note when Trash is absent", result.cleanupError)
+                val stagingFolder = session.inventory.value.folders[result.stagingFolderId]
+                assertNotNull("Staging folder must be preserved safely when grid has no Trash", stagingFolder)
+                assertEquals(rootId, stagingFolder?.parentId)
+                assertTrue(aisDeleteCalls(calls).isEmpty())
+                assertTrue(extractUdpFolderMoves(sim).isEmpty())
             } finally {
                 responder.cancel()
                 scope.cancel()

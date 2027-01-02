@@ -352,11 +352,16 @@ internal fun RootMainChromeShellHost(
             compactPolicy = compactPolicy,
         )
         val useStartRail = effectiveCompactPolicy.useStartRail
+        val collapseHeaderForShell = shouldCollapseShellHeader(
+            compactPolicy = effectiveCompactPolicy,
+            fontScale = shellWindowClass.effectiveFontScale,
+            isUltraCompactWidth = isUltraCompactWidth,
+        )
         val renderedNavChromeMode = resolveRenderedNavChromeMode(
             effectiveNavChrome = effectiveNavChrome,
             useStartRail = useStartRail,
             isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = effectiveCompactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+            suppressPspPivotStrip = collapseHeaderForShell || shellWindowClass.posture.isTabletop,
             isDesktopShellActive = isDesktopShellActive,
         )
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
