@@ -83,6 +83,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
@@ -501,7 +502,7 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.waitForIdle()
 
         val startLabel = app.getString(R.string.shell_classic_start)
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
 
         // Classic shell at 0: no badge, no extra ContentDescription, and collapsed StateDescription.
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
@@ -695,7 +696,7 @@ class ShellDestinationBadgesRobolectricTest {
         // 3. Active overflow destination + unread MORE count combines both in stateDescription.
         composeRule.runOnUiThread { selected = NavDestination.GROUPS }
         composeRule.waitForIdle()
-        val groupsLabel = app.getString(R.string.tab_groups)
+        val groupsLabel = app.getString(FeatureSocialR.string.tab_groups)
         val activeAndUnreadNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(
             "$groupsLabel, $expectedMoreUnread",

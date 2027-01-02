@@ -74,6 +74,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /** ISO/IEC 18004 high-contrast QR quiet zone and dark module colors, invariant across Ktheme palettes. */
 private val QrQuietZoneBackground = Color(0xFFFFFFFF) // guardrail-allow-hardcoded-color: ISO/IEC 18004 QR quiet zone requires pure white
@@ -382,7 +384,7 @@ fun QrPairingSheet(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("qr_secrets_warning_cancel"),
                                 ) {
-                                    Text(stringResource(R.string.shell_login_cancel))
+                                    Text(stringResource(FeatureSocialR.string.shell_login_cancel))
                                 }
                                 ThemedButton(
                                     onClick = {
@@ -477,7 +479,7 @@ fun QrPairingSheet(
                     Text(
                         text =
                         if (copiedFeedback) {
-                            stringResource(R.string.qr_copied_notice)
+                            stringResource(FeatureSocialR.string.qr_copied_notice)
                         } else {
                             copyActionLabel
                         },
@@ -501,7 +503,7 @@ fun QrPairingSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                        Text(stringResource(R.string.qr_action_scan))
+                        Text(stringResource(FeatureWorldToolsR.string.qr_action_scan))
                     }
                 }
             }
@@ -555,7 +557,7 @@ fun QrPairingSheet(
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("qr_nfc_waiting_cancel"),
                                 ) {
-                                    Text(stringResource(R.string.shell_login_cancel))
+                                    Text(stringResource(FeatureSocialR.string.shell_login_cancel))
                                 }
                             }
                         }
@@ -645,7 +647,7 @@ fun ScannedLocalRegionConfirmDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("qr_local_region_cancel_button"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(FeatureSocialR.string.shell_login_cancel))
             }
         },
     ) {

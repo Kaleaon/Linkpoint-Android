@@ -34,7 +34,6 @@ import app.linkpoint.viewer.BubbleChatActivity
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -51,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w480dp-h1400dp")
@@ -220,7 +221,7 @@ class BubbleChatIsolationRobolectricTest {
         val tokenB = Any()
         val keyA = BackgroundNotificationManager.privateImKey(peerA)
         val keyB = BackgroundNotificationManager.privateImKey(peerB)
-        val backCd = app.getString(R.string.chat_action_back_cd)
+        val backCd = app.getString(UiComponentsR.string.chat_action_back_cd)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("")) {
@@ -498,13 +499,13 @@ class BubbleChatIsolationRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("bubble_chat_header_title").assertTextContains("Alice Resident", substring = true)
 
-        val backCd = app.getString(R.string.chat_action_back_cd)
+        val backCd = app.getString(UiComponentsR.string.chat_action_back_cd)
         val _ = composeRule.onNode(hasContentDescription(backCd)).performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule
             .onNodeWithTag("bubble_chat_header_title")
-            .assertTextContains(app.getString(R.string.bubble_chat_title_default), substring = true)
+            .assertTextContains(app.getString(FeatureSocialR.string.bubble_chat_title_default), substring = true)
 
         val _ = composeRule.onNodeWithTag("im_thread_row_$peerB").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
