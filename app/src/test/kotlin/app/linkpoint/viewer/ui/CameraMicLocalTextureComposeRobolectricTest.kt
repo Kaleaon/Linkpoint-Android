@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -645,6 +646,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertDoesNotExist()
@@ -944,6 +946,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_camera_permission_denied))
 
@@ -957,6 +960,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("upload_parse_error")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.upload_mic_permission_denied))
     }
@@ -1917,6 +1921,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
     @Test
     fun micSoundRecorderDialogAccessibilitySemanticsLiveRegionsBadgeAndFocusPreservation() {
         val recordingStarted = CountDownLatch(1)
+        val allowCaptureEnd = CountDownLatch(1)
         val playbackStarted = CountDownLatch(1)
         val allowPlaybackEnd = CountDownLatch(1)
         val samplePcm = ShortArray(4410) { 1200 }
@@ -1926,12 +1931,10 @@ class CameraMicLocalTextureComposeRobolectricTest {
                 MicSoundRecorderDialog(
                     onRecorded = { _, _ -> },
                     onDismiss = {},
-                    captureRunner = { _, isActive, onProgress ->
+                    captureRunner = { _, _, onProgress ->
                         onProgress(1.5f, 28.5f, 0.45f)
                         recordingStarted.countDown()
-                        while (isActive()) {
-                            Thread.sleep(10L)
-                        }
+                        val _ = allowCaptureEnd.await(5, TimeUnit.SECONDS)
                         Result.success(samplePcm)
                     },
                     playbackRunner = { _, isActive, onProgress ->
@@ -1991,6 +1994,7 @@ class CameraMicLocalTextureComposeRobolectricTest {
 
         // Activate Stop -> persistent button transitions to Retake while retaining focus.
         composeRule.onNodeWithTag("mic_record_stop_btn").performClick()
+        allowCaptureEnd.countDown()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("mic_record_start_btn").fetchSemanticsNodes().isNotEmpty()
         }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.net
 
 import android.annotation.SuppressLint
+import android.os.Looper
 import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -10,7 +11,11 @@ import app.linkpoint.core.net.Socks5ProxyEndpoint
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
@@ -339,7 +344,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
     }
 
     override fun evictIdleConnections() {
-        policyClient.connectionPool.evictAll()
+        evictConnectionPoolOffMainThread(policyClient.connectionPool)
     }
 
     override suspend fun get(
@@ -667,5 +672,38 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             }
             return bytes
         }
+    }
+}
+
+private val httpPoolEvictionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+internal fun isAndroidMainThread(): Boolean {
+    val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull() ?: return false
+    val currentLooper = runCatching { Looper.myLooper() }.getOrNull()
+    return currentLooper === mainLooper
+}
+
+/**
+ * Evicts idle connections from [pool], offloading to [ioDispatcher] when invoked on the Android
+ * main thread so `Socket.close()` inside `ConnectionPool.evictAll()` cannot trigger
+ * `NetworkOnMainThreadException` during `Application.onTrimMemory()` / `onLowMemory()`.
+ */
+internal fun evictConnectionPoolOffMainThread(
+    pool: ConnectionPool,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    if (isAndroidMainThread()) {
+        val _ = httpPoolEvictionScope.launch(ioDispatcher) {
+            val _ = runCatching { pool.evictAll() }
+        }
+    } else {
+        val _ = runCatching { pool.evictAll() }
+    }
+}
+
+internal suspend fun awaitPendingHttpPoolEvictionsForTesting() {
+    val job = httpPoolEvictionScope.coroutineContext[kotlinx.coroutines.Job] ?: return
+    for (child in job.children.toList()) {
+        child.join()
     }
 }

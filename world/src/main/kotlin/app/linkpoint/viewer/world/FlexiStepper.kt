@@ -214,9 +214,9 @@ internal fun buildClampedFlexiAabb(
 )
 
 /**
- * Pure per-face upload-matching check used by [WorldRenderer.drawnNeedsTextureRefresh].
- * Returns true when any face has an applied or pending desired texture UUID in [uploaded],
- * has an unbound visible base slot, or is awaiting full-res promotion from a preview mip.
+ * Pure per-face upload-matching check.
+ * Returns true only when any face has an applied, desired, or pending extended texture UUID
+ * intersecting [uploaded].
  */
 internal fun drawnFacesNeedTextureRefresh(
     faceCount: Int,
@@ -277,9 +277,6 @@ internal fun drawnFacesNeedTextureRefresh(
             desiredEmissive[i] in uploaded ||
             desiredSpecular.getOrNull(i) in uploaded
         ) {
-            return true
-        }
-        if ((applied[i] == null && !appliedHidden[i]) || appliedPreview[i] || appliedPbrPreview[i]) {
             return true
         }
     }

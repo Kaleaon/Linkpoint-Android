@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -125,7 +126,6 @@ fun InventoryScreen(
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
-    val isOutfitSwapBusy = isOutfitMutationBusy
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
@@ -484,6 +484,7 @@ fun InventoryScreen(
             enabled = navController.inventoryBackEnabled,
             previewEnabled = !mutationBusy,
             onBack = navController::handleInventoryBack,
+            backSound = if (mutationBusy) null else UiInteractionSound.BUTTON_TAP,
             modifier = Modifier.fillMaxSize(),
         ) {
             InventoryScreenBodyHost(
@@ -495,7 +496,7 @@ fun InventoryScreen(
                 inv = inv,
                 crawlProgress = crawlProgress,
                 activeOutfitOperationFolderId = activeOutfitOperationFolderId,
-                isOutfitSwapBusy = isOutfitSwapBusy,
+                isOutfitSwapBusy = isOutfitMutationBusy,
                 isOutfitMutationBusy = isOutfitMutationBusy,
                 isConnected = isConnected,
                 uiScope = uiScope,
@@ -576,7 +577,7 @@ fun InventoryScreen(
             ctx = ctx,
             uiState = uiState,
             inv = inv,
-            isOutfitSwapBusy = isOutfitSwapBusy,
+            isOutfitSwapBusy = isOutfitMutationBusy,
             crawlProgress = crawlProgress,
             uiScope = uiScope,
             snack = snack,

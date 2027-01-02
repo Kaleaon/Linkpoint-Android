@@ -514,4 +514,152 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(listOf(seeded.id), observed.value.map { it.id })
         assertEquals("Seeded on disk", observed.value.single().summary)
     }
+
+    @Test
+    fun perGridAndSharedLegacyBytesOnDiskCountDossiersScreenshotsThumbnailsAndStrayFiles() {
+        val root = tempFolder.newFolder("locker_byte_accounting")
+        val nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+
+        val agniScope = "agni_${"a".repeat(64)}"
+        val aditiScope = "aditi_${"b".repeat(64)}"
+        val legacyScope = "legacy_resident"
+
+        val agniDossier = requireNotNull(
+            store.createDossier(
+                accountScope = agniScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Agni incident",
+                j2kBytes = ByteArray(1024) { 1 },
+                thumbnailJpegBytes = ByteArray(256) { 2 },
+            ),
+        )
+        val aditiDossier = requireNotNull(
+            store.createDossier(
+                accountScope = aditiScope,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                summary = "Aditi incident",
+                j2kBytes = ByteArray(512) { 3 },
+            ),
+        )
+        val legacyDossier = requireNotNull(
+            store.createDossier(
+                accountScope = legacyScope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Legacy incident",
+                j2kBytes = ByteArray(256) { 4 },
+                thumbnailJpegBytes = ByteArray(128) { 4 },
+            ),
+        )
+        assertNotNull(agniDossier.screenshotJ2kFileName)
+        assertNotNull(agniDossier.screenshotThumbFileName)
+        assertNotNull(aditiDossier.screenshotJ2kFileName)
+        assertNotNull(legacyDossier.screenshotJ2kFileName)
+        assertNotNull(legacyDossier.screenshotThumbFileName)
+
+        val strayFile = java.io.File(root, "stray_root_file.dat")
+        strayFile.writeBytes(ByteArray(64) { 5 })
+
+        val agniDir = java.io.File(java.io.File(root, "agni"), "a".repeat(64))
+        val aditiDir = java.io.File(java.io.File(root, "aditi"), "b".repeat(64))
+        val expectedAgniBytes = agniDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val expectedAditiBytes = aditiDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val totalFilesBytes = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val expectedSharedLegacyBytes = totalFilesBytes - expectedAgniBytes - expectedAditiBytes
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(mapOf("agni" to expectedAgniBytes, "aditi" to expectedAditiBytes), perGrid)
+        assertEquals(expectedSharedLegacyBytes, store.sharedLegacyBytesOnDisk())
+        assertTrue(expectedAgniBytes > 1024L + 256L)
+        assertTrue(expectedAditiBytes > 512L)
+        assertTrue(expectedSharedLegacyBytes > 128L + 64L)
+        assertEquals(totalFilesBytes, store.totalBytesOnDisk())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun reclaimBytesPrioritizesOldestInactiveAccountsInvalidatesCacheAndFallsBackToActive() = runTest {
+        val root = tempFolder.newFolder("locker_reclaim")
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { nowMs },
+            ioDispatcher = ioDispatcher,
+        )
+
+        val activeScope = "agni_${"a".repeat(64)}"
+        val olderInactiveScope = "agni_${"b".repeat(64)}"
+        val newerInactiveScope = "aditi_${"c".repeat(64)}"
+
+        val activeFlow = store.observeDossiers(activeScope)
+        val olderFlow = store.observeDossiers(olderInactiveScope)
+        val newerFlow = store.observeDossiers(newerInactiveScope)
+        testScheduler.advanceUntilIdle()
+
+        val activeDossier = requireNotNull(
+            store.createDossier(
+                accountScope = activeScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Active dossier",
+                j2kBytes = ByteArray(1024) { 1 },
+                thumbnailJpegBytes = ByteArray(256) { 2 },
+            ),
+        )
+        val olderDossier = requireNotNull(
+            store.createDossier(
+                accountScope = olderInactiveScope,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                summary = "Older inactive dossier",
+                j2kBytes = ByteArray(1024) { 3 },
+            ),
+        )
+        val newerDossier = requireNotNull(
+            store.createDossier(
+                accountScope = newerInactiveScope,
+                source = IncidentEvidenceSource.RADAR_CLIP,
+                summary = "Newer inactive dossier",
+                j2kBytes = ByteArray(1024) { 4 },
+            ),
+        )
+
+        // Set deterministic modification times so olderInactiveScope is strictly oldest.
+        val olderDir = java.io.File(java.io.File(root, "agni"), "b".repeat(64))
+        val newerDir = java.io.File(java.io.File(root, "aditi"), "c".repeat(64))
+        val activeDir = java.io.File(java.io.File(root, "agni"), "a".repeat(64))
+        olderDir.listFiles().orEmpty().forEach { assertTrue(it.setLastModified(1_000L)) }
+        newerDir.listFiles().orEmpty().forEach { assertTrue(it.setLastModified(2_000L)) }
+        activeDir.listFiles().orEmpty().forEach { assertTrue(it.setLastModified(500L)) }
+
+        val revisionBeforeNoOp = store.revision.value
+        val noOp = store.reclaimBytes(bytesToFree = 0L, activeAccountScope = activeScope)
+        assertEquals(0, noOp.filesRemoved)
+        assertEquals(0L, noOp.bytesFreed)
+        assertEquals(revisionBeforeNoOp, store.revision.value)
+
+        // Request enough bytes to evict only the oldest inactive account (even though activeDir has an older mtime).
+        val olderBytes = olderDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val _ = store.updateDraft(olderInactiveScope, olderDossier.id) { it.copy(summary = "Stale pending edit") }
+        val firstReclaim = store.reclaimBytes(bytesToFree = olderBytes, activeAccountScope = activeScope)
+        testScheduler.advanceUntilIdle()
+        store.awaitPendingWrites()
+
+        assertTrue(firstReclaim.filesRemoved > 0)
+        assertEquals(olderBytes, firstReclaim.bytesFreed)
+        assertEquals(revisionBeforeNoOp + 2L, store.revision.value) // +1 from updateDraft, +1 from reclaimBytes
+        assertTrue("Evicted inactive account flow must be cleared", olderFlow.value.isEmpty())
+        assertTrue("Evicted inactive account must be empty on disk", store.loadDossiers(olderInactiveScope).isEmpty())
+        assertEquals(listOf(newerDossier.id), newerFlow.value.map { it.id })
+        assertEquals(listOf(activeDossier.id), activeFlow.value.map { it.id })
+
+        // Request more bytes than all remaining accounts combined -> evicts remaining inactive first, then falls back to active.
+        val revisionBeforeFullReclaim = store.revision.value
+        val remainingBytes = store.totalBytesOnDisk()
+        val fullReclaim = store.reclaimBytes(bytesToFree = remainingBytes + 1024L, activeAccountScope = activeScope)
+        assertEquals(remainingBytes, fullReclaim.bytesFreed)
+        assertEquals(revisionBeforeFullReclaim + 1L, store.revision.value)
+        assertEquals(0L, store.totalBytesOnDisk())
+        assertTrue(newerFlow.value.isEmpty())
+        assertTrue(activeFlow.value.isEmpty())
+    }
 }

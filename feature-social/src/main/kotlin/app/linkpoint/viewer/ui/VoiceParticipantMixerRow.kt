@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -41,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -83,6 +85,7 @@ fun ParticipantMixerRow(
 ) {
     val anonymousResidentLabel = stringResource(ViewerResourceBridge.stringResByName("system_dialog_anonymous_resident", "A resident"))
     val effectiveDisplayName = if (hideNames && !isSelf) anonymousResidentLabel else displayName
+    val performUiAudio = rememberUiAudioPerformer()
     var muted by remember(participant.agentId, participant.muted) { mutableStateOf(participant.muted) }
     val cs = MaterialTheme.colorScheme
     val initials = remember(effectiveDisplayName) {
@@ -196,9 +199,12 @@ fun ParticipantMixerRow(
                         icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                         actionLabel = muteDesc,
                         entityName = effectiveDisplayName,
+                        playInteractionSound = false,
                         onClick = {
-                            muted = !muted
-                            onToggleMute(muted)
+                            val nextMuted = !muted
+                            muted = nextMuted
+                            LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                            onToggleMute(nextMuted)
                         },
                         tint = if (muted) contentCs.error else contentCs.onSurface,
                     )
@@ -212,7 +218,12 @@ fun ParticipantMixerRow(
                             icon = LinkpointIcons.System.Moderation,
                             actionLabel = modCd,
                             entityName = effectiveDisplayName,
-                            onClick = { onModeratorToggleMute(!participant.muted) },
+                            playInteractionSound = false,
+                            onClick = {
+                                val nextMuted = !participant.muted
+                                LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                                onModeratorToggleMute(nextMuted)
+                            },
                             enabled = !moderationBusy,
                             modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
                             tint = if (participant.muted) contentCs.error else contentCs.onSurfaceVariant,

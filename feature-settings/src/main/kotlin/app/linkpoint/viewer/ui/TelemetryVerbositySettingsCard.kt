@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -44,20 +46,19 @@ fun TelemetryVerbositySettingsCard(
     val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val roundedDistance = drawDistanceMeters.roundToInt()
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         shape = look.panelShape,
         containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
+        boxedContentPadding = PaddingValues(density.cardPadding),
         modifier = modifier
             .fillMaxWidth()
             .testTag("settings_telemetry_verbosity_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {

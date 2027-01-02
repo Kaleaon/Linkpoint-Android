@@ -662,7 +662,7 @@ private fun HeaderSoundButtonSlot(
                     interactionSource = soundInteractionSource,
                     indication = LocalIndication.current,
                     role = Role.Button,
-                    sound = null,
+                    sound = null, // ui-audio-quiet: opening sound sheet emits modal transition audio
                     onClick = onOpenSoundSheet,
                 ).semantics(mergeDescendants = true) {
                     contentDescription = soundCd
@@ -811,7 +811,7 @@ private fun HeaderAccountHubSheet(
         ) {
             // Consolidated Global Actions: L$ Balance & Appearance
             if (showBalance || showAppearance) {
-                ThemedSurface(
+                ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
                     containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -832,7 +832,7 @@ private fun HeaderAccountHubSheet(
                                 modifier = Modifier.testTag("account_hub_balance_button"),
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening balance dialog emits modal transition audio
                                 onClick = {
                                     onDismiss()
                                     onOpenBalance()
@@ -857,7 +857,7 @@ private fun HeaderAccountHubSheet(
                                 },
                                 modifier = Modifier.testTag("account_hub_appearance_button"),
                                 role = Role.Button,
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening appearance sheet emits modal transition audio
                                 onClick = {
                                     onDismiss()
                                     onOpenAppearance()
@@ -1019,7 +1019,7 @@ private fun HeaderAccountHubSheet(
                 }
 
                 // Switch Alt & Quick Actions
-                ThemedSurface(
+                ThemedSurface( // guardrail-allow-non-overlay-surface: Account Hub modal sheet card, not a floating canvas overlay
                     containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
