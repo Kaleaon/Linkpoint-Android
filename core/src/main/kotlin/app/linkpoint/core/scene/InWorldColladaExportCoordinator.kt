@@ -102,9 +102,9 @@ sealed interface InWorldColladaExportOutcome {
  * Asynchronous live in-world COLLADA 1.4.1 (`.dae`) linkset export coordinator.
  *
  * Consumes an [OxpExportAuditReport] produced by [OxpExportCoordinator.auditLinkset], strictly
- * excludes all blocked prims and non-exportable textures, converts permitted [SimObject] entries
- * via [PrimToColladaExporter.PrimExportNode.fromSimObject], optionally downloads and decodes
- * permitted textures to PNG, and streams either a standalone `.dae` file or a `.zip` bundle
+ * excludes all blocked prims and non-exportable assets, pre-fetches permitted mesh, sculpt, and
+ * PBR [GltfMaterial] assets, optionally downloads and decodes permitted diffuse and PBR
+ * `BASE_COLOR` textures to PNG, and streams either a standalone `.dae` file or a `.zip` bundle
  * directly to the caller's [OutputStream].
  */
 class InWorldColladaExportCoordinator(
@@ -112,6 +112,10 @@ class InWorldColladaExportCoordinator(
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
     private val maxTextureSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+    private val maxMeshInflatedBytes: Int = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+    private val maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+    private val maxSculptCacheBytes: Long = ColladaAssetResolvers.DEFAULT_SCULPT_CACHE_MAX_BYTES,
+    private val maxMeshCacheBytes: Long = ColladaAssetResolvers.DEFAULT_MESH_CACHE_MAX_BYTES,
 ) {
     init {
         require(assetBatchConcurrency >= 1) {
@@ -120,6 +124,122 @@ class InWorldColladaExportCoordinator(
     }
 
     private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
+
+    private class PrefetchedColladaAssets(
+        val meshBytes: Map<UUID, ByteArray>,
+        val sculptBytes: Map<UUID, ByteArray>,
+        val baseMaterials: Map<UUID, GltfMaterial>,
+        val undecodableMaterialIds: Set<UUID>,
+    )
+
+    private suspend fun prefetchPermittedAssets(
+        meshIdsToFetch: Set<UUID>,
+        sculptIdsToFetch: Set<UUID>,
+        pbrMaterialIdsToFetch: Set<UUID>,
+    ): PrefetchedColladaAssets {
+        val prefetchedMeshBytes = LinkedHashMap<UUID, ByteArray>(meshIdsToFetch.size)
+        if (meshIdsToFetch.isNotEmpty()) {
+            val fetchedMeshes = mapBoundedParallel(
+                items = meshIdsToFetch.toList(),
+                maxConcurrency = assetBatchConcurrency,
+            ) { _, meshId ->
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading mesh $meshId")
+                }
+                val rawBytes = try {
+                    session.fetchRawMeshBytes(meshId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading mesh $meshId")
+                }
+                meshId to rawBytes
+            }
+            for ((meshId, rawBytes) in fetchedMeshes) {
+                if (rawBytes != null && rawBytes.isNotEmpty()) {
+                    prefetchedMeshBytes[meshId] = rawBytes
+                }
+            }
+        }
+
+        val prefetchedSculptBytes = LinkedHashMap<UUID, ByteArray>(sculptIdsToFetch.size)
+        if (sculptIdsToFetch.isNotEmpty()) {
+            val fetchedSculpts = mapBoundedParallel(
+                items = sculptIdsToFetch.toList(),
+                maxConcurrency = assetBatchConcurrency,
+            ) { _, sculptId ->
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading sculpt map $sculptId")
+                }
+                val rawBytes = try {
+                    session.fetchRawTextureBytes(sculptId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading sculpt map $sculptId")
+                }
+                sculptId to rawBytes
+            }
+            for ((sculptId, rawBytes) in fetchedSculpts) {
+                if (rawBytes != null && rawBytes.isNotEmpty()) {
+                    prefetchedSculptBytes[sculptId] = rawBytes
+                }
+            }
+        }
+
+        val prefetchedBaseMaterials = LinkedHashMap<UUID, GltfMaterial>(pbrMaterialIdsToFetch.size)
+        val undecodableMaterialIds = HashSet<UUID>()
+        if (pbrMaterialIdsToFetch.isNotEmpty()) {
+            val fetchedMaterials = mapBoundedParallel(
+                items = pbrMaterialIdsToFetch.toList(),
+                maxConcurrency = assetBatchConcurrency,
+            ) { _, matId ->
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading PBR material $matId")
+                }
+                val rawBytes = try {
+                    session.fetchRawAssetBytes(matId, OxpArchiveCodec.ASSET_TYPE_MATERIAL)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    throw PhaseDisconnectedException("Disconnected while downloading PBR material $matId")
+                }
+                matId to rawBytes
+            }
+            for ((matId, rawBytes) in fetchedMaterials) {
+                if (rawBytes != null && rawBytes.isNotEmpty()) {
+                    val parsed = parseGltfMaterialForExport(rawBytes)
+                    if (parsed != null) {
+                        prefetchedBaseMaterials[matId] = parsed
+                    } else {
+                        val _ = undecodableMaterialIds.add(matId)
+                    }
+                }
+            }
+        }
+
+        return PrefetchedColladaAssets(
+            meshBytes = prefetchedMeshBytes,
+            sculptBytes = prefetchedSculptBytes,
+            baseMaterials = prefetchedBaseMaterials,
+            undecodableMaterialIds = undecodableMaterialIds,
+        )
+    }
 
     /**
      * [FilterOutputStream] wrapper that flushes without closing the wrapped stream so
@@ -151,28 +271,62 @@ class InWorldColladaExportCoordinator(
         }
 
         val permittedPrims = audit.permittedPrims
+        val permittedSimObjects = permittedPrims.map { it.prim }
+        val primNameByLocalId = LinkedHashMap<Long, String>(permittedPrims.size)
+        for (entry in permittedPrims) {
+            primNameByLocalId[entry.prim.localId] = entry.name
+        }
         val blockedPrimsCount = audit.blockedPrims.size
         val blockedTexturesCount = audit.blockedAssets.count { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE }
+        val permittedTextureAssetIds = audit.permittedAssets
+            .asSequence()
+            .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE }
+            .mapTo(HashSet()) { it.assetId }
+        val permittedMaterialAssetIds = audit.permittedAssets
+            .asSequence()
+            .filter { it.assetType == OxpArchiveCodec.ASSET_TYPE_MATERIAL }
+            .mapTo(HashSet()) { it.assetId }
+        val blockedAssetIds = audit.blockedAssets.mapTo(HashSet()) { it.assetId }
 
-        // Only consider permitted textures that are actually referenced by permitted prims.
-        val referencedByPermittedPrims = collectReferencedDiffuseTextureIds(permittedPrims)
-        val permittedTextureEntries = if (options.includePermittedTextures) {
-            audit.permittedAssets.filter { entry ->
-                entry.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE &&
-                    entry.assetId in referencedByPermittedPrims
+        val meshIdsToFetch = LinkedHashSet<UUID>()
+        val sculptIdsToFetch = LinkedHashSet<UUID>()
+        val pbrMaterialIdsToFetch = LinkedHashSet<UUID>()
+        for (entry in permittedPrims) {
+            val prim = entry.prim
+            val sculpt = prim.sculpt
+            if (sculpt != null) {
+                when (sculpt.kind) {
+                    SculptKind.MESH -> {
+                        if (!isUnfetchableMeshOrMaterialId(sculpt.assetId) && sculpt.assetId !in blockedAssetIds) {
+                            val _ = meshIdsToFetch.add(sculpt.assetId)
+                        }
+                    }
+
+                    SculptKind.SCULPT -> {
+                        if (sculpt.assetId in permittedTextureAssetIds) {
+                            val _ = sculptIdsToFetch.add(sculpt.assetId)
+                        }
+                    }
+
+                    SculptKind.NONE -> Unit
+                }
             }
-        } else {
-            emptyList()
+            for (matId in prim.materialIds) {
+                if (matId in permittedMaterialAssetIds && !isUnfetchableMeshOrMaterialId(matId)) {
+                    val _ = pbrMaterialIdsToFetch.add(matId)
+                }
+            }
         }
 
-        val totalTextures = permittedTextureEntries.size
-        val totalSteps = totalTextures + if (options.producesZip) 2 else 1
         val stateLock = Any()
+        var totalTextures = 0
+        var totalSteps = if (options.producesZip) 2 else 1
         var attemptedCount = 0
         var lastReportedStep = 0
         var downloadedCount = 0
         var failedTexturesCount = 0
         val warnings = ArrayList<String>()
+        val resolverWarnings = ArrayList<String>()
 
         fun emitDownloadProgressLocked(activeLabel: String, forCompletion: Boolean = false) {
             val rawStep = if (forCompletion) attemptedCount else attemptedCount + 1
@@ -191,6 +345,53 @@ class InWorldColladaExportCoordinator(
         }
 
         return try {
+            val prefetched = prefetchPermittedAssets(
+                meshIdsToFetch = meshIdsToFetch,
+                sculptIdsToFetch = sculptIdsToFetch,
+                pbrMaterialIdsToFetch = pbrMaterialIdsToFetch,
+            )
+            val prefetchedMeshBytes = prefetched.meshBytes
+            val prefetchedSculptBytes = prefetched.sculptBytes
+            val prefetchedBaseMaterials = prefetched.baseMaterials
+            val undecodableMaterialIds = prefetched.undecodableMaterialIds
+
+            val primNameProvider: (SimObject) -> String = { obj ->
+                primNameByLocalId[obj.localId] ?: ColladaAssetResolvers.defaultPrimDisplayName(obj)
+            }
+            val rawPbrResolver = ColladaAssetResolvers.buildPbrResolver(
+                baseMaterialProvider = { prefetchedBaseMaterials[it] },
+                materialOverridesProvider = { localId -> session.scene.overridesFor(localId) },
+                primNameProvider = primNameProvider,
+                undecodableMaterialIds = undecodableMaterialIds,
+                restrictedMaterialIds = blockedAssetIds,
+                warnings = resolverWarnings,
+            )
+            val pbrByLocalId = LinkedHashMap<Long, Map<Int, ResolvedPbr>>(permittedPrims.size)
+            for (entry in permittedPrims) {
+                val resolved = rawPbrResolver(entry.prim)
+                if (resolved.isNotEmpty()) {
+                    pbrByLocalId[entry.prim.localId] = resolved
+                }
+            }
+            val pbrResolver: (SimObject) -> Map<Int, ResolvedPbr> = { obj ->
+                pbrByLocalId[obj.localId].orEmpty()
+            }
+
+            // Only consider permitted textures that are actually referenced by permitted prims
+            // (legacy diffuse slots and resolved PBR BASE_COLOR slots).
+            val referencedByPermittedPrims = collectReferencedDiffuseTextureIds(permittedPrims, pbrByLocalId)
+            val permittedTextureEntries = if (options.includePermittedTextures) {
+                audit.permittedAssets.filter { entry ->
+                    entry.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE &&
+                        entry.assetId in referencedByPermittedPrims
+                }
+            } else {
+                emptyList()
+            }
+
+            totalTextures = permittedTextureEntries.size
+            totalSteps = totalTextures + if (options.producesZip) 2 else 1
+
             val decodedPngByAssetId = LinkedHashMap<UUID, ByteArray>()
 
             if (permittedTextureEntries.isNotEmpty()) {
@@ -205,7 +406,7 @@ class InWorldColladaExportCoordinator(
                     synchronized(stateLock) {
                         emitDownloadProgressLocked(textureEntry.label)
                     }
-                    val rawBytes = try {
+                    val rawBytes = prefetchedSculptBytes[textureEntry.assetId] ?: try {
                         session.fetchRawTextureBytes(textureEntry.assetId)
                     } catch (e: CancellationException) {
                         throw e
@@ -255,13 +456,23 @@ class InWorldColladaExportCoordinator(
                 ),
             )
 
-            // Convert ONLY permitted SimObject entries via PrimExportNode.fromSimObject.
-            val nodes = permittedPrims.map { entry ->
-                PrimToColladaExporter.PrimExportNode.fromSimObject(
-                    obj = entry.prim,
-                    name = entry.name,
-                )
-            }
+            val meshResolver: (SimObject, Int) -> PrimMesh =
+                if (ColladaAssetResolvers.hasCustomGeometry(permittedSimObjects)) {
+                    ColladaAssetResolvers.buildGeometryResolver(
+                        meshBytesProvider = { prefetchedMeshBytes[it] },
+                        sculptBytesProvider = { prefetchedSculptBytes[it] },
+                        primNameProvider = primNameProvider,
+                        restrictedAssetIds = blockedAssetIds,
+                        maxMeshInflatedBytes = maxMeshInflatedBytes,
+                        maxSculptSourcePixels = maxSculptSourcePixels,
+                        maxSculptCacheBytes = maxSculptCacheBytes,
+                        maxMeshCacheBytes = maxMeshCacheBytes,
+                        warnings = resolverWarnings,
+                    )
+                } else {
+                    ColladaAssetResolvers::resolveDefaultGeometry
+                }
+            val primNameResolver: (SimObject, Int) -> String = { _, idx -> permittedPrims[idx].name }
 
             // Retain transform-only ancestor records for blocked prims so permitted children
             // keep exact world placement and shared linkset_root framing without exporting
@@ -303,13 +514,19 @@ class InWorldColladaExportCoordinator(
             when {
                 options.outputFormat == InWorldColladaOutputFormat.SINGLE_DAE && !options.includePermittedTextures -> {
                     val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
-                    val summary = PrimToColladaExporter.exportToWriter(
-                        nodes = nodes,
+                    val summary = PrimToColladaExporter.exportLinksetToWriter(
+                        objects = permittedSimObjects,
                         writer = writer,
                         options = colladaOptions,
+                        meshResolver = meshResolver,
+                        pbrResolver = pbrResolver,
+                        primNameResolver = primNameResolver,
                     )
                     writer.flush()
-                    val _ = warnings.addAll(summary.warnings)
+                    val allWarnings = ArrayList<String>(resolverWarnings.size + warnings.size + summary.warnings.size)
+                    val _ = allWarnings.addAll(resolverWarnings)
+                    val _ = allWarnings.addAll(warnings)
+                    val _ = allWarnings.addAll(summary.warnings)
                     InWorldColladaExportOutcome.Completed(
                         primCount = permittedPrims.size,
                         geometryCount = summary.geometryCount,
@@ -319,7 +536,7 @@ class InWorldColladaExportCoordinator(
                         isZipPackage = false,
                         skippedPrimsCount = blockedPrimsCount,
                         skippedTexturesCount = blockedTexturesCount,
-                        warnings = warnings.distinct(),
+                        warnings = allWarnings.distinct(),
                     )
                 }
 
@@ -340,10 +557,13 @@ class InWorldColladaExportCoordinator(
                         currentCoroutineContext().ensureActive()
                         zos.putNextEntry(ZipEntry("$safeBaseName.dae"))
                         val writer = BufferedWriter(OutputStreamWriter(zos, Charsets.UTF_8))
-                        exportSummary = PrimToColladaExporter.exportToWriter(
-                            nodes = nodes,
+                        exportSummary = PrimToColladaExporter.exportLinksetToWriter(
+                            objects = permittedSimObjects,
                             writer = writer,
                             options = colladaOptions,
+                            meshResolver = meshResolver,
+                            pbrResolver = pbrResolver,
+                            primNameResolver = primNameResolver,
                         )
                         writer.flush()
                         zos.closeEntry()
@@ -356,7 +576,10 @@ class InWorldColladaExportCoordinator(
                         }
                     }
                     val summary = checkNotNull(exportSummary)
-                    val _ = warnings.addAll(summary.warnings)
+                    val allWarnings = ArrayList<String>(resolverWarnings.size + warnings.size + summary.warnings.size)
+                    val _ = allWarnings.addAll(resolverWarnings)
+                    val _ = allWarnings.addAll(warnings)
+                    val _ = allWarnings.addAll(summary.warnings)
                     InWorldColladaExportOutcome.Completed(
                         primCount = permittedPrims.size,
                         geometryCount = summary.geometryCount,
@@ -366,7 +589,7 @@ class InWorldColladaExportCoordinator(
                         isZipPackage = true,
                         skippedPrimsCount = blockedPrimsCount,
                         skippedTexturesCount = blockedTexturesCount,
-                        warnings = warnings.distinct(),
+                        warnings = allWarnings.distinct(),
                     )
                 }
 
@@ -374,10 +597,13 @@ class InWorldColladaExportCoordinator(
                     val tempDir = options.tempDirectoryProvider?.invoke()
                         ?: Files.createTempDirectory("inworld_collada_lod_").toFile()
                     try {
-                        val lodPackage = PrimToColladaExporter.exportLodPackageToDirectory(
-                            nodes = nodes,
+                        val lodPackage = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                            objects = permittedSimObjects,
                             outputDirectory = tempDir,
                             options = colladaOptions,
+                            meshResolver = meshResolver,
+                            pbrResolver = pbrResolver,
+                            primNameResolver = primNameResolver,
                         )
                         currentCoroutineContext().ensureActive()
                         onProgress(
@@ -408,8 +634,11 @@ class InWorldColladaExportCoordinator(
                                 zos.closeEntry()
                             }
                         }
+                        val allWarnings = ArrayList<String>(resolverWarnings.size + warnings.size)
+                        val _ = allWarnings.addAll(resolverWarnings)
+                        val _ = allWarnings.addAll(warnings)
                         for (fileResult in entries.values) {
-                            val _ = warnings.addAll(fileResult.summary.warnings)
+                            val _ = allWarnings.addAll(fileResult.summary.warnings)
                         }
                         InWorldColladaExportOutcome.Completed(
                             primCount = permittedPrims.size,
@@ -420,7 +649,7 @@ class InWorldColladaExportCoordinator(
                             isZipPackage = true,
                             skippedPrimsCount = blockedPrimsCount,
                             skippedTexturesCount = blockedTexturesCount,
-                            warnings = warnings.distinct(),
+                            warnings = allWarnings.distinct(),
                         )
                     } finally {
                         val _ = runCatching { tempDir.deleteRecursively() }
@@ -509,9 +738,39 @@ class InWorldColladaExportCoordinator(
             return true
         }
 
-        private fun collectReferencedDiffuseTextureIds(prims: List<OxpPrimAuditEntry>): Set<UUID> {
+        private fun isUnfetchableMeshOrMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+            id == FaceAppearance.BLANK_ID ||
+            id == BLANK_MATERIAL_ASSET_ID ||
+            AvatarTextureSlots.isInvisibleTexture(id) ||
+            id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
+            AvatarTextureSlots.isBomSentinel(id)
+
+        private fun parseGltfMaterialForExport(bytes: ByteArray): GltfMaterial? = try {
+            GltfMaterial.parseAsset(bytes)
+        } catch (_: Exception) {
+            try {
+                GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        private fun collectReferencedDiffuseTextureIds(
+            prims: List<OxpPrimAuditEntry>,
+            pbrByLocalId: Map<Long, Map<Int, ResolvedPbr>>,
+        ): Set<UUID> {
             val ids = LinkedHashSet<UUID>()
             for (entry in prims) {
+                val pbrFaces = pbrByLocalId[entry.prim.localId].orEmpty()
+                for (pbr in pbrFaces.values) {
+                    val baseColorTex = pbr.textures[TextureSlot.BASE_COLOR]
+                    if (baseColorTex != null &&
+                        baseColorTex != FaceAppearance.NULL_ID &&
+                        !AvatarTextureSlots.isBomSentinel(baseColorTex)
+                    ) {
+                        val _ = ids.add(baseColorTex)
+                    }
+                }
                 val texEntry = entry.prim.textures ?: continue
                 val defaultTex = texEntry.default.textureId
                 if (defaultTex != FaceAppearance.NULL_ID && !AvatarTextureSlots.isBomSentinel(defaultTex)) {

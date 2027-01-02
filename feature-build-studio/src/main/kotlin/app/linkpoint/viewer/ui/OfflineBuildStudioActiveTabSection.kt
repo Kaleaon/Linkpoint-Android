@@ -41,6 +41,7 @@ internal fun OfflineBuildStudioActiveTabSection(
     isProjectBusy: Boolean,
     activeTab: BuildStudioTab,
     onActiveTabChange: (BuildStudioTab) -> Unit,
+    sectionState: BuildStudioSectionState,
     onStatusBannerChange: (BuildStudioStatus?) -> Unit,
     setStatus: (String, Boolean) -> Unit,
     copiedFace: CopiedFaceParameters?,
@@ -138,6 +139,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                 onToggleCopySelectionRotateCopy = { enabled -> state.toggleCopySelectionRotateCopy(enabled) },
             ),
             onStatus = setStatus,
+            sectionState = sectionState,
         )
 
         BuildStudioTab.OBJECT -> if (selectedPrim != null && objectEditGuard.transformFields != null) {
@@ -175,6 +177,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                 resetRevision = objectEditGuard.discardRevision,
                 selectedReferenceLocalId = state.referenceLocalId,
                 onSelectReferenceLocalId = { state.selectReferenceLocalId(it) },
+                sectionState = sectionState,
             )
         }
 
@@ -188,6 +191,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                 onOpenGroupPicker = {},
                 onOpenDeedConfirm = {},
                 onStatus = setStatus,
+                sectionState = sectionState,
             )
         }
 
@@ -204,6 +208,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                 setStatus = setStatus,
                 resolveSubObjectMeshForPrim = resolveSubObjectMeshForPrim,
                 resources = resources,
+                sectionState = sectionState,
             )
         }
 
@@ -259,6 +264,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                 onBufferedMediaDirtyChange = objectEditGuard.onBufferedMediaDirtyChange,
                 onGuardAction = runGuardedAction,
                 resetRevision = objectEditGuard.discardRevision,
+                sectionState = sectionState,
             )
         }
 
@@ -286,6 +292,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                     }
                 },
                 onStatus = setStatus,
+                sectionState = sectionState,
             )
         }
 
@@ -306,6 +313,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                     )
                 },
                 onStatus = setStatus,
+                sectionState = sectionState,
             )
         }
 
@@ -383,6 +391,7 @@ internal fun OfflineBuildStudioActiveTabSection(
                     },
                 )
             },
+            sectionState = sectionState,
         )
 
         BuildStudioTab.ARRAY -> OfflineBuildStudioArrayTabHost(
