@@ -315,14 +315,31 @@ class CheckRepoGuardrailsRulesetsBaselinesTest(CheckRepoGuardrailsTestBase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(expected_token, result.stderr)
 
-        # Legacy pre-calibration baseline (no workflow/runId) emits a CI warning and passes
+        # Feature-branch commit.ref is rejected even on pre-calibration baselines (no workflow/runId)
+        # when JVM_BENCHMARK_STRICT=0.
+        fixture_legacy_bad_ref = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_legacy_bad_ref = fixture_legacy_bad_ref / "tools/ci/benchmark_baseline.json"
+        data_legacy_bad_ref = json.loads(baseline_legacy_bad_ref.read_text(encoding="utf-8"))
+        data_legacy_bad_ref["commit"].pop("workflow", None)
+        data_legacy_bad_ref["commit"].pop("runId", None)
+        data_legacy_bad_ref["commit"]["ref"] = "stitch/feature-branch"
+        baseline_legacy_bad_ref.write_text(json.dumps(data_legacy_bad_ref, indent=2) + "\n", encoding="utf-8")
+        result_legacy_bad_ref = self._run_guardrails(
+            fixture_legacy_bad_ref,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result_legacy_bad_ref.returncode, 0)
+        self.assertIn("Baseline validation failed", result_legacy_bad_ref.stderr)
+        self.assertIn("commit.ref", result_legacy_bad_ref.stderr)
+
+        # Legacy pre-calibration baseline on main (no workflow/runId) emits a CI warning and passes
         # until JVM_BENCHMARK_STRICT=1 or promote_device_baselines.apply_ci_ratchets locks it.
         fixture_legacy = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline_legacy = fixture_legacy / "tools/ci/benchmark_baseline.json"
         data_legacy = json.loads(baseline_legacy.read_text(encoding="utf-8"))
         data_legacy["commit"].pop("workflow", None)
         data_legacy["commit"].pop("runId", None)
-        data_legacy["commit"]["ref"] = "stitch/feature-branch"
+        data_legacy["commit"]["ref"] = "main"
         baseline_legacy.write_text(json.dumps(data_legacy, indent=2) + "\n", encoding="utf-8")
         result_legacy = self._run_guardrails(
             fixture_legacy,
@@ -598,6 +615,69 @@ class CheckRepoGuardrailsRulesetsBaselinesTest(CheckRepoGuardrailsTestBase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Baseline validation failed", result.stderr)
         self.assertIn("runId", result.stderr)
+
+    def test_opensim_workload_guardrail_enforces_bounded_pending_calibration_expiry(self) -> None:
+        cases = (
+            (
+                "missing_createdAtUtc",
+                lambda p: p.pop("createdAtUtc", None),
+                "createdAtUtc",
+            ),
+            (
+                "missing_expiresAtUtc",
+                lambda p: p.pop("expiresAtUtc", None),
+                "expiresAtUtc",
+            ),
+            (
+                "window_exceeds_14_days",
+                lambda p: p.update({
+                    "createdAtUtc": "2026-12-30T18:03:18Z",
+                    "expiresAtUtc": "2027-01-20T18:03:18Z",
+                }),
+                "14.0-day limit",
+            ),
+            (
+                "expired_pending_calibration",
+                lambda p: p.update({
+                    "createdAtUtc": "2026-12-01T00:00:00Z",
+                    "expiresAtUtc": "2026-12-10T00:00:00Z",
+                }),
+                "expired at",
+            ),
+        )
+        for label, mutate, expected_token in cases:
+            with self.subTest(case=label):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                baseline = fixture / "tools/ci/opensim_workload_baseline.json"
+                data = json.loads(baseline.read_text(encoding="utf-8"))
+                mutate(data["workloadContract"]["pendingCalibration"])
+                baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Baseline validation failed", result.stderr)
+                self.assertIn(expected_token, result.stderr)
+
+    def test_fails_when_benchmark_refresh_fallback_branch_omits_stale_json_cleanup(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/benchmark-baseline-refresh.yml"
+        content = workflow.read_text(encoding="utf-8")
+        target = (
+            '                elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then\n'
+            '                  WORLD_TESTS+=(--tests "*${suite}")\n'
+            '                  rm -f "world/build/reports/benchmarks/${suite}.json"'
+        )
+        replacement = (
+            '                elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then\n'
+            '                  WORLD_TESTS+=(--tests "*${suite}")'
+        )
+        self.assertIn(target, content)
+        workflow.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("benchmark-baseline-refresh.yml", result.stderr)
+        self.assertIn("world/build/reports/benchmarks/${suite}.json", result.stderr)
 
     def test_fails_when_main_protection_enables_pull_request_review_flags(self) -> None:
         for flag in (

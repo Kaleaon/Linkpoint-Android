@@ -839,6 +839,12 @@ internal fun resolveProjectLinksetTopologies(
 }
 
 /**
+ * Canonicalizes [PCode] for reconciliation identity comparisons and hashes so legacy [PCode.TREE]
+ * and [PCode.NEW_TREE] map to the same tree kind.
+ */
+internal fun canonicalReconcilePCode(pcode: Int): Int = if (PCode.isTree(pcode)) PCode.TREE else pcode
+
+/**
  * Deterministic SHA-256 hash of all wire-applied properties and resolved linkset topology for a
  * [LocalScenePrim] at [targetPosition] and canonical world [targetRotation], used to detect local
  * `.pfs` edits between sync runs.
@@ -852,8 +858,10 @@ internal fun computeProjectPrimHash(
     linksetRootProjectId: Long = if (prim.parentId != 0L) prim.parentId else prim.localId,
     linkOrderIndex: Int = if (prim.parentId != 0L) prim.linkOrder else 0,
 ): String {
+    val canonicalPcode = canonicalReconcilePCode(prim.pcode)
+    val normalizedSpecies = FoliageMeshGenerator.normalizedSpeciesId(canonicalPcode, prim.treeSpecies)
     val sb = StringBuilder(768)
-    sb.append("v5|name=").append(prim.name.take(63))
+    sb.append("v6|name=").append(prim.name.take(63))
     sb.append("|desc=").append(prim.inspectInfo?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(targetPosition))
     sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
@@ -862,6 +870,8 @@ internal fun computeProjectPrimHash(
     sb.append("|mat=").append(prim.physicalMaterial and PhysicalMaterial.MASK)
     sb.append("|click=").append(prim.clickAction)
     sb.append("|animesh=").append(prim.isAnimesh)
+    sb.append("|pcode=").append(canonicalPcode)
+    sb.append("|species=").append(normalizedSpecies)
     sb.append("|linkRoot=").append(linksetRootProjectId)
     sb.append("|linkOrder=").append(linkOrderIndex)
     appendPrimParams(sb, prim.params)
@@ -888,6 +898,51 @@ internal fun computeProjectPrimHash(
  * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
 internal fun computeLiveObjectHash(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
+    val canonicalPcode = canonicalReconcilePCode(obj.pcode)
+    val normalizedSpecies = FoliageMeshGenerator.normalizedSpeciesId(canonicalPcode, obj.treeSpecies)
+    val sb = StringBuilder(768)
+    sb.append("v6|name=").append(objectProperties?.name?.take(63).orEmpty())
+    sb.append("|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    sb.append("|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
+    sb.append("|scale=").append(formatVec3(obj.scale))
+    sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|mat=").append(obj.physicalMaterial and PhysicalMaterial.MASK)
+    sb.append("|click=").append(obj.clickAction)
+    sb.append("|animesh=").append(obj.isAnimesh)
+    sb.append("|pcode=").append(canonicalPcode)
+    sb.append("|species=").append(normalizedSpecies)
+    appendPrimParams(sb, obj.params)
+    appendSculpt(sb, obj.sculpt, emptyMap())
+    appendLight(sb, obj.light)
+    appendLightImage(sb, obj.lightImage, emptyMap())
+    appendFlexible(sb, obj.flexible)
+    appendPhysics(sb, obj.physicsData)
+    appendReflectionProbe(sb, obj.reflectionProbe)
+    appendTextureEntry(sb, obj.textures, emptyMap())
+    appendMaterialIds(sb, obj.materialIds, emptyMap())
+    appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
+    appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
+    appendMediaEntries(sb, obj.mediaEntries)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v5|` live object hash retained solely so persisted `v5|` manifests on disk (which
+ * omitted `pcode` and `treeSpecies`) do not trigger false remote-drift conflicts after upgrade.
+ */
+internal fun computeLiveObjectHashV5(
     obj: SimObject,
     scene: SceneStore? = null,
     objectProperties: ObjectPropertiesInfo? = null,

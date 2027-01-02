@@ -69,6 +69,10 @@ class StudioPlanFoliageRezTest {
         val textureUpdates = ArrayList<Long>()
         val lightUpdates = ArrayList<Long>()
         val linkCalls = ArrayList<List<Long>>()
+        val delinkCalls = ArrayList<List<Long>>()
+        val deletedLocalIds = ArrayList<Long>()
+        val operationLog = ArrayList<String>()
+        var failNextFoliageRez = false
         private var nextLocalId = 7001L
 
         override suspend fun requestTextureUploadQuote(name: String, description: String): AssetUploadQuote = throw UnsupportedOperationException()
@@ -114,10 +118,15 @@ class StudioPlanFoliageRezTest {
             return target
         }
 
-        override fun rezFoliage(pcode: Int, speciesId: Int?, addFlags: Long): Vec3 {
+        override fun rezFoliage(pcode: Int, speciesId: Int?, addFlags: Long): Vec3? {
+            if (failNextFoliageRez) {
+                failNextFoliageRez = false
+                return null
+            }
             rezzedFoliage += Triple(pcode, speciesId, addFlags)
             val target = Vec3(130f, 128f, 25f)
             val id = nextLocalId++
+            operationLog += "rezFoliage:$id"
             val wirePcode = if (PCode.isGrass(pcode)) PCode.GRASS else PCode.TREE
             val resolvedSpecies = FoliageMeshGenerator.normalizedSpeciesId(wirePcode, speciesId)
             scene.process(
@@ -147,10 +156,37 @@ class StudioPlanFoliageRezTest {
 
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
             transformUpdates += Triple(localId, position, scale)
+            operationLog += "transform:$localId"
+            val existing = scene.get(localId) ?: return
+            scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = existing.localId,
+                            fullId = existing.fullId ?: UUID(0x3000, existing.localId),
+                            pcode = existing.pcode,
+                            treeSpecies = existing.treeSpecies,
+                            updateFlags = existing.updateFlags,
+                            position = position ?: existing.position,
+                            scale = scale ?: existing.scale,
+                        ),
+                    ),
+                ),
+            )
         }
 
         override fun renameObject(localId: Long, name: String, description: String) {
             renameUpdates += Triple(localId, name, description)
+            operationLog += "rename:$localId"
+            val fullId = scene.get(localId)?.fullId ?: return
+            objectProperties.value = objectProperties.value + (
+                fullId to ObjectPropertiesInfo(
+                    objectId = fullId,
+                    name = name,
+                    description = description,
+                )
+                )
         }
 
         override fun updateObjectFlags(
@@ -183,8 +219,15 @@ class StudioPlanFoliageRezTest {
             linkCalls += localIds
         }
 
-        override fun delinkObjects(localIds: List<Long>) = Unit
-        override fun deleteObject(localId: Long) = Unit
+        override fun delinkObjects(localIds: List<Long>) {
+            delinkCalls += localIds
+            operationLog += "delink:${localIds.joinToString(",")}"
+        }
+
+        override fun deleteObject(localId: Long) {
+            deletedLocalIds += localId
+            operationLog += "delete:$localId"
+        }
     }
 
     @Test
@@ -342,6 +385,359 @@ class StudioPlanFoliageRezTest {
         )
         assertEquals(2, dirtyCompat.warnings.single().affectedPrimCount)
         assertEquals(listOf("Linked Oak", "Glowing Grass"), dirtyCompat.warnings.single().affectedPrimNames)
+    }
+
+    @Test
+    fun `reconcile replaces live foliage when treeSpecies changes and deletes superseded object after rezzing`() = runTest {
+        val session = FakeFoliageRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "default",
+            rezObjectTimeoutMs = 2_000L,
+        )
+
+        val oakTree = LocalScenePrim(
+            localId = 1L,
+            name = "Courtyard Tree",
+            x = 0f,
+            y = 0f,
+            z = 2f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "foliage-replace-proj", projectName = "Courtyard"),
+            prims = listOf(oakTree),
+        )
+
+        val initialOutcome = coordinator.rezOrReconcileProject(project = project)
+        assertTrue("Expected initial Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val initialCompleted = initialOutcome as StudioPlanRezOutcome.Completed
+        val originalLocalId = initialCompleted.localIds.single()
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(initialCompleted.persistedManifest!!.provenanceToken)
+
+        val editedProject = project.copy(
+            prims = listOf(oakTree.copy(treeSpecies = 2)),
+        )
+        val plan = coordinator.planReconciliation(project = editedProject, provenance = provenance)!!
+        assertEquals(1, plan.updateCount)
+        assertEquals(1, plan.primsToRezCount)
+        assertTrue(plan.items.single().requiresReplacement)
+        assertEquals(StudioBuildReconcileActionKind.UPDATE_IN_PLACE, plan.items.single().kind)
+
+        session.operationLog.clear()
+        val replaceOutcome = coordinator.rezOrReconcileProject(
+            project = editedProject,
+            manifestProvenance = provenance,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected replacement Completed, got $replaceOutcome", replaceOutcome is StudioPlanRezOutcome.Completed)
+        val replaced = replaceOutcome as StudioPlanRezOutcome.Completed
+        val replacementLocalId = replaced.localIds.single()
+        assertTrue("Expected new localId on replacement", replacementLocalId != originalLocalId)
+        assertEquals(1, replaced.rezzedCount)
+        assertEquals(1, replaced.deletedCount)
+        assertEquals(listOf(originalLocalId), session.deletedLocalIds)
+
+        // Replacement must be rezzed and configured before deleting the superseded live object.
+        val rezIdx = session.operationLog.indexOf("rezFoliage:$replacementLocalId")
+        val renameIdx = session.operationLog.indexOf("rename:$replacementLocalId")
+        val deleteIdx = session.operationLog.indexOf("delete:$originalLocalId")
+        assertTrue("Expected rez before rename before delete: ${session.operationLog}", rezIdx in 0 until renameIdx && renameIdx < deleteIdx)
+
+        // Next reconciliation with the same edited project is now a no-op.
+        val postPlan = coordinator.planReconciliation(project = editedProject, provenance = provenance)!!
+        assertEquals(1, postPlan.unchangedCount)
+        assertEquals(0, postPlan.primsToRezCount)
+        assertFalse(postPlan.items.single().requiresReplacement)
+    }
+
+    @Test
+    fun `reconcile keeps CONFLICT_REMOTE_DRIFT when remote drifted and replacement is required`() = runTest {
+        val session = FakeFoliageRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "default",
+            rezObjectTimeoutMs = 2_000L,
+        )
+
+        val oakTree = LocalScenePrim(
+            localId = 1L,
+            name = "Courtyard Tree",
+            x = 0f,
+            y = 0f,
+            z = 2f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "foliage-conflict-proj", projectName = "Courtyard"),
+            prims = listOf(oakTree),
+        )
+        val initial = coordinator.rezOrReconcileProject(project = project) as StudioPlanRezOutcome.Completed
+        val originalLocalId = initial.localIds.single()
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(initial.persistedManifest!!.provenanceToken)
+
+        // Simulate remote drift in the live scene while also changing species locally.
+        session.renameObject(originalLocalId, "Remotely Renamed Tree", "")
+        val editedProject = project.copy(prims = listOf(oakTree.copy(treeSpecies = 3)))
+
+        val plan = coordinator.planReconciliation(project = editedProject, provenance = provenance)!!
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, plan.items.single().kind)
+        assertTrue(plan.items.single().requiresReplacement)
+
+        val paused = coordinator.rezOrReconcileProject(
+            project = editedProject,
+            manifestProvenance = provenance,
+            conflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected ConflictDetected under PAUSE_ON_CONFLICT, got $paused", paused is StudioPlanRezOutcome.ConflictDetected)
+        assertTrue(session.deletedLocalIds.isEmpty())
+
+        val overwritten = coordinator.rezOrReconcileProject(
+            project = editedProject,
+            manifestProvenance = provenance,
+            conflictResolution = StudioBuildConflictResolution.OVERWRITE_REMOTE,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed under OVERWRITE_REMOTE, got $overwritten", overwritten is StudioPlanRezOutcome.Completed)
+        assertEquals(listOf(originalLocalId), session.deletedLocalIds)
+    }
+
+    @Test
+    fun `failed replacement rez does not delete superseded live foliage object`() = runTest {
+        val session = FakeFoliageRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "default",
+            rezObjectTimeoutMs = 2_000L,
+        )
+
+        val oakTree = LocalScenePrim(
+            localId = 1L,
+            name = "Courtyard Tree",
+            x = 0f,
+            y = 0f,
+            z = 2f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "foliage-fail-proj", projectName = "Courtyard"),
+            prims = listOf(oakTree),
+        )
+        val initial = coordinator.rezOrReconcileProject(project = project) as StudioPlanRezOutcome.Completed
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(initial.persistedManifest!!.provenanceToken)
+
+        session.failNextFoliageRez = true
+        val editedProject = project.copy(prims = listOf(oakTree.copy(treeSpecies = 4)))
+        val failed = coordinator.rezOrReconcileProject(
+            project = editedProject,
+            manifestProvenance = provenance,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Failed outcome, got $failed", failed is StudioPlanRezOutcome.Failed)
+        assertTrue("Superseded live object must not be deleted when replacement rez fails", session.deletedLocalIds.isEmpty())
+    }
+
+    @Test
+    fun `legacy v5 manifest reconciles foliage without false remote drift`() = runTest {
+        val session = FakeFoliageRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "default",
+            rezObjectTimeoutMs = 2_000L,
+        )
+
+        val oakTree = LocalScenePrim(
+            localId = 1L,
+            name = "Legacy Oak",
+            x = 0f,
+            y = 0f,
+            z = 2f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "foliage-v5-proj", projectName = "Legacy Courtyard"),
+            prims = listOf(oakTree),
+        )
+        val initial = coordinator.rezOrReconcileProject(project = project) as StudioPlanRezOutcome.Completed
+        val liveLocalId = initial.localIds.single()
+        val liveObj = session.scene.get(liveLocalId)!!
+        val liveProps = session.objectProperties.value[liveObj.fullId!!]
+        val provenance = StudioBuildManifestProvenance.VerifiedToken(initial.persistedManifest!!.provenanceToken)
+
+        // Rewrite manifest record to simulate a persisted v5 manifest on disk.
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val existingManifest = manifestStore.load("default", project.manifest.projectId, regionId)!!
+        val existingRecord = existingManifest.prims.getValue(1L)
+        manifestStore.save(
+            existingManifest.copy(
+                prims = mapOf(
+                    1L to existingRecord.copy(
+                        lastSyncedPropertyHash = "v5-legacy-project-hash",
+                        lastLivePropertyHash = computeLiveObjectHashV5(liveObj, session.scene, liveProps),
+                    ),
+                ),
+            ),
+        )
+
+        val plan = coordinator.planReconciliation(project = project, provenance = provenance)!!
+        assertEquals(StudioBuildReconcileActionKind.UPDATE_IN_PLACE, plan.items.single().kind)
+        assertFalse(plan.items.single().requiresReplacement)
+        assertEquals(0, plan.conflictCount)
+    }
+
+    @Test
+    fun `evaluateStudioProjectPreflight excludes foliage from linkset blockers while resolving foliage parent transforms`() {
+        val parcel = ParcelInfo(
+            localId = 1,
+            name = "Sandbox",
+            description = "",
+            areaSqm = 4096,
+            ownerId = SELF_ID,
+            maxPrims = 1000,
+            totalPrims = 0,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+
+        // Parented foliage 100m away must not emit LinksetDistanceExceeded.
+        val rootBox = LocalScenePrim(localId = 1L, name = "Root", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f)
+        val farTree = LocalScenePrim(
+            localId = 2L,
+            parentId = 1L,
+            name = "Far Tree",
+            x = 100f,
+            y = 0f,
+            z = 0f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val farFoliageProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Far Foliage"),
+            prims = listOf(rootBox, farTree),
+        )
+        val farFoliagePreflight = evaluateStudioProjectPreflight(
+            project = farFoliageProject,
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+        )
+        assertFalse(
+            "Expected no LinksetDistanceExceeded for parented foliage, got ${farFoliagePreflight.blockers}",
+            farFoliagePreflight.blockers.any { it is StudioPlanPreflightBlocker.LinksetDistanceExceeded },
+        )
+
+        // 256 parented foliage prims must not emit LinksetLimitExceeded.
+        val manyTrees = (2L..257L).map { id ->
+            farTree.copy(localId = id, name = "Tree $id", x = 1f, y = 0f, z = 0f)
+        }
+        val manyTreesProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Forest"),
+            prims = listOf(rootBox) + manyTrees,
+        )
+        val manyTreesPreflight = evaluateStudioProjectPreflight(
+            project = manyTreesProject,
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+        )
+        assertFalse(
+            "Expected no LinksetLimitExceeded for parented foliage, got ${manyTreesPreflight.blockers}",
+            manyTreesPreflight.blockers.any { it is StudioPlanPreflightBlocker.LinksetLimitExceeded },
+        )
+
+        // Non-foliage prims whose ancestor is a foliage prim must still resolve world transforms via primsByLocalId.
+        val foliageParent = LocalScenePrim(
+            localId = 10L,
+            name = "Anchor Tree",
+            x = 50f,
+            y = 0f,
+            z = 0f,
+            sx = 4f,
+            sy = 4f,
+            sz = 8f,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+        )
+        val childPrimA = LocalScenePrim(
+            localId = 11L,
+            parentId = 10L,
+            name = "Sign Root",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val childPrimB = LocalScenePrim(
+            localId = 12L,
+            parentId = 11L,
+            name = "Sign Post",
+            x = 60f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val mixedParentProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Foliage Parented Sign"),
+            prims = listOf(foliageParent, childPrimA, childPrimB),
+        )
+        val mixedPreflight = evaluateStudioProjectPreflight(
+            project = mixedParentProject,
+            connectionState = ConnectionState.CONNECTED,
+            parcel = parcel,
+            selfId = SELF_ID,
+            activeGroupId = null,
+            groups = emptyList(),
+            rlvaAllowsRez = true,
+            rlvaAllowsEdit = true,
+            anchorAvailable = true,
+        )
+        assertTrue(
+            "Expected LinksetDistanceExceeded for 60m non-foliage linkset under foliage parent, got ${mixedPreflight.blockers}",
+            mixedPreflight.blockers.any { it is StudioPlanPreflightBlocker.LinksetDistanceExceeded },
+        )
     }
 
     companion object {
