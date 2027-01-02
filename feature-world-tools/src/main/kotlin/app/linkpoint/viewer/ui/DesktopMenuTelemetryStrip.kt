@@ -269,6 +269,7 @@ fun DesktopMenuTelemetryStrip(
         )
         DesktopStatusActionButton(
             onClick = { telemetryPause.toggle() },
+            active = isTelemetryPaused,
             shape = controlShape,
             modifier = Modifier
                 .testTag("desktop_status_telemetry_pause_toggle")
