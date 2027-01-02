@@ -2176,6 +2176,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Salvar LSL pré-processado…</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Linha nº</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">Nenhum aplicativo de navegador disponível para abrir a ajuda LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">Ajuda de palavra-chave</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Ajuda de palavra-chave: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Biblioteca de scripts</string>
+    <string name="world_lsl_script_editor_help_menu">Ajuda</string>
+    <string name="world_lsl_script_editor_help_portal">Ajuda do portal LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compilado</string>
     <string name="world_lsl_script_editor_history_badge_failed">Falha na compilação</string>
     <string name="world_lsl_script_editor_history_button">Histórico de revisões e diff</string>
@@ -2218,6 +2224,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua não é compatível com esta região</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Inserir %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Destino do compilador: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Tamanho do texto</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Diminuir tamanho do texto</string>
+    <string name="world_lsl_script_editor_text_size_increase">Aumentar tamanho do texto</string>
+    <string name="world_lsl_script_editor_text_size_reset">Redefinir</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Redefinir tamanho do texto para o padrão</string>
     <string name="world_lsl_script_editor_upload_anyway">Enviar mesmo assim</string>
     <string name="world_map_legend_layer_active_route">Rota ativa</string>
     <string name="world_map_legend_layer_adult_events">Eventos adultos</string>

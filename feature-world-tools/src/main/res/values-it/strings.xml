@@ -2176,6 +2176,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Salva LSL preelaborato…</string>
     <string name="world_lsl_script_editor_goto_action">Vai</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Riga n.</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">Nessuna app browser disponibile per aprire la guida LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">Guida parola chiave</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Guida parola chiave: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Libreria script</string>
+    <string name="world_lsl_script_editor_help_menu">Guida</string>
+    <string name="world_lsl_script_editor_help_portal">Guida portale LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compilato</string>
     <string name="world_lsl_script_editor_history_badge_failed">Compilazione fallita</string>
     <string name="world_lsl_script_editor_history_button">Cronologia revisioni e differenze</string>
@@ -2218,6 +2224,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua non è supportato in questa regione</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Inserisci %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Destinazione compilatore: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Dimensione testo</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Riduci dimensione testo</string>
+    <string name="world_lsl_script_editor_text_size_increase">Aumenta dimensione testo</string>
+    <string name="world_lsl_script_editor_text_size_reset">Ripristina</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Ripristina dimensione testo predefinita</string>
     <string name="world_lsl_script_editor_upload_anyway">Carica comunque</string>
     <string name="world_map_legend_layer_active_route">Percorso attivo</string>
     <string name="world_map_legend_layer_adult_events">Eventi per adulti</string>

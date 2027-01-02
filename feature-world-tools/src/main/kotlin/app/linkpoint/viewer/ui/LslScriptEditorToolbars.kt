@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +44,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintSeverity
+import app.linkpoint.core.script.ScriptWikiHelpLinks
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -460,6 +466,21 @@ private fun LslReplaceSection(
     }
 }
 
+/**
+ * Opens a strictly validated `https://wiki.secondlife.com/wiki/...` URL in an external browser via
+ * [Intent.ACTION_VIEW]. Returns `false` if validation fails or no browser activity can handle it.
+ */
+fun launchScriptWikiUrl(context: Context, rawUrl: String): Boolean {
+    val safeUrl = ScriptWikiHelpLinks.validateWikiUrl(rawUrl) ?: return false
+    return runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, safeUrl.toUri()).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+}
+
 @Composable
 fun ScriptEditorToolbar(
     activeLanguageLabel: String,
@@ -494,10 +515,17 @@ fun ScriptEditorToolbar(
     onSavePreprocessedLsl: () -> Unit = {},
     showHistoryControl: Boolean = false,
     onOpenHistory: () -> Unit = {},
+    showFontSizeStrip: Boolean = false,
+    onToggleFontSizeStrip: () -> Unit = {},
+    detectedHelpSymbol: String? = null,
+    onOpenKeywordHelp: () -> Unit = {},
+    onOpenLslPortalHelp: () -> Unit = {},
+    onOpenScriptLibrary: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     var showSnippetMenu by remember { mutableStateOf(false) }
     var showFileMenu by remember { mutableStateOf(false) }
+    var showHelpMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -726,8 +754,260 @@ fun ScriptEditorToolbar(
                         }
                     }
                 }
+                val textSizeCd = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size)
+                val textSizeBadge = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_badge)
+                if (showFontSizeStrip) {
+                    ThemedFilledTonalIconButton(
+                        onClick = onToggleFontSizeStrip,
+                        modifier = Modifier
+                            .semantics { contentDescription = textSizeCd }
+                            .testTag("lsl_text_size_toggle_button"),
+                    ) {
+                        Text(
+                            text = textSizeBadge,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    ThemedIconButton(
+                        onClick = onToggleFontSizeStrip,
+                        modifier = Modifier
+                            .semantics { contentDescription = textSizeCd }
+                            .testTag("lsl_text_size_toggle_button"),
+                    ) {
+                        Text(
+                            text = textSizeBadge,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box {
+                    if (showHelpMenu) {
+                        ThemedFilledTonalIconButton(
+                            onClick = { showHelpMenu = false },
+                            modifier = Modifier.testTag("lsl_help_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.HelpOutline,
+                                contentDescription = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_help_menu),
+                            )
+                        }
+                    } else {
+                        ThemedIconButton(
+                            onClick = { showHelpMenu = true },
+                            modifier = Modifier.testTag("lsl_help_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.HelpOutline,
+                                contentDescription = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_help_menu),
+                            )
+                        }
+                    }
+                    ThemedDropdownMenu(
+                        expanded = showHelpMenu,
+                        onDismissRequest = { showHelpMenu = false },
+                        modifier = Modifier.testTag("lsl_help_menu"),
+                    ) {
+                        val keywordHelpLabel = if (detectedHelpSymbol != null) {
+                            stringResource(
+                                FeatureWorldToolsR.string.world_lsl_script_editor_help_keyword_named,
+                                detectedHelpSymbol,
+                            )
+                        } else {
+                            stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_help_keyword)
+                        }
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = keywordHelpLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Inventory.Notecard,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                showHelpMenu = false
+                                onOpenKeywordHelp()
+                            },
+                            modifier = Modifier.testTag("lsl_help_keyword_item"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_help_portal),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.OpenExternal,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                showHelpMenu = false
+                                onOpenLslPortalHelp()
+                            },
+                            modifier = Modifier.testTag("lsl_help_portal_item"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_help_library),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.World.Bookmark,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                showHelpMenu = false
+                                onOpenScriptLibrary()
+                            },
+                            modifier = Modifier.testTag("lsl_help_library_item"),
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+/**
+ * Collapsible inline typography zoom strip for adjusting script editor code text size
+ * between [ScriptEditorTypography.MIN_FONT_SIZE_SP] and [ScriptEditorTypography.MAX_FONT_SIZE_SP].
+ */
+@Composable
+fun LslEditorFontSizeStrip(
+    fontSizeSp: Int,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val clamped = ScriptEditorTypography.clampFontSizeSp(fontSizeSp)
+    val canDecrease = clamped > ScriptEditorTypography.MIN_FONT_SIZE_SP
+    val canIncrease = clamped < ScriptEditorTypography.MAX_FONT_SIZE_SP
+    val canReset = clamped != ScriptEditorTypography.DEFAULT_FONT_SIZE_SP
+    val decreaseCd = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_decrease)
+    val increaseCd = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_increase)
+    val resetCd = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_reset_cd)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainer)
+            .testTag("lsl_font_size_strip"),
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = density.screenPadding,
+                    vertical = density.microSpacing,
+                ),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing, Alignment.CenterVertically),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing, Alignment.CenterVertically),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onDecrease,
+                    enabled = canDecrease,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.microSpacing),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = decreaseCd }
+                        .testTag("lsl_font_size_decrease"),
+                ) {
+                    Text(
+                        text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_decrease_symbol),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_readout, clamped),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = cs.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(min = 52.dp)
+                        .testTag("lsl_font_size_readout"),
+                )
+                ThemedButton(
+                    onClick = onIncrease,
+                    enabled = canIncrease,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.microSpacing),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = increaseCd }
+                        .testTag("lsl_font_size_increase"),
+                ) {
+                    Text(
+                        text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_increase_symbol),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedButton(
+                onClick = onReset,
+                enabled = canReset,
+                variant = ThemedButtonVariant.TEXT,
+                contentPadding = PaddingValues(horizontal = density.textButtonHorizontalPadding, vertical = density.microSpacing),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = resetCd }
+                    .testTag("lsl_font_size_reset"),
+            ) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_text_size_reset),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     }
 }
 

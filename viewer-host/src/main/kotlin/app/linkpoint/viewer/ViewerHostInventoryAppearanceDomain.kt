@@ -99,6 +99,8 @@ interface ViewerHostInventoryAppearanceDomain {
     val multiAvatarPoseState: MutableStateFlow<MultiAvatarPoseState>
     val buildShapeClipboard: MutableStateFlow<BuildShapeClipboard>
     val lslPreprocessorConfig: StateFlow<app.linkpoint.core.lsl.LslPreprocessorConfig>
+    val scriptEditorFontSizeSp: StateFlow<Int>
+    fun setScriptEditorFontSizeSp(sizeSp: Int)
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
     )
@@ -487,6 +489,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override val buildShapeClipboard = MutableStateFlow(BuildShapeClipboard())
 
     override val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+
+    override val scriptEditorFontSizeSp = lslFolders.scriptEditorFontSizeSp
+
+    override fun setScriptEditorFontSizeSp(sizeSp: Int) = with(host) {
+        lslFolders.setScriptEditorFontSizeSp(sizeSp)
+    }
 
     override fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,

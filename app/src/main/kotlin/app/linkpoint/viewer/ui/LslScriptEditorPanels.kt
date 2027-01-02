@@ -17,9 +17,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -33,10 +38,12 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.script.ScriptAssistantEngine
 import app.linkpoint.core.script.ScriptCompletionItem
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.core.script.ScriptOfflineLinter
 import app.linkpoint.core.script.ScriptSignatureHint
+import app.linkpoint.core.script.ScriptWikiHelpLinks
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -54,6 +61,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun LslScriptEditorHeaderBadges(
@@ -136,6 +144,8 @@ internal fun LslScriptEditorTopStrips(
     performGoToLine: () -> Unit,
     showHistoryControl: Boolean = false,
     onOpenHistory: () -> Unit = {},
+    editorFontSizeSp: Int = ScriptEditorTypography.DEFAULT_FONT_SIZE_SP,
+    onStatusChange: (String?, Boolean) -> Unit = { _, _ -> },
     recoveredDraftTimestampMs: Long? = null,
     onRestoreRecoveredDraft: () -> Unit = {},
     onCompareRecoveredDraft: () -> Unit = {},
@@ -164,6 +174,24 @@ internal fun LslScriptEditorTopStrips(
     }
     val lintWarningCount = remember(lintDiagnostics) {
         lintDiagnostics.count { it.severity == ScriptLintSeverity.WARNING }
+    }
+    val context = LocalContext.current
+    var showFontSizeStrip by rememberSaveable { mutableStateOf(false) }
+    val activeCursorOffset = editorValue.selection.end.coerceIn(0, editorValue.text.length)
+    val detectedHelpSymbol = remember(editorValue.text, activeCursorOffset, scriptTarget.language, canShowEditorTools) {
+        if (!canShowEditorTools) {
+            null
+        } else {
+            ScriptAssistantEngine.identifierAtCursor(editorValue.text, activeCursorOffset, scriptTarget.language)
+        }
+    }
+    val openScriptWikiHelp: (String) -> Unit = { url ->
+        if (!launchScriptWikiUrl(context, url)) {
+            onStatusChange(
+                context.getString(FeatureWorldToolsR.string.world_lsl_script_editor_help_browser_unavailable),
+                true,
+            )
+        }
     }
     ScriptEditorToolbar(
         activeLanguageLabel = activeLanguageLabel,
@@ -207,7 +235,27 @@ internal fun LslScriptEditorTopStrips(
         onSavePreprocessedLsl = { fileTransferActions.requestSaveToFile(ScriptExportKind.PREPROCESSED) },
         showHistoryControl = showHistoryControl,
         onOpenHistory = onOpenHistory,
+        showFontSizeStrip = showFontSizeStrip,
+        onToggleFontSizeStrip = { showFontSizeStrip = !showFontSizeStrip },
+        detectedHelpSymbol = detectedHelpSymbol,
+        onOpenKeywordHelp = { openScriptWikiHelp(ScriptWikiHelpLinks.keywordHelpUrl(detectedHelpSymbol)) },
+        onOpenLslPortalHelp = { openScriptWikiHelp(ScriptWikiHelpLinks.LSL_PORTAL_URL) },
+        onOpenScriptLibrary = { openScriptWikiHelp(ScriptWikiHelpLinks.SCRIPT_LIBRARY_URL) },
     )
+
+    val motion = rememberEffectiveLinkpointMotion()
+    AnimatedVisibility(
+        visible = showFontSizeStrip && canShowEditorTools,
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
+    ) {
+        LslEditorFontSizeStrip(
+            fontSizeSp = editorFontSizeSp,
+            onDecrease = { host.setScriptEditorFontSizeSp(editorFontSizeSp - ScriptEditorTypography.FONT_SIZE_STEP_SP) },
+            onIncrease = { host.setScriptEditorFontSizeSp(editorFontSizeSp + ScriptEditorTypography.FONT_SIZE_STEP_SP) },
+            onReset = { host.setScriptEditorFontSizeSp(ScriptEditorTypography.DEFAULT_FONT_SIZE_SP) },
+        )
+    }
 
     if (recoveredDraftTimestampMs != null) {
         LslRecoveredDraftBanner(
@@ -222,7 +270,6 @@ internal fun LslScriptEditorTopStrips(
         )
     }
 
-    val motion = rememberEffectiveLinkpointMotion()
     if (canShowEditorTools && isLslTarget) {
         LslEditorSegmentedTabs(
             activeTab = activeTab,

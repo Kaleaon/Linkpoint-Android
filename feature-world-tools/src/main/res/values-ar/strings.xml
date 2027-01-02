@@ -2326,6 +2326,12 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">حفظ LSL المعالج مسبقًا…</string>
     <string name="world_lsl_script_editor_goto_action">انتقال</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">رقم السطر</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">لا يوجد تطبيق متصفح متاح لفتح مساعدة LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">مساعدة الكلمة المفتاحية</string>
+    <string name="world_lsl_script_editor_help_keyword_named">مساعدة الكلمة المفتاحية: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">مكتبة السكربتات</string>
+    <string name="world_lsl_script_editor_help_menu">مساعدة</string>
+    <string name="world_lsl_script_editor_help_portal">مساعدة بوابة LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">تم التجميع</string>
     <string name="world_lsl_script_editor_history_badge_failed">فشل التجميع</string>
     <string name="world_lsl_script_editor_history_button">سجل المراجعات والمقارنة</string>
@@ -2374,6 +2380,11 @@
     <string name="world_lsl_script_editor_slua_unavailable">SLua غير مدعوم في هذه المنطقة</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">إدراج %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">هدف المصرّف: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">حجم النص</string>
+    <string name="world_lsl_script_editor_text_size_decrease">تصغير حجم النص</string>
+    <string name="world_lsl_script_editor_text_size_increase">تكبير حجم النص</string>
+    <string name="world_lsl_script_editor_text_size_reset">إعادة تعيين</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">إعادة تعيين حجم النص إلى الافتراضي</string>
     <string name="world_lsl_script_editor_upload_anyway">الرفع على أي حال</string>
     <string name="world_map_legend_layer_active_route">المسار النشط</string>
     <string name="world_map_legend_layer_adult_events">فعاليات للبالغين</string>

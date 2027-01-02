@@ -2126,6 +2126,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Vorverarbeitetes LSL speichern…</string>
     <string name="world_lsl_script_editor_goto_action">Gehe zu</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Zeile Nr.</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">Keine Browser-App verfügbar, um die LSL-Hilfe zu öffnen.</string>
+    <string name="world_lsl_script_editor_help_keyword">Schlüsselwort-Hilfe</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Schlüsselwort-Hilfe: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Skript-Bibliothek</string>
+    <string name="world_lsl_script_editor_help_menu">Hilfe</string>
+    <string name="world_lsl_script_editor_help_portal">LSL-Portal-Hilfe</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Kompiliert</string>
     <string name="world_lsl_script_editor_history_badge_failed">Kompilierung fehlgeschlagen</string>
     <string name="world_lsl_script_editor_history_button">Versionsverlauf und Diff</string>
@@ -2166,6 +2172,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua wird in dieser Region nicht unterstützt</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">%1$s einfügen</string>
     <string name="world_lsl_script_editor_target_selector_cd">Compiler-Ziel: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Textgröße</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Textgröße verkleinern</string>
+    <string name="world_lsl_script_editor_text_size_increase">Textgröße vergrößern</string>
+    <string name="world_lsl_script_editor_text_size_reset">Zurücksetzen</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Textgröße auf Standard zurücksetzen</string>
     <string name="world_lsl_script_editor_upload_anyway">Trotzdem hochladen</string>
     <string name="world_map_legend_layer_active_route">Aktive Route</string>
     <string name="world_map_legend_layer_adult_events">Adult-Events</string>

@@ -2176,6 +2176,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Guardar LSL preprocesado…</string>
     <string name="world_lsl_script_editor_goto_action">Ir</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">N.º de línea</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">No hay ninguna aplicación de navegador disponible para abrir la ayuda de LSL.</string>
+    <string name="world_lsl_script_editor_help_keyword">Ayuda de palabra clave</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Ayuda de palabra clave: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Biblioteca de scripts</string>
+    <string name="world_lsl_script_editor_help_menu">Ayuda</string>
+    <string name="world_lsl_script_editor_help_portal">Ayuda del portal LSL</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compilado</string>
     <string name="world_lsl_script_editor_history_badge_failed">Error de compilación</string>
     <string name="world_lsl_script_editor_history_button">Historial de revisiones y diferencias</string>
@@ -2218,6 +2224,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua no es compatible con esta región</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insertar %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Destino del compilador: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Tamaño de texto</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Reducir tamaño de texto</string>
+    <string name="world_lsl_script_editor_text_size_increase">Aumentar tamaño de texto</string>
+    <string name="world_lsl_script_editor_text_size_reset">Restablecer</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Restablecer tamaño de texto al valor predeterminado</string>
     <string name="world_lsl_script_editor_upload_anyway">Subir de todos modos</string>
     <string name="world_map_legend_layer_active_route">Ruta activa</string>
     <string name="world_map_legend_layer_adult_events">Eventos para adultos</string>

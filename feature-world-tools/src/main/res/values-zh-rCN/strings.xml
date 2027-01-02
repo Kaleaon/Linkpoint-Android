@@ -2076,6 +2076,12 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">保存预处理后的 LSL…</string>
     <string name="world_lsl_script_editor_goto_action">跳转</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行号</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">没有可用的浏览器应用来打开 LSL 帮助。</string>
+    <string name="world_lsl_script_editor_help_keyword">关键字帮助</string>
+    <string name="world_lsl_script_editor_help_keyword_named">关键字帮助：%1$s</string>
+    <string name="world_lsl_script_editor_help_library">脚本库</string>
+    <string name="world_lsl_script_editor_help_menu">帮助</string>
+    <string name="world_lsl_script_editor_help_portal">LSL 门户帮助</string>
     <string name="world_lsl_script_editor_history_badge_compiled">已编译</string>
     <string name="world_lsl_script_editor_history_badge_failed">编译失败</string>
     <string name="world_lsl_script_editor_history_button">修订历史与差异对比</string>
@@ -2114,6 +2120,11 @@
     <string name="world_lsl_script_editor_slua_unavailable">此区域不支持 SLua</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">插入 %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">编译器目标：%1$s</string>
+    <string name="world_lsl_script_editor_text_size">文字大小</string>
+    <string name="world_lsl_script_editor_text_size_decrease">减小文字大小</string>
+    <string name="world_lsl_script_editor_text_size_increase">增大文字大小</string>
+    <string name="world_lsl_script_editor_text_size_reset">重置</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">将文字大小重置为默认值</string>
     <string name="world_lsl_script_editor_upload_anyway">仍然上传</string>
     <string name="world_map_legend_layer_active_route">当前路线</string>
     <string name="world_map_legend_layer_adult_events">成人活动</string>

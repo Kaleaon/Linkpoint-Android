@@ -45,6 +45,60 @@ object ScriptAssistantEngine {
 
     private fun isIdentPart(ch: Char): Boolean = (ch in 'A'..'Z') || (ch in 'a'..'z') || (ch in '0'..'9') || ch == '_'
 
+    private fun isSluaNamespace(token: String): Boolean = token == "ll" || token == "LLEvents" || token == "LLTimers"
+
+    /**
+     * Resolves the full LSL or SLua identifier token enclosing [cursorOffset] in [source], or
+     * returns `null` when the cursor is inside a comment, string literal, or non-identifier span.
+     */
+    fun identifierAtCursor(
+        source: String,
+        cursorOffset: Int,
+        language: ScriptLanguage,
+    ): String? {
+        if (source.isEmpty()) return null
+        val cursor = cursorOffset.coerceIn(0, source.length)
+        val lexState = ScriptCursorContextScanner.scanToOffset(source, cursor, language)
+        if (lexState.inComment || lexState.inString) return null
+
+        var start = cursor
+        while (start > 0 && isIdentPart(source[start - 1])) {
+            start--
+        }
+        if (language == ScriptLanguage.SLUA && start > 0 && source[start - 1] == '.') {
+            var nsStart = start - 1
+            while (nsStart > 0 && isIdentPart(source[nsStart - 1])) {
+                nsStart--
+            }
+            val namespace = source.substring(nsStart, start - 1)
+            if (isSluaNamespace(namespace)) {
+                start = nsStart
+            }
+        }
+
+        var end = cursor
+        while (end < source.length && isIdentPart(source[end])) {
+            end++
+        }
+        if (language == ScriptLanguage.SLUA && end < source.length && source[end] == '.') {
+            val prefix = source.substring(start, end)
+            if (isSluaNamespace(prefix)) {
+                var memberEnd = end + 1
+                while (memberEnd < source.length && isIdentPart(source[memberEnd])) {
+                    memberEnd++
+                }
+                if (memberEnd > end + 1) {
+                    end = memberEnd
+                }
+            }
+        }
+
+        if (end <= start) return null
+        val token = source.substring(start, end)
+        if (!isIdentStart(token[0]) || token.endsWith('.')) return null
+        return token
+    }
+
     /**
      * Returns ranked autocomplete suggestions for the identifier prefix immediately preceding
      * [cursorOffset] in [source]. Suppresses identifier completions inside comments and string

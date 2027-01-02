@@ -2076,6 +2076,12 @@
     <string name="world_lsl_script_editor_file_save_preprocessed">전처리된 LSL 저장…</string>
     <string name="world_lsl_script_editor_goto_action">이동</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">줄 번호</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">LSL 도움말을 열 수 있는 브라우저 앱이 없습니다.</string>
+    <string name="world_lsl_script_editor_help_keyword">키워드 도움말</string>
+    <string name="world_lsl_script_editor_help_keyword_named">키워드 도움말: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">스크립트 라이브러리</string>
+    <string name="world_lsl_script_editor_help_menu">도움말</string>
+    <string name="world_lsl_script_editor_help_portal">LSL 포털 도움말</string>
     <string name="world_lsl_script_editor_history_badge_compiled">컴파일됨</string>
     <string name="world_lsl_script_editor_history_badge_failed">컴파일 실패</string>
     <string name="world_lsl_script_editor_history_button">리비전 기록 및 차이 비교</string>
@@ -2114,6 +2120,11 @@
     <string name="world_lsl_script_editor_slua_unavailable">이 지역에서는 SLua를 지원하지 않습니다</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">%1$s 삽입</string>
     <string name="world_lsl_script_editor_target_selector_cd">컴파일러 대상: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">글자 크기</string>
+    <string name="world_lsl_script_editor_text_size_decrease">글자 크기 줄이기</string>
+    <string name="world_lsl_script_editor_text_size_increase">글자 크기 키우기</string>
+    <string name="world_lsl_script_editor_text_size_reset">초기화</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">글자 크기를 기본값으로 초기화</string>
     <string name="world_lsl_script_editor_upload_anyway">그래도 업로드</string>
     <string name="world_map_legend_layer_active_route">활성 경로</string>
     <string name="world_map_legend_layer_adult_events">성인 이벤트</string>

@@ -2136,6 +2136,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_file_save_preprocessed">Save preprocessed LSL…</string>
     <string name="world_lsl_script_editor_goto_action">Go</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">Line #</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">No browser app available to open LSL Help.</string>
+    <string name="world_lsl_script_editor_help_keyword">Keyword Help</string>
+    <string name="world_lsl_script_editor_help_keyword_named">Keyword Help: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">Script Library</string>
+    <string name="world_lsl_script_editor_help_menu">Help</string>
+    <string name="world_lsl_script_editor_help_portal">LSL Portal Help</string>
     <string name="world_lsl_script_editor_history_badge_compiled">Compiled</string>
     <string name="world_lsl_script_editor_history_badge_failed">Compile failed</string>
     <string name="world_lsl_script_editor_history_button">Revision history and diff</string>
@@ -2176,6 +2182,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_slua_unavailable">SLua is not supported on this region</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insert %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Compiler target: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">Text size</string>
+    <string name="world_lsl_script_editor_text_size_badge" translatable="false">Aa</string>
+    <string name="world_lsl_script_editor_text_size_decrease">Decrease text size</string>
+    <string name="world_lsl_script_editor_text_size_decrease_symbol" translatable="false">A-</string>
+    <string name="world_lsl_script_editor_text_size_increase">Increase text size</string>
+    <string name="world_lsl_script_editor_text_size_increase_symbol" translatable="false">A+</string>
+    <string name="world_lsl_script_editor_text_size_readout" translatable="false">%1$d sp</string>
+    <string name="world_lsl_script_editor_text_size_reset">Reset</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">Reset text size to default</string>
     <string name="world_lsl_script_editor_upload_anyway">Upload anyway</string>
     <string name="world_map_legend_layer_active_route">Active Route</string>
     <string name="world_map_legend_layer_adult_events">Adult Events</string>

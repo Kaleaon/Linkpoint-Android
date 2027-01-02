@@ -56,5 +56,22 @@ class PrefsLslPreprocessorTest {
         assertTrue(Prefs.KEY_LSL_PREPROC_SWITCH in registered)
         assertTrue(Prefs.KEY_LSL_PREPROC_LAZY_LISTS in registered)
         assertTrue(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI in registered)
+        assertTrue(Prefs.KEY_SCRIPT_EDITOR_FONT_SIZE_SP in registered)
+    }
+
+    @Test
+    fun saveAndLoadScriptEditorFontSizeSp_defaultsClampsAndPersists() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = Prefs(context)
+        assertEquals(12, prefs.loadScriptEditorFontSizeSp())
+
+        prefs.saveScriptEditorFontSizeSp(18)
+        assertEquals(18, prefs.loadScriptEditorFontSizeSp())
+
+        prefs.saveScriptEditorFontSizeSp(4)
+        assertEquals(10, prefs.loadScriptEditorFontSizeSp())
+
+        prefs.saveScriptEditorFontSizeSp(42)
+        assertEquals(24, prefs.loadScriptEditorFontSizeSp())
     }
 }

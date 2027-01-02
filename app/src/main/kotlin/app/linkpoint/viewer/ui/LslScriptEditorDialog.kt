@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
 import app.linkpoint.core.lsl.LslPreprocessorResult
@@ -66,6 +67,7 @@ import app.linkpoint.core.model.ScriptLanguage
 import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.script.ScriptAssistantEngine
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.viewer.R
@@ -318,12 +320,12 @@ private fun LslScriptEditorDialogContent(
     var pendingExportFileName by rememberSaveable(itemId) { mutableStateOf("") }
 
     val preprocConfig by host.lslPreprocessorConfig.collectAsStateWithLifecycle()
+    val editorFontSizeSp by host.scriptEditorFontSizeSp.collectAsStateWithLifecycle()
     val isLslTarget = scriptTarget.language == ScriptLanguage.LSL
     var activeTab by rememberSaveable(itemId) { mutableStateOf(LslEditorTab.SOURCE) }
     var showPreprocStrip by rememberSaveable(itemId) { mutableStateOf(false) }
     var preprocResult by remember(itemId) { mutableStateOf<LslPreprocessorResult?>(null) }
     var preprocRunning by remember(itemId) { mutableStateOf(false) }
-
     val updateStatus: (String?, Boolean) -> Unit = { text, isError ->
         statusText = text
         statusIsError = isError
@@ -836,6 +838,7 @@ private fun LslScriptEditorDialogContent(
                     preprocResult = preprocResult,
                     preprocRunning = preprocRunning,
                     lslTransformation = lslTransformation,
+                    editorFontSizeSp = editorFontSizeSp,
                     lineCount = lineCount,
                     vScroll = vScroll,
                     hScroll = hScroll,
@@ -972,15 +975,14 @@ private fun LslScriptEditorDialogContent(
                     performGoToLine = performGoToLine,
                     showHistoryControl = canUseRevisions,
                     onOpenHistory = { openHistoryDialog(null) },
+                    editorFontSizeSp = editorFontSizeSp,
+                    onStatusChange = updateStatus,
                     recoveredDraftTimestampMs = if (canUseRevisions) pendingRecoveredRevision?.timestampMs else null,
                     onRestoreRecoveredDraft = {
                         pendingRecoveredRevision?.let(performRevisionRollback)
                     },
                     onCompareRecoveredDraft = {
-                        val recovered = pendingRecoveredRevision
-                        if (recovered != null) {
-                            openHistoryDialog(recovered.id)
-                        }
+                        pendingRecoveredRevision?.let { openHistoryDialog(it.id) }
                     },
                     onDismissRecoveredDraft = { pendingRecoveredRevision = null },
                 )
@@ -1258,6 +1260,7 @@ private fun LslScriptEditorCodePane(
     preprocResult: LslPreprocessorResult?,
     preprocRunning: Boolean,
     lslTransformation: LslSyntaxTransformation,
+    editorFontSizeSp: Int,
     lineCount: Int,
     vScroll: androidx.compose.foundation.ScrollState,
     hScroll: androidx.compose.foundation.ScrollState,
@@ -1395,14 +1398,19 @@ private fun LslScriptEditorCodePane(
                         result = preprocResult,
                         isRunning = preprocRunning,
                         lslTransformation = lslTransformation,
+                        editorFontSizeSp = editorFontSizeSp,
                     )
                 } else {
                     val lineNumbersText = remember(lineCount) {
                         (1..lineCount).joinToString("\n")
                     }
+                    val clampedFontSizeSp = ScriptEditorTypography.clampFontSizeSp(editorFontSizeSp)
                     val editorCodeStyle = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                        fontSize = clampedFontSizeSp.sp,
+                        lineHeight = ScriptEditorTypography.lineHeightSpFor(clampedFontSizeSp).sp,
                     )
+                    val gutterWidth = ScriptEditorTypography.lineNumberGutterWidthDp(clampedFontSizeSp).dp
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1416,7 +1424,7 @@ private fun LslScriptEditorCodePane(
                                 color = lp.mutedOnSurface,
                             ),
                             modifier = Modifier
-                                .width(44.dp)
+                                .width(gutterWidth)
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                         )
                         ThemedVerticalDivider(

@@ -514,6 +514,7 @@ class Prefs private constructor(
         const val KEY_LSL_PREPROC_SWITCH = "lsl_preproc_switch"
         const val KEY_LSL_PREPROC_LAZY_LISTS = "lsl_preproc_lazy_lists"
         const val KEY_LSL_PREPROC_LOCAL_INCLUDE_URI = "lsl_preproc_local_include_uri"
+        const val KEY_SCRIPT_EDITOR_FONT_SIZE_SP = "script_editor_font_size_sp"
         const val KEY_HUD_SHOW_TOP_ESSENTIALS_BAR = "hud_show_top_essentials_bar"
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"

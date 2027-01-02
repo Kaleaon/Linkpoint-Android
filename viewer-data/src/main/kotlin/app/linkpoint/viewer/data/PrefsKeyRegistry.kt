@@ -376,6 +376,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_SWITCH, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_SCRIPT_EDITOR_FONT_SIZE_SP, SettingsCategory.APPEARANCE_UI, PrefValueType.INT))
 
         // ---- Graphics & Phototools ----
         add(ExactPrefKeySpec(FlickrAccountStore.KEY_DEFAULT_SAFETY_LEVEL, SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -1028,5 +1029,19 @@ fun Prefs.saveLslPreprocessorConfig(config: LslPreprocessorConfig) {
         putBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, clean.switchStatementEnabled)
         putBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, clean.lazyListsEnabled)
         putString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, clean.localIncludeFolderUri.orEmpty())
+    }
+}
+
+fun Prefs.loadScriptEditorFontSizeSp(): Int = app.linkpoint.core.script.ScriptEditorTypography.clampFontSizeSp(
+    sp.getInt(
+        Prefs.KEY_SCRIPT_EDITOR_FONT_SIZE_SP,
+        app.linkpoint.core.script.ScriptEditorTypography.DEFAULT_FONT_SIZE_SP,
+    ),
+)
+
+fun Prefs.saveScriptEditorFontSizeSp(sizeSp: Int) {
+    val clamped = app.linkpoint.core.script.ScriptEditorTypography.clampFontSizeSp(sizeSp)
+    sp.edit {
+        putInt(Prefs.KEY_SCRIPT_EDITOR_FONT_SIZE_SP, clamped)
     }
 }
