@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +68,7 @@ import java.util.UUID
 import app.linkpoint.core.net.Messages as CoreMessages
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImMerchantContextAndTemplatesRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -130,12 +133,14 @@ class ImMerchantContextAndTemplatesRobolectricTest {
 
         composeRule.setContent {
             MaterialTheme {
-                ImMerchantContextBar(
-                    peerId = peerId,
-                    purchases = purchasesState,
-                    isConnected = true,
-                    onRedeliver = { redelivered += it },
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ImMerchantContextBar(
+                        peerId = peerId,
+                        purchases = purchasesState,
+                        isConnected = true,
+                        onRedeliver = { redelivered += it },
+                    )
+                }
             }
         }
 
@@ -170,15 +175,17 @@ class ImMerchantContextAndTemplatesRobolectricTest {
 
         // Expand to show all 6 purchases
         val _ = composeRule.onNodeWithTag("im_merchant_context_show_all")
+            .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_1").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("im_merchant_send_item_1")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
 
         // Collapse bar
-        val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").performClick()
+        val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").performScrollTo().performClick()
         assertTrue(composeRule.onAllNodesWithTag("im_merchant_purchases_list").fetchSemanticsNodes().isEmpty())
     }
 
@@ -449,7 +456,6 @@ class ImMerchantContextAndTemplatesRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w320dp-h533dp")
     fun merchantReplyTemplateManagerStacksActionsBelowFullWidthTextAt320dp() {
         val templates = listOf(

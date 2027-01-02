@@ -767,6 +767,10 @@ SCENE_REZ_REQUIRED_METRICS = (
     "sceneRez90Ms",
     "sceneRez100Ms",
 )
+SCENE_REZ_REQUIRED_WARM_CASE_TOKENS = (
+    "WarmLogin",
+    "WarmReturnTeleport",
+)
 # Derived from tools/ci/perfetto_trace_catalog.json via perfetto_trace_catalog.py.
 # Candidate-only validation until measured emulator/physical runs supply all trace metrics.
 # Never derive committed measurements from CPU timing percentiles. Enable --fail-on-new
@@ -817,6 +821,92 @@ def _flatten_numeric_runs(raw_runs: Any) -> list[float]:
     return values
 
 
+def _finite_number_or_none(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        numeric = float(value)
+        if math.isfinite(numeric):
+            return numeric
+    return None
+
+
+def _detect_numeric_macrobenchmark_cpu_fallback(bench: Any) -> bool | None:
+    """Detect CPU-only fallback from numeric macrobenchmark timing flags.
+
+    Inspects `frameTimingCpuFallback` (`maximum`, `median`, or `runs` > 0.0) and
+    `frameTimingGpuBacked` (`minimum`, `median`, or `runs` < 0.5) across both
+    `metrics` and `sampledMetrics`. Returns:
+      - `True` if any valid numeric flag indicates CPU-only fallback.
+      - `False` if at least one valid numeric flag is present and none indicate fallback.
+      - `None` if neither numeric flag contains valid numeric values.
+    """
+    if not isinstance(bench, dict):
+        return None
+
+    containers = [
+        container
+        for container in (bench.get("metrics"), bench.get("sampledMetrics"))
+        if isinstance(container, dict)
+    ]
+
+    cpu_fallback_signal: bool | None = None
+    gpu_backed_fallback_signal: bool | None = None
+
+    for container in containers:
+        raw_fallback = container.get("frameTimingCpuFallback")
+        if isinstance(raw_fallback, dict):
+            values = _flatten_numeric_runs(raw_fallback.get("runs"))
+            for field in ("maximum", "median"):
+                val = _finite_number_or_none(raw_fallback.get(field))
+                if val is not None:
+                    values.append(val)
+            if values:
+                if any(v > 0.0 for v in values):
+                    cpu_fallback_signal = True
+                elif cpu_fallback_signal is None:
+                    cpu_fallback_signal = False
+
+        raw_gpu_backed = container.get("frameTimingGpuBacked")
+        if isinstance(raw_gpu_backed, dict):
+            values = _flatten_numeric_runs(raw_gpu_backed.get("runs"))
+            for field in ("minimum", "median"):
+                val = _finite_number_or_none(raw_gpu_backed.get(field))
+                if val is not None:
+                    values.append(val)
+            if values:
+                if any(v < 0.5 for v in values):
+                    gpu_backed_fallback_signal = True
+                elif gpu_backed_fallback_signal is None:
+                    gpu_backed_fallback_signal = False
+
+    if cpu_fallback_signal is True or gpu_backed_fallback_signal is True:
+        return True
+    if cpu_fallback_signal is False or gpu_backed_fallback_signal is False:
+        return False
+    return None
+
+
+def is_macrobenchmark_cpu_fallback(bench: Any) -> bool:
+    """Return True when a macrobenchmark entry indicates CPU-only fallback timing.
+
+    Prefers numeric `frameTimingCpuFallback` / `frameTimingGpuBacked` metrics
+    across `metrics` and `sampledMetrics`, and falls back to the legacy check
+    for missing `frameOverrunMs` or a literal `cpu_only_fallback` marker when
+    numeric flags are absent.
+    """
+    if not isinstance(bench, dict):
+        return False
+    numeric_fallback = _detect_numeric_macrobenchmark_cpu_fallback(bench)
+    if numeric_fallback is not None:
+        return numeric_fallback
+    metrics = bench.get("metrics")
+    sampled = bench.get("sampledMetrics")
+    metrics_dict = metrics if isinstance(metrics, dict) else {}
+    sampled_dict = sampled if isinstance(sampled, dict) else {}
+    has_sf = "frameOverrunMs" in metrics_dict or "frameOverrunMs" in sampled_dict
+    raw_str = json.dumps(bench, default=str)
+    return "cpu_only_fallback" in raw_str.lower() or not has_sf
+
+
 def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Parse an AndroidX Macrobenchmark benchmarkData.json payload into normalized records."""
     raw_benchmarks = payload.get("benchmarks")
@@ -856,7 +946,12 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
 
         timing_mode: str | None = None
         metrics_map = entry.get("metrics")
-        timing_source: str | None = None
+        numeric_fallback = _detect_numeric_macrobenchmark_cpu_fallback(entry)
+        timing_source: str | None = (
+            ("cpu_only_fallback" if numeric_fallback else "surfaceflinger_frametimeline")
+            if numeric_fallback is not None
+            else None
+        )
         if isinstance(metrics_map, dict):
             gpu_backed_raw = metrics_map.get("frameTimingGpuBacked")
             if isinstance(gpu_backed_raw, dict):
@@ -872,23 +967,6 @@ def _parse_macrobenchmark_payload(payload: dict[str, Any]) -> list[dict[str, Any
                         if gpu_val >= 0.5
                         else "CPU-only emulator fallback (Choreographer+RenderThread)"
                     )
-            raw_fallback = metrics_map.get("frameTimingCpuFallback")
-            if isinstance(raw_fallback, dict):
-                fallback_runs = _flatten_numeric_runs(raw_fallback.get("runs"))
-                fallback_val = (
-                    float(raw_fallback["maximum"])
-                    if isinstance(raw_fallback.get("maximum"), (int, float))
-                    and not isinstance(raw_fallback.get("maximum"), bool)
-                    else (
-                        float(raw_fallback["median"])
-                        if isinstance(raw_fallback.get("median"), (int, float))
-                        and not isinstance(raw_fallback.get("median"), bool)
-                        else (max(fallback_runs) if fallback_runs else 0.0)
-                    )
-                )
-                timing_source = (
-                    "cpu_only_fallback" if fallback_val > 0.0 else "surfaceflinger_frametimeline"
-                )
             for metric_name in MACROBENCHMARK_TIMING_METRICS:
                 raw_metric = metrics_map.get(metric_name)
                 if raw_metric is None:
@@ -2104,6 +2182,20 @@ def validate_baseline_document(
                     f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of median {entry_median}); "
                     f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
                 )
+            unit_floor = unit_floors.get(unit, 0.0)
+            if (
+                "workloadContract" not in data
+                and (require_max_spread or default_max_spread is not None)
+                and entry_min_delta_abs is None
+                and unit_floor > 0.0
+                and abs(entry_median) < unit_floor
+            ):
+                raise ValueError(
+                    f"Baseline entry {key!r} has median ({entry_median} {unit}) below "
+                    f"minDeltaAbsByUnit[{unit!r}] ({unit_floor} {unit}); "
+                    f"switch to a finer unit (e.g. 'us'), increase per-sample batching, "
+                    f"or set 'allowUncappedNoiseFloor': true."
+                )
 
         entry_p95_soft = default_p95_soft
         if "p95SoftThresholdPct" in entry:
@@ -2245,6 +2337,16 @@ def validate_baseline_document(
             raise ValueError(
                 f"Baseline file {source!r} contains no SceneRezBenchmark cases to satisfy "
                 "--require-scene-rez-baselines"
+            )
+        missing_warm_tokens = [
+            token
+            for token in SCENE_REZ_REQUIRED_WARM_CASE_TOKENS
+            if not any(token in case_name for _, case_name in scene_rez_cases)
+        ]
+        if missing_warm_tokens:
+            raise ValueError(
+                f"Baseline file {source!r} is missing required warm SceneRezBenchmark case(s) "
+                f"matching {', '.join(missing_warm_tokens)} to satisfy --require-scene-rez-baselines"
             )
         missing_scene_rez_keys: list[str] = []
         for suite_name, case_name in sorted(scene_rez_cases):
@@ -4274,9 +4376,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--require-scene-rez-baselines",
         action="store_true",
         help=(
-            "When used with --validate-baseline, require at least one SceneRezBenchmark case in "
-            "a macrobenchmark baseline and require every SceneRezBenchmark case to define "
-            "timeToFirst3DFrameMs, sceneRez90Ms, and sceneRez100Ms."
+            "When used with --validate-baseline, require SceneRezBenchmark cases (including "
+            "warm WarmLogin and WarmReturnTeleport cases) in a macrobenchmark baseline and "
+            "require every SceneRezBenchmark case to define timeToFirst3DFrameMs, sceneRez90Ms, "
+            "and sceneRez100Ms."
         ),
     )
     ap.add_argument(

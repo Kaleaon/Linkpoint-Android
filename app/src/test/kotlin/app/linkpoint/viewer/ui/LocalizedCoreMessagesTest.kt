@@ -86,6 +86,8 @@ import java.net.UnknownHostException
 import java.time.ZoneOffset
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class LocalizedCoreMessagesTest {
@@ -273,6 +275,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaPayRestricted)
             add(SessionNoticeReason.RlvaBuyRestricted)
             add(SessionNoticeReason.RlvaInteractRestricted)
+            add(SessionNoticeReason.RlvaLocationRestricted)
             add(SessionNoticeReason.TeleportTimedOut)
             add(SessionNoticeReason.TeleportFailed(null))
             add(SessionNoticeReason.TeleportFailed("Destination full"))
@@ -561,12 +564,12 @@ class LocalizedCoreMessagesTest {
 
         val offlineDns = UnknownHostException("sim1234.agni.lindenlab.com")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_offline), offlineDns)
+        assertEquals(context.getString(FeatureInventoryR.string.core_error_offline), offlineDns)
         assertFalse(offlineDns.contains("agni.lindenlab.com"))
 
         val offlineConnect = ConnectException("Failed to connect to /10.0.0.1:443")
             .toUserFacingError(context)
-        assertEquals(context.getString(R.string.core_error_offline), offlineConnect)
+        assertEquals(context.getString(FeatureInventoryR.string.core_error_offline), offlineConnect)
 
         val httpFailure = IOException("HTTP 503 Service Unavailable for 11111111-2222-3333-4444-555555555555")
             .toUserFacingError(context)
@@ -772,7 +775,7 @@ class LocalizedCoreMessagesTest {
         )
         val deHttpUnreachable = httpUnreachable.toLocalizedMessage(deContext)
         assertTrue(deHttpUnreachable.contains("proxy.example.net:8080"))
-        assertTrue(deHttpUnreachable.contains(deContext.getString(R.string.core_error_offline)))
+        assertTrue(deHttpUnreachable.contains(deContext.getString(FeatureInventoryR.string.core_error_offline)))
         assertFalse(deHttpUnreachable.contains("ConnectException"))
         assertFalse(deHttpUnreachable.contains("10.0.0.99"))
 
@@ -1129,7 +1132,7 @@ class LocalizedCoreMessagesTest {
         assertFalse(timeoutDe.contains("raw socket timeout text"))
 
         val offlineDe = UnknownHostException("raw dns failure").formatDirectDeliveryError(deContext)
-        assertEquals(deContext.getString(R.string.core_error_offline), offlineDe)
+        assertEquals(deContext.getString(FeatureInventoryR.string.core_error_offline), offlineDe)
         assertFalse(offlineDe.contains("raw dns failure"))
 
         val genericDe = IllegalStateException("internal raw english stack text").formatDirectDeliveryError(deContext)
@@ -1213,8 +1216,8 @@ class LocalizedCoreMessagesTest {
             delta to InventoryActionLogic.formatRelativeAge((nowSec - delta).toInt(), nowSec, context, Locale.ENGLISH)!!
         }
         val enFolderAndItemMeta = listOf(
-            R.string.inventory_item_subtitle_worn_layer to context.getString(R.string.inventory_item_subtitle_worn_layer, "Shirt"),
-            R.string.inventory_item_subtitle_attached to context.getString(R.string.inventory_item_subtitle_attached, "Object"),
+            FeatureInventoryR.string.inventory_item_subtitle_worn_layer to context.getString(FeatureInventoryR.string.inventory_item_subtitle_worn_layer, "Shirt"),
+            FeatureInventoryR.string.inventory_item_subtitle_attached to context.getString(FeatureInventoryR.string.inventory_item_subtitle_attached, "Object"),
             R.string.inventory_folder_meta_library_readonly to context.getString(R.string.inventory_folder_meta_library_readonly, "Library"),
             R.string.inventory_folder_meta_system to context.getString(R.string.inventory_folder_meta_system, "My Inventory"),
             R.string.inventory_folder_meta_folder to context.getString(R.string.inventory_folder_meta_folder, "My Inventory"),
@@ -1257,8 +1260,8 @@ class LocalizedCoreMessagesTest {
             // Verify new worn/attached/folder metadata resources
             for ((resId, enValue) in enFolderAndItemMeta) {
                 val arg = when (resId) {
-                    R.string.inventory_item_subtitle_worn_layer -> "Shirt"
-                    R.string.inventory_item_subtitle_attached -> "Object"
+                    FeatureInventoryR.string.inventory_item_subtitle_worn_layer -> "Shirt"
+                    FeatureInventoryR.string.inventory_item_subtitle_attached -> "Object"
                     R.string.inventory_folder_meta_library_readonly -> "Library"
                     else -> "My Inventory"
                 }
@@ -1463,7 +1466,7 @@ class LocalizedCoreMessagesTest {
         assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
         assertFalse(genericMaterialFallback.contains("pcode=99"))
 
-        // 2. Every PathfindingError subtype (12)
+        // 2. Every PathfindingError subtype (14)
         val pathfindingErrors = listOf(
             PathfindingError.UnavailableInRegion,
             PathfindingError.PermissionDeniedNavMesh,
@@ -1477,6 +1480,8 @@ class LocalizedCoreMessagesTest {
             PathfindingError.RebakeFailed,
             PathfindingError.LinksetUpdateFailed,
             PathfindingError.TerrainWalkabilityUpdateFailed,
+            PathfindingError.RlvaEditRestricted,
+            PathfindingError.RlvaInteractRestricted,
         )
         val enPathfinding = pathfindingErrors.associateWith { it.formatLocalized(enContext) }
         for ((err, rendered) in enPathfinding) {
@@ -1484,6 +1489,14 @@ class LocalizedCoreMessagesTest {
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
         }
+        assertEquals(
+            enContext.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaEditRestricted),
+        )
+        assertEquals(
+            enContext.getString(R.string.core_notice_rlva_interact_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaInteractRestricted),
+        )
         assertTrue(
             enPathfinding.getValue(PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"))
                 .contains("NavMeshGenerationStatus"),

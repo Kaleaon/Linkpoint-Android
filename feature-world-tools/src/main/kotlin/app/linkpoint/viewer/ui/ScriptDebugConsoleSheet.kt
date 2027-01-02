@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -219,11 +219,9 @@ fun ScriptDebugConsoleSheet(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
-
     var localCollapsed by remember { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
     val toggleCollapsed = onToggleCollapsedOverride ?: { localCollapsed = !localCollapsed }
-
     var selectedKindFilter by remember { mutableStateOf(ScriptDebugKindFilter.ALL) }
     var activeChannel by remember { mutableIntStateOf(initialChannel) }
     var activeChatType by remember { mutableIntStateOf(ChatType.NORMAL) }
@@ -921,6 +919,7 @@ fun ScriptDebugConsoleSheet(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .semantics { contentDescription = saveMacroCd }
                             .testTag("script_debug_macro_save_button"),
+                        playInteractionSound = false,
                     ) {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.world_script_debug_macro_save),
@@ -953,6 +952,7 @@ fun ScriptDebugConsoleSheet(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics { contentDescription = channelPillCd }
                         .testTag("script_debug_channel_pill"),
+                    playInteractionSound = false,
                 ) {
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.world_script_debug_channel_pill, activeChannel),
@@ -1410,7 +1410,7 @@ fun ProjectedScriptErrorOverlay(
     val halfTouchPx = touchSizePx * 0.5f
     val edgeInsetPx = with(density) { 8.dp.toPx() }
 
-    Box(
+    PhysicalCanvasOverlayBox(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { containerSizeState.value = it }
@@ -1427,7 +1427,7 @@ fun ProjectedScriptErrorOverlay(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .offset {
+                        .absoluteOffset {
                             val containerSize = containerSizeState.value
                             val maxWidthPx = containerSize.width.toFloat()
                             val maxHeightPx = containerSize.height.toFloat()

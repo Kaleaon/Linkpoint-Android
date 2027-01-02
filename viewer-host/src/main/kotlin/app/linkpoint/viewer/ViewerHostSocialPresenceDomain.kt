@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.core.tools.FriendPresenceProfile
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.audio.CommuteBriefingController
@@ -97,6 +98,9 @@ interface ViewerHostSocialPresenceDomain {
     val antiSpamNewlineCap: MutableStateFlow<Int>
     val antiSpamIncludeOwnObjects: MutableStateFlow<Boolean>
     val friendPresenceLocalChat: MutableStateFlow<Boolean>
+    val friendPresenceHistoryEnabled: MutableStateFlow<Boolean>
+    val friendAvailabilityStore: FriendAvailabilityStore
+    val friendAvailabilityRevision: StateFlow<Long>
     val chatAutoCloseOoc: MutableStateFlow<Boolean>
     val compactGroupsSlot: MutableStateFlow<String>
     val groupTarget: MutableStateFlow<Pair<UUID, String>?>
@@ -252,6 +256,14 @@ interface ViewerHostSocialPresenceDomain {
         onComplete: ((OfflineOutboxSyncReport) -> Unit)? = null,
     )
     fun dismissTryOnNotice()
+    fun setFriendPresenceHistoryEnabled(on: Boolean)
+    fun clearFriendPresenceHistory()
+    fun loadFriendAvailabilityForGrid(gridScope: String = ""): Map<UUID, FriendPresenceProfile>
+    fun recordFriendPresenceOnline(
+        gridScope: String,
+        friendIds: Collection<UUID>,
+        timestampMs: Long = System.currentTimeMillis(),
+    )
 }
 
 internal class ViewerHostSocialPresenceDomainImpl(
@@ -452,7 +464,10 @@ internal class ViewerHostSocialPresenceDomainImpl(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
 
-    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(app).also {
+    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(
+        context = app,
+        maxTotalBytes = prefs.deviceTierDefaults.groupTitleRegionRulesMaxBytes,
+    ).also {
         runtime.groupTitleRegionRuleStoreRef = it
     }
 
@@ -566,6 +581,13 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override val antiSpamIncludeOwnObjects = MutableStateFlow(prefs.antiSpamIncludeOwnObjects)
 
     override val friendPresenceLocalChat = MutableStateFlow(prefs.friendPresenceLocalChat)
+
+    override val friendPresenceHistoryEnabled = MutableStateFlow(prefs.friendPresenceHistoryEnabled)
+
+    override val friendAvailabilityStore = FriendAvailabilityStore(app)
+
+    private val _friendAvailabilityRevision = MutableStateFlow(0L)
+    override val friendAvailabilityRevision: StateFlow<Long> = _friendAvailabilityRevision.asStateFlow()
 
     /** Firestorm-compatible OOC delimiter auto-closing (`((` -> `))`, `[[` -> `]]`) toggle (default on). */
     override val chatAutoCloseOoc = MutableStateFlow(prefs.chatAutoCloseOoc)
@@ -1071,6 +1093,42 @@ internal class ViewerHostSocialPresenceDomainImpl(
             prefs.friendPresenceLocalChat = on
             friendPresenceLocalChat.value = on
         }
+    }
+
+    override fun setFriendPresenceHistoryEnabled(on: Boolean) {
+        with(host) {
+            prefs.friendPresenceHistoryEnabled = on
+            friendPresenceHistoryEnabled.value = on
+            if (!on) {
+                friendAvailabilityStore.clearAll()
+                _friendAvailabilityRevision.update { it + 1L }
+            }
+        }
+    }
+
+    override fun clearFriendPresenceHistory() {
+        friendAvailabilityStore.clearAll()
+        _friendAvailabilityRevision.update { it + 1L }
+    }
+
+    override fun loadFriendAvailabilityForGrid(gridScope: String): Map<UUID, FriendPresenceProfile> {
+        if (!friendPresenceHistoryEnabled.value) return emptyMap()
+        val effectiveScope = gridScope.trim().ifEmpty { host.activeGridCacheKey.value }
+        return friendAvailabilityStore.loadForGrid(effectiveScope)
+    }
+
+    override fun recordFriendPresenceOnline(
+        gridScope: String,
+        friendIds: Collection<UUID>,
+        timestampMs: Long,
+    ) {
+        if (!friendPresenceHistoryEnabled.value || friendIds.isEmpty()) return
+        val _ = friendAvailabilityStore.recordOnlineTransitions(
+            gridScope = gridScope,
+            friendIds = friendIds,
+            timestampMs = timestampMs,
+        )
+        _friendAvailabilityRevision.update { it + 1L }
     }
 
     override fun setPlayTypingAnimation(on: Boolean) {

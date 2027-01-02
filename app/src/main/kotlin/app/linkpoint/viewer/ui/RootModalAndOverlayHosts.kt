@@ -38,9 +38,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun RootNotificationDrawerHost(
@@ -242,7 +245,7 @@ internal fun RootModalDialogs(
                 ThemedButton(
                     onClick = { pendingMove.respond(false) },
                     variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.action_cancel)) }
+                ) { Text(stringResource(UiComponentsR.string.action_cancel)) }
             },
             confirmButton = {
                 ThemedButton(
@@ -342,7 +345,7 @@ internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_chat_command_cancel"),
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(FeatureSocialR.string.shell_login_cancel))
             }
         },
         confirmButton = {
@@ -370,7 +373,13 @@ internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
                 text = cmd.message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentCs.onSurface,
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
             )
         }
     }
@@ -435,7 +444,7 @@ internal fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
                     .testTag("cross_grid_reminder_teleport_cancel"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Text(stringResource(R.string.shell_login_cancel))
+                Text(stringResource(FeatureSocialR.string.shell_login_cancel))
             }
         },
         confirmButton = {

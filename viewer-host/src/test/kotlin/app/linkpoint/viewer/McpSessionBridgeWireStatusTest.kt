@@ -9,6 +9,8 @@ import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.liveIoTestScope
@@ -24,6 +26,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
@@ -816,5 +819,285 @@ class McpSessionBridgeWireStatusTest {
         } finally {
             host.unregisterActiveRenderEngine(liveEngine)
         }
+    }
+
+    @Test(timeout = 30_000L)
+    fun `render-stats redacts world stats in live and fallback paths under RLVa shownearby=n`() {
+        val (host, bridge) = newBridgeWithHost()
+        val rawStats = WorldStats(
+            engineLabel = "GLES 3.0",
+            fps = 58,
+            targetFps = 60,
+            frameTimeMs = 17.1f,
+            objectsInRegion = 120,
+            drawn = 45,
+            culled = 12,
+            avatars = 4,
+            jellyDolls = 2,
+            attachments = 16,
+            vramUsedMb = 144,
+            pboStagingBytes = 65_536L,
+            pboUploadCount = 19L,
+            pboCpuFallbackCount = 1L,
+        )
+        host.latestWorldStats.value = rawStats
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=n")
+
+        // 1. Cached fallback path (no active render engine)
+        val fallbackResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(fallbackResult.isError)
+        val fallbackJson = Json.parseToJsonElement(fallbackResult.text).jsonObject
+        val fallbackCounts = fallbackJson["counts"]?.jsonObject
+            ?: error("Expected counts object in fallback render-stats JSON")
+        assertEquals(100, fallbackJson["objectsInRegion"]?.jsonPrimitive?.int)
+        assertEquals(25, fallbackJson["drawn"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackJson["culled"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackJson["avatars"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackJson["jellyDolls"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackJson["attachments"]?.jsonPrimitive?.int)
+        assertEquals(100, fallbackCounts["regionObjects"]?.jsonPrimitive?.int)
+        assertEquals(25, fallbackCounts["drawn"]?.jsonPrimitive?.int)
+        assertEquals(25, fallbackCounts["inSightTotal"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackCounts["avatars"]?.jsonPrimitive?.int)
+        assertEquals(0, fallbackCounts["attachments"]?.jsonPrimitive?.int)
+        // Non-presence telemetry stays intact
+        assertEquals(58, fallbackJson["fps"]?.jsonPrimitive?.int)
+        assertEquals(144, fallbackJson["vramUsedMb"]?.jsonPrimitive?.int)
+        assertEquals(65_536L, fallbackJson["pboStagingBytes"]?.jsonPrimitive?.long)
+        assertEquals(19L, fallbackJson["pboUploadCount"]?.jsonPrimitive?.long)
+        assertEquals(1L, fallbackJson["pboCpuFallbackCount"]?.jsonPrimitive?.long)
+        // Raw host.latestWorldStats stays untouched
+        assertEquals(rawStats, host.latestWorldStats.value)
+
+        // 2. Live renderer snapshot path
+        fun diagObj(
+            localId: Long,
+            category: SceneObjectCategory,
+            renderState: String = "DRAWN",
+        ): SceneObjectDiagnostics = SceneObjectDiagnostics(
+            localId = localId,
+            fullId = UUID(0L, localId).toString(),
+            displayName = "Obj#$localId",
+            rawSimName = "Obj#$localId",
+            hoverText = null,
+            category = category,
+            renderState = renderState,
+            ownerAvatarId = null,
+            ownerName = null,
+            attachmentPointName = null,
+            worldPos = Vec3(100f, 100f, 25f),
+            worldRot = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            boundingRadius = 1f,
+            distanceMeters = 5f,
+            screenFillPercent = 10f,
+            inFrustum = true,
+            cameraInsideBounds = false,
+            geometryKind = "Prim",
+            assetId = null,
+            lod = null,
+            skinningMode = "Static",
+            meshAnomalySummary = null,
+            labels = emptyList(),
+            suspectScore = 0,
+            faces = emptyList(),
+        )
+
+        val liveEngine = object : FakeWorldRenderEngine() {
+            override fun captureSceneDiagnostics(
+                includeMeshIntegrityCheck: Boolean,
+                includeAllRegionObjects: Boolean,
+            ): SceneDiagnosticsSnapshot = SceneDiagnosticsSnapshot(
+                regionName = "LiveRlvaRegion",
+                cameraEye = Vec3(100f, 100f, 25f),
+                cameraLookAt = Vec3(105f, 100f, 25f),
+                cameraMode = "ORBIT",
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = 20f,
+                drawnCount = 4,
+                inSightTotalCount = 5,
+                regionObjectCount = 5,
+                avatarsCount = 2,
+                attachmentsCount = 2,
+                particlesCount = 0,
+                lightsCount = 0,
+                skyEnabled = true,
+                cloudsActive = false,
+                starsActive = false,
+                terrainActive = true,
+                waterActive = true,
+                filter = RenderDebugFilter(),
+                materialStatuses = emptyList(),
+                objects = listOf(
+                    diagObj(1L, SceneObjectCategory.SELF_AVATAR, "DRAWN"),
+                    diagObj(2L, SceneObjectCategory.SELF_ATTACHMENT, "DRAWN"),
+                    diagObj(3L, SceneObjectCategory.OTHER_AVATAR, "DRAWN"),
+                    diagObj(4L, SceneObjectCategory.OTHER_ATTACHMENT, "DRAWN"),
+                    diagObj(5L, SceneObjectCategory.WORLD_MESH, "FRUSTUM_CULLED"),
+                ),
+            )
+        }
+        host.registerActiveRenderEngine(liveEngine)
+        try {
+            val liveResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse(liveResult.isError)
+            val liveJson = Json.parseToJsonElement(liveResult.text).jsonObject
+            val liveCounts = liveJson["counts"]?.jsonObject
+                ?: error("Expected counts object in live render-stats JSON")
+            assertEquals(3, liveJson["objectsInRegion"]?.jsonPrimitive?.int)
+            assertEquals(2, liveJson["drawn"]?.jsonPrimitive?.int)
+            assertEquals(0, liveJson["culled"]?.jsonPrimitive?.int)
+            assertEquals(1, liveJson["avatars"]?.jsonPrimitive?.int)
+            assertEquals(0, liveJson["jellyDolls"]?.jsonPrimitive?.int)
+            assertEquals(1, liveJson["attachments"]?.jsonPrimitive?.int)
+            assertEquals(3, liveCounts["regionObjects"]?.jsonPrimitive?.int)
+            assertEquals(2, liveCounts["drawn"]?.jsonPrimitive?.int)
+            assertEquals(1, liveCounts["avatars"]?.jsonPrimitive?.int)
+            assertEquals(1, liveCounts["attachments"]?.jsonPrimitive?.int)
+            assertEquals(58, liveJson["fps"]?.jsonPrimitive?.int)
+            assertEquals(144, liveJson["vramUsedMb"]?.jsonPrimitive?.int)
+            assertEquals(rawStats, host.latestWorldStats.value)
+
+            // 3. Lifting @shownearby=y restores exact raw WorldStats counters
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=y")
+            val openLiveResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+            assertFalse(openLiveResult.isError)
+            val openLiveJson = Json.parseToJsonElement(openLiveResult.text).jsonObject
+            assertEquals(120, openLiveJson["objectsInRegion"]?.jsonPrimitive?.int)
+            assertEquals(45, openLiveJson["drawn"]?.jsonPrimitive?.int)
+            assertEquals(12, openLiveJson["culled"]?.jsonPrimitive?.int)
+            assertEquals(4, openLiveJson["avatars"]?.jsonPrimitive?.int)
+            assertEquals(2, openLiveJson["jellyDolls"]?.jsonPrimitive?.int)
+            assertEquals(16, openLiveJson["attachments"]?.jsonPrimitive?.int)
+        } finally {
+            host.unregisterActiveRenderEngine(liveEngine)
+        }
+
+        val openFallbackResult = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse(openFallbackResult.isError)
+        val openFallbackJson = Json.parseToJsonElement(openFallbackResult.text).jsonObject
+        val openFallbackCounts = openFallbackJson["counts"]?.jsonObject
+            ?: error("Expected counts object in unrestricted fallback render-stats JSON")
+        assertEquals(120, openFallbackJson["objectsInRegion"]?.jsonPrimitive?.int)
+        assertEquals(45, openFallbackJson["drawn"]?.jsonPrimitive?.int)
+        assertEquals(12, openFallbackJson["culled"]?.jsonPrimitive?.int)
+        assertEquals(4, openFallbackJson["avatars"]?.jsonPrimitive?.int)
+        assertEquals(2, openFallbackJson["jellyDolls"]?.jsonPrimitive?.int)
+        assertEquals(16, openFallbackJson["attachments"]?.jsonPrimitive?.int)
+        assertEquals(120, openFallbackCounts["regionObjects"]?.jsonPrimitive?.int)
+        assertEquals(45, openFallbackCounts["drawn"]?.jsonPrimitive?.int)
+        assertEquals(4, openFallbackCounts["avatars"]?.jsonPrimitive?.int)
+        assertEquals(16, openFallbackCounts["attachments"]?.jsonPrimitive?.int)
+    }
+
+    @Test(timeout = 30_000L)
+    fun `app state resource, get_app_state tool, and diagnostics bundle redact world stats under RLVa shownearby=n`() {
+        val (host, bridge) = newBridgeWithHost()
+        val rawStats = WorldStats(
+            fps = 55,
+            objectsInRegion = 80,
+            drawn = 35,
+            avatars = 3,
+            attachments = 7,
+            vramUsedMb = 128,
+        )
+        host.latestWorldStats.value = rawStats
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=n")
+
+        val appStateTool = runBlocking { bridge.executeTool("get_app_state", buildJsonObject {}) }
+        assertFalse(appStateTool.isError)
+        val appStateJson = Json.parseToJsonElement(appStateTool.text).jsonObject
+        assertEquals(25, appStateJson["drawnObjects"]?.jsonPrimitive?.int)
+        assertEquals(70, appStateJson["objectsInRegion"]?.jsonPrimitive?.int)
+        assertEquals(55, appStateJson["liveFps"]?.jsonPrimitive?.int)
+        assertEquals(128, appStateJson["vramUsedMb"]?.jsonPrimitive?.int)
+
+        val stateResource = runBlocking { bridge.readResource("linkpoint://app/state") }
+        assertFalse(stateResource.isError)
+        val stateResourceJson = Json.parseToJsonElement(stateResource.text).jsonObject
+        assertEquals(25, stateResourceJson["drawnObjects"]?.jsonPrimitive?.int)
+        assertEquals(70, stateResourceJson["objectsInRegion"]?.jsonPrimitive?.int)
+
+        val bundleResult = runBlocking {
+            bridge.executeTool(
+                "get_diagnostics_bundle",
+                buildJsonObject {
+                    put("includeUiCapture", false)
+                    put("includeViewport", false)
+                    put("includeTree", false)
+                },
+            )
+        }
+        assertFalse(bundleResult.isError)
+        val bundleAppState = Json.parseToJsonElement(bundleResult.text).jsonObject["appState"]?.jsonObject
+            ?: error("Expected appState object in diagnostics bundle JSON")
+        assertEquals(25, bundleAppState["drawnObjects"]?.jsonPrimitive?.int)
+        assertEquals(70, bundleAppState["objectsInRegion"]?.jsonPrimitive?.int)
+        assertEquals(rawStats, host.latestWorldStats.value)
+
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=y")
+        val unrestrictedState = runBlocking { bridge.executeTool("get_app_state", buildJsonObject {}) }
+        assertFalse(unrestrictedState.isError)
+        val unrestrictedJson = Json.parseToJsonElement(unrestrictedState.text).jsonObject
+        assertEquals(35, unrestrictedJson["drawnObjects"]?.jsonPrimitive?.int)
+        assertEquals(80, unrestrictedJson["objectsInRegion"]?.jsonPrimitive?.int)
+    }
+
+    @Test(timeout = 30_000L)
+    @Suppress("UNCHECKED_CAST")
+    fun `McpAppTestRunner live_world_render_stats redacts counts under RLVa shownearby=n`() = runBlocking {
+        val (host, _) = newBridgeWithHost()
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        (stateField.get(host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+        val rawStats = WorldStats(
+            engineLabel = "Filament",
+            fps = 59,
+            objectsInRegion = 95,
+            drawn = 40,
+            culled = 8,
+            avatars = 5,
+            jellyDolls = 2,
+            attachments = 10,
+            vramUsedMb = 110,
+        )
+        host.latestWorldStats.value = rawStats
+        host.setRlvaEnabled(true)
+        val collarId = UUID.randomUUID()
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=n")
+
+        val restrictedReport = McpAppTestRunner.run(
+            host = host,
+            suite = "renderer",
+            includeNetworkProbe = false,
+            restoreOriginalRoute = false,
+        )
+        val restrictedCase = restrictedReport.results.first { it.name == "live_world_render_stats" }
+        assertEquals(McpTestStatus.PASS, restrictedCase.status)
+        assertTrue("Expected redacted drawn/region counts in details: ${restrictedCase.details}", restrictedCase.details.contains("drawn=25/80"))
+        assertTrue("Expected redacted avatars=0 in details: ${restrictedCase.details}", restrictedCase.details.contains("avatars=0"))
+        assertTrue("Expected FPS preserved in details: ${restrictedCase.details}", restrictedCase.details.contains("FPS=59"))
+        assertTrue("Expected VRAM preserved in details: ${restrictedCase.details}", restrictedCase.details.contains("VRAM=110MB"))
+        assertFalse("Must not leak raw drawn/region counts: ${restrictedCase.details}", restrictedCase.details.contains("40/95"))
+        assertFalse("Must not leak raw avatar count: ${restrictedCase.details}", restrictedCase.details.contains("avatars=5"))
+        assertEquals(rawStats, host.latestWorldStats.value)
+
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@shownearby=y")
+        val openReport = McpAppTestRunner.run(
+            host = host,
+            suite = "renderer",
+            includeNetworkProbe = false,
+            restoreOriginalRoute = false,
+        )
+        val openCase = openReport.results.first { it.name == "live_world_render_stats" }
+        assertEquals(McpTestStatus.PASS, openCase.status)
+        assertTrue("Expected raw drawn/region counts when unrestricted: ${openCase.details}", openCase.details.contains("drawn=40/95"))
+        assertTrue("Expected raw avatars=5 when unrestricted: ${openCase.details}", openCase.details.contains("avatars=5"))
     }
 }

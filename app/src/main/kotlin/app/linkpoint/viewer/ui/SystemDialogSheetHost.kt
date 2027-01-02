@@ -73,8 +73,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.components.themedDashedBorder
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact, non-blocking floating chip overlay for Auto-Pilot status so active walking/following
@@ -88,6 +91,7 @@ fun AutoPilotFloatingChip(
 ) {
     if (autoPilot is AutoPilotState.Idle) return
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
@@ -112,10 +116,10 @@ fun AutoPilotFloatingChip(
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = LocalLinkpointLook.current.chipShape,
+        shape = look.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = resolveViewportOverlayAccentBorder(look, cs.primary),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -179,7 +183,7 @@ fun SystemDialogSheetHost(
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(isConnected) {
         if (isConnected) reconnectingNotice = null
@@ -197,6 +201,10 @@ fun SystemDialogSheetHost(
     val favoriteLandmarks by session.favoriteLandmarks.collectAsStateWithLifecycle()
     val allLandmarks by session.allLandmarks.collectAsStateWithLifecycle()
     val inventory by session.inventory.collectAsStateWithLifecycle()
+    val ignoredSimulatorAlerts by host.ignoredSimulatorAlerts.collectAsStateWithLifecycle()
+    val suppressedAlertKeys = remember(ignoredSimulatorAlerts) {
+        ignoredSimulatorAlerts.mapTo(HashSet()) { it.alertKey }
+    }
 
     val queue = remember(
         scriptPermissions,
@@ -207,6 +215,7 @@ fun SystemDialogSheetHost(
         dialogs,
         doNotDisturb,
         isZen,
+        suppressedAlertKeys,
     ) {
         SystemDialogQueueBuilder.buildQueue(
             scriptPermissions = scriptPermissions,
@@ -217,6 +226,7 @@ fun SystemDialogSheetHost(
             doNotDisturb = doNotDisturb,
             isZen = isZen,
             experiencePermissions = experiencePermissions,
+            suppressedAlertKeys = suppressedAlertKeys,
         )
     }
 
@@ -409,6 +419,13 @@ fun SystemDialogSheetHost(
                 record = active.record,
                 queueSize = queueSize,
                 onDismiss = { session.dismissNotification(active.record.id) },
+                onDismissAndIgnore = { displayLabel ->
+                    val _ = host.ignoreSimulatorAlert(
+                        record = active.record,
+                        displayLabel = displayLabel,
+                    )
+                    session.dismissNotification(active.record.id)
+                },
                 modifier = modifier,
             )
         }
@@ -554,8 +571,8 @@ internal fun SystemDialogSheetContainer(
         dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
     }
     val dragHandleCd = stringResource(R.string.system_dialog_close)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

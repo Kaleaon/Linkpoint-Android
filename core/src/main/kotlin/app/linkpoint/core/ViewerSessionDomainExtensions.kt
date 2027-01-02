@@ -346,7 +346,10 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
     category: Int,
     snapshotId: UUID,
     seeAvatars: Boolean,
+    anyAvSounds: Boolean,
+    groupAvSounds: Boolean,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canManageParcel(cur)) return false
     requireConnected()
@@ -422,6 +425,8 @@ internal fun ViewerSession.updateParcelPropertiesInternal(
             "obscure_media" to obscureMedia,
             "obscure_music" to obscureMusic,
             "see_avs" to seeAvatars,
+            "any_av_sounds" to anyAvSounds,
+            "group_av_sounds" to groupAvSounds,
         )
         val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
         val _ = scope.launch(Dispatchers.IO) {
@@ -895,7 +900,7 @@ internal fun ViewerSession.hasItemFetchCapability(): Boolean = !_capabilities.va
 
 internal suspend fun ViewerSession.syncStackableLayerOrders(
     stackableOrderBySlot: Map<WearableType, List<UUID>>,
-): Boolean = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
+): CofMutationOutcome = cofCoordinator.syncWearableLayerOrders(stackableOrderBySlot)
 
 internal fun ViewerSession.currentAppearanceDirtyState(): AppearanceDirtyState = synchronized(appearanceDirtyLock) {
     appearanceDirtyState

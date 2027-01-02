@@ -33,14 +33,13 @@ object ThemedAccordionHeaderGuardrailScanner {
      * appear here, and any file migrated in the future must be removed from this set.
      */
     val EXEMPT_NON_ACCORDION_FILES: Set<String> = setOf(
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/ImMerchantContextBar.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt",
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileCards.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundUiSoundsTab.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt",
         "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt",
         "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyleCards.kt",
         "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ProfileCards.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldLagMeterOverlay.kt",
         "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt",
         "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt",

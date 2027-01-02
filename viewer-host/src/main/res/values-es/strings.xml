@@ -19,6 +19,7 @@
     <string name="enum_build_studio_tab_features">Funciones</string>
     <string name="enum_build_studio_tab_particles">Partículas</string>
     <string name="enum_build_studio_tab_shape">Forma</string>
+    <string name="enum_build_studio_tab_sit_target">Punto de asiento</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Cámara SL y Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Stick izq.: mover y girar; D-Pad: orbitar cámara; LT/RT: zoom; LB: sentar/levantar; RB: vista de ratón; R3: restablecer cámara</string>
     <string name="enum_gamepad_preset_sl_standard">Estándar SL</string>
@@ -387,6 +388,7 @@
     <string name="shell_subview_build_particles_short">PART</string>
     <string name="shell_subview_build_perms_short">PERM</string>
     <string name="shell_subview_build_shape_short">FORM</string>
+    <string name="shell_subview_build_sit_target_short">ASIE</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_chat_local_short">LOCAL</string>
     <string name="shell_subview_contacts_blocked_short">BLQ</string>
@@ -418,6 +420,8 @@
     <string name="shell_subview_search_events_short">EVEN</string>
     <string name="shell_subview_search_people_short">GENTE</string>
     <string name="shell_subview_search_places_short">LUG</string>
+    <string name="shell_subview_search_web">En línea</string>
+    <string name="shell_subview_search_web_short">RED</string>
     <string name="shell_subview_settings_prefs">Pref.</string>
     <string name="shell_subview_transactions_payments">Pagos</string>
     <string name="shell_subview_transactions_receipts">Recibos</string>

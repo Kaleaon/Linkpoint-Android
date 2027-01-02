@@ -321,19 +321,22 @@ class OpenSimLiveTest {
         assumeTrue("OPENSIM_BIG not set", System.getenv("OPENSIM_BIG") != null)
         val recorder = LiveLatencyRecorder(suite = "OpenSimLiveTest", testName = "realWorldContentSummary")
         fun lim(n: String, d: Int) = System.getenv(n)?.toIntOrNull() ?: d
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val rawHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = CapabilityTimingHttp(rawHttp)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val geoFail = ArrayList<String>()
         try {
             val _ = recorder.measure("login", recorder.budgets.loginMs) {
-                val result = loginPatiently(http, url!!)
+                val result = loginPatiently(rawHttp, url!!)
+                http.seedUrl.set(result.seedCapability)
                 s.connect(result)
                 result
             }
             val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") { it.takeIf { map -> "GetTexture" in map } }
             }
+            http.updateCapabilities(caps)
             // Wait for the object stream to settle.
             var last = -1
             var stable = 0
@@ -410,8 +413,18 @@ class OpenSimLiveTest {
             val texFetchNs = (texDoneAtNs ?: finishedAtNs) - a0Ns
             val meshFetchNs = (meshDoneAtNs ?: finishedAtNs) - a0Ns
             val sculptFetchNs = (sculptDoneAtNs ?: finishedAtNs) - a0Ns
-            recorder.recordOperationNanos("get_texture", texFetchNs, maxOf(recorder.budgets.getTextureMs, recorder.budgets.bigAssetFetchMs))
-            recorder.recordOperationNanos("get_mesh2", meshFetchNs, maxOf(recorder.budgets.getMesh2Ms, recorder.budgets.bigAssetFetchMs))
+            recorder.recordCapabilityLatencyNanos(
+                capability = "GetTexture",
+                elapsedNanos = texFetchNs,
+                samplesMs = http.getTextureSamplesMs.toList(),
+                budgetMs = maxOf(recorder.budgets.getTextureMs, recorder.budgets.bigAssetFetchMs),
+            )
+            recorder.recordCapabilityLatencyNanos(
+                capability = "GetMesh2",
+                elapsedNanos = meshFetchNs,
+                samplesMs = http.getMesh2SamplesMs.toList(),
+                budgetMs = maxOf(recorder.budgets.getMesh2Ms, recorder.budgets.bigAssetFetchMs),
+            )
             recorder.recordOperationNanos("sculpt_fetch", sculptFetchNs, maxOf(recorder.budgets.sculptFetchMs, recorder.budgets.bigAssetFetchMs))
             recorder.recordOperationNanos("asset_fetch", assetFetchNs, recorder.budgets.bigAssetFetchMs)
             println("LIVE assets waited ${assetFetchNs / 1_000_000_000L}s, finished=${done()}")

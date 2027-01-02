@@ -40,7 +40,9 @@ typealias ThemedCardSurfacePolicy = ThemedSurfaceBackdropPolicy
  *   [ThemedSurfaceBackdropPolicy.glossRimBorderColor] while keeping `surfaceBorder = null` so the
  *   Frutiger Aero specular rim stays active, and preserves non-solid brush borders on the surface
  *
- * When glass effects are disabled on a `FROSTED` or `GLOSS` surface, forces an opaque fallback surface color.
+ * When glass effects are disabled, forces an opaque fallback surface color (`alpha = 1.0f`) for
+ * translucent non-transparent containers across all surface treatments (`STANDARD`, `BEVEL`,
+ * `FROSTED`, `GLOSS`, and `AQUA_PORCELAIN`).
  * Computes a chrome-floor default [ThemedSurfaceBackdropPolicy.frostedRimBorderColor] (WCAG 2.2 AA `>= 3.0:1`, raised under high contrast via [ColorContrast.chromeFloor]).
  */
 fun resolveThemedSurfaceBackdropPolicy(
@@ -108,16 +110,12 @@ fun resolveThemedSurfaceBackdropPolicy(
             (nestedInAeroGlossHost && isNeutralSurfaceContainer && !isSemanticSurfaceContainer) ->
             resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLightBackdrop)
 
-        (
-            surfaceTreatment == SurfaceTreatment.FROSTED ||
-                surfaceTreatment == SurfaceTreatment.GLOSS ||
-                surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
-            ) &&
-            !glassEnabled &&
-            eligibleForBackdrop ->
-            resolvedContainerColor.copy(alpha = 1f)
-
         brutalistOpaqueContainer != null -> brutalistOpaqueContainer
+
+        !glassEnabled &&
+            eligibleForBackdrop &&
+            resolvedContainerColor != Color.Unspecified ->
+            resolvedContainerColor.copy(alpha = 1f)
 
         else -> resolvedContainerColor
     }
@@ -130,6 +128,7 @@ fun resolveThemedSurfaceBackdropPolicy(
             isLight = isLightBackdrop,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             minTextContrast = minTextContrast,
+            accent = colorScheme.primary,
         )
         ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outlineVariant,
@@ -138,6 +137,7 @@ fun resolveThemedSurfaceBackdropPolicy(
                 highlight = highlight,
                 isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                accent = colorScheme.primary,
             ),
             minRatio = minChromeContrast,
         )
@@ -158,7 +158,16 @@ fun resolveThemedSurfaceBackdropPolicy(
         allowRuleBorderRouting &&
         surfaceTreatment == SurfaceTreatment.BEVEL &&
         resolvedContainerColor != Color.Transparent &&
-        (callerBorder == null || callerSolidColor != null)
+        (
+            callerBorder == null ||
+                (
+                    callerSolidColor != null &&
+                        !isSemanticSharpBevelBorderColor(
+                            color = callerSolidColor,
+                            colorScheme = colorScheme,
+                        )
+                    )
+            )
     val surfaceBorder = when {
         suppressSharpBevelBorder -> null
 

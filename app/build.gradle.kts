@@ -564,16 +564,8 @@ android {
             enableSplit = false
         }
     }
-    sourceSets {
-        if (hasAppBenchmarkTestSources) {
-            getByName("test") {
-                kotlin.directories.add("src/benchmarkTest/kotlin")
-            }
-        }
-    }
-
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx6g) daemons. On <= 10 GiB
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
     // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
     // worker fork on memory-constrained hosts (evaluated at execution time so
@@ -1087,6 +1079,10 @@ val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
     )
+val generatedLayoutPackShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/layouts",
+    )
 val generatedMotionTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalMotionTokens.kt",
@@ -1107,6 +1103,10 @@ val generatedWearTokensKt =
     isolated.rootProject.projectDirectory.file(
         "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt",
     )
+val generatedWearPaletteShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes",
+    )
 val generatedDensityAndBevelTokensKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalDensityAndBevelTokens.kt",
@@ -1122,11 +1122,13 @@ val generateDesignTokens =
             snapshotFile.set(canonicalTokensSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
+            layoutPackShardsOutputDir.set(generatedLayoutPackShardsDir)
             motionTokensOutputFile.set(generatedMotionTokensKt)
             palettesOutputFile.set(generatedPalettesKt)
             paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
             wearTokensOutputFile.set(generatedWearTokensKt)
+            wearPaletteShardsOutputDir.set(generatedWearPaletteShardsDir)
             densityAndBevelOutputFile.set(generatedDensityAndBevelTokensKt)
         }
     } else {
@@ -1149,11 +1151,13 @@ val verifyDesignTokensParity =
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             declutterContractsFile.set(declutterContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
+            layoutPackShardsDir.set(generatedLayoutPackShardsDir)
             motionTokensFile.set(generatedMotionTokensKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)
             wearTokensFile.set(generatedWearTokensKt)
+            wearPaletteShardsDir.set(generatedWearPaletteShardsDir)
             densityAndBevelTokensFile.set(generatedDensityAndBevelTokensKt)
             upstreamDesignRepoDir.set(
                 providers
@@ -1218,6 +1222,7 @@ if (!isImportBuild) {
             "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        skinContractsV2File.set(skinContractsV2Snapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)
@@ -1493,6 +1498,35 @@ if (hasAppBenchmarkTestSources) {
             .gradleProperty("linkpoint.benchmark.reportDir")
             .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
+    val kotlinJvmFactory =
+        plugins.findPlugin(org.jetbrains.kotlin.gradle.plugin.KotlinBaseApiPlugin::class.java)
+            ?: throw org.gradle.api.GradleException(
+                "AGP built-in Kotlin (KotlinBaseApiPlugin) is required to register :app:compileBenchmarkTestKotlin.",
+            )
+    val compileBenchmarkTestKotlin =
+        kotlinJvmFactory.registerKotlinJvmCompileTask("compileBenchmarkTestKotlin", "app_benchmarkTest")
+    compileBenchmarkTestKotlin.configure {
+        group = "build"
+        description = "Compiles isolated :app microbenchmark Kotlin sources (app/src/benchmarkTest/kotlin)."
+        sourceSetName.set("benchmarkTest")
+        multiPlatformEnabled.set(false)
+        source(layout.projectDirectory.dir("src/benchmarkTest/kotlin"))
+        destinationDirectory.set(layout.buildDirectory.dir("classes/kotlin/benchmarkTest"))
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            allWarningsAsErrors.set(true)
+            freeCompilerArgs.add("-Xreturn-value-checker=check")
+        }
+        // Mirror :app debug main classes, compile classpath (including mockable android.jar),
+        // friendPaths (for internal visibility into :app main), and Compose compiler plugin
+        // configuration from compileDebugUnitTestKotlin without depending on compileDebugUnitTestKotlin.
+        val unitTestCompile =
+            tasks.named("compileDebugUnitTestKotlin", org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).get()
+        libraries.from(unitTestCompile.libraries)
+        friendPaths.from(unitTestCompile.friendPaths)
+        pluginClasspath.from(unitTestCompile.pluginClasspath)
+        pluginOptions.addAll(unitTestCompile.pluginOptions)
+    }
     tasks.register<Test>("benchmarkTest") {
         group = "verification"
         description = "Runs opt-in wall-clock microbenchmark tests for :app in isolation."
@@ -1511,9 +1545,37 @@ if (hasAppBenchmarkTestSources) {
                 reportDirFile.mkdirs()
             }
         }
-        val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
-        testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
-        classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
+        val compiledBenchmarkClasses = compileBenchmarkTestKotlin.flatMap { it.destinationDirectory }
+        val unitTestCompile =
+            tasks.named("compileDebugUnitTestKotlin", org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).get()
+        val benchmarkRuntimeClasses =
+            configurations
+                .named("debugUnitTestRuntimeClasspath")
+                .map { cfg ->
+                    cfg.incoming
+                        .artifactView {
+                            attributes {
+                                attribute(
+                                    org.gradle.api.attributes.Attribute.of("artifactType", String::class.java),
+                                    "android-classes-jar",
+                                )
+                            }
+                        }.files
+                }
+        val mockableAndroidJar =
+            tasks
+                .named("createMockableJar")
+                .get()
+                .dependsOn
+                .filterIsInstance<org.gradle.api.file.FileCollection>()
+        testClassesDirs = files(compiledBenchmarkClasses)
+        classpath =
+            files(
+                compiledBenchmarkClasses,
+                unitTestCompile.friendPaths,
+                benchmarkRuntimeClasses,
+                mockableAndroidJar,
+            )
         sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
                 RobolectricOfflineArgProvider(robolectricDeps),

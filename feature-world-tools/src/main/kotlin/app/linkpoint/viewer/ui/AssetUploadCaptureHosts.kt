@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -36,11 +35,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,14 +87,13 @@ fun BuildStudioPbrScannerCard(
             }
         }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_scanner_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(
@@ -318,6 +315,7 @@ fun AssetUploadCaptureDialogs(
             initialClipName = initialMicClipName,
             onRecorded = onMicRecorded,
             onMultiChunkExport = onMicMultiChunkExport,
+            maxDurationSec = resolveSoundStudioMaxDurationSec(host, onMicMultiChunkExport != null),
             onDismiss = onDismissMic,
             audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
         )

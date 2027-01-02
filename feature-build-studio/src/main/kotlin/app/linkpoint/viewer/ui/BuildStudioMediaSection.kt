@@ -47,12 +47,15 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -64,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -508,7 +512,7 @@ private fun BuildStudioMediaSummaryCard(
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val cardPadding = LocalLinkpointLook.current.densityTokens.cardPadding
-    ThemedSurface(
+    ThemedCard(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
@@ -517,8 +521,7 @@ private fun BuildStudioMediaSummaryCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             Row(
@@ -670,7 +673,13 @@ private fun BuildStudioMediaGeneralControls(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
@@ -688,37 +697,38 @@ private fun BuildStudioMediaGeneralControls(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        ThemedTextField(
-            value = widthText,
-            onValueChange = onWidthChange,
-            enabled = authoringEnabled,
-            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_width_px)) },
-            errorMessage = sizeError,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                .testTag("build_media_width"),
-        )
-        ThemedTextField(
-            value = heightText,
-            onValueChange = onHeightChange,
-            enabled = authoringEnabled,
-            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_height_px)) },
-            errorMessage = sizeError,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                .testTag("build_media_height"),
-        )
-    }
+    AdaptiveTwoColumnFormRow(
+        horizontalSpacing = spacing,
+        verticalSpacing = spacing,
+        first = { fieldModifier ->
+            ThemedTextField(
+                value = widthText,
+                onValueChange = onWidthChange,
+                enabled = authoringEnabled,
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_width_px)) },
+                errorMessage = sizeError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = fieldModifier
+                    .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                    .testTag("build_media_width"),
+            )
+        },
+        second = { fieldModifier ->
+            ThemedTextField(
+                value = heightText,
+                onValueChange = onHeightChange,
+                enabled = authoringEnabled,
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_height_px)) },
+                errorMessage = sizeError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = fieldModifier
+                    .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                    .testTag("build_media_height"),
+            )
+        },
+    )
 
     val parsedW = widthText.trim().toIntOrNull()
     val parsedH = heightText.trim().toIntOrNull()
@@ -752,7 +762,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoPlayChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_play"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -763,7 +778,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoLoopChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_loop"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -774,7 +794,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoScaleChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_scale"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -785,7 +810,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onAutoZoomChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_auto_zoom"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -796,7 +826,12 @@ private fun BuildStudioMediaGeneralControls(
                 onCheckedChange = onFirstClickInteractChange,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                        ),
+                    )
                     .testTag("build_media_first_click_interact"),
             )
         }
@@ -931,35 +966,34 @@ private fun BuildStudioMediaWhitelistAccordion(
                         .testTag("build_media_whitelist_toggle"),
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedTextField(
-                        value = newPattern,
-                        onValueChange = onNewPatternChange,
-                        enabled = authoringEnabled,
-                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
-                        placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                            .testTag("build_media_whitelist_input"),
-                    )
-                    ThemedButton(
-                        enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
-                        variant = ThemedButtonVariant.TONAL,
-                        onClick = onAddPattern,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_media_whitelist_add"),
-                    ) {
-                        Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
-                    }
-                }
+                AdaptiveInputActionRow(
+                    input = { fieldModifier ->
+                        ThemedTextField(
+                            value = newPattern,
+                            onValueChange = onNewPatternChange,
+                            enabled = authoringEnabled,
+                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_pattern_label)) },
+                            placeholder = { Text(viewerStringResource("world_build_studio_media_whitelist_pattern_placeholder", "https://example.org/*")) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = fieldModifier
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                                .testTag("build_media_whitelist_input"),
+                        )
+                    },
+                    action = { buttonModifier ->
+                        ThemedButton(
+                            enabled = authoringEnabled && newPattern.trim().isNotEmpty(),
+                            variant = ThemedButtonVariant.TONAL,
+                            onClick = onAddPattern,
+                            modifier = buttonModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("build_media_whitelist_add"),
+                        ) {
+                            Text(stringResource(BuildStudioR.string.world_build_studio_media_whitelist_add))
+                        }
+                    },
+                )
 
                 if (whitelistEntries.isEmpty()) {
                     Text(

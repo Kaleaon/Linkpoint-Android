@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressSurfaceRoleBorder
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
@@ -3144,6 +3145,115 @@ class TonalBorderlessSurfaceContractTest {
                     assertNotNull("$tag active PTT ThemedSurface border must be non-null", activePttSurface.border)
                 }
             }
+        }
+    }
+
+    @Test
+    fun viewportOverlayAccentBorderIsBorderlessForTonalNormalContrastAndPreservesHighContrastExplicitOverridesAndNonTonalPacks() {
+        val palette = Palettes.byKey("material_design")
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val resolved = LookResolver.resolve(pack, cs, extra, palette.effects, palette.desktopAdaptation)
+
+            val primaryBorder = resolveViewportOverlayAccentBorder(resolved, cs.primary)
+            val errorBorder = resolveViewportOverlayAccentBorder(resolved, cs.error)
+            val hudWidthBorder = resolveViewportOverlayAccentBorder(
+                look = resolved,
+                color = cs.primary,
+                width = resolved.hudOverlayBorderWidth,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+            val hcResolved = LookResolver.resolve(
+                pack,
+                hcCs,
+                hcExtra,
+                palette.effects,
+                palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val hcPrimaryBorder = resolveViewportOverlayAccentBorder(hcResolved, hcCs.primary)
+            val hcErrorBorder = resolveViewportOverlayAccentBorder(hcResolved, hcCs.error)
+            val hcHudWidthBorder = resolveViewportOverlayAccentBorder(
+                look = hcResolved,
+                color = hcCs.primary,
+                width = hcResolved.hudOverlayBorderWidth,
+            )
+
+            if (pack.look.card == CardStyle.TONAL) {
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay primary border must be null",
+                    primaryBorder,
+                )
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay error border must be null",
+                    errorBorder,
+                )
+                assertNull(
+                    "${pack.key} normal-contrast tonal viewport overlay HUD-width border must be null",
+                    hudWidthBorder,
+                )
+
+                val explicitBorder = resolved.borderStroke(cs.outlineVariant)
+                val borderedTonalLook = resolved.copy(viewportOverlayBorder = explicitBorder)
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve primary border",
+                    borderedTonalLook.borderStroke(color = cs.primary),
+                    resolveViewportOverlayAccentBorder(borderedTonalLook, cs.primary),
+                )
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve error border",
+                    borderedTonalLook.borderStroke(color = cs.error),
+                    resolveViewportOverlayAccentBorder(borderedTonalLook, cs.error),
+                )
+                assertEquals(
+                    "${pack.key} tonal pack with explicit viewportOverlayBorder must preserve HUD-width border",
+                    borderedTonalLook.borderStroke(color = cs.primary, width = borderedTonalLook.hudOverlayBorderWidth),
+                    resolveViewportOverlayAccentBorder(
+                        look = borderedTonalLook,
+                        color = cs.primary,
+                        width = borderedTonalLook.hudOverlayBorderWidth,
+                    ),
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay primary border must match borderStroke",
+                    resolved.borderStroke(color = cs.primary),
+                    primaryBorder,
+                )
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay error border must match borderStroke",
+                    resolved.borderStroke(color = cs.error),
+                    errorBorder,
+                )
+                assertEquals(
+                    "${pack.key} non-tonal viewport overlay HUD-width border must match borderStroke",
+                    resolved.borderStroke(color = cs.primary, width = resolved.hudOverlayBorderWidth),
+                    hudWidthBorder,
+                )
+            }
+
+            assertNotNull(
+                "${pack.key} high-contrast viewport overlay primary border must be non-null",
+                hcPrimaryBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay primary border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.primary),
+                hcPrimaryBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay error border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.error),
+                hcErrorBorder,
+            )
+            assertEquals(
+                "${pack.key} high-contrast viewport overlay HUD-width border must match borderStroke",
+                hcResolved.borderStroke(color = hcCs.primary, width = hcResolved.hudOverlayBorderWidth),
+                hcHudWidthBorder,
+            )
         }
     }
 }

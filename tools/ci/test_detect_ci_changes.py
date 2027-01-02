@@ -2961,6 +2961,28 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("github.run_id", guardrails_group)
         self.assertNotEqual(guardrails_group, ci_group.strip())
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
+        cancel_closed_job = ci_jobs.get("cancel-closed-pr") or {}
+        cancel_closed_if = " ".join(str(cancel_closed_job.get("if") or "").split())
+        self.assertIn("github.event_name == 'pull_request'", cancel_closed_if)
+        self.assertIn("github.event.action == 'closed'", cancel_closed_if)
+        self.assertIn("github.event.pull_request.state == 'closed'", cancel_closed_if)
+        self.assertIn("github.event.pull_request.merged", cancel_closed_if)
+        self.assertEqual(cancel_closed_job.get("runs-on"), "ubuntu-latest")
+        self.assertEqual(cancel_closed_job.get("timeout-minutes"), 2)
+        self.assertNotIn("permissions", cancel_closed_job)
+        self.assertNotIn("secrets", cancel_closed_job)
+        cancel_closed_conc = cancel_closed_job.get("concurrency") or {}
+        self.assertEqual(
+            " ".join(str(cancel_closed_conc.get("group") or "").split()),
+            "${{ format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}",
+        )
+        self.assertEqual(
+            cancel_closed_conc.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        cancel_closed_steps = cancel_closed_job.get("steps") or []
+        self.assertEqual(len(cancel_closed_steps), 1)
+        self.assertNotIn("uses", cancel_closed_steps[0])
         prune_workflow = self._load_workflow_yaml(".github/workflows/prune-actions-caches.yml")
         prune_job = (prune_workflow.get("jobs") or {}).get("prune-superseded-caches") or {}
         self.assertEqual(
@@ -3201,6 +3223,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             app_build_restore_keys,
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
@@ -3433,19 +3456,24 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             f"(needs.{job_id}.result == 'success' || needs.{job_id}.result == 'skipped')"
             for job_id in fast_wave_needs
         )
+        self.assertIn("app-compile-release", jobs, "Expected dedicated 'app-compile-release' warm-up job in reusable-verify.yml")
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
         self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
-            jobs["app-lint-release"].get("needs"),
+            jobs["app-compile-release"].get("needs"),
             ["detect-changes"],
+        )
+        self.assertEqual(
+            jobs["app-lint-release"].get("needs"),
+            ["detect-changes", "app-compile-release"],
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            ["detect-changes"],
+            ["detect-changes", "app-compile-release"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.app-compile-release.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),

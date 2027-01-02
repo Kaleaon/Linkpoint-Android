@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1158,6 +1160,8 @@ private fun WorldAoSecondaryAccordions(
         ) {
             ThemedIconButton(
                 onClick = onRenameSet,
+                // ui-audio-quiet: opens rename set dialog which emits DRAWER_OPEN
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("ao_rename_set_button"),
@@ -1170,6 +1174,8 @@ private fun WorldAoSecondaryAccordions(
             if (profile.sets.size > 1) {
                 ThemedIconButton(
                     onClick = onDeleteSet,
+                    // ui-audio-quiet: opens delete set confirmation dialog which emits DRAWER_OPEN
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("ao_delete_set_button"),
@@ -1204,12 +1210,16 @@ private fun WorldAoSecondaryAccordions(
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_ao_new_set_chip),
                 icon = LinkpointIcons.Action.Add,
+                // ui-audio-quiet: opens create set dialog which emits DRAWER_OPEN
+                playInteractionSound = false,
                 onClick = onCreateSet,
                 modifier = Modifier.testTag("ao_new_set_button"),
             )
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_world_ao_import_notecard),
                 icon = LinkpointIcons.Inventory.Notecard,
+                // ui-audio-quiet: opens notecard picker sheet which emits DRAWER_OPEN
+                playInteractionSound = false,
                 onClick = onImportNotecard,
                 modifier = Modifier.testTag("ao_import_notecard_button"),
             )
@@ -1400,6 +1410,8 @@ private fun AoSelectedSlotPane(
         ThemedChip(
             label = stringResource(FeatureWorldToolsR.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
+            // ui-audio-quiet: opens animation picker sheet which emits DRAWER_OPEN
+            playInteractionSound = false,
             onClick = onAddAnimation,
             modifier = Modifier.testTag("ao_add_animation_button"),
         )
@@ -1457,14 +1469,23 @@ private fun AoSelectedSlotPane(
             slotAnims.forEachIndexed { index, anim ->
                 val isPlaying = runtime.playingAssetId == anim.assetId
                 val isPreviewing = activePreviewAnimId == anim.assetId
+                val look = LocalLinkpointLook.current
+                val rowInteractionSource = remember(anim.assetId) { MutableInteractionSource() }
+                val rowBevelRaised = rememberBevelRaised(
+                    look = look,
+                    interactionSource = rowInteractionSource,
+                    selectedOrActive = isPlaying,
+                )
                 ThemedAccordionBodyContainer(
-                    shape = LocalLinkpointLook.current.tileShape,
+                    shape = look.tileShape,
                     containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
+                    contentColor = if (isPlaying) playingColors.content else cs.onSurface,
                     borderColor = when {
                         isPlaying -> cs.primary
                         isPreviewing -> cs.tertiary
                         else -> null
                     },
+                    bevelRaised = rowBevelRaised,
                     boxedContentPadding = PaddingValues(2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1486,6 +1507,7 @@ private fun AoSelectedSlotPane(
                                 .themedAudioClickable(
                                     drawBorder = false,
                                     role = Role.Button,
+                                    interactionSource = rowInteractionSource,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, anim.name),
                                 ) { onPlayAnimation(anim.assetId) }
                                 .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)

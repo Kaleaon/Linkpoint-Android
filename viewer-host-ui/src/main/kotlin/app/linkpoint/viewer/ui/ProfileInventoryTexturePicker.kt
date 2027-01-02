@@ -556,6 +556,7 @@ fun EditDisplayNameDialog(
         mutableStateOf(currentDisplayName.orEmpty())
     }
     var submitting by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
 
     val validation = remember(input) { DisplayNameValidator.validate(input) }
@@ -596,6 +597,58 @@ fun EditDisplayNameDialog(
             "Reconnecting to simulator. Please wait until connected.",
         ),
     )
+
+    fun submit(candidate: String, isReset: Boolean) {
+        scope.launch {
+            submitting = true
+            resetting = isReset
+            serverError = null
+            try {
+                var result: SetDisplayNameResult? = null
+                val dispatched = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { serverError = it },
+                    onFailure = { failure ->
+                        serverError = failure.toUserFacingError(
+                            context = context,
+                            logTag = "EditDisplayName",
+                        )
+                    },
+                ) {
+                    result = submitDisplayName(candidate)
+                }
+                if (dispatched) {
+                    when (val resolved = result) {
+                        is SetDisplayNameResult.Accepted -> {
+                            onUpdated(
+                                resolved.avatarName.displayName.ifBlank {
+                                    resolved.avatarName.legacyFullName
+                                },
+                            )
+                        }
+
+                        is SetDisplayNameResult.Cooldown -> {
+                            serverError = resolved.reason.ifBlank { cooldownHint }
+                        }
+
+                        is SetDisplayNameResult.Rejected -> {
+                            serverError = resolved.reason
+                        }
+
+                        SetDisplayNameResult.CapabilityUnavailable -> {
+                            serverError = unavailableMsg
+                        }
+
+                        null -> Unit
+                    }
+                }
+            } finally {
+                submitting = false
+                resetting = false
+            }
+        }
+    }
 
     ThemedDialog(
         title = stringResource(UiComponentsR.string.social_profile_display_name_dialog_title),
@@ -649,51 +702,25 @@ fun EditDisplayNameDialog(
                 Text(stringResource(ViewerResourceBridge.stringResByName("social_info_cancel", "Cancel")))
             }
             ThemedButton(
-                onClick = {
-                    scope.launch {
-                        submitting = true
-                        serverError = null
-                        try {
-                            var result: SetDisplayNameResult? = null
-                            val dispatched = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { serverError = it },
-                                onFailure = { failure ->
-                                    serverError = failure.toUserFacingError(
-                                        context = context,
-                                        logTag = "EditDisplayName",
-                                    )
-                                },
-                            ) {
-                                result = submitDisplayName(input)
-                            }
-                            if (dispatched) {
-                                when (val resolved = result) {
-                                    is SetDisplayNameResult.Accepted -> {
-                                        onUpdated(resolved.avatarName.displayName)
-                                    }
-
-                                    is SetDisplayNameResult.Cooldown -> {
-                                        serverError = resolved.reason.ifBlank { cooldownHint }
-                                    }
-
-                                    is SetDisplayNameResult.Rejected -> {
-                                        serverError = resolved.reason
-                                    }
-
-                                    SetDisplayNameResult.CapabilityUnavailable -> {
-                                        serverError = unavailableMsg
-                                    }
-
-                                    null -> Unit
-                                }
-                            }
-                        } finally {
-                            submitting = false
-                        }
-                    }
-                },
+                onClick = { submit(candidate = "", isReset = true) },
+                variant = ThemedButtonVariant.OUTLINED,
+                enabled = !submitting && currentAvatarName?.isDisplayNameDefault != true,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_display_name_reset_btn"),
+            ) {
+                Text(
+                    stringResource(
+                        if (resetting) {
+                            UiComponentsR.string.social_profile_display_name_resetting
+                        } else {
+                            UiComponentsR.string.social_profile_display_name_reset
+                        },
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = { submit(candidate = input, isReset = false) },
                 enabled = !submitting && validation is DisplayNameValidationResult.Valid,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -701,7 +728,7 @@ fun EditDisplayNameDialog(
             ) {
                 Text(
                     stringResource(
-                        if (submitting) {
+                        if (submitting && !resetting) {
                             UiComponentsR.string.social_profile_display_name_saving
                         } else {
                             UiComponentsR.string.social_profile_display_name_save

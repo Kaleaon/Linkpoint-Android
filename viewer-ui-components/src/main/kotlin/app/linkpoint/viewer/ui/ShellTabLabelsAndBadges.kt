@@ -450,7 +450,8 @@ fun resolveShellTabBadgeColors(
 
 /**
  * High-contrast unread count pill badge for primary navigation tabs across all 17 shells.
- * Uses [MaterialTheme.colorScheme] tokens exclusively and attaches localized unread count
+ * Uses [MaterialTheme.colorScheme] tokens by default (or an explicit contrast-verified
+ * [badgeColors] override when supplied by a shell) and attaches localized unread count
  * semantics so TalkBack announces unread counts consistently with [NotificationBellButton].
  */
 @Composable
@@ -461,12 +462,13 @@ fun ShellTabBadge(
     active: Boolean = false,
     activeTabContainerColor: Color = Color.Unspecified,
     testTag: String = "nav_tab_badge_${destination.testTagKey}",
+    badgeColors: ShellTabBadgeColors? = null,
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val unreadSemantics = viewerPluralStringResource("shell_tab_unread_count", "%1\$d unread", "%1\$d unread", count, count)
-    val badgeColors = resolveShellTabBadgeColors(
+    val resolvedBadgeColors = badgeColors ?: resolveShellTabBadgeColors(
         colorScheme = cs,
         active = active,
         activeTabContainerColor = activeTabContainerColor,
@@ -477,8 +479,8 @@ fun ShellTabBadge(
         // A functional count must render the calibrated pair, not a decorative glass/card fill.
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = badgeColors.container,
-        contentColor = badgeColors.content,
+        containerColor = resolvedBadgeColors.container,
+        contentColor = resolvedBadgeColors.content,
         applySurfaceTreatment = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -576,6 +578,7 @@ fun ShellBadgedTabIcon(
     iconSize: Dp = 20.dp,
     active: Boolean = false,
     activeTabContainerColor: Color = Color.Unspecified,
+    badgeColors: ShellTabBadgeColors? = null,
 ) {
     val showBadge = badgeCount > 0
     if (!showBadge) {
@@ -615,6 +618,7 @@ fun ShellBadgedTabIcon(
                 destination = destination,
                 active = active,
                 activeTabContainerColor = activeTabContainerColor,
+                badgeColors = badgeColors,
             )
         },
     ) { measurables, constraints ->

@@ -7,6 +7,8 @@ import app.linkpoint.core.model.PathfindingError
 import app.linkpoint.core.model.PathfindingException
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
@@ -18,10 +20,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -964,5 +968,130 @@ class PathfindingManagerTest {
         assertTrue(refreshJob.isCancelled)
         assertEquals(6, cancelledChildren.get())
         assertFalse(session.pathfindingState.value.loading)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun rlvaInteractAndEditLocksBlockAllPathfindingMutationsWithZeroHttpRequests() = runTest {
+        val objectId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val lockSourceId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "http://sim1042.agni.lindenlab.com:12046/cap/retrieve-src",
+            Caps.CAP_AGENT_STATE to "https://sim1042.agni.lindenlab.com:12043/cap/agent-state",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim1042.agni.lindenlab.com:12043/cap/nav-status",
+            Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/obj-nav",
+            Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/terrain-nav",
+        )
+        val http = RecordingPathfindingHttp { HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray()) }
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+        session.setRlvaEnabled(true)
+
+        val notices = mutableListOf<ViewerNotice>()
+        val noticeJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            session.notices.collect { notices += it }
+        }
+
+        val cases = listOf(
+            Triple("@interact=n", PathfindingError.RlvaInteractRestricted, SessionNoticeReason.RlvaInteractRestricted),
+            Triple("@edit=n", PathfindingError.RlvaEditRestricted, SessionNoticeReason.RlvaEditRestricted),
+            Triple("@editworld=n", PathfindingError.RlvaEditRestricted, SessionNoticeReason.RlvaEditRestricted),
+        )
+
+        for ((command, expectedError, expectedNotice) in cases) {
+            session.rlva.clearAll()
+            notices.clear()
+            val _ = session.rlva.processCommand(lockSourceId, "Collar", command)
+
+            // Side-effect-free query returns the typed block reason without emitting a notice.
+            assertEquals(expectedNotice, session.rlvaLandEditBlockReason())
+            assertTrue("Query must be side-effect-free for $command", notices.isEmpty())
+
+            val rebake = session.requestRebakeNavMesh()
+            assertTrue("Expected rebake blocked under $command", rebake.isFailure)
+            assertEquals(expectedError, (rebake.exceptionOrNull() as? PathfindingException)?.error)
+            assertEquals(expectedError, session.pathfindingState.value.lastErrorReason)
+
+            val linkset = session.updatePathfindingLinkset(
+                objectId = objectId,
+                useType = PathfindingLinksetUseType.WALKABLE,
+                walkability = PathfindingWalkability(100, 90, 80, 70),
+            )
+            assertTrue("Expected linkset update blocked under $command", linkset.isFailure)
+            assertEquals(expectedError, (linkset.exceptionOrNull() as? PathfindingException)?.error)
+            assertEquals(expectedError, session.pathfindingState.value.lastErrorReason)
+
+            val terrain = session.updateTerrainWalkability(PathfindingWalkability(80, 80, 80, 80))
+            assertTrue("Expected terrain update blocked under $command", terrain.isFailure)
+            assertEquals(expectedError, (terrain.exceptionOrNull() as? PathfindingException)?.error)
+            assertEquals(expectedError, session.pathfindingState.value.lastErrorReason)
+
+            // Zero HTTP requests (not even AgentState fetch) may leave the client.
+            assertTrue("Expected zero HTTP calls under $command, got ${http.calls}", http.calls.isEmpty())
+            val emittedReasons = notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason }
+            assertEquals(listOf(expectedNotice, expectedNotice, expectedNotice), emittedReasons)
+        }
+
+        // Disabling RLVa restores the fast path.
+        session.setRlvaEnabled(false)
+        assertNull(session.rlvaLandEditBlockReason())
+        noticeJob.cancel()
+    }
+
+    @Test
+    fun rlvaObjectSpecificEditRulesControlUpdatePathfindingLinksetPerTarget() = runTest {
+        val blockedId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val allowedId = UUID.fromString("bbbbbbbb-1111-2222-3333-444444444444")
+        val lockSourceId = UUID.fromString("cccccccc-1111-2222-3333-444444444444")
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "http://sim1042.agni.lindenlab.com:12046/cap/retrieve-src",
+            Caps.CAP_AGENT_STATE to "https://sim1042.agni.lindenlab.com:12043/cap/agent-state",
+            Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/obj-nav",
+        )
+        val http = RecordingPathfindingHttp { call ->
+            when {
+                call.method == "GET" && call.url == caps[Caps.CAP_AGENT_STATE] ->
+                    HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+
+                call.method == "PUT" && call.url == caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES] ->
+                    HttpResponse(200, ByteArray(0))
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+        session.setRlvaEnabled(true)
+
+        // 1. @editobj:<blockedId>=n blocks blockedId with zero HTTP calls, while allowedId succeeds.
+        val _ = session.rlva.processCommand(lockSourceId, "Lock", "@editobj:$blockedId=n")
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, session.rlvaLandEditBlockReason(objectId = blockedId))
+        assertNull(session.rlvaLandEditBlockReason(objectId = allowedId))
+
+        val blockedResult = session.updatePathfindingLinkset(blockedId, PathfindingLinksetUseType.STATIC_OBSTACLE)
+        assertTrue(blockedResult.isFailure)
+        assertEquals(PathfindingError.RlvaEditRestricted, (blockedResult.exceptionOrNull() as? PathfindingException)?.error)
+        assertTrue(http.calls.isEmpty())
+
+        val allowedResult = session.updatePathfindingLinkset(allowedId, PathfindingLinksetUseType.STATIC_OBSTACLE)
+        assertTrue("Expected non-blocked linkset update to succeed", allowedResult.isSuccess)
+        assertEquals(1, http.calls.count { it.method == "PUT" && it.url == caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES] })
+
+        // 2. @editworld=n with @editworld:<allowedId>=add blocks blockedId and allows allowedId.
+        http.calls.clear()
+        session.rlva.clearAll()
+        val _ = session.rlva.processCommand(lockSourceId, "Lock", "@editworld=n,editworld:$allowedId=add")
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, session.rlvaLandEditBlockReason())
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, session.rlvaLandEditBlockReason(objectId = blockedId))
+        assertNull(session.rlvaLandEditBlockReason(objectId = allowedId))
+
+        val blockedByWorld = session.updatePathfindingLinkset(blockedId, PathfindingLinksetUseType.WALKABLE)
+        assertTrue(blockedByWorld.isFailure)
+        assertEquals(PathfindingError.RlvaEditRestricted, (blockedByWorld.exceptionOrNull() as? PathfindingException)?.error)
+        assertTrue(http.calls.isEmpty())
+
+        val allowedByException = session.updatePathfindingLinkset(allowedId, PathfindingLinksetUseType.WALKABLE)
+        assertTrue("Expected @editworld:<uuid>=add exception to succeed", allowedByException.isSuccess)
+        assertEquals(1, http.calls.count { it.method == "PUT" && it.url == caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES] })
     }
 }

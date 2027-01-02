@@ -44,7 +44,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -69,6 +68,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -393,6 +393,7 @@ fun ThemedRadioRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
     leadingPreview: (@Composable () -> Unit)? = null,
     titleAccessory: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
@@ -403,9 +404,9 @@ fun ThemedRadioRow(
     val performUiAudio = rememberUiAudioPerformer()
     val rowShape = look.tileShape
     val rowVerticalPadding = look.densityTokens.rowVerticalPadding
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isHovered by resolvedInteractionSource.collectIsHoveredAsState()
+    val isPressed by resolvedInteractionSource.collectIsPressedAsState()
     val stateTokens = rememberThemedControlStateTokens()
     CompositionLocalProvider(LocalFocusRingShape provides rowShape) {
         Row(
@@ -414,7 +415,7 @@ fun ThemedRadioRow(
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .clip(rowShape)
                 .themedInteractiveState(
-                    interactionSource = interactionSource,
+                    interactionSource = resolvedInteractionSource,
                     enabled = enabled,
                     shape = rowShape,
                     stateTokens = stateTokens,
@@ -422,7 +423,7 @@ fun ThemedRadioRow(
                 // ui-audio-primitive: AccessibleRadioRow wraps selectable with UI audio
                 .selectable(
                     selected = selected,
-                    interactionSource = interactionSource,
+                    interactionSource = resolvedInteractionSource,
                     indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.RadioButton,
@@ -630,8 +631,10 @@ fun ThemedFlowActionRow(
  * - A single horizontal row on wide viewports (`maxWidth >= singleRowMinWidth` at standard font
  *   scale) with the summary on the start (`weight(1f)`) and a bounded wrapping action strip on the
  *   end (`fillMaxWidth = false`) so actions never starve the summary column.
- * - A stacked two-tier layout on compact viewports or high font scales (`>= 1.5x`) with full-width
- *   [summary] above a wrapping [ThemedFlowActionRow] so controls never collapse to zero width.
+ * - A stacked two-tier layout on compact viewports or high effective font scales
+ *   (`>= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD`, `1.3x`, including in-app Large
+ *   Type) with full-width [summary] above a wrapping [ThemedFlowActionRow] so controls never
+ *   collapse to zero width.
  */
 @Composable
 fun ThemedSelectionActionBar(
@@ -653,7 +656,7 @@ fun ThemedSelectionActionBar(
     )
     val resolvedHorizontalSpacing = horizontalSpacing ?: densityTokens.listSpacing
     val resolvedVerticalSpacing = verticalSpacing ?: densityTokens.listSpacing
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
 
     ThemedSurface(
         role = role,
@@ -664,7 +667,8 @@ fun ThemedSelectionActionBar(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val availableWidth = maxWidth
-            val useSingleRow = availableWidth >= singleRowMinWidth && fontScale < 1.5f
+            val useSingleRow = availableWidth >= singleRowMinWidth &&
+                fontScale < AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
             if (useSingleRow) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -758,6 +762,7 @@ fun ThemedDropdownSelector(
     showLabel: Boolean = false,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    menuModifier: Modifier = Modifier,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -779,6 +784,7 @@ fun ThemedDropdownSelector(
         ThemedClickableSurface(
             onClick = { onExpandedChange(!expanded) },
             enabled = enabled,
+            selected = expanded,
             shape = resolvedShape,
             color = containerColor,
             border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
@@ -840,6 +846,7 @@ fun ThemedDropdownSelector(
         ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
+            modifier = menuModifier,
             content = menuContent,
         )
     }

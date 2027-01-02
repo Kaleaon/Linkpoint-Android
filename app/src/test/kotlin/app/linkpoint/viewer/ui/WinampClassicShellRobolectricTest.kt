@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -25,9 +26,12 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -61,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -211,6 +217,80 @@ class WinampClassicShellRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "+ja")
+    fun wideWinampShellJapaneseFontScale20x_keepsTrailingControlsInsideTitlebarWithoutOverlappingTitle() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.JAPANESE)
+            RuntimeEnvironment.setQualifiers("+w600dp-h768dp")
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            val expectedJapaneseTitle = app.getString(R.string.shell_classic_app_linkpoint_winamp)
+            assertEquals("LINKPOINT // WINAMP(リンクポイント)", expectedJapaneseTitle)
+
+            val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+            val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = true,
+                                selected = NavDestination.CHAT,
+                            ),
+                        ) {
+                            Text("Constrained wide Japanese body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val titlebarBounds = composeRule
+                .onNodeWithTag("shell_winamp_titlebar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val controlsBounds = composeRule
+                .onNodeWithTag("shell_winamp_titlebar_controls")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val titleBounds = composeRule
+                .onNodeWithText(expectedJapaneseTitle)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Trailing controls width ${controlsBounds.width} must remain uncollapsed (>= 42.dp)",
+                controlsBounds.width >= 42.dp,
+            )
+            assertTrue(
+                "Trailing controls left (${controlsBounds.left}) must stay inside titlebar left (${titlebarBounds.left})",
+                controlsBounds.left >= titlebarBounds.left,
+            )
+            assertTrue(
+                "Trailing controls right (${controlsBounds.right}) must stay inside titlebar right (${titlebarBounds.right})",
+                controlsBounds.right <= titlebarBounds.right + 0.5.dp,
+            )
+            assertTrue(
+                "Title left (${titleBounds.left}) must stay inside titlebar left (${titlebarBounds.left})",
+                titleBounds.left >= titlebarBounds.left,
+            )
+            assertTrue(
+                "Title right (${titleBounds.right}) must not overlap trailing controls left (${controlsBounds.left})",
+                titleBounds.right <= controlsBounds.left + 0.5.dp,
+            )
+
+            // Decorative window button glyphs "-", "^", "x" remain cleared from TalkBack (merged) semantics.
+            for (glyph in listOf("-", "^", "x")) {
+                composeRule.onAllNodesWithText(glyph).assertCountEquals(0)
+            }
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
     fun resolveWinampRailChromeBudget_budgetsPlaylistHeaderAndMergedCompactChromeAccurately() {
         val unmerged = resolveWinampRailChromeBudget(
             baseGap = 4.dp,
@@ -275,6 +355,60 @@ class WinampClassicShellRobolectricTest {
             48.dp * NavDestination.ALL_ITEMS.size + 68.dp + 2.dp * NavDestination.ALL_ITEMS.size + 9.5.dp,
             compactLandscapeMetrics.totalHeight,
         )
+    }
+
+    @Test
+    fun resolveWinampRailChromeBudget_scalesWithLargeTypeLineHeightAndSanitizesInvalidInputs() {
+        for ((scale, expectedUnmergedHeader) in listOf(
+            1.0f to 26.dp,
+            1.5f to 37.dp,
+            2.0f to 48.dp,
+        )) {
+            val unmerged = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = scale,
+                labelLineHeight = 22.dp,
+            )
+            assertEquals(expectedUnmergedHeader, unmerged.baseHeaderHeight)
+            assertEquals(expectedUnmergedHeader, unmerged.minHeaderHeight)
+            assertEquals(0.dp, unmerged.extraFixedHeight)
+
+            val merged = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.5.dp,
+                fontScale = scale,
+                labelLineHeight = 22.dp,
+            )
+            val expectedMergedHeader = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedUnmergedHeader
+            assertEquals(expectedMergedHeader, merged.baseHeaderHeight)
+            assertEquals(expectedMergedHeader, merged.minHeaderHeight)
+            assertEquals(9.5.dp, merged.extraFixedHeight)
+        }
+
+        for (invalidLineHeight in listOf(0.dp, (-4).dp, Dp.Unspecified, Dp.Infinity, Float.NaN.dp)) {
+            val unmergedFallback = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+                labelLineHeight = invalidLineHeight,
+            )
+            assertEquals(28.dp, unmergedFallback.baseHeaderHeight)
+            assertEquals(28.dp, unmergedFallback.minHeaderHeight)
+
+            val mergedFallback = resolveWinampRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = true,
+                dividerThickness = 1.5.dp,
+                fontScale = 1.5f,
+                labelLineHeight = invalidLineHeight,
+            )
+            assertEquals(76.dp, mergedFallback.baseHeaderHeight)
+            assertEquals(76.dp, mergedFallback.minHeaderHeight)
+        }
     }
 
     @Test
@@ -613,20 +747,23 @@ class WinampClassicShellRobolectricTest {
     fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt150PercentFontScale() {
         val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
         val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
         var chatBadgeCount by mutableIntStateOf(3)
 
         RuntimeEnvironment.setFontScale(1.5f)
         try {
             composeRule.setContent {
-                LinkpointTheme(palette = winampPalette, layout = winampLayout) {
-                    WinampClassicShell(
-                        state = makeWinampState(
-                            isWide = false,
-                            selected = NavDestination.WORLD,
-                            destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
-                        ),
-                    ) {
-                        Text("Compact 1.5x badged body")
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                            ),
+                        ) {
+                            Text("Compact 1.5x badged body")
+                        }
                     }
                 }
             }
@@ -636,6 +773,64 @@ class WinampClassicShellRobolectricTest {
             composeRule.runOnUiThread { chatBadgeCount = 120 }
             composeRule.waitForIdle()
             assertBadgedWinampChatTabGeometry("LTR 99+ 1.5x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread {
+                layoutDirection = LayoutDirection.Rtl
+                chatBadgeCount = 3
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL single-digit 1.5x", LayoutDirection.Rtl)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL 99+ 1.5x", LayoutDirection.Rtl)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampBadgedChatTab_keepsIconBadgePipAndBevelSeparatedAt200PercentFontScale() {
+        val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+        val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var chatBadgeCount by mutableIntStateOf(3)
+
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                        WinampClassicShell(
+                            state = makeWinampState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                destinationBadges = mapOf(NavDestination.CHAT to chatBadgeCount),
+                            ),
+                        ) {
+                            Text("Compact 2.0x badged body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR single-digit 2.0x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("LTR 99+ 2.0x", LayoutDirection.Ltr)
+
+            composeRule.runOnUiThread {
+                layoutDirection = LayoutDirection.Rtl
+                chatBadgeCount = 3
+            }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL single-digit 2.0x", LayoutDirection.Rtl)
+
+            composeRule.runOnUiThread { chatBadgeCount = 120 }
+            composeRule.waitForIdle()
+            assertBadgedWinampChatTabGeometry("RTL 99+ 2.0x", LayoutDirection.Rtl)
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }

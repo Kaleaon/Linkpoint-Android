@@ -10,6 +10,7 @@ import android.content.Intent
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.ImInboxTriageStore
@@ -283,6 +284,204 @@ class ImInboxTriageControllerRobolectricTest {
         // Clean up persisted test data.
         val _ = store.unsnoozeThread("agni_sched", peerId)
         ImSnoozeReminderScheduler.cancel(context, "agni_sched", peerId, nowMs)
+    }
+
+    @Test
+    fun clearAccountAndClearGridCancelAlarmsBeforeDeletingFilesAndResetMatchingState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = newTempStore("clear_order")
+        val nowMs = 1_700_000_000_000L
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val peerOtherGrid = UUID.randomUUID()
+        val events = mutableListOf<String>()
+
+        val controller = ImInboxTriageController(
+            appContext = context,
+            store = store,
+            clock = { nowMs },
+            scheduleAlarm = { _, _, _ -> true },
+            cancelAlarm = { _, _, _, _ -> },
+            cancelAccountAlarms = { _, scope, _, triageStore ->
+                val readableBeforeDelete = triageStore.load(scope).snoozedThreads.keys
+                val _ = events.add("cancelAccount:$scope:${readableBeforeDelete.size}")
+                readableBeforeDelete.size
+            },
+            cancelGridAlarms = { _, gridScope, _, triageStore ->
+                val readableBeforeDelete = triageStore.loadAllPendingSnoozes()
+                    .filter { ImInboxTriageStore.matchesGrid(it.accountScope, gridScope) }
+                val _ = events.add("cancelGrid:$gridScope:${readableBeforeDelete.size}")
+                readableBeforeDelete.size
+            },
+        )
+
+        val scopeAgniA = "agni_1111111111111111"
+        val scopeAgniB = "agni_2222222222222222"
+        val scopeCustom = "customgrid_3333333333333333"
+
+        controller.bindAccount(scopeAgniA)
+        val _ = controller.togglePin(peerA)
+        val _ = controller.snoozeThread(peerA, "Alice", "Hi", nowMs + 60_000L)
+
+        controller.bindAccount(scopeAgniB)
+        val _ = controller.snoozeThread(peerB, "Bob", "Yo", nowMs + 60_000L)
+
+        controller.bindAccount(scopeCustom)
+        val _ = controller.snoozeThread(peerOtherGrid, "Cara", "Hey", nowMs + 60_000L)
+
+        // Bound to scopeCustom; clearing scopeAgniA must NOT clear scopeCustom's in-memory state.
+        assertTrue(controller.clearAccount(scopeAgniA))
+        assertEquals(listOf("cancelAccount:$scopeAgniA:1"), events)
+        assertFalse(store.accountDirectory(scopeAgniA).exists())
+        assertTrue(peerOtherGrid in controller.state.value.snoozedThreads)
+
+        // Clearing customgrid while bound to scopeCustom cancels alarm before delete and resets state.
+        assertEquals(1, controller.clearGrid("customgrid"))
+        assertEquals(
+            listOf("cancelAccount:$scopeAgniA:1", "cancelGrid:customgrid:1"),
+            events,
+        )
+        assertFalse(store.accountDirectory(scopeCustom).exists())
+        assertTrue(controller.state.value.isEmpty)
+
+        // scopeAgniB remains untouched.
+        assertTrue(store.accountDirectory(scopeAgniB).exists())
+    }
+
+    @Test
+    fun schedulerCancelForAccountAndCancelForGridRemoveAlarmsAndPreventReschedule() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAlarm = shadowOf(alarmManager)
+        val store = newTempStore("batch_cancel")
+        val nowMs = System.currentTimeMillis()
+
+        val peerAgni = UUID.randomUUID()
+        val peerGridA = UUID.randomUUID()
+        val peerGridB = UUID.randomUUID()
+        val scopeAgni = "agni_aaaaaaaaaaaaaaaa"
+        val scopeGridA = "osgrid_bbbbbbbbbbbbbbbb"
+        val scopeGridB = "osgrid_cccccccccccccccc"
+
+        val snoozeAgni = ImThreadSnooze(peerAgni, "AgniPeer", "Hi", nowMs + 3_600_000L, nowMs, accountScope = scopeAgni)
+        val snoozeGridA = ImThreadSnooze(peerGridA, "GridPeerA", "Hey", nowMs + 3_600_000L, nowMs, accountScope = scopeGridA)
+        val snoozeGridB = ImThreadSnooze(peerGridB, "GridPeerB", "Yo", nowMs + 3_600_000L, nowMs, accountScope = scopeGridB)
+
+        val _ = store.snoozeThread(scopeAgni, snoozeAgni)
+        val _ = store.snoozeThread(scopeGridA, snoozeGridA)
+        val _ = store.snoozeThread(scopeGridB, snoozeGridB)
+        val _ = ImSnoozeReminderScheduler.schedule(context, snoozeAgni, nowMs = nowMs)
+        val _ = ImSnoozeReminderScheduler.schedule(context, snoozeGridA, nowMs = nowMs)
+        val _ = ImSnoozeReminderScheduler.schedule(context, snoozeGridB, nowMs = nowMs)
+        val scheduledBefore = shadowAlarm.scheduledAlarms.size
+        assertTrue(scheduledBefore >= 3)
+
+        // Cancel single account on agni before deleting its directory.
+        assertEquals(1, ImSnoozeReminderScheduler.cancelForAccount(context, scopeAgni, nowMs = nowMs, store = store))
+        assertTrue(store.clearAccount(scopeAgni))
+        assertEquals(scheduledBefore - 1, shadowAlarm.scheduledAlarms.size)
+
+        // Cancel entire osgrid before deleting its directories.
+        assertEquals(2, ImSnoozeReminderScheduler.cancelForGrid(context, "osgrid", nowMs = nowMs, store = store))
+        assertEquals(2, store.clearGrid("osgrid"))
+        assertEquals(scheduledBefore - 3, shadowAlarm.scheduledAlarms.size)
+
+        // Rescheduling after deletion schedules zero alarms.
+        assertEquals(0, ImSnoozeReminderScheduler.rescheduleAllFutureSnoozes(context, nowMs = nowMs, store = store))
+        assertFalse(ImSnoozeReminderScheduler.hasFutureSnoozes(context, nowMs = nowMs, store = store))
+    }
+
+    @Test
+    fun trimMemoryDehydratesBookmarksAndRehydratesOnDemandWithoutLosingSnoozes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = newTempStore("trim_memory")
+        val nowMs = 1_700_000_000_000L
+        val cancelled = mutableListOf<Pair<String, UUID>>()
+        val controller = ImInboxTriageController(
+            appContext = context,
+            store = store,
+            clock = { nowMs },
+            scheduleAlarm = { _, _, _ -> true },
+            cancelAlarm = { _, scope, peerId, _ -> val _ = cancelled.add(scope to peerId) },
+        )
+
+        val peerA = UUID.randomUUID()
+        val bookmark = ImMessageBookmark(
+            id = "bm-trim-1",
+            peerId = peerA,
+            peerName = "Alice",
+            senderId = peerA,
+            senderName = "Alice",
+            bodyText = "Important note",
+            timestampMs = nowMs,
+            savedAtMs = nowMs,
+        )
+
+        controller.bindAccount("agni_trim")
+        assertTrue(controller.togglePin(peerA))
+        assertNotNull(controller.snoozeThread(peerA, "Alice", "Ping", nowMs + 3_600_000L))
+        assertTrue(controller.toggleBookmark(bookmark))
+        assertEquals(1, controller.state.value.bookmarks.size)
+
+        // Non-aggressive trim preserves in-memory bookmarks.
+        controller.trimMemory(MemoryTrimTier.NORMAL)
+        assertEquals(1, controller.state.value.bookmarks.size)
+
+        // Aggressive trim dehydrates bookmarks while keeping pins, snoozes, and active alarms intact.
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE)
+        assertTrue(controller.state.value.bookmarks.isEmpty())
+        assertTrue(controller.state.value.isPinned(peerA))
+        assertEquals(1, controller.state.value.snoozedThreads.size)
+        assertTrue(cancelled.isEmpty())
+
+        // On-demand access rehydrates bookmarks from disk transparently.
+        assertTrue(controller.isBookmarked(bookmark.id))
+        assertEquals(1, controller.state.value.bookmarks.size)
+        assertEquals(1, controller.state.value.snoozedThreads.size)
+    }
+
+    @Test
+    fun clearAccountAndClearGridCancelPendingSnoozeAlarmsAndDeleteStorage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = newTempStore("clear_lifecycle")
+        val nowMs = 1_700_000_000_000L
+        val cancelled = mutableListOf<Pair<String, UUID>>()
+        val controller = ImInboxTriageController(
+            appContext = context,
+            store = store,
+            clock = { nowMs },
+            scheduleAlarm = { _, _, _ -> true },
+            cancelAlarm = { _, scope, peerId, _ -> val _ = cancelled.add(scope to peerId) },
+        )
+
+        val scopeAgniA = "agni_${"a".repeat(64)}"
+        val scopeAgniB = "agni_${"b".repeat(64)}"
+        val scopeAditi = "aditi_${"c".repeat(64)}"
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val peerC = UUID.randomUUID()
+
+        controller.bindAccount(scopeAgniA)
+        assertNotNull(controller.snoozeThread(peerA, "Alice", "Snooze A", nowMs + 3_600_000L))
+        controller.bindAccount(scopeAgniB)
+        assertNotNull(controller.snoozeThread(peerB, "Bob", "Snooze B", nowMs + 3_600_000L))
+        controller.bindAccount(scopeAditi)
+        assertNotNull(controller.snoozeThread(peerC, "Cara", "Snooze C", nowMs + 3_600_000L))
+
+        // clearAccount cancels alarms and deletes storage for the target account only.
+        assertTrue(controller.clearAccount(scopeAgniA))
+        assertTrue((ImInboxTriageStore.sanitizeScope(scopeAgniA) to peerA) in cancelled)
+        assertTrue(store.load(scopeAgniA).isEmpty)
+        assertFalse(store.load(scopeAgniB).isEmpty)
+
+        // clearGrid cancels alarms and deletes storage for all remaining accounts on agni.
+        controller.bindAccount(scopeAgniB)
+        val removed = controller.clearGrid("agni")
+        assertTrue(removed >= 1)
+        assertTrue((ImInboxTriageStore.sanitizeScope(scopeAgniB) to peerB) in cancelled)
+        assertTrue(controller.state.value.isEmpty)
+        assertTrue(store.load(scopeAgniB).isEmpty)
+        assertFalse(store.load(scopeAditi).isEmpty)
     }
 
     @Test

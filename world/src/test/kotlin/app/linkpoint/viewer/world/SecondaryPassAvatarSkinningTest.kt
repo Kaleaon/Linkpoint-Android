@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
@@ -491,6 +492,128 @@ class SecondaryPassAvatarSkinningTest {
             projectorShadowAvatarMoved = true
         }
         assertTrue("Advancing off-screen rigged pose inside active projector frustum must dirty projector shadow", projectorShadowAvatarMoved)
+    }
+
+    @Test
+    fun sunShadowSecondaryPassRangeExcludesOffFrustumAvatarAt60mOnConstrainedAndIncludesOnFull() {
+        val eye = Vec3(128f, 128f, 25f)
+        val mainCuller = lookingNorthCuller(eye)
+        val offFrustumAt60m = Vec3(128f, 68f, 25f) // 60m behind north-facing camera
+        val avatarRadius = conservativeAvatarCullRadius(1.9f)
+        assertFalse(mainCuller.intersectsSphere(offFrustumAt60m.x, offFrustumAt60m.y, offFrustumAt60m.z, avatarRadius))
+
+        // CONSTRAINED at 96m draw distance -> 48m Filament sun shadow range excludes 60m avatar.
+        val constrainedRange = WorldRenderOptimization.resolveFilamentSunShadowFar(
+            drawDistanceMeters = 96f,
+            deviceTier = DeviceTier.CONSTRAINED,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+            cameraFar = WorldRenderer.CAMERA_FAR,
+        )
+        assertEquals(48f, constrainedRange, 1e-4f)
+        val constrainedVolumes = SecondaryPassVisibilityVolumes().apply {
+            setSunShadow(originX = eye.x, originY = eye.y, originZ = eye.z, rangeMeters = constrainedRange)
+        }
+        assertEquals(48f, constrainedVolumes.sunShadowRangeMeters, 1e-4f)
+        assertFalse(
+            "Off-frustum avatar at 60m must be excluded under CONSTRAINED 48m sun shadow range",
+            constrainedVolumes.intersectsAny(offFrustumAt60m.x, offFrustumAt60m.y, offFrustumAt60m.z, avatarRadius),
+        )
+        assertFalse(
+            shouldReskinRiggedInFrustum(
+                frustumCuller = mainCuller,
+                cx = offFrustumAt60m.x,
+                cy = offFrustumAt60m.y,
+                cz = offFrustumAt60m.z,
+                radius = avatarRadius,
+                isSelf = false,
+                secondaryVisibility = constrainedVolumes,
+            ),
+        )
+
+        // FULL on STANDARD at 96m draw distance -> 96m Filament sun shadow range includes 60m avatar.
+        val fullRange = WorldRenderOptimization.resolveFilamentSunShadowFar(
+            drawDistanceMeters = 96f,
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            batterySaverEnabled = false,
+            cameraFar = WorldRenderer.CAMERA_FAR,
+        )
+        assertEquals(96f, fullRange, 1e-4f)
+        val fullVolumes = SecondaryPassVisibilityVolumes().apply {
+            setSunShadow(originX = eye.x, originY = eye.y, originZ = eye.z, rangeMeters = fullRange)
+        }
+        assertEquals(96f, fullVolumes.sunShadowRangeMeters, 1e-4f)
+        assertTrue(
+            "Off-frustum avatar at 60m must be included under FULL 96m sun shadow range",
+            fullVolumes.intersectsAny(offFrustumAt60m.x, offFrustumAt60m.y, offFrustumAt60m.z, avatarRadius),
+        )
+        assertTrue(
+            shouldReskinRiggedInFrustum(
+                frustumCuller = mainCuller,
+                cx = offFrustumAt60m.x,
+                cy = offFrustumAt60m.y,
+                cz = offFrustumAt60m.z,
+                radius = avatarRadius,
+                isSelf = false,
+                secondaryVisibility = fullVolumes,
+            ),
+        )
+
+        // Verify SharedAvatarPoseCoordinator skips off-frustum pose stepping at 60m on CONSTRAINED
+        // and steps on FULL.
+        val selfId = UUID.randomUUID()
+        val remoteId = UUID.randomUUID()
+        val animId = UUID.randomUUID()
+        val scene = SceneStore().apply {
+            putForTest(SimObject(localId = 10L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 134f, 25f)))
+            putForTest(SimObject(localId = 20L, fullId = remoteId, pcode = PCode.AVATAR, position = offFrustumAt60m))
+            applyAvatarAnimation(remoteId, listOf(animId))
+        }
+        val coordinator = SharedAvatarPoseCoordinator()
+        var now = 1_000_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = eye,
+            frustumCuller = mainCuller,
+            secondaryVisibility = constrainedVolumes,
+        )
+        val initialRev = coordinator.stateFor(20L)!!.poseRevision
+
+        now += 100_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.100f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = eye,
+            frustumCuller = mainCuller,
+            secondaryVisibility = constrainedVolumes,
+        )
+        assertEquals(
+            "Off-frustum avatar at 60m must not step pose under CONSTRAINED 48m sun shadow range",
+            initialRev,
+            coordinator.stateFor(20L)!!.poseRevision,
+        )
+
+        now += 100_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.100f,
+            nowNanos = now,
+            ownAvatarId = selfId,
+            cameraPos = eye,
+            frustumCuller = mainCuller,
+            secondaryVisibility = fullVolumes,
+        )
+        assertEquals(
+            "Off-frustum avatar at 60m must step pose under FULL 96m sun shadow range",
+            initialRev + 1L,
+            coordinator.stateFor(20L)!!.poseRevision,
+        )
     }
 
     private fun testSpotProjector(origin: Vec3, tanHalfFov: Float): SpotProjector = SpotProjector(

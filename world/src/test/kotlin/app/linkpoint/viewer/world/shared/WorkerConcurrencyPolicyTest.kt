@@ -2,6 +2,11 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.image.TextureConcurrencyLimits
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -13,7 +18,11 @@ import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncMode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -618,6 +627,264 @@ class WorkerConcurrencyPolicyTest {
             assertEquals(1, geometryWorker.stats().workerCount)
             assertEquals(1, geometryWorker.currentWorkerPoolMaxSize())
         } finally {
+            geometryWorker.shutdown()
+            sharedPool.shutdown()
+        }
+    }
+
+    @Test
+    fun `applyWorkerConcurrencyUpdate coordinates TextureFetcher limits across PRE_THROTTLE, THROTTLED, Battery Saver, and recovery`() {
+        val coordinator = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.HIGH_END,
+            availableProcessors = 8,
+        )
+        val sharedPool = SharedRenderResourcePool()
+        val geometryWorker = BackgroundGeometryWorker(
+            threadName = "test-geom-tex-coord",
+            workerCount = 4,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val stubHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val textures = TextureFetcher.forMemoryTier(
+            tier = TextureMemoryTier.STANDARD,
+            http = stubHttp,
+            scope = scope,
+            capability = { "https://sim.example/GetTexture" },
+            generateCpuMipChain = false,
+        )
+        try {
+            val normalTelemetry = DisplayPowerTelemetry(
+                refreshRateHz = 60f,
+                powerState = DevicePowerState(isCharging = false, batteryPercent = 80, thermalHeadroom = 0.2f),
+            )
+
+            // Unthrottled HIGH_END keeps full TextureMemoryTier.STANDARD limits.
+            val initial = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = initial.workerConcurrencyDirty,
+                maxBackgroundWorkers = initial.maxBackgroundWorkers,
+                powerConstrained = initial.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = initial.thermalTier,
+                effectiveBatterySaver = initial.effectiveBatterySaver,
+            )
+            assertEquals(3, textures.maxConcurrent)
+            assertEquals(3, textures.maxAvatarConcurrent)
+            assertEquals(2, textures.maxPreloadConcurrent)
+            assertEquals(1, textures.maxPreloadDecodeConcurrent)
+            assertEquals(8, textures.httpConcurrencyLimit)
+
+            // PRE_THROTTLE steps TextureFetcher down immediately.
+            val preThrottle = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry.copy(
+                    powerState = normalTelemetry.powerState.copy(thermalHeadroom = 0.80f),
+                ),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            assertTrue(preThrottle.workerConcurrencyDirty)
+            assertEquals(ThermalHeadroomTier.PRE_THROTTLE, preThrottle.thermalTier)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = preThrottle.workerConcurrencyDirty,
+                maxBackgroundWorkers = preThrottle.maxBackgroundWorkers,
+                powerConstrained = preThrottle.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = preThrottle.thermalTier,
+                effectiveBatterySaver = preThrottle.effectiveBatterySaver,
+            )
+            assertEquals(1, textures.maxConcurrent)
+            assertEquals(2, textures.maxAvatarConcurrent)
+            assertEquals(1, textures.maxPreloadConcurrent)
+            assertEquals(1, textures.maxPreloadDecodeConcurrent)
+            assertEquals(4, textures.httpConcurrencyLimit)
+
+            // THROTTLED clamps all decode gates to 1 and HTTP gate to 2.
+            val throttled = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry.copy(
+                    powerState = normalTelemetry.powerState.copy(thermalThrottling = true),
+                ),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            assertTrue(throttled.workerConcurrencyDirty)
+            assertEquals(ThermalHeadroomTier.THROTTLED, throttled.thermalTier)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = throttled.workerConcurrencyDirty,
+                maxBackgroundWorkers = throttled.maxBackgroundWorkers,
+                powerConstrained = throttled.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = throttled.thermalTier,
+                effectiveBatterySaver = throttled.effectiveBatterySaver,
+            )
+            assertEquals(1, textures.maxConcurrent)
+            assertEquals(1, textures.maxAvatarConcurrent)
+            assertEquals(1, textures.maxPreloadConcurrent)
+            assertEquals(1, textures.maxPreloadDecodeConcurrent)
+            assertEquals(2, textures.httpConcurrencyLimit)
+
+            // Thermal recovery restores full STANDARD limits.
+            val recovered = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = recovered.workerConcurrencyDirty,
+                maxBackgroundWorkers = recovered.maxBackgroundWorkers,
+                powerConstrained = recovered.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = recovered.thermalTier,
+                effectiveBatterySaver = recovered.effectiveBatterySaver,
+            )
+            assertEquals(3, textures.maxConcurrent)
+            assertEquals(3, textures.maxAvatarConcurrent)
+            assertEquals(2, textures.maxPreloadConcurrent)
+            assertEquals(8, textures.httpConcurrencyLimit)
+
+            // effectiveBatterySaver clamps TextureFetcher even when thermalTier is NORMAL.
+            val batterySaver = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry.copy(
+                    powerState = normalTelemetry.powerState.copy(osPowerSaveMode = true),
+                ),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            assertTrue(batterySaver.workerConcurrencyDirty)
+            assertTrue(batterySaver.effectiveBatterySaver)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = batterySaver.workerConcurrencyDirty,
+                maxBackgroundWorkers = batterySaver.maxBackgroundWorkers,
+                powerConstrained = batterySaver.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = batterySaver.thermalTier,
+                effectiveBatterySaver = batterySaver.effectiveBatterySaver,
+            )
+            assertEquals(1, textures.maxConcurrent)
+            assertEquals(1, textures.maxAvatarConcurrent)
+            assertEquals(1, textures.maxPreloadConcurrent)
+            assertEquals(2, textures.httpConcurrencyLimit)
+
+            // Clearing Battery Saver while Data Saver is active must NOT exceed Data Saver limits.
+            textures.updateDataSaverConcurrencyCeiling(
+                TextureConcurrencyLimits(
+                    maxConcurrent = 1,
+                    maxAvatarConcurrent = 1,
+                    maxPreloadConcurrent = 1,
+                    maxHttpConcurrent = 3,
+                    maxPreloadDecodeConcurrent = 1,
+                ),
+            )
+            val batteryCleared = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = batteryCleared.workerConcurrencyDirty,
+                maxBackgroundWorkers = batteryCleared.maxBackgroundWorkers,
+                powerConstrained = batteryCleared.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = batteryCleared.thermalTier,
+                effectiveBatterySaver = batteryCleared.effectiveBatterySaver,
+            )
+            assertEquals(1, textures.maxConcurrent)
+            assertEquals(1, textures.maxAvatarConcurrent)
+            assertEquals(1, textures.maxPreloadConcurrent)
+            assertEquals(3, textures.httpConcurrencyLimit)
+
+            // On CONSTRAINED, PRE_THROTTLE -> THROTTLED still emits workerConcurrencyDirty and steps down HTTP 4 -> 2.
+            textures.updateDataSaverConcurrencyCeiling(null)
+            textures.updateTierLimits(TextureMemoryTier.CONSTRAINED)
+            val _ = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+            val constrainedPre = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry.copy(
+                    powerState = normalTelemetry.powerState.copy(thermalHeadroom = 0.80f),
+                ),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            assertTrue(constrainedPre.workerConcurrencyDirty)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = constrainedPre.workerConcurrencyDirty,
+                maxBackgroundWorkers = constrainedPre.maxBackgroundWorkers,
+                powerConstrained = constrainedPre.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = constrainedPre.thermalTier,
+                effectiveBatterySaver = constrainedPre.effectiveBatterySaver,
+            )
+            assertEquals(4, textures.httpConcurrencyLimit)
+
+            val constrainedThrottled = coordinator.syncDisplayTelemetry(
+                telemetry = normalTelemetry.copy(
+                    powerState = normalTelemetry.powerState.copy(thermalThrottling = true),
+                ),
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = FrameRateCap.AUTO,
+                batterySaverEnabled = false,
+                forceSync = false,
+            )
+            assertTrue(constrainedThrottled.workerConcurrencyDirty)
+            SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
+                dirty = constrainedThrottled.workerConcurrencyDirty,
+                maxBackgroundWorkers = constrainedThrottled.maxBackgroundWorkers,
+                powerConstrained = constrainedThrottled.workerConcurrencyConstrained,
+                sharedPool = sharedPool,
+                geometryWorker = geometryWorker,
+                textureFetcher = textures,
+                thermalTier = constrainedThrottled.thermalTier,
+                effectiveBatterySaver = constrainedThrottled.effectiveBatterySaver,
+            )
+            assertEquals(2, textures.httpConcurrencyLimit)
+        } finally {
+            scope.cancel()
             geometryWorker.shutdown()
             sharedPool.shutdown()
         }

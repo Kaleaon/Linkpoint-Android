@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.image.TextureConcurrencyLimits
+import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerState
@@ -45,6 +47,8 @@ class SharedFramePacingCoordinator(
         val workerConcurrencyDirty: Boolean = false,
         val maxBackgroundWorkers: Int = MIN_BACKGROUND_WORKERS,
         val workerConcurrencyConstrained: Boolean = false,
+        val thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        val effectiveBatterySaver: Boolean = false,
     )
 
     /**
@@ -60,6 +64,8 @@ class SharedFramePacingCoordinator(
         val workerConcurrencyDirty: Boolean = false,
         val maxBackgroundWorkers: Int = MIN_BACKGROUND_WORKERS,
         val workerConcurrencyConstrained: Boolean = false,
+        val thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        val effectiveBatterySaver: Boolean = false,
     )
 
     /**
@@ -179,6 +185,8 @@ class SharedFramePacingCoordinator(
                 workerConcurrencyDirty = false,
                 maxBackgroundWorkers = currentMaxBackgroundWorkers,
                 workerConcurrencyConstrained = appliedWorkerConcurrencyConstrained,
+                thermalTier = appliedThermalTier,
+                effectiveBatterySaver = effectiveBatterySaver,
             )
         }
         currentDeviceTier = tier
@@ -211,6 +219,8 @@ class SharedFramePacingCoordinator(
             workerConcurrencyDirty = workerConcurrencyDirty,
             maxBackgroundWorkers = nextMaxBackgroundWorkers,
             workerConcurrencyConstrained = nextWorkerConstrained,
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
         )
     }
 
@@ -280,6 +290,8 @@ class SharedFramePacingCoordinator(
                 workerConcurrencyDirty = false,
                 maxBackgroundWorkers = currentMaxBackgroundWorkers,
                 workerConcurrencyConstrained = appliedWorkerConcurrencyConstrained,
+                thermalTier = appliedThermalTier,
+                effectiveBatterySaver = effectiveBatterySaver,
             )
         }
 
@@ -365,6 +377,8 @@ class SharedFramePacingCoordinator(
         val workerConcurrencyDirty =
             previousTelemetry == null ||
                 forceSync ||
+                thermalTierChanged ||
+                effectiveBatterySaverChanged ||
                 nextMaxBackgroundWorkers != currentMaxBackgroundWorkers ||
                 nextWorkerConstrained != appliedWorkerConcurrencyConstrained
         currentMaxBackgroundWorkers = nextMaxBackgroundWorkers
@@ -385,6 +399,8 @@ class SharedFramePacingCoordinator(
             workerConcurrencyDirty = workerConcurrencyDirty,
             maxBackgroundWorkers = nextMaxBackgroundWorkers,
             workerConcurrencyConstrained = nextWorkerConstrained,
+            thermalTier = appliedThermalTier,
+            effectiveBatterySaver = effectiveBatterySaver,
         )
     }
 
@@ -839,8 +855,43 @@ class SharedFramePacingCoordinator(
             powerState.thermalPressure != ThermalPressure.NONE
 
         /**
+         * Resolves the independent thermal / Battery Saver texture concurrency ceiling for
+         * [TextureFetcher], or `null` when thermal headroom is [ThermalHeadroomTier.NORMAL] and
+         * [effectiveBatterySaver] is `false` so baseline tier limits apply unconstrained.
+         *
+         * - [ThermalHeadroomTier.THROTTLED] or [effectiveBatterySaver]: single world/avatar/preload
+         *   decode and HTTP preload permits, 2 total HTTP permits
+         * - [ThermalHeadroomTier.PRE_THROTTLE] (Battery Saver off): 1 world decode, 2 avatar decode,
+         *   1 preload HTTP/decode, 4 total HTTP permits
+         * - [ThermalHeadroomTier.NORMAL] (Battery Saver off): `null` (unconstrained)
+         */
+        fun resolveTextureConcurrencyCeiling(
+            thermalTier: ThermalHeadroomTier,
+            effectiveBatterySaver: Boolean,
+        ): TextureConcurrencyLimits? = when {
+            effectiveBatterySaver || thermalTier == ThermalHeadroomTier.THROTTLED -> TextureConcurrencyLimits(
+                maxConcurrent = 1,
+                maxAvatarConcurrent = 1,
+                maxPreloadConcurrent = 1,
+                maxHttpConcurrent = 2,
+                maxPreloadDecodeConcurrent = 1,
+            )
+
+            thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> TextureConcurrencyLimits(
+                maxConcurrent = 1,
+                maxAvatarConcurrent = 2,
+                maxPreloadConcurrent = 1,
+                maxHttpConcurrent = 4,
+                maxPreloadDecodeConcurrent = 1,
+            )
+
+            else -> null
+        }
+
+        /**
          * Propagates a dirty worker concurrency update from [TelemetrySyncResult] or
-         * [DeviceTierUpdateResult] to [sharedPool] and (on Filament) [geometryWorker].
+         * [DeviceTierUpdateResult] to [sharedPool], (on Filament) [geometryWorker], and
+         * [textureFetcher].
          */
         fun applyWorkerConcurrencyUpdate(
             dirty: Boolean,
@@ -848,6 +899,9 @@ class SharedFramePacingCoordinator(
             powerConstrained: Boolean,
             sharedPool: SharedRenderResourcePool,
             geometryWorker: BackgroundGeometryWorker? = null,
+            textureFetcher: TextureFetcher? = null,
+            thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+            effectiveBatterySaver: Boolean = false,
         ) {
             if (!dirty) return
             sharedPool.updateWorkerConcurrency(
@@ -855,6 +909,12 @@ class SharedFramePacingCoordinator(
                 powerConstrained = powerConstrained,
             )
             geometryWorker?.updateWorkerCount(maxBackgroundWorkers)
+            textureFetcher?.updateThermalConcurrencyCeiling(
+                resolveTextureConcurrencyCeiling(
+                    thermalTier = thermalTier,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                ),
+            )
         }
     }
 }

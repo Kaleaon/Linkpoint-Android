@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -143,6 +145,45 @@ fun resolveMoreSectionAppliesSurfaceTreatment(
     navChrome: NavChrome,
     hubChrome: MoreHubChromeConfig,
 ): Boolean = !isFrosted && navChrome != NavChrome.SKEUOMORPH && !hubChrome.useAeroTileGloss
+
+/**
+ * Resolves the content padding for `MoreSectionCard`.
+ *
+ * Unframed `CardStyle.RULE` wrappers (transparent fill, no card border, non-frosted, and no outer
+ * section hairline rules, such as standard Swiss Grid under `HeadStyle.STACK`) zero horizontal
+ * padding so child tile hairline rules and content align flush with the profile card and section
+ * headers while preserving vertical padding. Boxed, bordered, frosted, and outer-ruled section
+ * containers keep [ResolvedLook.densityTokens] `cardContentPadding`.
+ */
+fun resolveMoreSectionContentPadding(
+    look: ResolvedLook,
+    hubChrome: MoreHubChromeConfig,
+    isFrosted: Boolean,
+    drawsSectionTopRule: Boolean,
+): PaddingValues {
+    val defaultPadding = look.densityTokens.cardContentPadding
+    val isTransparentCardSurface =
+        look.cardSurface == Color.Transparent ||
+            (hubChrome.sectionSurfaceColor != Color.Unspecified && hubChrome.sectionSurfaceColor.alpha == 0f)
+    val isUnframedRuleSection =
+        look.look.card == CardStyle.RULE &&
+            !isFrosted &&
+            !look.highContrast &&
+            isTransparentCardSurface &&
+            hubChrome.sectionCardBorder == null &&
+            !drawsSectionTopRule &&
+            hubChrome.bottomRuleWidth <= 0.dp
+    return if (isUnframedRuleSection) {
+        PaddingValues(
+            start = 0.dp,
+            top = defaultPadding.calculateTopPadding(),
+            end = 0.dp,
+            bottom = defaultPadding.calculateBottomPadding(),
+        )
+    } else {
+        defaultPadding
+    }
+}
 
 fun resolveMoreHubTileArtDecoSurfaceBackground(
     tileSurfaceColor: Color,

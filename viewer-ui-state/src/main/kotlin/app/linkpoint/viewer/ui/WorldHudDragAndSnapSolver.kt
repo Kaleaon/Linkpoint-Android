@@ -39,16 +39,20 @@ internal fun computeHud2dDefaultClusterBounds(
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
     isRtl: Boolean = false,
+    vehicleCockpitActive: Boolean = false,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(1f)
     val safeH = viewportHeightDp.coerceAtLeast(1f)
     val padH = extraHudPadHDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val padTop = extraHudPadTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val densityTokens = LookResolver.densityTokensFor(densityProfile)
     val topEssentialsInsets = resolveTopEssentialsContainerInsets(
-        densityTokens = LookResolver.densityTokensFor(densityProfile),
+        densityTokens = densityTokens,
         extraHudPadH = padH.dp,
         extraHudPadTop = padTop.dp,
     )
+    val bottomClusterHorizontalPad = densityTokens.screenPadding.value + padH
+    val bottomClusterTopPad = densityTokens.cardPadding.value
     val padBottom = extraHudPadBottomDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val trailingClearance = trailingDrawerClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val safeStartRail = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
@@ -131,10 +135,26 @@ internal fun computeHud2dDefaultClusterBounds(
 
         Hud2dClusterId.MOVEMENT_PAD -> {
             val isEnd = slots.movementPadHorizontalAlignment == Alignment.End
+            val topPad = if (vehicleCockpitActive) {
+                val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
+                val safeBannerHeight = if (activeTopBanner) {
+                    measuredBannerHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+                        ?: HUD_MIN_TOP_BANNER_HEIGHT.value
+                } else {
+                    0f
+                }
+                maxOf(bottomClusterTopPad, safeHudTop + safeBannerHeight + HUD_SLOT_VERTICAL_GUTTER.value)
+            } else {
+                bottomClusterTopPad
+            }
             alignedRect(
-                startPad = maxOf(12f + padH, safeStartRail),
-                topPad = 12f,
-                endPad = if (isEnd) maxOf(12f + padH, trailingClearance, safeEndRail) else maxOf(12f + padH, safeEndRail),
+                startPad = maxOf(bottomClusterHorizontalPad, safeStartRail),
+                topPad = topPad,
+                endPad = if (isEnd) {
+                    maxOf(bottomClusterHorizontalPad, trailingClearance, safeEndRail)
+                } else {
+                    maxOf(bottomClusterHorizontalPad, safeEndRail)
+                },
                 bottomPad = safeBottomClearance,
                 horizontalMode = if (isEnd) 2 else 0,
                 alignBottom = true,
@@ -144,9 +164,13 @@ internal fun computeHud2dDefaultClusterBounds(
         Hud2dClusterId.ACTION_CLUSTER -> {
             val isEnd = slots.camFlyHorizontalAlignment == Alignment.End
             alignedRect(
-                startPad = maxOf(12f + padH, safeStartRail),
-                topPad = 12f,
-                endPad = if (isEnd) maxOf(12f + padH, trailingClearance, safeEndRail) else maxOf(12f + padH, safeEndRail),
+                startPad = maxOf(bottomClusterHorizontalPad, safeStartRail),
+                topPad = bottomClusterTopPad,
+                endPad = if (isEnd) {
+                    maxOf(bottomClusterHorizontalPad, trailingClearance, safeEndRail)
+                } else {
+                    maxOf(bottomClusterHorizontalPad, safeEndRail)
+                },
                 bottomPad = safeBottomClearance,
                 horizontalMode = if (isEnd) 2 else 0,
                 alignBottom = true,

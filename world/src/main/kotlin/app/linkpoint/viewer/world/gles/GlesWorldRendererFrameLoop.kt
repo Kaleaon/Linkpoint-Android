@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import kotlin.math.roundToInt
@@ -35,7 +36,15 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
                 when (glContext.makeCurrentOffscreenStatus()) {
                     GlesEglStatus.OK -> {
                         textures?.beginFrame(currentBudget)
-                        updateSceneAndCamera(dt, frameTimeNanos)
+                        beginFrameEffectiveStereoState(
+                            cubemapActive = activeFrameCubemapToken.pose != null,
+                            effectiveStereoPreviewActive = false,
+                        )
+                        try {
+                            updateSceneAndCamera(dt, frameTimeNanos)
+                        } finally {
+                            endFrameEffectiveStereoState()
+                        }
                     }
 
                     GlesEglStatus.CONTEXT_LOST -> {
@@ -54,7 +63,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     drainPendingDeviceTier()
     syncVSyncAndDisplayInfo()
-    if (reconcileEs2WindowMsaaIfNeeded() && (!glInitialized || !glContext.hasWindowSurface)) {
+    if (reconcileEs2WindowMsaaIfNeeded(nowNanos = frameTimeNanos) && (!glInitialized || !glContext.hasWindowSurface)) {
         return
     }
     applySurfaceScaleIfNeeded(attachedSurface?.holder)
@@ -142,6 +151,10 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     val frameCubemapToken = cubemapCapture.beginFrame()
     activeFrameCubemapToken = frameCubemapToken
+    beginFrameEffectiveStereoState(
+        cubemapActive = frameCubemapToken.pose != null,
+        effectiveStereoPreviewActive = isEffectiveStereoPreviewActive(),
+    )
     val drainedGpuSampleCount = gpuTimerRing.drainCompleted(
         outDurationsNanos = drainedGpuDurationsScratch,
         nowNanos = workStartNs,
@@ -150,32 +163,36 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
     val telemetry = displayPowerMonitor.telemetry.value
     var swapStartNs = 0L
     var workNanos = 0L
-    val swapStatus = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
-        updateSceneAndCamera(dt, frameTimeNanos)
-        val _ = gpuTimerRing.beginFrameQuery()
-        try {
-            app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
-                renderFrame(frameTimeNanos)
+    val swapStatus = try {
+        app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+            updateSceneAndCamera(dt, frameTimeNanos)
+            val _ = gpuTimerRing.beginFrameQuery()
+            try {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
+                    renderFrame(frameTimeNanos)
+                }
+            } finally {
+                gpuTimerRing.endFrameQuery()
             }
-        } finally {
-            gpuTimerRing.endFrameQuery()
+            val presentationTimeNanos = if (glContext.supportsPresentationTime) {
+                presentationPacing.computePresentationTimeNanos(
+                    frameTimeNanos = frameTimeNanos,
+                    decision = decision,
+                    telemetry = telemetry,
+                    capturingCubemap = capturingCubemap,
+                )
+            } else {
+                presentationPacing.reset()
+                null
+            }
+            swapStartNs = System.nanoTime()
+            workNanos = swapStartNs - workStartNs
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
+                glContext.swapBuffersStatus(presentationTimeNanos)
+            }
         }
-        val presentationTimeNanos = if (glContext.supportsPresentationTime) {
-            presentationPacing.computePresentationTimeNanos(
-                frameTimeNanos = frameTimeNanos,
-                decision = decision,
-                telemetry = telemetry,
-                capturingCubemap = capturingCubemap,
-            )
-        } else {
-            presentationPacing.reset()
-            null
-        }
-        swapStartNs = System.nanoTime()
-        workNanos = swapStartNs - workStartNs
-        app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
-            glContext.swapBuffersStatus(presentationTimeNanos)
-        }
+    } finally {
+        endFrameEffectiveStereoState()
     }
     when (swapStatus) {
         GlesEglStatus.OK -> {
@@ -310,6 +327,11 @@ internal fun GlesWorldRenderer.applyPostFrameGovernorResult(
     }
     if (frameResult.budgetTierChanged) {
         forceSync = true
+        val conserveBudgetNow = frameResult.budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        if (conserveBudgetNow != lastObservedEs2MsaaConserveBudget) {
+            lastObservedEs2MsaaConserveBudget = conserveBudgetNow
+            es2WindowMsaaReconcileDirty = true
+        }
     }
     lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
         previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
@@ -392,6 +414,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
     val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: GlesRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     val arrayGhostOverlay: GlesArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val sitTargetGhostOverlay: GlesSitTargetGhostOverlayRenderer? = sitTargetGhostOverlayRenderer
     val ubo: GlesUniformBuffers? = uniformBuffers
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
@@ -414,6 +437,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
+        sitTargetGhostOverlayGeometryBytes = sitTargetGhostOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
@@ -481,7 +505,14 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
         batterySaverEnabled = batterySaverEnabled,
         forceSync = force,
     )
-    if (effectiveBatterySaver != previousEffectiveBatterySaver) {
+    val thermalThrottlingNow = effectiveThermalThrottling
+    val conserveBudgetNow = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    if (effectiveBatterySaver != previousEffectiveBatterySaver ||
+        thermalThrottlingNow != lastObservedEs2MsaaThermalThrottling ||
+        conserveBudgetNow != lastObservedEs2MsaaConserveBudget
+    ) {
+        lastObservedEs2MsaaThermalThrottling = thermalThrottlingNow
+        lastObservedEs2MsaaConserveBudget = conserveBudgetNow
         es2WindowMsaaReconcileDirty = true
     }
     if (syncResult.renderScaleDirty) {
@@ -495,6 +526,9 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
         maxBackgroundWorkers = syncResult.maxBackgroundWorkers,
         powerConstrained = syncResult.workerConcurrencyConstrained,
         sharedPool = sharedPool,
+        textureFetcher = textureFetcher,
+        thermalTier = syncResult.thermalTier,
+        effectiveBatterySaver = syncResult.effectiveBatterySaver,
     )
     lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
         previousEffectiveCeiling = previousEffectiveArc,

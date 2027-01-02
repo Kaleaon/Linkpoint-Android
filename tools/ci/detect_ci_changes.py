@@ -330,6 +330,7 @@ OPENSIM_RE = re.compile(
     r"|tools/opensim/"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/opensim_workload_baseline\.json$"
+    r"|tools/ci/opensim_workload_latency_baseline\.json$"
     r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"

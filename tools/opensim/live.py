@@ -1041,6 +1041,11 @@ def build_arg_parser():
     ap.add_argument("--seed", type=int, default=DEFAULT_WORKLOAD_SEED, help=f"deterministic seed for workload OAR generation (default: {DEFAULT_WORKLOAD_SEED})")
     ap.add_argument("--samples", type=int, default=1, help="number of workload benchmark samples to run against one booted OpenSim instance (default: 1)")
     ap.add_argument("--report-dir", default=None, help="directory for JSON workload benchmark reports (default: <work>/reports)")
+    ap.add_argument(
+        "--latency-report-dir",
+        default=None,
+        help="directory for per-sample LiveLatencyReport JSON files (workload samples > 1 write under sample-1..sample-N)",
+    )
     ap.add_argument("--strict-budgets", action="store_true", help="enforce strict LiveLatencyBudgets (sets OPENSIM_BUDGET_MODE=strict for :core:liveTest)")
     ap.add_argument("--include-probes", action="store_true", help="include experimental simulator probes (such as MaterialIdsOpenSimLiveTest) and set OPENSIM_PROBE_MATERIALS=1")
     ap.add_argument("--no-tests", action="store_true", help="only boot and populate OpenSim (implies --keep), for poking at it by hand")
@@ -1115,6 +1120,24 @@ def run_workload_profile(profile_name, args, work_dir=None):
         report_path = os.path.join(report_dir, f"{profile_name}.json")
         sample_report_paths = [report_path]
 
+    latency_report_dir_arg = getattr(args, "latency_report_dir", None)
+    sample_latency_dirs = None
+    if latency_report_dir_arg:
+        latency_base_dir = os.path.abspath(latency_report_dir_arg)
+        os.makedirs(latency_base_dir, exist_ok=True)
+        if samples > 1:
+            for existing in os.listdir(latency_base_dir):
+                existing_path = os.path.join(latency_base_dir, existing)
+                if re.fullmatch(r"sample-\d+", existing) and os.path.isdir(existing_path):
+                    shutil.rmtree(existing_path, ignore_errors=True)
+            sample_latency_dirs = []
+            for idx in range(1, samples + 1):
+                sample_latency_dir = os.path.join(latency_base_dir, f"sample-{idx}")
+                os.makedirs(sample_latency_dir, exist_ok=True)
+                sample_latency_dirs.append(sample_latency_dir)
+        else:
+            sample_latency_dirs = [latency_base_dir]
+
     region_oars = []
     for r in spec["regions"]:
         oar_path = os.path.join(target_work, f"linkpoint-{profile_name}-r{r['region_index']}.oar")
@@ -1163,14 +1186,26 @@ def run_workload_profile(profile_name, args, work_dir=None):
             rc = 0
         else:
             rc = 0
-            for idx, sample_path in enumerate(sample_report_paths, start=1):
-                if samples > 1:
-                    log(f"running workload sample {idx}/{samples} ({profile_name}) -> {sample_path}")
-                sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_path)
-                sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
-                if sample_rc != 0:
-                    rc = sample_rc
-                    break
+            uses_pbr = int(spec.get("tier", {}).get("pbrMaterialCount", 0)) > 0
+            if uses_pbr:
+                log(f"running untimed PBR material pre-warm pass ({profile_name}) before measured samples")
+                prewarm_env = {k: v for k, v in env.items() if k != "OPENSIM_WORKLOAD_REPORT"}
+                prewarm_env["OPENSIM_PBR_PREWARM_ONLY"] = "1"
+                prewarm_env["OPENSIM_LATENCY_REPORT_DIR"] = os.path.join(target_work, "prewarm-live-latency")
+                rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=prewarm_env)
+            if rc == 0:
+                for idx, sample_path in enumerate(sample_report_paths, start=1):
+                    if samples > 1:
+                        log(f"running workload sample {idx}/{samples} ({profile_name}) -> {sample_path}")
+                    sample_env = dict(env, OPENSIM_WORKLOAD_REPORT=sample_path)
+                    if sample_latency_dirs is not None:
+                        sample_env["OPENSIM_LATENCY_REPORT_DIR"] = sample_latency_dirs[idx - 1]
+                    if uses_pbr:
+                        sample_env["OPENSIM_DENSE_PBR_REQUIRE_PRELOADED_BINDINGS"] = "1"
+                    sample_rc = gradle(":core:liveTest", "--rerun", "--tests", WORKLOAD_BENCHMARK_TEST, "-i", env=sample_env)
+                    if sample_rc != 0:
+                        rc = sample_rc
+                        break
     finally:
         if args.keep or args.no_tests:
             log(f"leaving OpenSim running ({profile_name}): login http://127.0.0.1:{args.login_port}/  user '{primary_user}' / '{primary_pass}'  log {sim.logfile}")
@@ -1236,9 +1271,15 @@ def main(argv=None):
         }
         overall_rc = 0
         for profile_name in CANONICAL_WORKLOAD_PROFILES:
+            profile_args = argparse.Namespace(**vars(a))
+            if getattr(a, "latency_report_dir", None):
+                profile_args.latency_report_dir = os.path.join(
+                    os.path.abspath(a.latency_report_dir),
+                    profile_name,
+                )
             rc, report_path, report_data = run_workload_profile(
                 profile_name,
-                a,
+                profile_args,
                 work_dir=os.path.join(WORK, f"profile-{profile_name}"),
             )
             summary["profiles"][profile_name] = {

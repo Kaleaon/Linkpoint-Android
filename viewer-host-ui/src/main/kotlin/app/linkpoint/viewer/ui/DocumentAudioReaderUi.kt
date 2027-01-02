@@ -48,10 +48,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.abs
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -122,17 +124,22 @@ fun DocumentAudioReaderControlBar(
             .testTag("document_audio_control_bar"),
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedCard(
             shape = look.cardShape,
             containerColor = cs.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.listSpacing,
+            ),
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.cardPadding, vertical = density.listSpacing),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Row(
@@ -304,7 +311,13 @@ fun DocumentAudioParagraphBlock(
                         color = contentCs.onSurface,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(density.cardPadding)
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            )
                             .testTag("notecard_paragraph_$index"),
                     )
                 } else {
@@ -314,7 +327,13 @@ fun DocumentAudioParagraphBlock(
                         color = contentCs.onSurface,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(density.cardPadding)
+                            .padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                vertical = density.cardPadding,
+                            )
                             .testTag("notecard_paragraph_$index"),
                     )
                 }
@@ -453,7 +472,10 @@ fun DocumentAudioMiniPlayerBar(
             val contentCs = MaterialTheme.colorScheme
             AdaptiveContentActionRow(
                 contentPadding = PaddingValues(
-                    start = density.cardPadding,
+                    start = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
                     end = density.microSpacing,
                     top = density.microSpacing,
                     bottom = density.microSpacing,

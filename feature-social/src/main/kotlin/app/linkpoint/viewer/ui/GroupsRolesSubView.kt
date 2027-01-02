@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -305,7 +306,13 @@ fun GroupsRolesSubView(
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            modifier = Modifier.fillMaxWidth().padding(
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+                                ),
+                                vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             ThemedFlowActionRow(

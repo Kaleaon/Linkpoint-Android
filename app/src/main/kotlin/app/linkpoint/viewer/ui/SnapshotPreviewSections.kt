@@ -82,6 +82,9 @@ import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun SnapshotPreviewInventorySection(
@@ -126,9 +129,9 @@ internal fun SnapshotPreviewInventorySection(
     )
 
     val uploadButtonText = when (uploadState) {
-        SnapshotUploadState.EncodingAndQuoting -> stringResource(R.string.snapshot_preview_quoting)
+        SnapshotUploadState.EncodingAndQuoting -> stringResource(FeatureSocialR.string.snapshot_preview_quoting)
 
-        SnapshotUploadState.Uploading -> stringResource(R.string.phototools_action_uploading)
+        SnapshotUploadState.Uploading -> stringResource(FeatureSocialR.string.phototools_action_uploading)
 
         is SnapshotUploadState.Quoted -> if (uploadState.quote.uploadPrice > 0) {
             stringResource(R.string.snapshot_preview_confirm_upload_fee, uploadState.quote.uploadPrice)
@@ -148,7 +151,7 @@ internal fun SnapshotPreviewInventorySection(
         onClick = {
             val bmp = rawBitmap ?: return@ThemedButton
             if (bmp.isRecycled || !hasUploadCap || isBusySubmitting) return@ThemedButton
-            val unknownError = ctx.getString(R.string.phototools_error_unknown)
+            val unknownError = ctx.getString(FeatureSocialR.string.phototools_error_unknown)
             when (uploadState) {
                 is SnapshotUploadState.Quoted -> {
                     onUploadStateChange(SnapshotUploadState.Uploading)
@@ -162,7 +165,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },
@@ -250,7 +253,7 @@ internal fun SnapshotPreviewInventorySection(
                                 mapError = { err ->
                                     err.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.phototools_error_unknown,
+                                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                         logTag = "SnapshotPreview",
                                     )
                                 },
@@ -362,7 +365,7 @@ internal fun SnapshotPreviewDeviceSection(
         LinkpointLoadingState(
             layout = LinkpointLoadingLayout.Inline,
             label = stringResource(
-                if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_sharing,
+                if (savingToDevice) FeatureWorldToolsR.string.phototools_action_saving else R.string.snapshot_preview_sharing,
             ),
             modifier = Modifier.testTag("snapshot_preview_loading"),
         )
@@ -386,7 +389,7 @@ internal fun SnapshotPreviewDeviceSection(
         ) {
             Text(
                 text = stringResource(
-                    if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_save_device,
+                    if (savingToDevice) FeatureWorldToolsR.string.phototools_action_saving else R.string.snapshot_preview_save_device,
                 ),
             )
         }
@@ -420,6 +423,7 @@ internal fun SnapshotPreviewProfileFeedSection(
     onCaptionChange: (String) -> Unit,
     includeLocation: Boolean,
     onIncludeLocationChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean = false,
     hasProfileFeedSupport: Boolean,
     isConnected: Boolean,
     posting: Boolean,
@@ -452,11 +456,17 @@ internal fun SnapshotPreviewProfileFeedSection(
 
         ThemedSwitchRow(
             title = stringResource(R.string.snapshot_preview_include_location_label),
-            checked = includeLocation,
+            checked = includeLocation && !locationRestrictedByRlva,
             onCheckedChange = onIncludeLocationChange,
             modifier = Modifier.testTag("snapshot_preview_profile_include_location"),
-            summary = stringResource(R.string.snapshot_preview_profile_include_location_summary),
-            enabled = enabled,
+            summary = stringResource(
+                if (locationRestrictedByRlva) {
+                    UiComponentsR.string.core_notice_rlva_location_restricted
+                } else {
+                    R.string.snapshot_preview_profile_include_location_summary
+                },
+            ),
+            enabled = enabled && !locationRestrictedByRlva,
         )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -546,6 +556,7 @@ internal fun SnapshotPreviewPostcardSection(
     message: String,
     onMessageChange: (String) -> Unit,
     hasSendPostcardCap: Boolean,
+    locationRestrictedByRlva: Boolean = false,
     isConnected: Boolean,
     sending: Boolean,
     enabled: Boolean,
@@ -652,6 +663,18 @@ internal fun SnapshotPreviewPostcardSection(
             )
         }
 
+        if (locationRestrictedByRlva) {
+            Text(
+                text = stringResource(UiComponentsR.string.core_notice_rlva_location_restricted),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("snapshot_preview_postcard_rlva_restricted"),
+            )
+        }
+
         if (!hasSendPostcardCap) {
             Text(
                 text = stringResource(
@@ -687,7 +710,7 @@ internal fun SnapshotPreviewPostcardSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("snapshot_preview_send_postcard"),
             variant = ThemedButtonVariant.PRIMARY,
-            enabled = enabled && hasSendPostcardCap && !sending,
+            enabled = enabled && hasSendPostcardCap && !locationRestrictedByRlva && !sending,
         ) {
             Text(
                 text = stringResource(
@@ -711,6 +734,7 @@ internal fun SnapshotPreviewOptionsSection(
     onShowPostcardBadgeChange: (Boolean) -> Unit,
     includeLocationMetadata: Boolean,
     onIncludeLocationMetadataChange: (Boolean) -> Unit,
+    locationRestrictedByRlva: Boolean = false,
     includePhotographerAttribution: Boolean,
     onIncludePhotographerAttributionChange: (Boolean) -> Unit,
     retaking: Boolean,
@@ -760,11 +784,17 @@ internal fun SnapshotPreviewOptionsSection(
     // Privacy toggle: include region, parcel, and SLURL in metadata & share caption
     ThemedSwitchRow(
         title = stringResource(R.string.snapshot_preview_include_location_label),
-        checked = includeLocationMetadata,
+        checked = includeLocationMetadata && !locationRestrictedByRlva,
         onCheckedChange = onIncludeLocationMetadataChange,
         modifier = Modifier.testTag("snapshot_preview_include_location_toggle"),
-        summary = stringResource(R.string.snapshot_preview_include_location_summary),
-        enabled = !retaking && !savingToDevice && !sharingSnapshot,
+        summary = stringResource(
+            if (locationRestrictedByRlva) {
+                UiComponentsR.string.core_notice_rlva_location_restricted
+            } else {
+                R.string.snapshot_preview_include_location_summary
+            },
+        ),
+        enabled = !retaking && !savingToDevice && !sharingSnapshot && !locationRestrictedByRlva,
     )
 
     // Opt-in photographer name attribution
@@ -1144,7 +1174,7 @@ internal fun SnapshotPreviewImageCard(
             if (retaking || displayBmp == null || displayBmp.isRecycled) {
                 LinkpointLoadingState(
                     layout = LinkpointLoadingLayout.Inline,
-                    label = stringResource(R.string.snapshot_preview_capturing),
+                    label = stringResource(FeatureWorldToolsR.string.snapshot_preview_capturing),
                 )
             } else {
                 SnapshotPreviewBeforeAfterImage(

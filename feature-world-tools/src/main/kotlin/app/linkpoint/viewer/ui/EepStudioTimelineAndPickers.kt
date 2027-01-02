@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -382,6 +383,11 @@ internal fun EepDayCycleTimelineCard(
                     }
                     .testTag("eep_day_timeline_track"),
             ) {
+                val trackBorderColor = look.wireframeInactiveBorderColor(cs)
+                val trackBorderWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
+                val playheadStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+                val selectedKeyframeStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+                val unselectedKeyframeStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.2.dp)
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -402,10 +408,10 @@ internal fun EepDayCycleTimelineCard(
                         size = Size(size.width, barHeight),
                     )
                     drawRect(
-                        color = cs.outlineVariant,
+                        color = trackBorderColor,
                         topLeft = Offset(0f, barTop),
                         size = Size(size.width, barHeight),
-                        style = Stroke(width = 1.dp.toPx()),
+                        style = Stroke(width = trackBorderWidth.toPx()),
                     )
 
                     // Playhead line + dot
@@ -415,7 +421,7 @@ internal fun EepDayCycleTimelineCard(
                         color = cs.primary,
                         start = Offset(playX, barTop - 6.dp.toPx()),
                         end = Offset(playX, barTop + barHeight + 6.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
+                        strokeWidth = playheadStrokeWidth.toPx(),
                     )
                     drawCircle(
                         color = cs.primary,
@@ -425,6 +431,8 @@ internal fun EepDayCycleTimelineCard(
 
                     // Diamond keyframe markers
                     val centerY = size.height / 2f
+                    val selectedStrokePx = selectedKeyframeStrokeWidth.toPx()
+                    val unselectedStrokePx = unselectedKeyframeStrokeWidth.toPx()
                     fractions.forEachIndexed { idx, frac ->
                         val cx = (frac.coerceIn(0f, 1f) * size.width)
                             .coerceIn(8.dp.toPx(), size.width - 8.dp.toPx())
@@ -444,7 +452,7 @@ internal fun EepDayCycleTimelineCard(
                         drawPath(
                             path = diamond,
                             color = if (isSel) cs.onPrimaryContainer else cs.outline,
-                            style = Stroke(width = if (isSel) 2.dp.toPx() else 1.2.dp.toPx()),
+                            style = Stroke(width = if (isSel) selectedStrokePx else unselectedStrokePx),
                         )
                     }
                 }

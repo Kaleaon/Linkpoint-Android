@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +35,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -191,7 +191,13 @@ fun BuildStudioLegacyMapCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -421,6 +427,7 @@ fun BuildStudioLegacyUvCard(
     onOffVChange: (Float) -> Unit,
     onRotDegChange: (Float) -> Unit,
     onSyncWithDiffuse: () -> Unit,
+    syncMaterials: Boolean = false,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
     initialRepeatsPerMeter: Float = BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
@@ -470,7 +477,13 @@ fun BuildStudioLegacyUvCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -487,7 +500,7 @@ fun BuildStudioLegacyUvCard(
                 trailing = {
                     ThemedButton(
                         onClick = onSyncWithDiffuse,
-                        enabled = enabled,
+                        enabled = enabled && !syncMaterials,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -518,40 +531,41 @@ fun BuildStudioLegacyUvCard(
                 expanded = numericExpanded || repUError != null || repVError != null || rpmError != null,
                 onToggleExpanded = { numericExpanded = !numericExpanded },
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    ThemedTextField(
-                        value = repU,
-                        onValueChange = onRepUChange,
-                        enabled = enabled,
-                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_u)) },
-                        isError = repUError != null,
-                        errorMessage = repUError,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                            .testTag("${tagPrefix}_repeat_u"),
-                    )
-                    Spacer(Modifier.width(density.listSpacing))
-                    ThemedTextField(
-                        value = repV,
-                        onValueChange = onRepVChange,
-                        enabled = enabled,
-                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_v)) },
-                        isError = repVError != null,
-                        errorMessage = repVError,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
-                            .testTag("${tagPrefix}_repeat_v"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
+                    itemVerticalAlignment = Alignment.Top,
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = repU,
+                            onValueChange = onRepUChange,
+                            enabled = enabled,
+                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_u)) },
+                            isError = repUError != null,
+                            errorMessage = repUError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                                .testTag("${tagPrefix}_repeat_u"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = repV,
+                            onValueChange = onRepVChange,
+                            enabled = enabled,
+                            label = { Text(stringResource(BuildStudioR.string.world_build_studio_repeat_v)) },
+                            isError = repVError != null,
+                            errorMessage = repVError,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                                .testTag("${tagPrefix}_repeat_v"),
+                        )
+                    },
+                )
 
                 BuildStudioUvFlipToggleRow(
                     tagPrefix = tagPrefix,
@@ -656,7 +670,13 @@ fun BuildStudioLegacyReflectanceCard(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(

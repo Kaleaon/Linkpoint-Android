@@ -50,6 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Bottom sheet presenting Visual Lens OCR text, decoded QR payloads, safe SLURL/web link chips,
@@ -639,7 +641,13 @@ private fun VisualLensExtractedTextSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentCs.onSurface,
                     modifier = Modifier
-                        .padding(LocalLinkpointDensity.current.cardPadding)
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.cardPadding,
+                        )
                         .testTag("visual_lens_extracted_text"),
                 )
             }
@@ -659,7 +667,7 @@ private fun VisualLensExtractedTextSection(
                     .testTag("visual_lens_copy"),
             )
             ThemedChip(
-                label = stringResource(R.string.visual_lens_action_share),
+                label = stringResource(FeatureWorldToolsR.string.visual_lens_action_share),
                 icon = LinkpointIcons.Action.Share,
                 onClick = { onShareText(activeText) },
                 modifier = Modifier

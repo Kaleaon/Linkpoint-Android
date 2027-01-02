@@ -104,6 +104,7 @@ internal fun GraphicsSavedPresetsSection(
                     state.showSavePresetDialog = true
                 },
                 modifier = Modifier.testTag("settings_graphics_save_preset"),
+                playInteractionSound = false,
             )
         },
     ) {
@@ -719,6 +720,8 @@ internal fun stereoPreviewSummaryText(
     StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
 
     StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
+
+    StereoPreviewSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_openxr_stereo_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to avoid dual-eye GPU load")
 
     StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
         "settings_graphics_openxr_stereo_summary_active",

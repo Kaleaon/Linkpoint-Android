@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,9 +38,11 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -50,7 +51,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -268,55 +268,53 @@ fun PhototoolsScenePresetsStrip(
                 if (includeCamera && cameraRig != null) add(UnifiedPresetDomain.CAMERA)
             }
             val canSave = UnifiedVisualPreset.sanitizeName(presetNameInput).isNotEmpty() && selectedDomains.isNotEmpty()
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("phototools_scene_preset_composer"),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = presetNameInput,
-                            onValueChange = { presetNameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
-                            accessibilityLabel = stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder),
-                            placeholder = { Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder)) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("phototools_scene_preset_name_input"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val saved = host.saveUnifiedVisualPreset(
-                                    name = presetNameInput,
-                                    includeDomains = selectedDomains,
-                                    cameraRig = cameraRig,
-                                )
-                                if (saved != null) {
-                                    presetNameInput = ""
-                                    composerOpen = false
-                                }
-                            },
-                            enabled = canSave,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_scene_preset_save_confirm"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_save))
-                        }
-                    }
+                    AdaptiveInputActionRow(
+                        horizontalSpacing = look.densityTokens.compactSpacing,
+                        input = { fieldModifier ->
+                            ThemedTextField(
+                                value = presetNameInput,
+                                onValueChange = { presetNameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
+                                accessibilityLabel = stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder),
+                                placeholder = { Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder)) },
+                                singleLine = true,
+                                modifier = fieldModifier
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("phototools_scene_preset_name_input"),
+                            )
+                        },
+                        action = { buttonModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    val saved = host.saveUnifiedVisualPreset(
+                                        name = presetNameInput,
+                                        includeDomains = selectedDomains,
+                                        cameraRig = cameraRig,
+                                    )
+                                    if (saved != null) {
+                                        presetNameInput = ""
+                                        composerOpen = false
+                                    }
+                                },
+                                enabled = canSave,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = buttonModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_scene_preset_save_confirm"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_save))
+                            }
+                        },
+                    )
                     SceneDomainToggleRow(
                         skyChecked = includeSky,
                         onSkyToggle = { includeSky = !includeSky },
@@ -341,8 +339,7 @@ fun PhototoolsScenePresetsStrip(
                 if (selectiveQuality && target.quality != null) add(UnifiedPresetDomain.QUALITY)
                 if (selectiveCamera && target.camera != null && cameraRig != null) add(UnifiedPresetDomain.CAMERA)
             }
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("phototools_scene_selective_apply_card"),
@@ -350,8 +347,7 @@ fun PhototoolsScenePresetsStrip(
                 val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     Text(
@@ -583,6 +579,7 @@ private fun formatUnifiedPresetNotice(result: UnifiedPresetApplyResult): String 
             UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE -> stringResource(ViewerResourceBridge.stringResByName("phototools_scene_preset_skip_thermal_pre_throttle"))
             UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER -> stringResource(ViewerResourceBridge.stringResByName("phototools_scene_preset_skip_constrained_tier"))
             UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_gles2)
+            UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_governor_conserve)
             UnifiedPresetSkipReason.DOMAIN_NOT_IN_PRESET -> stringResource(FeatureWorldToolsR.string.phototools_scene_preset_skip_not_saved)
         }
         "$domainLabel ($reasonLabel)"

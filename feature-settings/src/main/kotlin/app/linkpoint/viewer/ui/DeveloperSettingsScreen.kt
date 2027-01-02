@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
@@ -93,7 +94,6 @@ fun DeveloperSettingsScreen(
     val paletteKey by host.palette.collectAsStateWithLifecycle()
     val group = Palettes.byKey(paletteKey).family()
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
-
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
     val keypadMode = LocalKeypadMode.current
@@ -108,7 +108,6 @@ fun DeveloperSettingsScreen(
         host.bugReporter.ensureReportsHydratedAsync()
     }
     val lastExport by host.bugReporter.lastDownloadsExport.collectAsStateWithLifecycle()
-
     val preloadStats by host.predictivePreloadTelemetry.collectAsStateWithLifecycle()
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
@@ -509,6 +508,7 @@ fun DeveloperSettingsScreen(
                             .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.texture_console_open_cd) }
                             .testTag("dev_open_texture_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.Inventory.Texture, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
@@ -651,6 +651,7 @@ fun DeveloperSettingsScreen(
                             .semantics { contentDescription = ctx.getString(FeatureSettingsR.string.region_debug_console_open_cd) }
                             .testTag("dev_open_region_debug_console_button"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                     ) {
                         Icon(LinkpointIcons.System.DebugConsole, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
@@ -672,30 +673,7 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_perf_hint_footer") {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerLowest,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val frostedCs = MaterialTheme.colorScheme
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.padding(density.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.PerformanceFps,
-                            contentDescription = null,
-                            tint = perfAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = stringResource(FeatureSettingsR.string.settings_developer_settings_tip_while_in_the_3d),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                    }
-                }
+                DeveloperPerfHintFooterCard(perfAccent = perfAccent)
             }
         }
     }
@@ -711,6 +689,42 @@ fun DeveloperSettingsScreen(
             host = host,
             onDismiss = { showTextureConsoleSheet = false },
         )
+    }
+}
+
+@Composable
+private fun DeveloperPerfHintFooterCard(perfAccent: androidx.compose.ui.graphics.Color) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLowest,
+        shape = LocalLinkpointLook.current.tileShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val frostedCs = MaterialTheme.colorScheme
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.cardPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.PerformanceFps,
+                contentDescription = null,
+                tint = perfAccent,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_developer_settings_tip_while_in_the_3d),
+                style = MaterialTheme.typography.bodySmall,
+                color = frostedCs.onSurfaceVariant,
+            )
+        }
     }
 }
 

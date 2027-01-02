@@ -61,7 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @StringRes
 internal fun quickPrefsSectionLabelRes(sectionId: String): Int = when (sectionId) {
@@ -546,7 +548,7 @@ internal fun QuickPrefsResetLayoutDialog(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("quick_prefs_reset_confirm"),
             ) {
-                Text(stringResource(R.string.world_quick_prefs_edit_reset))
+                Text(stringResource(FeatureWorldToolsR.string.world_quick_prefs_edit_reset))
             }
         },
         dismissButton = {
@@ -716,7 +718,13 @@ internal fun QuickPrefsAddSettingSheet(
 
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                            ),
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("quick_prefs_catalog_row_${entry.prefKey}"),

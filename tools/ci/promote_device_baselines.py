@@ -54,6 +54,7 @@ VALID_SCOPES: tuple[str, ...] = (
     "physical-and-profile",
     "opensim-live-latency",
     "opensim-workload",
+    "opensim-workload-latency",
     "opensim",
     "app-test-shard-timings",
     "all",
@@ -93,8 +94,9 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "startup_profile",
     ),
     "opensim-live-latency": ("opensim_live_latency",),
-    "opensim-workload": ("opensim_workload",),
-    "opensim": ("opensim_live_latency", "opensim_workload"),
+    "opensim-workload": ("opensim_workload", "opensim_workload_latency"),
+    "opensim-workload-latency": ("opensim_workload_latency",),
+    "opensim": ("opensim_live_latency", "opensim_workload", "opensim_workload_latency"),
     "app-test-shard-timings": ("app_test_shard_timings",),
     "all": (
         "jvm_benchmark",
@@ -108,6 +110,7 @@ SCOPE_TO_ARTIFACTS: dict[str, tuple[str, ...]] = {
         "physical_thermal_stability",
         "opensim_live_latency",
         "opensim_workload",
+        "opensim_workload_latency",
     ),
 }
 
@@ -123,6 +126,7 @@ DEFAULT_CANDIDATE_FILENAMES: dict[str, str] = {
     "physical_thermal_stability": "thermal_stability_baseline_physical_candidate.json",
     "opensim_live_latency": "opensim_live_latency_baseline_candidate.json",
     "opensim_workload": "opensim_workload_baseline_candidate.json",
+    "opensim_workload_latency": "opensim_workload_latency_baseline_candidate.json",
     "app_test_shard_timings": "app_test_shard_timings_candidate.json",
 }
 
@@ -138,6 +142,7 @@ TARGET_REL_PATHS: dict[str, str] = {
     "physical_thermal_stability": "tools/ci/thermal_stability_baseline_physical.json",
     "opensim_live_latency": "tools/ci/opensim_live_latency_baseline.json",
     "opensim_workload": "tools/ci/opensim_workload_baseline.json",
+    "opensim_workload_latency": "tools/ci/opensim_workload_latency_baseline.json",
     "app_test_shard_timings": "tools/ci/app_test_shard_timings.json",
 }
 
@@ -151,6 +156,7 @@ REFRESH_WORKFLOW_REL_PATHS: dict[str, str] = {
     "physical_thermal_stability": ".github/workflows/physical-device-lab.yml",
     "opensim_live_latency": ".github/workflows/opensim-live-latency-baseline-refresh.yml",
     "opensim_workload": ".github/workflows/opensim-workload-baseline-refresh.yml",
+    "opensim_workload_latency": ".github/workflows/opensim-workload-baseline-refresh.yml",
 }
 
 _ART_RULE_RE = re.compile(r"^[HSP]*L")
@@ -670,6 +676,14 @@ def validate_opensim_workload_candidate(
 ) -> ValidatedArtifact:
     try:
         data = load_json_strict(str(candidate_path))
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        if isinstance(data, dict):
+            report_benchmarks.validate_workload_contract(
+                data.get("workloadContract"),
+                manifest_path=manifest_path,
+                allow_pending_calibration=False,
+                source=str(candidate_path),
+            )
         validated = report_benchmarks.validate_baseline_document(
             data,
             source=str(candidate_path),
@@ -677,8 +691,9 @@ def validate_opensim_workload_candidate(
             require_run_provenance=True,
             require_max_spread=True,
             require_renderer_trace_baselines=False,
+            allow_pending_workload_calibration=False,
+            manifest_path=manifest_path,
         )
-        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
         manifest = report_benchmarks.load_canonical_workloads(manifest_path)
         expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
         present_suites = {
@@ -692,12 +707,6 @@ def validate_opensim_workload_candidate(
                 f"OpenSim workload candidate {str(candidate_path)!r} is missing canonical workload "
                 f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
             )
-        report_benchmarks.validate_workload_contract(
-            validated.get("workloadContract"),
-            manifest_path=manifest_path,
-            allow_pending_calibration=False,
-            source=str(candidate_path),
-        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload"]
         if workflow_path.is_file():
             alignment_source = (
@@ -727,6 +736,76 @@ def validate_opensim_workload_candidate(
         run_id=str(commit["runId"]),
         commit_sha=str(commit["sha"]),
         detail=f"{len(benchmarks)} benchmark(s), benchmarksSha256={digest[:12]}...",
+    )
+
+
+def validate_opensim_workload_latency_candidate(
+    candidate_path: Path,
+    *,
+    repo_root: Path,
+) -> ValidatedArtifact:
+    try:
+        data = load_json_strict(str(candidate_path))
+        expected_instrumentation_sha256 = report_junit.compute_live_instrumentation_digest(
+            repo_root
+        )
+        validated = report_junit.validate_latency_baseline_document(
+            data,
+            source=str(candidate_path),
+            require_run_provenance=True,
+            expected_instrumentation_sha256=expected_instrumentation_sha256,
+            allow_pending_calibration=False,
+        )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        expected_profiles = tuple(tier["id"] for tier in manifest["tiers"])
+        present_profiles: set[str] = set()
+        for metric_key in validated["metrics"]:
+            label = metric_key.split("::", 1)[0]
+            profile_name = label.split(".", 1)[1] if "." in label else label
+            present_profiles.add(profile_name)
+        missing_profiles = [
+            profile for profile in expected_profiles if profile not in present_profiles
+        ]
+        if missing_profiles:
+            raise ValueError(
+                f"OpenSim workload latency candidate {str(candidate_path)!r} is missing canonical "
+                f"workload profile(s): {', '.join(missing_profiles)} "
+                f"(required: {', '.join(expected_profiles)})"
+            )
+        workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS["opensim_workload_latency"]
+        if workflow_path.is_file():
+            report_junit.validate_latency_baseline_workflow_alignment(
+                validated,
+                str(workflow_path),
+                baseline_source=str(candidate_path),
+            )
+    except (OSError, ValueError) as exc:
+        raise PromotionValidationError(
+            f"OpenSim workload latency candidate failed validation: {exc}"
+        ) from exc
+
+    commit = validated["commit"]
+    _validate_opensim_live_latency_commit_freshness(
+        str(commit["sha"]),
+        repo_root=repo_root,
+        candidate_path=candidate_path,
+    )
+    metrics = validated["metrics"]
+    telemetry = validated.get("telemetry") if isinstance(validated.get("telemetry"), dict) else {}
+    digest = str(commit["instrumentationSha256"])
+    return ValidatedArtifact(
+        artifact_key="opensim_workload_latency",
+        source_path=candidate_path,
+        target_rel_path=TARGET_REL_PATHS["opensim_workload_latency"],
+        rendered_text=_format_json_document(validated),
+        workflow=str(commit["workflow"]),
+        run_id=str(commit["runId"]),
+        commit_sha=str(commit["sha"]),
+        detail=(
+            f"{len(metrics)} workload latency metric(s), {len(telemetry)} telemetry entry(s), "
+            f"instrumentationSha256={digest[:12]}..."
+        ),
     )
 
 
@@ -984,6 +1063,14 @@ def apply_ci_ratchets(
         ):
             activated.append("check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1")
 
+    if "opensim_workload_latency" in promoted_keys:
+        if _replace_ratchet_token(
+            guardrails_path,
+            r'^OPENSIM_WORKLOAD_LATENCY_STRICT="\$\{OPENSIM_WORKLOAD_LATENCY_STRICT:-0\}"$',
+            'OPENSIM_WORKLOAD_LATENCY_STRICT="${OPENSIM_WORKLOAD_LATENCY_STRICT:-1}"',
+        ):
+            activated.append("check_repo_guardrails.sh: OPENSIM_WORKLOAD_LATENCY_STRICT=1")
+
     if "app_test_shard_timings" in promoted_keys:
         if _replace_ratchet_token(
             guardrails_path,
@@ -1114,6 +1201,13 @@ def promote_baselines(
                     repo_root=repo_root,
                 )
             )
+        elif key == "opensim_workload_latency":
+            validated.append(
+                validate_opensim_workload_latency_candidate(
+                    candidate_path,
+                    repo_root=repo_root,
+                )
+            )
         elif key == "app_test_shard_timings":
             validated.append(
                 validate_app_test_shard_timings_candidate(
@@ -1229,6 +1323,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Explicit path to opensim_workload_baseline_candidate.json.",
     )
     parser.add_argument(
+        "--opensim-workload-latency-candidate",
+        default=None,
+        help="Explicit path to opensim_workload_latency_baseline_candidate.json.",
+    )
+    parser.add_argument(
         "--app-test-shard-timings-candidate",
         default=None,
         help="Explicit path to app_test_shard_timings_candidate.json.",
@@ -1266,6 +1365,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("physical_thermal_stability", args.physical_thermal_stability_candidate),
         ("opensim_live_latency", args.opensim_live_latency_candidate),
         ("opensim_workload", args.opensim_workload_candidate),
+        ("opensim_workload_latency", args.opensim_workload_latency_candidate),
         ("app_test_shard_timings", args.app_test_shard_timings_candidate),
     )
     for key, raw_path in flag_map:

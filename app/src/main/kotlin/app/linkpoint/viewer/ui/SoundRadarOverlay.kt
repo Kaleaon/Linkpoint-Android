@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -112,6 +112,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal const val SOUND_RADAR_OVERLAY_TEST_TAG = "world_sound_radar_overlay"
 internal const val SOUND_RADAR_HINGE_PANE_TEST_TAG = "world_sound_radar_hinge_pane"
@@ -417,7 +418,7 @@ internal fun SoundRadarOverlayContent(
             }
             val ringDiameter = obstacleLayout.ringDiameterDp.dp
             if (showRadarRing && ringDiameter > 0.dp) {
-                Box(
+                PhysicalCanvasOverlayBox(
                     modifier = Modifier
                         .absolutePadding(
                             left = obstacleLayout.ringStartInsetDp.dp,
@@ -468,7 +469,7 @@ internal fun SoundRadarOverlayContent(
                                 val blipFocusRequester = remember { FocusRequester() }
                                 Box(
                                     modifier = Modifier
-                                        .offset(
+                                        .absoluteOffset(
                                             x = (centerDp.x - halfTargetDp).dp,
                                             y = (centerDp.y - halfTargetDp).dp,
                                         )
@@ -693,9 +694,9 @@ internal fun SoundRadarQuickMutePopover(
     val effectiveGain = if (isMuted) 0f else overrides.gainFor(sourceKey).coerceIn(0f, 1f)
     val gainPercent = (effectiveGain * 100f).roundToInt().coerceIn(0, 100)
     val categoryLabel = when (blip.kind) {
-        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(R.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.AVATAR_SOUND -> stringResource(FeatureWorldToolsR.string.world_sound_explorer_category_avatar)
         SoundRadarBlipKind.OBJECT_SOUND -> stringResource(R.string.world_sound_explorer_category_object)
-        SoundRadarBlipKind.VOICE -> stringResource(R.string.world_sound_explorer_category_avatar)
+        SoundRadarBlipKind.VOICE -> stringResource(FeatureWorldToolsR.string.world_sound_explorer_category_avatar)
     }
     val modeLabel = stringResource(
         if (blip.looping) R.string.world_sound_explorer_looping else R.string.world_sound_explorer_one_shot,

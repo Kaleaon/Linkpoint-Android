@@ -55,6 +55,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -103,6 +104,7 @@ import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world
@@ -177,7 +179,7 @@ internal fun NonWorldSplitHost(
     val headerCollapseAction = if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
     val secondarySafeAreaEdges = resolveNonWorldSecondarySafeAreaEdges(isVerticalSplit, imeVisible)
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
@@ -633,8 +635,8 @@ private fun NonWorldSidePaneToggleControl(
             .themedAudioClickable(drawBorder = false, role = Role.Button, sound = toggleSound) { onToggleSidePaneVisible() }
             .linkpointExpandableState(
                 expanded = sidePaneVisible,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("non_world_side_pane_toggle"),
         contentAlignment = Alignment.Center,
@@ -764,7 +766,7 @@ internal fun SidePaneCollapseButton(
     ThemedIconButton(
         onClick = onCollapse,
         sound = UiInteractionSound.DRAWER_CLOSE,
-        stateDescription = stringResource(R.string.a11y_state_expanded),
+        stateDescription = stringResource(UiComponentsR.string.a11y_state_expanded),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),
@@ -940,6 +942,16 @@ internal fun NonWorldDetailSidePane(
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
+    val redactedRegionName = privacy.redactRegionName(
+        rawRegionName = region?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
+    val redactedParcelName = privacy.redactParcelName(
+        rawParcelName = parcel?.name,
+        hiddenFallback = hiddenLocationLabel,
+    )
 
     val activeSelectionKey: Any? = resolveNonWorldDetailSelectionKey(destination, selectionState)
 
@@ -955,61 +967,61 @@ internal fun NonWorldDetailSidePane(
     val (panelTitle, panelSubtitle, staticSummary) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.split_detail_chat_thread_context_title),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.INVENTORY -> Triple(
             stringResource(R.string.tab_inventory),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
-            region?.name ?: "—",
+            redactedRegionName,
             "",
         )
 
         NavDestination.OUTFITS -> Triple(
             stringResource(R.string.tab_outfits),
             host.activeAccountLabel(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.OBJECTS -> Triple(
             stringResource(R.string.tab_objects),
-            region?.name ?: "—",
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedRegionName,
+            redactedParcelName,
         )
 
         NavDestination.PARCEL -> Triple(
             stringResource(R.string.tab_parcel),
-            parcel?.name?.ifBlank { "—" } ?: "—",
+            redactedParcelName,
             "${parcel?.areaSqm ?: 0} m²",
         )
 
         NavDestination.TRANSACTIONS -> Triple(
             stringResource(R.string.dest_transactions_title),
             balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback(),
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         NavDestination.MUTE_LIST -> Triple(
             stringResource(R.string.tab_mute_list),
             "${mutes.size}",
-            region?.name ?: "—",
+            redactedRegionName,
         )
 
         else -> Triple(
             stringResource(destination.labelRes),
-            region?.name ?: "—",
+            redactedRegionName,
             "—",
         )
     }
@@ -1082,6 +1094,7 @@ internal fun NonWorldDetailSidePane(
                     accentColor = cs.primary,
                     headerActions = headerActions,
                     bodyPaddingOverride = bodyPaddingOverride,
+                    suppressOuterBorder = LocalLinkpointLook.current.look.card == CardStyle.RULE,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Column(

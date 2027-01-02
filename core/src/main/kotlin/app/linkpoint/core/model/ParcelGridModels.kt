@@ -263,4 +263,6 @@ sealed class ParcelBoundaryOpResult {
     data object InvalidBounds : ParcelBoundaryOpResult()
 
     data object NotAuthorized : ParcelBoundaryOpResult()
+
+    data class BlockedByRlva(val reason: SessionNoticeReason) : ParcelBoundaryOpResult()
 }

@@ -702,7 +702,7 @@ fun ThemedIconButton(
         drawStandardBackgroundInModifier = true,
     )
     val resolvedContentColor = surface.effectiveColors.contentColor
-    val sizedModifier = modifier
+    val baseModifier = modifier
         .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .then(
             if (stateDescription != null) {
@@ -721,6 +721,7 @@ fun ThemedIconButton(
             stateTokens = stateTokens,
             drawBorder = !isRetroBevel && !isSkeuomorphBevel,
         )
+    val materialIconButtonModifier = baseModifier
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
         .then(surface.modifier)
 
@@ -735,7 +736,7 @@ fun ThemedIconButton(
                     }
                     onClick()
                 },
-                modifier = sizedModifier,
+                modifier = materialIconButtonModifier,
                 enabled = enabled,
                 colors = IconButtonDefaults.iconToggleButtonColors(
                     containerColor = Color.Transparent,
@@ -751,7 +752,8 @@ fun ThemedIconButton(
         } else if (minSize < 40.dp) {
             val contentColor = if (enabled) resolvedContentColor else resolvedDisabledContentColor
             Box(
-                modifier = sizedModifier
+                modifier = baseModifier
+                    .then(surface.modifier)
                     .clip(buttonShape)
                     // ui-audio-primitive: ThemedIconButton custom skin path wraps clickable with UI audio
                     .clickable(
@@ -779,7 +781,7 @@ fun ThemedIconButton(
                     }
                     onClick()
                 },
-                modifier = sizedModifier,
+                modifier = materialIconButtonModifier,
                 enabled = enabled,
                 colors = baseColors.copy(
                     containerColor = Color.Transparent,
@@ -888,85 +890,12 @@ private fun DispatchThemedLinearProgressIndicator(
     color: Color,
     trackColor: Color,
 ) {
-    val look = LocalLinkpointLook.current
-    when (look.controlProfile.progressStyle) {
-        SkinProgressStyle.RETRO_BEVEL -> SkinRetroLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.MAC_AQUA_GEL -> SkinMacAquaLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SKEUOMORPH_GROOVE -> SkinSkeuomorphLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SEGMENTED_BLOCKS -> SkinSegmentedBlocksLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SHARP_BLOCK -> SkinSharpBlockLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.GLASS_SPECULAR -> SkinGlassSpecularLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SOFT_ROUNDED -> SkinSoftRoundedLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-    }
+    DispatchThemedLinearProgress(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+    )
 }
 
 @Composable

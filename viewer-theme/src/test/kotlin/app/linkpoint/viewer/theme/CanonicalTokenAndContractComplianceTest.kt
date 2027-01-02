@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.Locale
 
 class CanonicalTokenAndContractComplianceTest {
     private fun resolveDesignTokensDir(): File {
@@ -68,47 +69,138 @@ class CanonicalTokenAndContractComplianceTest {
         }
     }
 
+    private data class TactileBevelVariantCase(
+        val polarityKey: String,
+        val themeKey: String,
+        val raised: Boolean,
+        val isLight: Boolean,
+        val topSheen: Float,
+        val bottomSheen: Float,
+        val topArc: Float,
+        val bottomArc: Float,
+    )
+
+    private fun assertColorRgbMatches(
+        label: String,
+        expected: Color,
+        actual: Color,
+    ) {
+        assertEquals("$label red", expected.red, actual.red, 1e-5f)
+        assertEquals("$label green", expected.green, actual.green, 1e-5f)
+        assertEquals("$label blue", expected.blue, actual.blue, 1e-5f)
+    }
+
     @Test(timeout = 10_000L)
     fun generatedTactileBevelTokensMatchCanonicalSchemaV7() {
         val bundle = loadJson("canonical-tokens.json")
         val bevel = bundle.getValue("tactileBevel").jsonObject
+        val generated = GeneratedCanonicalDensityAndBevelTokens.TactileBevel
 
         val expectedDisabledScale = bevel.getValue("disabledAlphaScale").jsonPrimitive.double.toFloat()
+        val expectedHighContrastScale = bevel.getValue("highContrastAlphaScale").jsonPrimitive.double.toFloat()
+        val expectedNormalRimWidth = bevel.getValue("normalRimWidth").jsonPrimitive.double.toFloat().dp
+        val expectedHighContrastRimWidthFloor =
+            bevel.getValue("highContrastRimWidthFloor").jsonPrimitive.double.toFloat().dp
+
+        assertEquals(expectedDisabledScale, generated.DISABLED_ALPHA_SCALE, 1e-5f)
         assertEquals(expectedDisabledScale, ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE, 1e-5f)
+        assertEquals(expectedHighContrastScale, generated.HIGH_CONTRAST_ALPHA_SCALE, 1e-5f)
+        assertEquals(0f, expectedHighContrastScale, 1e-5f)
+        assertEquals(expectedNormalRimWidth, generated.NORMAL_RIM_WIDTH)
+        assertEquals(expectedHighContrastRimWidthFloor, generated.HIGH_CONTRAST_RIM_WIDTH_FLOOR)
 
-        val raisedLight = bevel.getValue("raised").jsonObject.getValue("light").jsonObject
-        val expectedTopSheen = raisedLight.getValue("topSheen").jsonPrimitive.double.toFloat()
-        val expectedBottomSheen = raisedLight.getValue("bottomSheen").jsonPrimitive.double.toFloat()
-        val expectedTopArc = raisedLight.getValue("topArc").jsonPrimitive.double.toFloat()
-        val expectedBottomArc = raisedLight.getValue("bottomArc").jsonPrimitive.double.toFloat()
-        assertEquals(expectedTopSheen, GeneratedCanonicalDensityAndBevelTokens.TactileBevel.RAISED_LIGHT_TOP_SHEEN, 1e-5f)
-        assertEquals(expectedBottomSheen, GeneratedCanonicalDensityAndBevelTokens.TactileBevel.RAISED_LIGHT_BOTTOM_SHEEN, 1e-5f)
-        assertEquals(expectedTopArc, GeneratedCanonicalDensityAndBevelTokens.TactileBevel.RAISED_LIGHT_TOP_ARC, 1e-5f)
-        assertEquals(expectedBottomArc, GeneratedCanonicalDensityAndBevelTokens.TactileBevel.RAISED_LIGHT_BOTTOM_ARC, 1e-5f)
-
-        val resolvedRaisedLight = resolveRoundedTactileBevelPalette(
-            isLight = true,
-            highlight = Color.White,
-            shadow = Color.Black,
-            raised = true,
-            enabled = true,
-            highContrast = false,
+        val variants = listOf(
+            TactileBevelVariantCase(
+                polarityKey = "raised",
+                themeKey = "light",
+                raised = true,
+                isLight = true,
+                topSheen = generated.RAISED_LIGHT_TOP_SHEEN,
+                bottomSheen = generated.RAISED_LIGHT_BOTTOM_SHEEN,
+                topArc = generated.RAISED_LIGHT_TOP_ARC,
+                bottomArc = generated.RAISED_LIGHT_BOTTOM_ARC,
+            ),
+            TactileBevelVariantCase(
+                polarityKey = "raised",
+                themeKey = "dark",
+                raised = true,
+                isLight = false,
+                topSheen = generated.RAISED_DARK_TOP_SHEEN,
+                bottomSheen = generated.RAISED_DARK_BOTTOM_SHEEN,
+                topArc = generated.RAISED_DARK_TOP_ARC,
+                bottomArc = generated.RAISED_DARK_BOTTOM_ARC,
+            ),
+            TactileBevelVariantCase(
+                polarityKey = "sunken",
+                themeKey = "light",
+                raised = false,
+                isLight = true,
+                topSheen = generated.SUNKEN_LIGHT_TOP_SHEEN,
+                bottomSheen = generated.SUNKEN_LIGHT_BOTTOM_SHEEN,
+                topArc = generated.SUNKEN_LIGHT_TOP_ARC,
+                bottomArc = generated.SUNKEN_LIGHT_BOTTOM_ARC,
+            ),
+            TactileBevelVariantCase(
+                polarityKey = "sunken",
+                themeKey = "dark",
+                raised = false,
+                isLight = false,
+                topSheen = generated.SUNKEN_DARK_TOP_SHEEN,
+                bottomSheen = generated.SUNKEN_DARK_BOTTOM_SHEEN,
+                topArc = generated.SUNKEN_DARK_TOP_ARC,
+                bottomArc = generated.SUNKEN_DARK_BOTTOM_ARC,
+            ),
         )
-        assertEquals(expectedTopSheen, resolvedRaisedLight.topSheen.alpha, 0.005f)
-        assertEquals(expectedBottomSheen, resolvedRaisedLight.bottomSheen.alpha, 0.005f)
-        assertEquals(expectedTopArc, resolvedRaisedLight.topArc.alpha, 0.005f)
-        assertEquals(expectedBottomArc, resolvedRaisedLight.bottomArc.alpha, 0.005f)
 
-        val resolvedHc = resolveRoundedTactileBevelPalette(
-            isLight = true,
-            highlight = Color.White,
-            shadow = Color.Black,
-            raised = true,
-            enabled = true,
-            highContrast = true,
+        val highlight = Color(0xFFF0F4FF)
+        val shadow = Color(0xFF101820)
+        val stateCombinations = listOf(
+            Triple(true, false, 1f),
+            Triple(false, false, expectedDisabledScale),
+            Triple(true, true, expectedHighContrastScale),
+            Triple(false, true, expectedHighContrastScale),
         )
-        assertEquals(0f, resolvedHc.topSheen.alpha, 1e-5f)
-        assertEquals(0f, resolvedHc.bottomArc.alpha, 1e-5f)
+
+        for (variant in variants) {
+            val label = "${variant.polarityKey}.${variant.themeKey}"
+            val jsonVariant = bevel.getValue(variant.polarityKey).jsonObject
+                .getValue(variant.themeKey).jsonObject
+            val expectedTopSheen = jsonVariant.getValue("topSheen").jsonPrimitive.double.toFloat()
+            val expectedBottomSheen = jsonVariant.getValue("bottomSheen").jsonPrimitive.double.toFloat()
+            val expectedTopArc = jsonVariant.getValue("topArc").jsonPrimitive.double.toFloat()
+            val expectedBottomArc = jsonVariant.getValue("bottomArc").jsonPrimitive.double.toFloat()
+
+            assertEquals("$label topSheen", expectedTopSheen, variant.topSheen, 1e-5f)
+            assertEquals("$label bottomSheen", expectedBottomSheen, variant.bottomSheen, 1e-5f)
+            assertEquals("$label topArc", expectedTopArc, variant.topArc, 1e-5f)
+            assertEquals("$label bottomArc", expectedBottomArc, variant.bottomArc, 1e-5f)
+
+            val expectedTopRgb = if (variant.raised) highlight else shadow
+            val expectedBottomRgb = if (variant.raised) shadow else highlight
+
+            for ((enabled, highContrast, expectedScale) in stateCombinations) {
+                val stateLabel = "$label[enabled=$enabled, highContrast=$highContrast]"
+                val resolved = resolveRoundedTactileBevelPalette(
+                    isLight = variant.isLight,
+                    highlight = highlight,
+                    shadow = shadow,
+                    raised = variant.raised,
+                    enabled = enabled,
+                    highContrast = highContrast,
+                )
+                val alphaTolerance = if (highContrast) 1e-5f else 0.005f
+
+                assertEquals("$stateLabel topSheen.alpha", expectedTopSheen * expectedScale, resolved.topSheen.alpha, alphaTolerance)
+                assertEquals("$stateLabel bottomSheen.alpha", expectedBottomSheen * expectedScale, resolved.bottomSheen.alpha, alphaTolerance)
+                assertEquals("$stateLabel topArc.alpha", expectedTopArc * expectedScale, resolved.topArc.alpha, alphaTolerance)
+                assertEquals("$stateLabel bottomArc.alpha", expectedBottomArc * expectedScale, resolved.bottomArc.alpha, alphaTolerance)
+
+                assertColorRgbMatches("$stateLabel topSheen", expectedTopRgb, resolved.topSheen)
+                assertColorRgbMatches("$stateLabel bottomSheen", expectedBottomRgb, resolved.bottomSheen)
+                assertColorRgbMatches("$stateLabel topArc", expectedTopRgb, resolved.topArc)
+                assertColorRgbMatches("$stateLabel bottomArc", expectedBottomRgb, resolved.bottomArc)
+            }
+        }
     }
 
     @Test(timeout = 10_000L)
@@ -130,9 +222,28 @@ class CanonicalTokenAndContractComplianceTest {
         assertTrue(banner.getValue("tonalBorderSuppression").jsonObject.getValue("restoredInHighContrast").jsonPrimitive.boolean)
         assertEquals("ASSERTIVE", banner.getValue("liveRegion").jsonObject.getValue("errorPriority").jsonPrimitive.content)
 
+        val canonicalBevel = tokens.getValue("tactileBevel").jsonObject
         val bevelSurfaces = v2.getValue("tactileBevelSurfaces").jsonObject
         assertEquals(5, bevelSurfaces.getValue("forwardingSurfaces").jsonArray.size)
         assertFalse(bevelSurfaces.getValue("disabledConveyedByBevelAlphaAlone").jsonPrimitive.boolean)
+        assertEquals(
+            canonicalBevel.getValue("disabledAlphaScale").jsonPrimitive.double,
+            bevelSurfaces.getValue("disabledAlphaScale").jsonPrimitive.double,
+            1e-5,
+        )
+        assertEquals(
+            canonicalBevel.getValue("highContrastAlphaScale").jsonPrimitive.double,
+            bevelSurfaces.getValue("highContrastAlphaScale").jsonPrimitive.double,
+            1e-5,
+        )
+        assertEquals(
+            canonicalBevel.getValue("normalRimWidth").jsonPrimitive.double.toFloat().dp,
+            bevelSurfaces.getValue("normalRimWidth").jsonPrimitive.double.toFloat().dp,
+        )
+        assertEquals(
+            canonicalBevel.getValue("highContrastRimWidthFloor").jsonPrimitive.double.toFloat().dp,
+            bevelSurfaces.getValue("highContrastRimWidthFloor").jsonPrimitive.double.toFloat().dp,
+        )
 
         val macAqua = v2.getValue("themeContrastPolicies").jsonObject.getValue("macAqua").jsonObject
         assertEquals(7.0, macAqua.getValue("highContrastTextFloor").jsonPrimitive.double, 1e-5)
@@ -213,6 +324,142 @@ class CanonicalTokenAndContractComplianceTest {
                 0.dp,
                 paletteDesktopAdaptation.windowChrome.borderWidth,
             )
+        }
+    }
+
+    @Test(timeout = 10_000L)
+    fun allCanonicalPalettesAndTokensMeetStrictWcagAaContrastOnPrimarySurfaces() {
+        val foregroundKeys = listOf("ink", "ink2", "muted", "ok", "info", "err", "warn")
+        val surfaceKeys = listOf("bg", "surf", "surf2")
+        val allCheckedKeys = surfaceKeys + foregroundKeys
+        val minRatio = ColorContrast.WCAG_AA_TEXT
+
+        val bundle = loadJson("canonical-tokens.json")
+        val jsonPalettes = bundle.getValue("palettes").jsonArray.map { it.jsonObject }
+        assertEquals(
+            "CanonicalPalettes.ALL and canonical-tokens.json must contain the same number of palettes",
+            jsonPalettes.size,
+            CanonicalPalettes.ALL.size,
+        )
+        assertTrue("Expected at least 64 canonical palettes", CanonicalPalettes.ALL.size >= 64)
+
+        val generatedByKey = CanonicalPalettes.ALL.associateBy { it.key }
+        val jsonByKey = jsonPalettes.associateBy { it.getValue("androidKey").jsonPrimitive.content }
+        assertEquals(
+            "CanonicalPalettes.ALL keys must match canonical-tokens.json androidKey entries",
+            jsonByKey.keys,
+            generatedByKey.keys,
+        )
+
+        val violations = mutableListOf<String>()
+
+        for (palette in CanonicalPalettes.ALL) {
+            val jsonColors = jsonByKey.getValue(palette.key).getValue("colors").jsonObject
+
+            for (tokenKey in allCheckedKeys) {
+                val generatedArgb = requireNotNull(palette.c[tokenKey]) {
+                    "Generated palette '${palette.key}' is missing required color token '$tokenKey'"
+                }
+                val generatedHex = CustomThemeCodec.argbLongToHex(generatedArgb)
+                val jsonHex = jsonColors.getValue(tokenKey).jsonPrimitive.content.uppercase(Locale.US)
+                assertEquals(
+                    "Palette '${palette.key}' token '$tokenKey' must match between CanonicalPalettes.ALL and canonical-tokens.json",
+                    jsonHex,
+                    generatedHex,
+                )
+            }
+
+            for (surfaceKey in surfaceKeys) {
+                val generatedSurface = Color(palette.c.getValue(surfaceKey))
+                val generatedSurfaceHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(surfaceKey))
+                val jsonSurfaceHex = jsonColors.getValue(surfaceKey).jsonPrimitive.content.uppercase(Locale.US)
+                val jsonSurface = requireNotNull(CustomThemeCodec.parseHexToColor(jsonSurfaceHex)) {
+                    "Invalid hex '$jsonSurfaceHex' for ${palette.key}.$surfaceKey in canonical-tokens.json"
+                }
+
+                for (fgKey in foregroundKeys) {
+                    val generatedFg = Color(palette.c.getValue(fgKey))
+                    val generatedFgHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(fgKey))
+                    val generatedRatio = ColorContrast.contrastRatio(generatedFg, generatedSurface)
+                    if (generatedRatio < minRatio) {
+                        violations += String.format(
+                            Locale.US,
+                            "CanonicalPalettes.ALL[%s]: %s (%s) on %s (%s) = %.2f:1 < %.1f:1",
+                            palette.key,
+                            fgKey,
+                            generatedFgHex,
+                            surfaceKey,
+                            generatedSurfaceHex,
+                            generatedRatio,
+                            minRatio,
+                        )
+                    }
+
+                    val jsonFgHex = jsonColors.getValue(fgKey).jsonPrimitive.content.uppercase(Locale.US)
+                    val jsonFg = requireNotNull(CustomThemeCodec.parseHexToColor(jsonFgHex)) {
+                        "Invalid hex '$jsonFgHex' for ${palette.key}.$fgKey in canonical-tokens.json"
+                    }
+                    val jsonRatio = ColorContrast.contrastRatio(jsonFg, jsonSurface)
+                    if (jsonRatio < minRatio) {
+                        violations += String.format(
+                            Locale.US,
+                            "canonical-tokens.json[%s]: %s (%s) on %s (%s) = %.2f:1 < %.1f:1",
+                            palette.key,
+                            fgKey,
+                            jsonFgHex,
+                            surfaceKey,
+                            jsonSurfaceHex,
+                            jsonRatio,
+                            minRatio,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify synced D1392 metro_cyan fix is reflected in both canonical-tokens.json and generated palettes.
+        val metroCyan = generatedByKey.getValue("metro_cyan")
+        assertEquals("#7E9BAE", CustomThemeCodec.argbLongToHex(metroCyan.c.getValue("muted")))
+        assertEquals("#F46975", CustomThemeCodec.argbLongToHex(metroCyan.c.getValue("err")))
+
+        assertTrue(
+            "All canonical palettes must satisfy strict zero-waiver WCAG 2.1 AA 4.5:1 contrast on bg/surf/surf2. " +
+                "Found ${violations.size} violation(s):\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test(timeout = 10_000L)
+    fun themeStudioFallbackColorsAgreeWithUnmodifiedCanonicalPalettesAndPassRuntimeFloor() {
+        val foregroundKeys = listOf("ink", "ink2", "muted", "ok", "info", "err", "warn")
+        val surfaceKeys = listOf("bg", "surf", "surf2")
+        val editableCheckedKeys = listOf("bg", "surf", "surf2", "ink", "ink2", "muted", "ok", "warn", "err")
+
+        for (palette in CanonicalPalettes.ALL) {
+            val fallback = CustomThemeCodec.fallbackColorsForPalette(palette)
+            for (key in editableCheckedKeys) {
+                val expectedHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(key))
+                assertEquals(
+                    "Theme Studio fallbackColorsForPalette('${palette.key}')['$key'] must match raw canonical token",
+                    expectedHex,
+                    fallback[key],
+                )
+            }
+
+            val surfaces = surfaceKeys.map { Color(palette.c.getValue(it)) }
+            for (fgKey in foregroundKeys) {
+                val rawFg = Color(palette.c.getValue(fgKey))
+                val clampedFg = ColorContrast.ensureMinContrastAgainstAll(
+                    fg = rawFg,
+                    backgrounds = surfaces,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                assertEquals(
+                    "Unmodified canonical palette '${palette.key}' token '$fgKey' must pass 4.5:1 runtime clamping without alteration",
+                    CustomThemeCodec.colorToHex(rawFg),
+                    CustomThemeCodec.colorToHex(clampedFg),
+                )
+            }
         }
     }
 }

@@ -40,6 +40,8 @@ class RlvaCameraDebugHeightParityTest {
             "setcam_fovmin",
             "setcam_fovmax",
             "setcam_unlock",
+            "setcam_avdist",
+            "setcam_textures",
             "camavdist",
             "camtextures",
         )
@@ -98,6 +100,74 @@ class RlvaCameraDebugHeightParityTest {
         assertEquals(1.5f, rlva.maxCameraFovRadians() ?: -1f, 1e-4f)
         assertEquals(10f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
         assertNull(rlva.cameraTextureOverride()?.textureId)
+    }
+
+    @Test
+    fun `setcam_avdist and setcam_textures aliases match camavdist and camtextures semantics and mixed aggregation`() {
+        val rlva = RlvaEngine(enabled = true)
+        val objA = UUID.randomUUID()
+        val objB = UUID.randomUUID()
+        val objC = UUID.randomUUID()
+
+        val _ = rlva.processCommand(objA, "CollarA", "@setcam_avdist:10=n")
+        assertEquals(10f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+        assertEquals(RlvaAuditOutcome.APPLIED, rlva.auditLog().first().outcome)
+
+        // Mixed legacy + alias numeric aggregation picks the strictest (minimum) distance.
+        val _ = rlva.processCommand(objB, "CollarB", "@camavdist:3.5=n")
+        assertEquals(3.5f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+
+        // Bare @setcam_avdist=n resolves to 0f and overrides looser numeric distances.
+        val _ = rlva.processCommand(objC, "CollarC", "@setcam_avdist=n")
+        assertEquals(0f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+
+        // Releasing objects reverts step by step to the remaining strictest limit.
+        rlva.releaseObject(objC)
+        assertEquals(3.5f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+        rlva.releaseObject(objB)
+        assertEquals(10f, rlva.maxAvatarVisibleDistanceMeters() ?: -1f, 1e-4f)
+        rlva.releaseObject(objA)
+        assertNull(rlva.maxAvatarVisibleDistanceMeters())
+
+        // Negative, NaN, infinite, and non-numeric @setcam_avdist options are ignored.
+        val _ = rlva.processCommand(
+            objA,
+            "CollarA",
+            "@setcam_avdist:-5=n,setcam_avdist:NaN=n,setcam_avdist:Infinity=n,setcam_avdist:notanumber=n",
+        )
+        assertNull(rlva.maxAvatarVisibleDistanceMeters())
+        rlva.releaseObject(objA)
+
+        // Mixed texture override precedence: bare @setcam_textures=n + @camtextures:<uuid>=n.
+        val texUuidA = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val _ = rlva.processCommand(objA, "CollarA", "@setcam_textures=n")
+        assertEquals(true, rlva.cameraTextureOverride()?.active)
+        assertNull(rlva.cameraTextureOverride()?.textureId)
+
+        val _ = rlva.processCommand(objB, "CollarB", "@camtextures:$texUuidA=n")
+        assertEquals(true, rlva.cameraTextureOverride()?.active)
+        assertEquals(texUuidA, rlva.cameraTextureOverride()?.textureId)
+
+        rlva.releaseObject(objB)
+        assertEquals(true, rlva.cameraTextureOverride()?.active)
+        assertNull(rlva.cameraTextureOverride()?.textureId)
+
+        rlva.releaseObject(objA)
+        assertNull(rlva.cameraTextureOverride())
+
+        // Mixed texture override precedence (reverse): bare @camtextures=n + @setcam_textures:<uuid>=n.
+        val texUuidB = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val _ = rlva.processCommand(objA, "CollarA", "@camtextures=n")
+        val _ = rlva.processCommand(objB, "CollarB", "@setcam_textures:$texUuidB=n")
+        assertEquals(true, rlva.cameraTextureOverride()?.active)
+        assertEquals(texUuidB, rlva.cameraTextureOverride()?.textureId)
+
+        rlva.releaseObject(objB)
+        assertEquals(true, rlva.cameraTextureOverride()?.active)
+        assertNull(rlva.cameraTextureOverride()?.textureId)
+
+        rlva.releaseObject(objA)
+        assertNull(rlva.cameraTextureOverride())
     }
 
     @Test

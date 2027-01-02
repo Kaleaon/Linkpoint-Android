@@ -481,8 +481,12 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
-MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
+LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS = 50.0
+LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS = 100.0
+MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 40.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -520,6 +524,24 @@ DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
 DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
 DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
+DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS = 14.0
+
+
+def _parse_utc_timestamp(value):
+    """Parse an ISO-8601 UTC timestamp string (ending in 'Z' or '+00:00') into an aware UTC datetime."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or not (text.endswith("Z") or text.endswith("+00:00")):
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
 
 _RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -612,6 +634,15 @@ def _require_finite_number(value, label, *, non_negative=False):
     return num
 
 
+def _resolve_non_zero_noise_floor_cap(abs_base_ms):
+    """Return the tiered upper cap (ms) for non-zero absolute noise floors."""
+    if abs_base_ms < LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS:
+        return min(MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    if abs_base_ms < LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS:
+        return min(MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    return MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+
+
 def resolve_latency_noise_floor(
     base_ms,
     *,
@@ -627,10 +658,12 @@ def resolve_latency_noise_floor(
     Mirrors ``resolve_noise_floor`` in ``tools/ci/report_benchmarks.py``.
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
-    and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
-    overrides or defaults never blind regression gates while small baselines
-    tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
+    and ``allow_uncapped`` is ``False``, the absolute floor component is capped
+    by latency tier (at most 25ms for baselines < 50ms, 40ms for 50ms..100ms,
+    and ``MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS`` for >= 100ms), and the resolved
+    floor is ``min(base_floor, max(abs(base_ms) * min_delta_rel_cap, bounded_min_abs))``
+    so oversized overrides or defaults never blind regression gates while small
+    baselines tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
     (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
     tighter explicit ``metric_override`` values). Explicit
     ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
@@ -648,11 +681,13 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
+            abs_base = abs(base_val)
+            tier_cap = _resolve_non_zero_noise_floor_cap(abs_base)
             bounded_min_abs = min(
                 max(0.0, float(min_abs_floor)),
-                MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+                tier_cap,
             )
-            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
+            return min(base_floor, max(abs_base * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped and zero_baseline_max_floor is not None:
@@ -667,10 +702,23 @@ def validate_latency_baseline_document(
     require_run_provenance=False,
     expected_instrumentation_sha256=None,
     allow_pending_calibration=False,
+    enforce_outlier_guards=None,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
 ):
     """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
         raise ValueError(f"Latency baseline file {source!r} must be a JSON object")
+
+    max_age_days = _require_finite_number(
+        max_pending_calibration_age_days,
+        "max_pending_calibration_age_days",
+        non_negative=True,
+    )
+    if max_age_days <= 0.0:
+        raise ValueError(
+            f"max_pending_calibration_age_days must be > 0 (got {max_pending_calibration_age_days!r})"
+        )
 
     schema_version = data.get("schemaVersion")
     if (
@@ -722,6 +770,62 @@ def validate_latency_baseline_document(
                 f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
                 f"({target_digest.strip()}) does not match current instrumentation digest "
                 f"({expected_instrumentation_sha256})."
+            )
+        current_time = (
+            datetime.now(timezone.utc)
+            if now_utc is None
+            else (
+                now_utc.astimezone(timezone.utc)
+                if now_utc.tzinfo is not None
+                else now_utc.replace(tzinfo=timezone.utc)
+            )
+        )
+        expires_raw = pending.get("expiresAtUtc")
+        expires_ts = _parse_utc_timestamp(expires_raw)
+        if expires_ts is None:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.expiresAtUtc "
+                f"({expires_raw!r}) must be a valid ISO-8601 UTC timestamp"
+            )
+        if current_time > expires_ts:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration expired at "
+                f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+            )
+        raw_commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        marker_raw = (
+            pending.get("createdAtUtc")
+            or pending.get("markedAtUtc")
+            or data.get("generatedAtUtc")
+            or raw_commit.get("timestampUtc")
+        )
+        marker_ts = _parse_utc_timestamp(marker_raw)
+        if marker_ts is None:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration has no valid UTC timestamp "
+                "(pendingCalibration.createdAtUtc / markedAtUtc, generatedAtUtc, or commit.timestampUtc) "
+                "to bound calibration staleness"
+            )
+        if expires_ts <= marker_ts:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.expiresAtUtc "
+                f"({expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) must be after "
+                f"{marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            )
+        window_days = (expires_ts - marker_ts).total_seconds() / 86400.0
+        if window_days > max_age_days:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration window ({window_days:.1f} days "
+                f"from {marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} to "
+                f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) exceeds {max_age_days:.1f}-day limit"
+            )
+        age_days = (current_time - marker_ts).total_seconds() / 86400.0
+        if age_days > max_age_days:
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration is stale "
+                f"({age_days:.1f} days old since {marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+                f"exceeds {max_age_days:.1f}-day limit)"
             )
 
     commit_info = None
@@ -1061,6 +1165,7 @@ def validate_latency_baseline_document(
             )
             if entry_elapsed != 0.0:
                 soft_abs = abs(entry_elapsed) * (entry_soft / 100.0)
+                hard_abs = abs(entry_elapsed) * (entry_hard / 100.0)
                 if entry_min_abs_floor > MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor "
@@ -1087,6 +1192,26 @@ def validate_latency_baseline_document(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({rel_capped_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= soft_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= hard_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= hard threshold delta ({hard_abs:.6g}, {entry_hard:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
                     )
             else:
                 if entry_min_delta is not None and entry_min_delta > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:
@@ -1180,7 +1305,13 @@ def validate_latency_baseline_document(
                 )
                 seen_chat_echo_outliers.add(key)
 
-    if require_run_provenance and not has_pending_calibration and sub_ms_handshake_entries:
+    check_outliers = (
+        require_run_provenance
+        if enforce_outlier_guards is None
+        else bool(enforce_outlier_guards)
+    )
+
+    if check_outliers and sub_ms_handshake_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.3f}ms)" for k, val in sub_ms_handshake_entries[:5]
         )
@@ -1193,10 +1324,10 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} contains {len(sub_ms_handshake_entries)} "
             f"sub-millisecond (< {MIN_HANDSHAKE_BASELINE_ELAPSED_MS:.1f} ms) handshake "
             f"baseline(s) ({sample_items}{suffix}); post-connect polling artifacts cannot "
-            "pass --require-run-provenance"
+            "pass baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and login_retry_outlier_entries:
+    if check_outliers and login_retry_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms)" for k, val in login_retry_outlier_entries[:5]
         )
@@ -1209,10 +1340,10 @@ def validate_latency_baseline_document(
             f"Latency baseline file {source!r} contains {len(login_retry_outlier_entries)} "
             f"login retry outlier(s) (>= {MAX_PROVENANCE_LOGIN_ELAPSED_MS:.1f} ms) "
             f"({sample_items}{suffix}); retry-inflated login timings cannot pass "
-            "--require-run-provenance"
+            "baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and teleport_outlier_entries:
+    if check_outliers and teleport_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in teleport_outlier_entries[:5]
         )
@@ -1224,10 +1355,10 @@ def validate_latency_baseline_document(
         raise ValueError(
             f"Latency baseline file {source!r} contains {len(teleport_outlier_entries)} "
             f"teleport stall outlier(s) ({sample_items}{suffix}); stall-inflated teleport "
-            "timings cannot pass --require-run-provenance"
+            "timings cannot pass baseline provenance outlier guards"
         )
 
-    if require_run_provenance and not has_pending_calibration and chat_echo_outlier_entries:
+    if check_outliers and chat_echo_outlier_entries:
         sample_items = ", ".join(
             f"{k!r} ({val:.1f}ms, {reason})" for k, val, reason in chat_echo_outlier_entries[:5]
         )
@@ -1239,7 +1370,7 @@ def validate_latency_baseline_document(
         raise ValueError(
             f"Latency baseline file {source!r} contains {len(chat_echo_outlier_entries)} "
             f"chat_echo stall outlier(s) ({sample_items}{suffix}); stall-inflated chat_echo "
-            "timings cannot pass --require-run-provenance"
+            "timings cannot pass baseline provenance outlier guards"
         )
 
     if (
@@ -1425,6 +1556,7 @@ def parse_latency_refresh_workflow_defaults(workflow_path):
                 job_name = stripped[:-1].strip()
                 in_refresh_job = job_name in (
                     "refresh-opensim-live-latency-baseline",
+                    "refresh-opensim-baseline",
                     "refresh-latency-baseline",
                     "refresh-baseline",
                 )
@@ -1526,6 +1658,9 @@ def load_latency_baseline(
     require_run_provenance=False,
     expected_instrumentation_sha256=None,
     allow_pending_calibration=False,
+    enforce_outlier_guards=None,
+    max_pending_calibration_age_days=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+    now_utc=None,
 ):
     if not baseline_path:
         return None
@@ -1538,6 +1673,9 @@ def load_latency_baseline(
         require_run_provenance=require_run_provenance,
         expected_instrumentation_sha256=expected_instrumentation_sha256,
         allow_pending_calibration=allow_pending_calibration,
+        enforce_outlier_guards=enforce_outlier_guards,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
     )
 
 
@@ -1929,10 +2067,326 @@ def build_latency_baseline_document(
         doc["telemetry"] = telemetry
     return validate_latency_baseline_document(doc, source="<candidate-latency-baseline>")
 
-def compare_latency_against_baseline(latency_reports, baseline_doc):
+def _normalize_test_name_filters(test_names):
+    """Normalize optional --test-name filter values into a set of non-empty stripped strings."""
+    if not test_names:
+        return None
+    if isinstance(test_names, str):
+        raw_items = [test_names]
+    else:
+        raw_items = list(test_names)
+    normalized = set()
+    for item in raw_items:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if text:
+            normalized.add(text)
+    return normalized or None
+
+
+def _latency_label_matches_filter(suite, test_name, filter_set):
+    if not filter_set:
+        return True
+    label = f"{suite}.{test_name}" if suite else test_name
+    return test_name in filter_set or label in filter_set
+
+
+def _baseline_key_matches_filter(key, filter_set):
+    if not filter_set:
+        return True
+    label = key.split("::", 1)[0] if "::" in key else key
+    if label in filter_set:
+        return True
+    if "." in label:
+        _, test_part = label.split(".", 1)
+        if test_part in filter_set:
+            return True
+    return False
+
+
+def filter_latency_reports(latency_reports, test_names=None):
+    """Return latency reports matching the optional test-name / suite.testName filter set."""
+    filter_set = _normalize_test_name_filters(test_names)
+    if not filter_set:
+        return list(latency_reports or [])
+    matched = []
+    for report in latency_reports or []:
+        if not isinstance(report, dict):
+            continue
+        suite = str(report.get("suite") or "")
+        test_name = str(report.get("testName") or "")
+        if _latency_label_matches_filter(suite, test_name, filter_set):
+            matched.append(report)
+    return matched
+
+
+def validate_min_latency_samples(latency_reports, min_samples, *, test_names=None):
+    """Verify at least min_samples reports exist per matched (suite, testName) and requested filter."""
+    if min_samples is None or min_samples <= 0:
+        return []
+    filter_set = _normalize_test_name_filters(test_names)
+    filtered = filter_latency_reports(latency_reports, test_names=filter_set)
+    counts = {}
+    for report in filtered:
+        if not isinstance(report, dict):
+            continue
+        suite = str(report.get("suite") or "")
+        test_name = str(report.get("testName") or "")
+        label = f"{suite}.{test_name}" if suite else test_name
+        counts[label] = counts.get(label, 0) + 1
+
+    violations = []
+    if not counts:
+        scope_desc = (
+            f" for test filter {', '.join(sorted(filter_set))}"
+            if filter_set
+            else ""
+        )
+        violations.append(
+            f"Expected at least {min_samples} live-latency sample(s){scope_desc}, but found 0."
+        )
+        return violations
+
+    for label in sorted(counts.keys()):
+        if counts[label] < min_samples:
+            violations.append(
+                f"Live-latency sample count for {label} is {counts[label]}, "
+                f"below required minimum of {min_samples}."
+            )
+
+    if filter_set:
+        for requested in sorted(filter_set):
+            matched_any = any(
+                label == requested or (label.split(".", 1)[1] if "." in label else label) == requested
+                for label in counts
+            )
+            if not matched_any:
+                violations.append(
+                    f"Expected at least {min_samples} live-latency sample(s) for {requested}, but found 0."
+                )
+    return violations
+
+
+def aggregate_latency_reports(latency_reports):
+    """Aggregate multiple sample reports for the same (suite, testName) by median."""
+    grouped = {}
+    order = []
+    for report in latency_reports or []:
+        if not isinstance(report, dict):
+            continue
+        key = (str(report.get("suite") or ""), str(report.get("testName") or ""))
+        if key not in grouped:
+            grouped[key] = []
+            order.append(key)
+        grouped[key].append(report)
+
+    aggregated = []
+    for key in order:
+        group = grouped[key]
+        if len(group) == 1:
+            aggregated.append(group[0])
+            continue
+
+        suite, test_name = key
+        status = "PASS"
+        for item in group:
+            item_status = str(item.get("status") or "PASS").strip()
+            if item_status.upper() not in ("OK", "PASS"):
+                status = item_status
+                break
+
+        enforcement_mode = str(group[0].get("enforcementMode") or "warn")
+
+        total_vals = [
+            float(item["totalElapsedMs"])
+            for item in group
+            if isinstance(item.get("totalElapsedMs"), (int, float))
+            and not isinstance(item.get("totalElapsedMs"), bool)
+            and math.isfinite(float(item["totalElapsedMs"]))
+            and float(item["totalElapsedMs"]) >= 0.0
+        ]
+        ping_vals = [
+            float(item["lastPingRttMs"])
+            for item in group
+            if isinstance(item.get("lastPingRttMs"), (int, float))
+            and not isinstance(item.get("lastPingRttMs"), bool)
+            and math.isfinite(float(item["lastPingRttMs"]))
+            and float(item["lastPingRttMs"]) >= 0.0
+        ]
+        loss_vals = [
+            float(item["packetLossRatio"])
+            for item in group
+            if isinstance(item.get("packetLossRatio"), (int, float))
+            and not isinstance(item.get("packetLossRatio"), bool)
+            and math.isfinite(float(item["packetLossRatio"]))
+            and 0.0 <= float(item["packetLossRatio"]) <= 1.0
+        ]
+
+        asset_req_vals = []
+        asset_dec_vals = []
+        asset_ratio_vals = []
+        for item in group:
+            assets_obj = item.get("assets")
+            if not isinstance(assets_obj, dict):
+                continue
+            req = assets_obj.get("requested")
+            dec = assets_obj.get("decoded")
+            ratio = assets_obj.get("completionRatio")
+            if (
+                isinstance(req, (int, float))
+                and not isinstance(req, bool)
+                and math.isfinite(float(req))
+                and float(req) >= 0.0
+            ):
+                asset_req_vals.append(float(req))
+            if (
+                isinstance(dec, (int, float))
+                and not isinstance(dec, bool)
+                and math.isfinite(float(dec))
+                and float(dec) >= 0.0
+            ):
+                asset_dec_vals.append(float(dec))
+            if (
+                isinstance(ratio, (int, float))
+                and not isinstance(ratio, bool)
+                and math.isfinite(float(ratio))
+                and 0.0 <= float(ratio) <= 1.0
+                and (
+                    req is None
+                    or (
+                        isinstance(req, (int, float))
+                        and not isinstance(req, bool)
+                        and float(req) > 0.0
+                    )
+                )
+            ):
+                asset_ratio_vals.append(float(ratio))
+
+        agg_assets = None
+        if asset_req_vals or asset_dec_vals or asset_ratio_vals:
+            agg_assets = {}
+            if asset_req_vals:
+                agg_assets["requested"] = int(round(statistics.median(asset_req_vals)))
+            if asset_dec_vals:
+                agg_assets["decoded"] = int(round(statistics.median(asset_dec_vals)))
+            if asset_ratio_vals:
+                agg_assets["completionRatio"] = round(float(statistics.median(asset_ratio_vals)), 6)
+
+        ops_by_name = {}
+        op_order = []
+        for item in group:
+            for op in item.get("operations") or []:
+                if not isinstance(op, dict):
+                    continue
+                op_name = op.get("name")
+                if not op_name:
+                    continue
+                if op_name not in ops_by_name:
+                    ops_by_name[op_name] = []
+                    op_order.append(op_name)
+                ops_by_name[op_name].append(op)
+
+        agg_ops = []
+        for op_name in op_order:
+            op_samples = ops_by_name[op_name]
+            missing_status_op = None
+            for op in op_samples:
+                st = str(op.get("status") or "").strip().upper()
+                if st and st not in ("OK", "PASS", "UNSUPPORTED"):
+                    missing_status_op = op
+                    break
+            if missing_status_op is not None:
+                agg_op = {
+                    "name": op_name,
+                    "status": str(missing_status_op.get("status")).strip(),
+                }
+                if isinstance(missing_status_op.get("note"), str) and missing_status_op["note"].strip():
+                    agg_op["note"] = missing_status_op["note"]
+                agg_ops.append(agg_op)
+                continue
+
+            if all(str(op.get("status") or "").strip().upper() == "UNSUPPORTED" for op in op_samples):
+                agg_op = {"name": op_name, "status": "UNSUPPORTED"}
+                first_note = next(
+                    (op.get("note") for op in op_samples if isinstance(op.get("note"), str) and op["note"].strip()),
+                    None,
+                )
+                if first_note:
+                    agg_op["note"] = first_note
+                agg_ops.append(agg_op)
+                continue
+
+            elapsed_vals = [
+                float(op["elapsedMs"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("elapsedMs"), (int, float))
+                and not isinstance(op.get("elapsedMs"), bool)
+                and math.isfinite(float(op["elapsedMs"]))
+                and float(op["elapsedMs"]) >= 0.0
+            ]
+            if not elapsed_vals:
+                continue
+            agg_op = {
+                "name": op_name,
+                "status": "OK",
+                "elapsedMs": _round_ms_metric(statistics.median(elapsed_vals)),
+            }
+            p50_vals = [
+                float(op["p50Ms"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("p50Ms"), (int, float))
+                and not isinstance(op.get("p50Ms"), bool)
+                and math.isfinite(float(op["p50Ms"]))
+                and float(op["p50Ms"]) >= 0.0
+            ]
+            if p50_vals:
+                agg_op["p50Ms"] = _round_ms_metric(statistics.median(p50_vals))
+            p95_vals = [
+                float(op["p95Ms"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("p95Ms"), (int, float))
+                and not isinstance(op.get("p95Ms"), bool)
+                and math.isfinite(float(op["p95Ms"]))
+                and float(op["p95Ms"]) >= 0.0
+            ]
+            if p95_vals:
+                agg_op["p95Ms"] = _round_ms_metric(statistics.median(p95_vals))
+            agg_ops.append(agg_op)
+
+        all_violations = []
+        for item in group:
+            for v in item.get("budgetViolations") or []:
+                if v not in all_violations:
+                    all_violations.append(v)
+
+        aggregated.append({
+            "suite": suite,
+            "testName": test_name,
+            "status": status,
+            "enforcementMode": enforcement_mode,
+            "sampleCount": len(group),
+            "totalElapsedMs": _round_ms_metric(statistics.median(total_vals)) if total_vals else None,
+            "lastPingRttMs": _round_ms_metric(statistics.median(ping_vals)) if ping_vals else None,
+            "packetLossRatio": round(float(statistics.median(loss_vals)), 6) if loss_vals else None,
+            "operations": agg_ops,
+            "assets": agg_assets,
+            "budgetViolations": all_violations,
+        })
+    return aggregated
+
+
+def compare_latency_against_baseline(latency_reports, baseline_doc, *, test_names=None):
     """Compare live-latency operation timings, percentiles, and telemetry against a committed baseline JSON."""
     if not isinstance(baseline_doc, dict):
         return []
+    filter_set = _normalize_test_name_filters(test_names)
+    scoped_reports = aggregate_latency_reports(
+        filter_latency_reports(latency_reports, test_names=filter_set)
+    )
     defaults = baseline_doc.get("defaults") if isinstance(baseline_doc.get("defaults"), dict) else {}
     default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
     default_hard = float(defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT))
@@ -1958,7 +2412,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
 
     rows = []
     seen_keys = set()
-    for report in latency_reports or []:
+    for report in scoped_reports:
         suite = report.get("suite") or ""
         test_name = report.get("testName") or ""
         label = f"{suite}.{test_name}" if suite else test_name
@@ -2299,6 +2753,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
 
     for expected_key in sorted(metrics_map.keys()):
         if expected_key in seen_keys:
+            continue
+        if not _baseline_key_matches_filter(expected_key, filter_set):
             continue
         base_entry = metrics_map.get(expected_key)
         if not isinstance(base_entry, dict):
@@ -2922,6 +3378,12 @@ def build_arg_parser():
         help="When used with --validate-latency-baseline, allow a bounded pendingCalibration block targeting the current instrumentation digest.",
     )
     ap.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
+        help="Maximum allowed age/window in days for pendingCalibration before validation fails (default: 14.0).",
+    )
+    ap.add_argument(
         "--write-latency-baseline",
         default="",
         help="Write a schema-validated candidate live-latency baseline JSON from parsed latency reports.",
@@ -2999,6 +3461,19 @@ def build_arg_parser():
         help="Exit non-zero if any supported live-latency operation is missing from the baseline (status NEW).",
     )
     ap.add_argument(
+        "--test-name",
+        dest="test_names",
+        action="append",
+        default=[],
+        help="Scope live-latency comparison and missing-metric checks to matching testName or suite.testName (may be repeated).",
+    )
+    ap.add_argument(
+        "--min-latency-samples",
+        type=int,
+        default=0,
+        help="Require at least this many independent live-latency samples per matched (suite, testName) when comparing.",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -3066,6 +3541,7 @@ def main(argv=None):
                 require_run_provenance=args.require_run_provenance,
                 expected_instrumentation_sha256=expected_digest,
                 allow_pending_calibration=args.allow_pending_calibration,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -3157,6 +3633,8 @@ def main(argv=None):
             latency_baseline = load_latency_baseline(
                 args.latency_baseline,
                 allow_pending_calibration=True,
+                enforce_outlier_guards=True,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(
@@ -3196,17 +3674,43 @@ def main(argv=None):
             )
             return 1
 
+    filtered_latency_reports = filter_latency_reports(latency_reports, test_names=args.test_names)
+    aggregated_latency_reports = aggregate_latency_reports(filtered_latency_reports)
+
     latency_comparison_skipped = bool(
         latency_baseline
         and args.step_outcome
         and args.step_outcome != "success"
         and totals["files"] == 0
-        and not latency_reports
+        and not filtered_latency_reports
     )
+    min_sample_violations = []
+    if args.min_latency_samples < 0:
+        print(
+            f"--min-latency-samples must be >= 0 (got {args.min_latency_samples})",
+            file=sys.stderr,
+        )
+        return 1
+    if args.min_latency_samples > 0 and not latency_comparison_skipped:
+        min_sample_violations = validate_min_latency_samples(
+            filtered_latency_reports,
+            args.min_latency_samples,
+            test_names=args.test_names,
+        )
+        for violation in min_sample_violations:
+            ann_title = escape_annotation_property("Insufficient Live Latency Samples")
+            ann_body = escape_annotation_value(violation)
+            print(f"::error title={ann_title}::{ann_body}")
+            print(f"ERROR: {violation}", file=sys.stderr)
+
     if latency_comparison_skipped:
         latency_comparison = []
     else:
-        latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
+        latency_comparison = compare_latency_against_baseline(
+            filtered_latency_reports,
+            latency_baseline,
+            test_names=args.test_names,
+        )
     emit_annotations(failures)
     emit_latency_baseline_annotations(
         latency_comparison,
@@ -3273,7 +3777,7 @@ def main(argv=None):
         include_log_section=include_log,
         log_title=args.log_title,
         log_name=log_name,
-        latency_reports=latency_reports,
+        latency_reports=aggregated_latency_reports,
         latency_comparison=latency_comparison,
         latency_comparison_skipped=latency_comparison_skipped,
         slice_diagnostics=slice_diagnostics,
@@ -3285,6 +3789,8 @@ def main(argv=None):
             f.write(markdown)
     else:
         print(markdown)
+    if min_sample_violations:
+        return 1
     if args.fail_on_latency_regression and any(
         r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
     ):

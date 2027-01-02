@@ -40,6 +40,29 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
+  # Lightweight cancellation sentinel for closed/merged pull requests: because
+  # jobs.verify skips closed PR events before acquiring its job-level concurrency
+  # group, this job enters the exact same PR concurrency group so GitHub Actions
+  # immediately cancels any queued or in-progress verification fan-out.
+  cancel-closed-pr:
+    name: Cancel Closed PR CI
+    if: >-
+      github.event_name == 'pull_request' && (
+        github.event.action == 'closed' ||
+        github.event.pull_request.state == 'closed' ||
+        github.event.pull_request.merged
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: ${{ format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Cancel superseded closed PR verification
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "Cancelled active CI verification runs for closed pull request #${PR_NUMBER}."
+
   # Lightweight pre-check for scheduled main runs: skips full verify when HEAD_SHA
   # already has a completed green ci.yml verify run or when only docs changed since
   # the last completed green ci.yml verify run on main.

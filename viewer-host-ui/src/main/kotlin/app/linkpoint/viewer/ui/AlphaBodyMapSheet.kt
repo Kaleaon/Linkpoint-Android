@@ -13,13 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.UploadedAssetResult
@@ -78,11 +78,13 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -114,6 +116,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -200,7 +203,6 @@ fun AlphaBodyMapSheet(
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -561,6 +563,7 @@ fun AlphaBodyMapSheet(
                     modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("alpha_body_map_save_wear"),
+                    playInteractionSound = false,
                 ) {
                     if (saving) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
@@ -922,7 +925,10 @@ private fun AlphaBodySilhouetteCanvas(
     val visibleFill = contentCs.surfaceContainer
     val visibleStroke = contentCs.outlineVariant
     val hiddenFill = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-    val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)
+    val hiddenHatch = contentCs.themedBorderTint(
+        color = contentCs.primary,
+        alpha = 0.55f,
+    )
     val hiddenStroke = contentCs.primary
     val axisColor = contentCs.outlineVariant
     val focusCursorHalo = contentCs.surface
@@ -977,8 +983,12 @@ private fun AlphaBodySilhouetteCanvas(
     ) {
         Canvas(
             modifier = Modifier
-                .aspectRatio(SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
-                .fillMaxSize()
+                .widthIn(max = 380.dp * SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO)
+                .viewportBoundedAspectRatio(
+                    ratio = SecondLifeAlphaZoneMap.SILHOUETTE_ASPECT_RATIO,
+                    compactHeightFraction = ALPHA_SILHOUETTE_COMPACT_HEIGHT_FRACTION,
+                    minHeight = 140.dp,
+                )
                 .testTag("alpha_body_map_canvas")
                 .linkpointDpadCapture(
                     shape = MaterialTheme.shapes.medium,
@@ -1253,6 +1263,7 @@ private fun AlphaBodyMapConfirmSaveDialog(
                     onSavingChange(true)
                     onSaveErrorChange(null)
                     scope.launch {
+                        var enteredWearableSave = false
                         try {
                             val existingWearable = if (targetOverwrite != null) {
                                 val fetched = fetchWornWearableAction(targetOverwrite.itemId)
@@ -1361,10 +1372,24 @@ private fun AlphaBodyMapConfirmSaveDialog(
                                 ownerId = ownerId,
                                 existingWearable = existingWearable,
                             )
-                            if (targetOverwrite != null) {
+                            host.session.clearAppearanceSyncStatus()
+                            enteredWearableSave = true
+                            val savedItemId = if (targetOverwrite != null) {
                                 val _ = saveWearableInPlaceAction(wearable, targetOverwrite.itemId)
+                                targetOverwrite.itemId
                             } else {
-                                val _ = saveWearableAsCopyAction(wearable, chosenName, false)
+                                saveWearableAsCopyAction(wearable, chosenName, false).itemId
+                            }
+                            val syncState = host.session.appearanceSyncState.value
+                            if (syncState is AppearanceSyncState.Failed) {
+                                val equipped = host.session.wornWearables.value[WearableType.ALPHA]
+                                    .orEmpty()
+                                    .any { it.itemId == savedItemId }
+                                if (equipped || syncState.persisted) {
+                                    onClearAlphaPreviewMasks()
+                                }
+                                onSaveErrorChange(ViewerHostBridge.formatAppearanceSyncFailed(context, syncState))
+                                return@launch
                             }
                             onUploadedChannelCacheChange(emptyMap())
                             onClearAlphaPreviewMasks()
@@ -1373,7 +1398,14 @@ private fun AlphaBodyMapConfirmSaveDialog(
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (e: Throwable) {
-                            onSaveErrorChange(e.toUserFacingError(context))
+                            val syncState = if (enteredWearableSave) host.session.appearanceSyncState.value else null
+                            onSaveErrorChange(
+                                if (syncState is AppearanceSyncState.Failed) {
+                                    ViewerHostBridge.formatAppearanceSyncFailed(context, syncState)
+                                } else {
+                                    e.toUserFacingError(context)
+                                },
+                            )
                         } finally {
                             onSavingChange(false)
                         }

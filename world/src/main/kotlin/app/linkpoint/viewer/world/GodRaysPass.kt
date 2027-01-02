@@ -296,6 +296,16 @@ internal class GodRaysPass(
     }
 
     /**
+     * Detach the additive composite dome and unbind the half-resolution shaft texture for a
+     * budget-deferred frame without destroying the allocated offscreen target, avoiding GPU
+     * texture allocation thrash on transient deferrals.
+     */
+    fun suspendCompositeForDeferral() {
+        unbindCompositeTexture()
+        detachCompositeFromMainScene()
+    }
+
+    /**
      * Unbind composite & depth textures, detach the composite dome from the main scene, and
      * release the half-resolution offscreen target to reclaim GPU memory when idle or constrained.
      */

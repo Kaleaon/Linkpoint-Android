@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.SlurlParser
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -44,13 +43,14 @@ import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Returns `true` when the floating bottom-end Cam/Fly/Posture action cluster has enough vertical
  * room between [hudTopClearanceDp] and [hudBottomClearanceDp] to render at least one full-height
  * touch target without colliding with the top-end Zen toggle or crushing controls below 48.dp.
  */
-internal fun shouldShowWorldActionClusterForVerticalBudget(
+fun shouldShowWorldActionClusterForVerticalBudget(
     viewportHeightDp: Dp,
     hudTopClearanceDp: Dp,
     hudBottomClearanceDp: Dp,
@@ -164,28 +164,27 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             clusterId = Hud2dClusterId.MOVEMENT_PAD,
                             defaultAlignment = bottomSlots.movementPadAlignment,
                             defaultModeModifierProvider = { overlayMetrics ->
-                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                val isBookConstrained = overlayMetrics.isConstrained &&
-                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val startPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) {
-                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                val endPad = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    if (isBookConstrained) {
-                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
+                                computeDefaultBottomSlotPaddingModifier(
+                                    baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                                    cardPadding = LocalLinkpointDensity.current.cardPadding,
+                                    horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
+                                    isBookConstrained = overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.BOOK,
+                                    sideToolbarStartClearance = sideToolbarStartClearance,
+                                    sideToolbarEndClearance = sideToolbarEndClearance,
+                                    trailingDrawerClearance = trailingDrawerClearance,
+                                    hudBottomClearance = hudBottomClearance,
+                                    topClearanceOverride = if (
+                                        resolveVehicleCockpitCapabilities(
+                                            isSeated = isSeated,
+                                            scriptControls = scriptControls,
+                                            preferStandardPad = vehicleCockpitState.preferStandardPad,
+                                        ).cockpitActive
+                                    ) {
+                                        vehicleCockpitBudget?.topClearanceDp
                                     } else {
-                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
-                                    }
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                Modifier.padding(
-                                    start = startPad,
-                                    end = endPad,
-                                    top = LocalLinkpointDensity.current.cardPadding,
-                                    bottom = hudBottomClearance,
+                                        null
+                                    },
                                 )
                             },
                         ) { _ ->
@@ -205,28 +204,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             clusterId = Hud2dClusterId.ACTION_CLUSTER,
                             defaultAlignment = bottomSlots.camFlyAlignment,
                             defaultModeModifierProvider = { overlayMetrics ->
-                                val baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH
-                                val isBookConstrained = overlayMetrics.isConstrained &&
-                                    overlayMetrics.postureKind == DevicePostureKind.BOOK
-                                val startPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.Start) {
-                                    maxOf(baseHorizontalPad, sideToolbarStartClearance)
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                val endPad = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    if (isBookConstrained) {
-                                        maxOf(baseHorizontalPad, sideToolbarEndClearance)
-                                    } else {
-                                        maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
-                                    }
-                                } else {
-                                    baseHorizontalPad
-                                }
-                                Modifier.padding(
-                                    start = startPad,
-                                    end = endPad,
-                                    top = LocalLinkpointDensity.current.cardPadding,
-                                    bottom = hudBottomClearance,
+                                computeDefaultBottomSlotPaddingModifier(
+                                    baseHorizontalPad = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                                    cardPadding = LocalLinkpointDensity.current.cardPadding,
+                                    horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
+                                    isBookConstrained = overlayMetrics.isConstrained &&
+                                        overlayMetrics.postureKind == DevicePostureKind.BOOK,
+                                    sideToolbarStartClearance = sideToolbarStartClearance,
+                                    sideToolbarEndClearance = sideToolbarEndClearance,
+                                    trailingDrawerClearance = trailingDrawerClearance,
+                                    hudBottomClearance = hudBottomClearance,
                                 )
                             },
                         ) { _ ->
@@ -471,10 +458,10 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
                 if (inspectedPin != null) {
                     val clipboard = LocalClipboard.current
-                    val slurlCopiedMsg = stringResource(R.string.spatial_pin_slurl_copied)
-                    val packCopiedMsg = stringResource(R.string.spatial_pin_pack_copied)
-                    val sharePinTitle = stringResource(R.string.spatial_pin_share_pin)
-                    val exportPackTitle = stringResource(R.string.spatial_pin_export_pack)
+                    val slurlCopiedMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_slurl_copied)
+                    val packCopiedMsg = stringResource(FeatureWorldToolsR.string.spatial_pin_pack_copied)
+                    val sharePinTitle = stringResource(FeatureWorldToolsR.string.spatial_pin_share_pin)
+                    val exportPackTitle = stringResource(FeatureWorldToolsR.string.spatial_pin_export_pack)
                     SpatialPinDetailSheet(
                         pin = inspectedPin,
                         regionPinCount = activeRegionSpatialPins.size,
@@ -483,7 +470,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             val _ = host.startWalkToWaypoint(pin.x, pin.y, pin.z, label = pin.title)
                             val snackbar = worldSnackbarHost
                             if (snackbar != null) {
-                                val msg = ctx.getString(R.string.spatial_pin_waypoint_set, pin.title)
+                                val msg = ctx.getString(FeatureWorldToolsR.string.spatial_pin_waypoint_set, pin.title)
                                 scope.launch { val _ = snackbar.showSnackbar(msg) }
                             }
                         },
@@ -571,13 +558,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         ?: host.session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
                     val buyDisplayName = buyProps?.name?.takeIf { it.isNotBlank() }
                         ?: buyTargetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.world_unnamed_object)
+                        ?: stringResource(FeatureWorldToolsR.string.world_unnamed_object)
                     val saleDetailsFailedBanner = stringResource(
-                        R.string.world_quick_buy_sale_details_failed,
+                        FeatureWorldToolsR.string.world_quick_buy_sale_details_failed,
                         buyDisplayName,
                     )
                     val notForSaleBanner = stringResource(
-                        R.string.world_quick_buy_not_for_sale,
+                        FeatureWorldToolsR.string.world_quick_buy_not_for_sale,
                         buyDisplayName,
                     )
                     LaunchedEffect(buyHit, buyProps) {
@@ -966,6 +953,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
                 movementSpacing = movementSpacing,
+                movementPadScale = hudOverlayLayout.movementPadScale,
                 onTouchJoystickStateChange = { touchJoystickState = it },
                 onPulseForwardStep = ::pulseForwardStep,
                 onPulseTurnStep = ::pulseTurnStep,
@@ -992,7 +980,46 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
                 onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
                 onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
+                vehicleCockpitBudget = vehicleCockpitBudget,
             )
         }
     }
+}
+
+private fun computeDefaultBottomSlotPaddingModifier(
+    baseHorizontalPad: Dp,
+    cardPadding: Dp,
+    horizontalAlignment: Alignment.Horizontal,
+    isBookConstrained: Boolean,
+    sideToolbarStartClearance: Dp,
+    sideToolbarEndClearance: Dp,
+    trailingDrawerClearance: Dp,
+    hudBottomClearance: Dp,
+    topClearanceOverride: Dp? = null,
+): Modifier {
+    val startPad = if (horizontalAlignment == Alignment.Start) {
+        maxOf(baseHorizontalPad, sideToolbarStartClearance)
+    } else {
+        baseHorizontalPad
+    }
+    val endPad = if (horizontalAlignment == Alignment.End) {
+        if (isBookConstrained) {
+            maxOf(baseHorizontalPad, sideToolbarEndClearance)
+        } else {
+            maxOf(baseHorizontalPad, trailingDrawerClearance, sideToolbarEndClearance)
+        }
+    } else {
+        baseHorizontalPad
+    }
+    val topPad = if (topClearanceOverride != null) {
+        maxOf(cardPadding, topClearanceOverride)
+    } else {
+        cardPadding
+    }
+    return Modifier.padding(
+        start = startPad,
+        end = endPad,
+        top = topPad,
+        bottom = hudBottomClearance,
+    )
 }

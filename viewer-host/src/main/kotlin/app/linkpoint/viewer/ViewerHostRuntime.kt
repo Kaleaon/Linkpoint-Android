@@ -37,6 +37,7 @@ import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.SafetyWatchlistStore
 import app.linkpoint.core.setLocalBakedTextureEvictionListener
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.Companion.ASSET_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
@@ -189,6 +190,8 @@ interface ViewerHostRuntimeApi {
     val effectiveVramBudgetMb: StateFlow<Int>
     val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
+    val safetyWatchlistStore: SafetyWatchlistStore
+    val latestWatchlistAlert: MutableStateFlow<RadarWatchlistAlertState?>
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
     val sendLocalTypingIndicators: MutableStateFlow<Boolean>
@@ -563,6 +566,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
 
+    @Volatile
+    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
@@ -629,10 +635,10 @@ internal class ViewerHostRuntime(
     internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
 
     @Volatile
-    internal var explorationPassportStoreRef: ExplorationPassportStore? = null
+    internal var incidentEvidenceLockerStoreRef: IncidentEvidenceLockerStore? = null
 
     @Volatile
-    internal var incidentEvidenceLockerStoreRef: IncidentEvidenceLockerStore? = null
+    internal var explorationPassportStoreRef: ExplorationPassportStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
@@ -1062,6 +1068,16 @@ internal class ViewerHostRuntime(
             clearSession = false,
         )
     }
+
+    /**
+     * Account- and grid-scoped persistent safety watchlist store tracking repeat griefers
+     * across sessions.
+     */
+    override val safetyWatchlistStore = SafetyWatchlistStore(
+        initialEntries = prefs.loadSafetyWatchlist(activeAccountKey(), legacyActiveAccountKey()),
+    )
+
+    override val latestWatchlistAlert = MutableStateFlow<RadarWatchlistAlertState?>(null)
 
     internal val backgroundWorldTeardownLock = Any()
 

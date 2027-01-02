@@ -206,6 +206,7 @@ internal fun MetroPivotShell(
                                 modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
                                 titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                                 subtitleText = "",
+                                showInlineSubtitle = false,
                                 titleStyle = headerTitleStyle,
                                 titleColor = headerTitleColor,
                                 titleFontWeight = headerTitleFontWeight,
@@ -225,6 +226,7 @@ internal fun MetroPivotShell(
                             ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = if (compactPhoneMode) "" else state.subtitle.lowercase(),
+                            showInlineSubtitle = !compactPhoneMode,
                             titleStyle = headerTitleStyle,
                             titleColor = headerTitleColor,
                             titleFontWeight = headerTitleFontWeight,
@@ -481,18 +483,20 @@ internal fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railLabelLineHeight = currentRailLabelLineHeight()
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 fontScale = effectiveFontScale,
+                labelLineHeight = railLabelLineHeight,
             )
             val ruleRailBaseHeaderHeight = maxOf(
                 resolveRuleAndRailBaseHeaderHeight(
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
                 ),
                 ruleRailMinHeaderHeight,
             )
-            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidthForViewport(
                     packGeometry = packGeometry,

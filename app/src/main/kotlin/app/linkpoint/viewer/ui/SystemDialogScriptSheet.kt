@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -62,6 +63,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun ScriptDialogSheetContent(
@@ -118,7 +120,7 @@ internal fun ScriptDialogSheetContent(
     val ownerMuted = ownerId != null && ownerId in mutedIds
 
     val objectFallback = stringResource(R.string.system_dialog_object_fallback)
-    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val residentFallback = stringResource(UiComponentsR.string.notif_fallback_resident)
     val mutedHistoryMessage = stringResource(R.string.script_dialog_history_muted_notice)
     val stalenessNotice = if (dialog.isReopenedFromHistory) {
         stringResource(R.string.script_dialog_history_staleness_notice)
@@ -188,6 +190,7 @@ internal fun ScriptDialogSheetContent(
                         }
                     },
                     shape = look.chipShape,
+                    selected = activeRecording != null,
                     role = ThemedSurfaceRole.CARD,
                     containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
@@ -228,9 +231,8 @@ internal fun ScriptDialogSheetContent(
         }
 
         if (activeRecording != null && !showHistoryTab) {
-            ThemedSurface(
+            ThemedCard(
                 shape = look.cardShape,
-                role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
                 border = look.borderStroke(color = cs.tertiary),
@@ -240,7 +242,6 @@ internal fun ScriptDialogSheetContent(
             ) {
                 val frostedCs = MaterialTheme.colorScheme
                 Column(
-                    modifier = Modifier.padding(look.densityTokens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     val stepCount = activeRecording.steps.size

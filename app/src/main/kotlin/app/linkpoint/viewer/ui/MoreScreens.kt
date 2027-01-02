@@ -81,6 +81,9 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -243,8 +246,8 @@ internal enum class MoreScreen(
     val requiresDeveloperMode: Boolean = false,
 ) {
     INVENTORY(
-        labelRes = R.string.more_inventory_label,
-        shortTitleRes = R.string.more_inventory_label,
+        labelRes = FeatureInventoryR.string.more_inventory_label,
+        shortTitleRes = FeatureInventoryR.string.more_inventory_label,
         subtitleRes = R.string.more_inventory_subtitle,
         icon = LinkpointIcons.Inventory.Object,
         section = MoreSection.WORLD_AND_ASSETS,
@@ -1042,7 +1045,6 @@ private fun MoreSectionCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
-    val densityTokens = look.densityTokens
     val sectionSurfaceColor = hubChrome.sectionSurfaceColor
     val cardBorder = hubChrome.sectionCardBorder
     val sectionElevation =
@@ -1052,6 +1054,11 @@ private fun MoreSectionCard(
             0.dp
         }
     val suppressSectionTopRule = look.look.head == HeadStyle.STACK
+    val drawsSectionTopRule = shouldMoreSectionDrawTopHairlineRule(
+        hasCardBorder = cardBorder != null,
+        topRuleWidth = hubChrome.topRuleWidth,
+        headStyle = look.look.head,
+    )
     val sectionDecor =
         when {
             isFrosted -> Modifier
@@ -1074,11 +1081,7 @@ private fun MoreSectionCard(
                 )
             }
 
-            shouldMoreSectionDrawTopHairlineRule(
-                hasCardBorder = cardBorder != null,
-                topRuleWidth = hubChrome.topRuleWidth,
-                headStyle = look.look.head,
-            ) -> {
+            drawsSectionTopRule -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
@@ -1117,7 +1120,12 @@ private fun MoreSectionCard(
                 navChrome = navChrome,
                 hubChrome = hubChrome,
             ),
-            contentPadding = densityTokens.cardContentPadding,
+            contentPadding = resolveMoreSectionContentPadding(
+                look = look,
+                hubChrome = hubChrome,
+                isFrosted = isFrosted,
+                drawsSectionTopRule = drawsSectionTopRule,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(sectionDecor)
@@ -1157,8 +1165,8 @@ private fun MoreSectionToggleHeader(
             .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1184,9 +1192,9 @@ private fun MoreSectionToggleHeader(
             },
             contentDescription = stringResource(
                 if (expanded) {
-                    R.string.settings_panel_collapse_cd
+                    FeatureWorldToolsR.string.settings_panel_collapse_cd
                 } else {
-                    R.string.settings_panel_expand_cd
+                    FeatureWorldToolsR.string.settings_panel_expand_cd
                 },
                 stringResource(section.titleRes),
             ),

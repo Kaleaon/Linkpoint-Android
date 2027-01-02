@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -13,7 +14,8 @@ import java.util.UUID
  * Per-renderer OpenGL ES cache of tangent-space normal maps for legacy Second Life
  * `FaceAppearance.bumpiness` presets (`1..17`):
  * - Presets `3..17` (Woodgrain..Weave) are generated lazily once per GL context lifecycle as small
- *   tileable 64x64 `GL_RGBA` mipmapped textures (<= 320 KB total across all 15 presets).
+ *   tileable 64x64 mipmapped textures uploaded as 2 B/px `GL_RG8` on OpenGL ES 3.0 (<= 165 KB
+ *   total across all 15 presets) or 4 B/px `GL_RGBA` on legacy OpenGL ES 2.0 (<= 330 KB total).
  * - Presets `1` (`BRIGHTNESS`) and `2` (`DARKNESS`) are derived asynchronously on background
  *   decode workers via [GlesTextureCache] / `TextureFetcher` at `<= 128 px` and uploaded as
  *   top-down normal mip chains managed by `SharedTextureCacheCoordinator`.
@@ -24,6 +26,7 @@ internal class GlesLegacyBumpCache(
     private val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
     private val stagingPool: NativeBufferPool? = null,
+    isEs3: Boolean = false,
 ) {
     internal data class Entry(
         val glId: Int,
@@ -32,6 +35,10 @@ internal class GlesLegacyBumpCache(
 
     private val procedural = HashMap<Int, Entry>()
     private val anisotropicEligibleGlIds = HashSet<Int>()
+
+    /** Whether the active GLES context runs the OpenGL ES 3.0 pipeline (`GL_RG8` procedural bumps). */
+    var isEs3: Boolean = isEs3
+        private set
 
     /** Maximum hardware anisotropy ceiling reported by the active GLES context (`>= 1.0f`). */
     var maxTextureAnisotropy: Float = sanitizeMaxAnisotropy(maxTextureAnisotropy)
@@ -57,6 +64,12 @@ internal class GlesLegacyBumpCache(
      * [GlesTextureCache.onBeforeDestroyTexture].
      */
     var onBeforeDestroyTexture: ((oldGlId: Int) -> Unit)? = null
+
+    /** Configures the active GLES context ES 3.0 pipeline capability and hardware anisotropy ceiling. */
+    fun configureContext(isEs3: Boolean, maxHardwareAnisotropy: Float) {
+        this.isEs3 = isEs3
+        configureAnisotropy(maxHardwareAnisotropy)
+    }
 
     /** Configures the active GLES context hardware anisotropy ceiling (`GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT`). */
     fun configureAnisotropy(maxHardwareAnisotropy: Float) {
@@ -111,9 +124,13 @@ internal class GlesLegacyBumpCache(
         if (LegacySurfaceMaterial.isProceduralBump(masked)) {
             procedural[masked]?.let { return it }
             val data = LegacySurfaceMaterial.generateProceduralBumpNormalMap(masked) ?: return null
+            val useRg8 = isEs3 && !data.hasAlpha
             val uploaded = uploadNormalTexture?.invoke(data) ?: uploadRgba8NormalGl(data) ?: return null
             procedural[masked] = uploaded
-            estimatedGpuBytes += estimateUploadedRgba8Bytes(data)
+            estimatedGpuBytes += estimateUploadedBytes(
+                data = data,
+                bytesPerPixel = if (useRg8) RG8_BYTES_PER_PIXEL else RGBA8_BYTES_PER_PIXEL,
+            )
             return uploaded
         }
         val usage = LegacySurfaceMaterial.luminanceBumpUsage(masked)
@@ -176,11 +193,12 @@ internal class GlesLegacyBumpCache(
         }
     }
 
-    /** Clears procedural map and anisotropy state without GL calls after an EGL context loss. */
+    /** Clears procedural map, ES 3.0 capability, and anisotropy state without GL calls after an EGL context loss. */
     fun resetAfterContextLoss() {
         procedural.clear()
         anisotropicEligibleGlIds.clear()
         estimatedGpuBytes = 0L
+        isEs3 = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
         currentAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
     }
@@ -219,6 +237,12 @@ internal class GlesLegacyBumpCache(
         val levelsToUpload = if (useMipmapFilter) expectedLevels else 1
         val wrapMode = if (isPot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
 
+        val useRg8 = isEs3 && !data.hasAlpha
+        val internalFormat = if (useRg8) GLES30.GL_RG8 else GLES20.GL_RGBA
+        val uploadFormat = if (useRg8) GLES30.GL_RG else GLES20.GL_RGBA
+        val bytesPerPixel = if (useRg8) RG8_BYTES_PER_PIXEL else RGBA8_BYTES_PER_PIXEL
+        val rg8Scratch = if (useRg8) ByteArray(w * h * RG8_BYTES_PER_PIXEL) else null
+
         val id = glOps.glGenTexture()
         if (id == 0) return null
         glOps.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -245,20 +269,27 @@ internal class GlesLegacyBumpCache(
             var mipH = h
             for (level in 0 until levelsToUpload) {
                 val levelBytes = data.levels[level]
-                val byteCount = mipW * mipH * 4
+                val pixelCount = mipW * mipH
+                val byteCount = pixelCount * bytesPerPixel
+                val uploadSrc = if (rg8Scratch != null) {
+                    packRgba8ToRg8(src = levelBytes, dst = rg8Scratch, pixelCount = pixelCount)
+                    rg8Scratch
+                } else {
+                    levelBytes
+                }
                 GlesSplitSpecularCache.stageMipWithScratch(
-                    src = levelBytes,
+                    src = uploadSrc,
                     byteCount = byteCount,
                     stagingPool = stagingPool,
                 ) { buf ->
                     glOps.glTexImage2D(
                         GLES20.GL_TEXTURE_2D,
                         level,
-                        GLES20.GL_RGBA,
+                        internalFormat,
                         mipW,
                         mipH,
                         0,
-                        GLES20.GL_RGBA,
+                        uploadFormat,
                         GLES20.GL_UNSIGNED_BYTE,
                         buf,
                     )
@@ -282,6 +313,23 @@ internal class GlesLegacyBumpCache(
 
     companion object {
         private const val MAX_GL_ERROR_DRAIN_COUNT = 8
+        private const val RG8_BYTES_PER_PIXEL = 2
+        private const val RGBA8_BYTES_PER_PIXEL = 4
+
+        internal fun packRgba8ToRg8(
+            src: ByteArray,
+            dst: ByteArray,
+            pixelCount: Int,
+        ) {
+            var s = 0
+            var d = 0
+            for (i in 0 until pixelCount) {
+                dst[d++] = src[s]
+                dst[d++] = src[s + 1]
+                s += 4
+            }
+        }
+
         internal fun isDisallowedLuminanceBumpDiffuseId(diffuseTextureId: UUID): Boolean = (diffuseTextureId.mostSignificantBits == 0L && diffuseTextureId.leastSignificantBits == 0L) ||
             AvatarTextureSlots.isBomSentinel(diffuseTextureId) ||
             AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
@@ -310,7 +358,10 @@ internal class GlesLegacyBumpCache(
             return true
         }
 
-        private fun estimateUploadedRgba8Bytes(data: TextureData): Long {
+        private fun estimateUploadedBytes(
+            data: TextureData,
+            bytesPerPixel: Int,
+        ): Long {
             val w = data.width
             val h = data.height
             if (w <= 0 || h <= 0) return 0L
@@ -325,7 +376,7 @@ internal class GlesLegacyBumpCache(
             var mipW = w
             var mipH = h
             for (level in 0 until levelsToUpload) {
-                totalBytes += mipW.toLong() * mipH.toLong() * 4L
+                totalBytes += mipW.toLong() * mipH.toLong() * bytesPerPixel.toLong()
                 mipW = (mipW / 2).coerceAtLeast(1)
                 mipH = (mipH / 2).coerceAtLeast(1)
             }

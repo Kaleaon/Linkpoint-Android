@@ -57,6 +57,7 @@ internal class WorldRendererDiagnosticsDelegate(
             destroyObjectUpdateBlipResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
+            sitTargetGhostOverlayRenderer.clearGpuResources(engine, scene)
             parcelHighlightOverlayRenderer.clearGpuResources(engine, scene)
             renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             val parcelOverlayActive = isParcelOverlayActive(
@@ -288,6 +289,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 powerConstrained = tierResult.workerConcurrencyConstrained,
                 sharedPool = sharedPool,
                 geometryWorker = geometryWorker,
+                textureFetcher = textureFetcherRef,
+                thermalTier = tierResult.thermalTier,
+                effectiveBatterySaver = tierResult.effectiveBatterySaver,
             )
             lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
                 previousEffectiveCeiling = previousEffectiveArc,
@@ -1000,6 +1004,7 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             physicsOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+            sitTargetGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             parcelHighlightOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             cubemapGgxPrefilterPass.collectActiveMaterialInstances(activeNativeObjects, rm)
             materials.reclaimUnusedRetired(activeNativeObjects)

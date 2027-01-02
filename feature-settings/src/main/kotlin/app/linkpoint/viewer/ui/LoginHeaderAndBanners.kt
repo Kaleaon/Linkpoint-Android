@@ -11,12 +11,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.login.Grid
@@ -49,6 +52,7 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -84,6 +88,164 @@ internal fun pipBoyBannerSpokenLabel(rawBanner: String): String {
         segments.joinToString(separator = " — ")
     } else {
         rawBanner.trim()
+    }
+}
+
+@Composable
+private fun PipBoyLoginConsoleHeader(
+    crtStatus: CrtStatus,
+    cs: ColorScheme,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+) {
+    val bannerText = viewerStringResource("shell_login_linkpoint_os_sign_in", "[ LINKPOINT OS // SIGN IN ]")
+    val spokenBannerLabel = pipBoyBannerSpokenLabel(bannerText)
+    val headerColors = resolvePipBoyLoginHeaderColors(
+        colorScheme = cs,
+        cardSurface = look.cardSurface,
+        textFloor = look.textFloor,
+    )
+    val listSpacing = look.densityTokens.listSpacing
+    val microSpacing = look.densityTokens.microSpacing
+    val crtBadgeText = stringResource(
+        when (crtStatus) {
+            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_login_crt_on", "CRT:ON")
+
+            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_login_crt_off", "CRT:OFF")
+
+            CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y, CrtStatus.SUPPRESSED_VIEWPORT ->
+                ViewerResourceBridge.stringResByName("shell_login_crt_paused", "CRT:PAUSED")
+        },
+    )
+    val crtBadgeDescription = stringResource(
+        when (crtStatus) {
+            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_crt_status_on_cd", "CRT scanlines on")
+
+            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_crt_status_off_cd", "CRT scanlines off")
+
+            CrtStatus.PAUSED_POWER -> ViewerResourceBridge.stringResByName(
+                "shell_crt_status_paused_power_cd",
+                "CRT scanlines paused by battery or thermal policy",
+            )
+
+            CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName(
+                "shell_crt_status_paused_a11y_cd",
+                "CRT scanlines paused by High Contrast or reduced motion",
+            )
+
+            CrtStatus.SUPPRESSED_VIEWPORT -> ViewerResourceBridge.stringResByName(
+                "shell_crt_status_suppressed_viewport_cd",
+                "CRT scanlines off over 3D viewport",
+            )
+        },
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("login_header_pipboy"),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
+    ) {
+        PipBoyLoginHeaderRow(
+            horizontalGap = listSpacing,
+            verticalGap = microSpacing,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = bannerText,
+                style = MaterialTheme.typography.labelSmall,
+                color = headerColors.bannerColor,
+                modifier = Modifier.semantics { contentDescription = spokenBannerLabel },
+            )
+            Text(
+                text = crtBadgeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = headerColors.crtBadgeColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+                modifier = Modifier.semantics { contentDescription = crtBadgeDescription },
+            )
+        }
+        PipBoyHeaderTelemetryRule(
+            activeIndex = 0,
+            accentColor = cs.primary,
+            surfaceBackground = look.cardSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .testTag("login_header_pipboy_telemetry_rule"),
+        )
+    }
+}
+
+@Composable
+private fun PipBoyLoginHeaderRow(
+    horizontalGap: Dp,
+    verticalGap: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        require(measurables.size == 2) {
+            "PipBoyLoginHeaderRow expects exactly 2 children (banner and CRT badge), got ${measurables.size}"
+        }
+        val bannerMeasurable = measurables[0]
+        val badgeMeasurable = measurables[1]
+        val horizontalGapPx = horizontalGap.roundToPx()
+        val verticalGapPx = verticalGap.roundToPx()
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val bannerIntrinsicWidth = bannerMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val badgeIntrinsicWidth = badgeMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val fitsSingleRow = !constraints.hasBoundedWidth ||
+            (bannerIntrinsicWidth + horizontalGapPx + badgeIntrinsicWidth <= constraints.maxWidth)
+
+        if (fitsSingleRow) {
+            val badgePlaceable = badgeMeasurable.measure(looseConstraints)
+            val bannerMaxWidth = if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - badgePlaceable.width - horizontalGapPx).coerceAtLeast(0)
+            } else {
+                Constraints.Infinity
+            }
+            val bannerPlaceable = bannerMeasurable.measure(
+                looseConstraints.copy(maxWidth = bannerMaxWidth),
+            )
+            val layoutWidth = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                bannerPlaceable.width + horizontalGapPx + badgePlaceable.width
+            }.coerceAtLeast(constraints.minWidth)
+            val layoutHeight = maxOf(bannerPlaceable.height, badgePlaceable.height)
+                .coerceAtLeast(constraints.minHeight)
+            layout(layoutWidth, layoutHeight) {
+                bannerPlaceable.placeRelative(
+                    x = 0,
+                    y = (layoutHeight - bannerPlaceable.height) / 2,
+                )
+                badgePlaceable.placeRelative(
+                    x = (layoutWidth - badgePlaceable.width).coerceAtLeast(0),
+                    y = (layoutHeight - badgePlaceable.height) / 2,
+                )
+            }
+        } else {
+            val bannerPlaceable = bannerMeasurable.measure(looseConstraints)
+            val badgePlaceable = badgeMeasurable.measure(looseConstraints)
+            val layoutWidth = if (constraints.hasBoundedWidth) {
+                constraints.maxWidth
+            } else {
+                maxOf(bannerPlaceable.width, badgePlaceable.width)
+            }.coerceAtLeast(constraints.minWidth)
+            val layoutHeight = (bannerPlaceable.height + verticalGapPx + badgePlaceable.height)
+                .coerceAtLeast(constraints.minHeight)
+            layout(layoutWidth, layoutHeight) {
+                bannerPlaceable.placeRelative(x = 0, y = 0)
+                badgePlaceable.placeRelative(
+                    x = 0,
+                    y = bannerPlaceable.height + verticalGapPx,
+                )
+            }
+        }
     }
 }
 
@@ -223,73 +385,11 @@ fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.PIP_BOY_CONSOLE -> {
-            val bannerText = viewerStringResource("shell_login_linkpoint_os_sign_in", "[ LINKPOINT OS // SIGN IN ]")
-            val spokenBannerLabel = pipBoyBannerSpokenLabel(bannerText)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("login_header_pipboy"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = bannerText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics { contentDescription = spokenBannerLabel },
-                    )
-                    val crtBadgeText = stringResource(
-                        when (crtStatus) {
-                            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_login_crt_on", "CRT:ON")
-
-                            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_login_crt_off", "CRT:OFF")
-
-                            CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y, CrtStatus.SUPPRESSED_VIEWPORT ->
-                                ViewerResourceBridge.stringResByName("shell_login_crt_paused", "CRT:PAUSED")
-                        },
-                    )
-                    val crtBadgeDescription = stringResource(
-                        when (crtStatus) {
-                            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_crt_status_on_cd", "CRT scanlines on")
-
-                            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_crt_status_off_cd", "CRT scanlines off")
-
-                            CrtStatus.PAUSED_POWER -> ViewerResourceBridge.stringResByName(
-                                "shell_crt_status_paused_power_cd",
-                                "CRT scanlines paused by battery or thermal policy",
-                            )
-
-                            CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName(
-                                "shell_crt_status_paused_a11y_cd",
-                                "CRT scanlines paused by High Contrast or reduced motion",
-                            )
-
-                            CrtStatus.SUPPRESSED_VIEWPORT -> ViewerResourceBridge.stringResByName(
-                                "shell_crt_status_suppressed_viewport_cd",
-                                "CRT scanlines off over 3D viewport",
-                            )
-                        },
-                    )
-                    Text(
-                        text = crtBadgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                        modifier = Modifier.semantics { contentDescription = crtBadgeDescription },
-                    )
-                }
-                ThemedHorizontalDivider()
-            }
+            PipBoyLoginConsoleHeader(
+                crtStatus = crtStatus,
+                cs = cs,
+                look = look,
+            )
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {

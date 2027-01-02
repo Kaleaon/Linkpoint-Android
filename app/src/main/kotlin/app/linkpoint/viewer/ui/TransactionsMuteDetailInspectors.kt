@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,9 +31,7 @@ import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.PaymentDirection
-import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.scene.AssetBlacklistType
-import app.linkpoint.viewer.LindenLedgerController
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -46,21 +42,9 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-/**
- * Collects [LindenLedgerController.ledgerEntries] while binding the panel open/close lifecycle so
- * disk hydration triggers on demand and aggressive memory trims preserve the open panel.
- */
-@Composable
-internal fun rememberHydratedLindenLedgerEntries(
-    ledger: LindenLedgerController,
-): State<List<PaymentNotice>> {
-    DisposableEffect(ledger) {
-        ledger.onPanelOpened()
-        onDispose { ledger.onPanelClosed() }
-    }
-    return ledger.ledgerEntries.collectAsStateWithLifecycle()
-}
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Transactions and mute-list detail inspectors, extracted verbatim from
@@ -78,6 +62,8 @@ internal fun TransactionsDetailInspector(
     val scope = rememberCoroutineScope()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val redactedResidentLabel = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
 
     LaunchedEffect(host.lindenLedger) {
         host.lindenLedger.ensureHydrated()
@@ -110,6 +96,16 @@ internal fun TransactionsDetailInspector(
         }
 
         val receiptLabels = rememberReceiptLabels()
+        val residentId = selected.targetId?.takeIf { selected.isResident }
+        val displayCounterpartyName = if (selected.isResident) {
+            privacy.redactResidentName(
+                rawName = selected.targetName,
+                avatarId = residentId,
+                fallback = redactedResidentLabel,
+            )
+        } else {
+            selected.targetName.ifBlank { "—" }
+        }
         val signedAmount = if (selected.direction == PaymentDirection.INCOMING) {
             LocaleFormatters.formatSignedLinden(selected.amount)
         } else {
@@ -131,7 +127,7 @@ internal fun TransactionsDetailInspector(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Text(
-                        text = selected.targetName.ifBlank { "—" },
+                        text = displayCounterpartyName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -145,7 +141,7 @@ internal fun TransactionsDetailInspector(
                         modifier = Modifier.testTag("detail_transaction_amount"),
                     )
                     DetailMetadataRow(
-                        label = stringResource(R.string.transactions_receipt_label_status),
+                        label = stringResource(FeatureSocialR.string.transactions_receipt_label_status),
                         value = receiptLabels.statusLabel(selected.status),
                     )
                     DetailMetadataRow(
@@ -178,7 +174,14 @@ internal fun TransactionsDetailInspector(
             ) {
                 ThemedButton(
                     onClick = {
-                        val summary = "${selected.targetName} | $signedAmount | $detailsText"
+                        val summary = privacy.redactTransactionReceiptSummary(
+                            counterpartyName = selected.targetName,
+                            signedAmount = signedAmount,
+                            detailsText = detailsText,
+                            targetId = residentId,
+                            isResident = selected.isResident,
+                            residentFallback = redactedResidentLabel,
+                        )
                         scope.launch {
                             clipboard.setClipEntry(
                                 ClipData.newPlainText(receiptClipLabel, summary).toClipEntry(),
@@ -192,19 +195,20 @@ internal fun TransactionsDetailInspector(
                 ) {
                     Text(stringResource(R.string.transactions_receipt_copy))
                 }
-                val residentId = selected.targetId?.takeIf { selected.isResident }
                 if (residentId != null) {
-                    ThemedButton(
-                        onClick = { host.openProfile(residentId, selected.targetName) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_transaction_view_profile"),
-                    ) {
-                        Text(stringResource(R.string.transactions_action_view_profile))
+                    if (privacy.canOpenProfile(residentId)) {
+                        ThemedButton(
+                            onClick = { host.openProfile(residentId, displayCounterpartyName) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_transaction_view_profile"),
+                        ) {
+                            Text(stringResource(R.string.transactions_action_view_profile))
+                        }
                     }
                     ThemedButton(
-                        onClick = { host.openPaymentModal(PaymentTarget.Resident(residentId, selected.targetName)) },
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(residentId, displayCounterpartyName)) },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -234,13 +238,16 @@ internal fun MuteListDetailInspector(
     val isConnectedState by rememberUpdatedState(isConnected)
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
     val blacklist by host.assetBlacklist.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
+    val redactedResidentLabel = stringResource(UiComponentsR.string.social_people_radar_legend_resident)
 
     LaunchedEffect(mutes, blacklist) {
         selectionState.pruneStaleMute(mutes, blacklist)
     }
 
     val selected = selectionState.selectedMuteEntry
-    val clipLabel = stringResource(R.string.shell_more_block_uuid_clip_label)
+    val clipLabel = stringResource(FeatureSocialR.string.shell_more_block_uuid_clip_label)
 
     Column(
         modifier = modifier
@@ -280,13 +287,27 @@ internal fun MuteListDetailInspector(
                     val liveEntry = mutes.firstOrNull {
                         it.id == selected.id && it.name == selected.name && it.type == selected.type
                     }
-                    val muteAgentId = selected.id.takeIf {
-                        selected.type == MuteType.AGENT && (liveEntry?.name ?: selected.name).isBlank()
+                    val isResidentMute = selected.type == MuteType.AGENT || selected.type == MuteType.BY_NAME
+                    val residentMuteId = selected.id.takeIf {
+                        selected.type == MuteType.AGENT && it != MuteListCodec.NULL_UUID
+                    }
+                    val muteAgentId = residentMuteId?.takeIf {
+                        (liveEntry?.name ?: selected.name).isBlank() && privacy.canShowNameFor(it)
                     }
                     val knownNames = rememberResolvedAgentNames(host, muteAgentId)
-                    val displayName = (liveEntry?.name ?: selected.name).ifBlank {
+                    val rawDisplayName = (liveEntry?.name ?: selected.name).ifBlank {
                         knownNames.resolveAgentName(selected.id)
                     }
+                    val displayName = if (isResidentMute) {
+                        privacy.redactResidentName(
+                            rawName = rawDisplayName,
+                            avatarId = residentMuteId,
+                            fallback = redactedResidentLabel,
+                        )
+                    } else {
+                        rawDisplayName
+                    }
+                    val showUuid = privacy.canShowMuteUuid(selected.type, selected.id)
                     val entryFlags = liveEntry?.flags ?: MuteFlags.DEFAULT
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -302,12 +323,12 @@ internal fun MuteListDetailInspector(
                                 modifier = Modifier.testTag("detail_mute_name"),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_type),
+                                label = stringResource(UiComponentsR.string.split_detail_label_type),
                                 value = stringResource(selected.type.labelRes()),
                             )
-                            if (selected.id != MuteListCodec.NULL_UUID) {
+                            if (showUuid) {
                                 DetailMetadataRow(
-                                    label = stringResource(R.string.inventory_properties_item_uuid),
+                                    label = stringResource(FeatureInventoryR.string.inventory_properties_item_uuid),
                                     value = selected.id.toString(),
                                 )
                             }
@@ -339,7 +360,7 @@ internal fun MuteListDetailInspector(
                                             R.string.split_detail_mute_unblocked_notice,
                                             isolatedName,
                                         ),
-                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
                                         if (!isConnectedState) return@showUndo
@@ -395,9 +416,9 @@ internal fun MuteListDetailInspector(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("detail_mute_action_unblock"),
                         ) {
-                            Text(stringResource(R.string.shell_more_unblock))
+                            Text(stringResource(FeatureSocialR.string.shell_more_unblock))
                         }
-                        if (selected.id != MuteListCodec.NULL_UUID) {
+                        if (showUuid) {
                             ThemedButton(
                                 onClick = {
                                     scope.launch {
@@ -437,16 +458,19 @@ internal fun MuteListDetailInspector(
                                 modifier = Modifier.testTag("detail_mute_name"),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_type),
+                                label = stringResource(UiComponentsR.string.split_detail_label_type),
                                 value = stringResource(R.string.split_detail_label_blocked_sounds),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.inventory_properties_asset_uuid),
+                                label = stringResource(FeatureInventoryR.string.inventory_properties_asset_uuid),
                                 value = selected.id.toString(),
                             )
                             DetailMetadataRow(
-                                label = stringResource(R.string.split_detail_label_region),
-                                value = liveSound?.regionName?.ifBlank { "—" } ?: "—",
+                                label = stringResource(UiComponentsR.string.split_detail_label_region),
+                                value = privacy.redactRegionName(
+                                    rawRegionName = liveSound?.regionName,
+                                    hiddenFallback = hiddenLocationLabel,
+                                ),
                             )
                         }
                     }
@@ -471,7 +495,7 @@ internal fun MuteListDetailInspector(
                                             R.string.split_detail_mute_unblocked_notice,
                                             isolatedName,
                                         ),
-                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action),
                                         clearOnNullSelection = false,
                                     ) {
                                         val restored = if (isPermanent) {
@@ -517,7 +541,7 @@ internal fun MuteListDetailInspector(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("detail_mute_action_unblock"),
                         ) {
-                            Text(stringResource(R.string.group_mute_option_unmute))
+                            Text(stringResource(FeatureSocialR.string.group_mute_option_unmute))
                         }
                         ThemedButton(
                             onClick = {

@@ -440,6 +440,8 @@ fun resolveThemedSurfaceStyle(
         allowRuleBorderRouting = allowRuleBorderRouting,
         containerColor = resolvedContainer,
         allowSurfaceTreatment = allowSurfaceTreatment,
+        borderColor = borderColor,
+        colorScheme = colorScheme,
     )
     val effectiveBorder = if (suppressCallerBorder) {
         null

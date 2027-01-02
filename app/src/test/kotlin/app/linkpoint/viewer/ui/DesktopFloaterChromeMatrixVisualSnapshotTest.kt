@@ -99,6 +99,7 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     val ACCESSIBILITY_VARIANT_PACK_KEYS: List<String> = listOf(
         "polished",
         "lcars",
+        "winamp",
     )
 
     val ACCESSIBILITY_VARIANT_KEYS: List<String> = listOf(
@@ -375,8 +376,8 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             variants.map { variant -> pack to variant }
         }
         assertEquals(
-            "Expected 6 accessibility variant cases (2 representative packs x 3 variants)",
-            6,
+            "Expected 9 accessibility variant cases (3 representative packs x 3 variants)",
+            9,
             cases.size,
         )
 

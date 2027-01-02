@@ -650,11 +650,6 @@ class OpenSimWorkloadBenchmarkTest {
             }
             val texDecodeNs = System.nanoTime() - texStartNs
             val texDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(texDecodeNs)
-            recorder.recordCapabilityLatencyNanos(
-                capability = "GetTexture",
-                elapsedNanos = texDecodeNs,
-                samplesMs = primary.timingHttp?.getTextureSamplesMs?.toList().orEmpty(),
-            )
 
             var meshDecodeNs = 0L
             var meshDecodeMs = 0.0
@@ -924,7 +919,9 @@ class OpenSimWorkloadBenchmarkTest {
                 }
 
                 val bomStartNs = System.nanoTime()
+                val bomPerAvatarDurationsMs = ArrayList<Long>(connected.size)
                 for (account in connected) {
+                    val avatarBomStartNs = System.nanoTime()
                     val selfId =
                         requireNotNull(account.session.selfId) {
                             "Expected non-null selfId for connected account ${account.credential.name}"
@@ -1014,10 +1011,18 @@ class OpenSimWorkloadBenchmarkTest {
                         )
                     }
                     bomWearablesBakedCount += seededWearableCounts.getValue(selfId)
+                    bomPerAvatarDurationsMs += LiveLatencyRecorder.nanosToSampleMs(System.nanoTime() - avatarBomStartNs)
                 }
                 val bomBakeDurationNs = System.nanoTime() - bomStartNs
                 bomBakeDurationMs = LiveLatencyRecorder.nanosToElapsedMs(bomBakeDurationNs)
-                recorder.recordOperationNanos("bom_bake", bomBakeDurationNs, recorder.budgets.aisOutfitMs * connected.size)
+                recorder.recordOperationNanos(
+                    name = "bom_bake",
+                    elapsedNanos = bomBakeDurationNs,
+                    budgetMs = recorder.budgets.bomBakeMs,
+                    samplesMs = bomPerAvatarDurationsMs,
+                    p50BudgetMs = recorder.budgets.bomBakeP50Ms,
+                    p95BudgetMs = recorder.budgets.bomBakeP95Ms,
+                )
             }
 
             // Multi-region teleport & bounded texture cache turnover benchmark
@@ -1220,17 +1225,73 @@ class OpenSimWorkloadBenchmarkTest {
                     }
                 }
 
+                fun formatCrossingDiagnostics(
+                    sourceRegion: String,
+                    targetRegion: String,
+                    eastbound: Boolean,
+                ): String {
+                    val curRegion = s.region.value
+                    val pos = s.agentPosition.value
+                    val neighbors = s.worldRegions.neighborEntries().joinToString(prefix = "[", postfix = "]") { entry ->
+                        "handle=${entry.handle}(grid=${entry.gridX},${entry.gridY},name=${entry.regionName}," +
+                            "endpoint=${entry.simIp}:${entry.simPort},active=${entry.storageActive}," +
+                            "payload=${entry.hasWorldPayload})"
+                    }
+                    val capKeys = s.capabilities.value.keys.sorted().joinToString(",")
+                    return "source=$sourceRegion target=$targetRegion eastbound=$eastbound " +
+                        "state=${s.state.value} actualRegion=${curRegion?.name}(handle=${curRegion?.handle}) " +
+                        "pos=${pos?.let { "(%.2f,%.2f,%.2f)".format(it.x, it.y, it.z) } ?: "null"} " +
+                        "neighbors=$neighbors caps=[$capKeys]"
+                }
+
+                fun isNeighborCircuitReady(targetRegion: String, eastbound: Boolean): Boolean {
+                    val neighbors = s.worldRegions.neighborEntries()
+                    if (neighbors.isEmpty()) return false
+                    if (neighbors.any { it.regionName == targetRegion && !it.simIp.isNullOrBlank() && it.simPort > 0 }) {
+                        return true
+                    }
+                    val curHandle = s.region.value?.handle ?: 0L
+                    if (curHandle == 0L) return false
+                    val curGridX = (((curHandle ushr 32) and 0xFFFFFFFFL) / 256L).toInt()
+                    val curGridY = ((curHandle and 0xFFFFFFFFL) / 256L).toInt()
+                    val expectedGridX = if (eastbound) curGridX + 1 else curGridX - 1
+                    return neighbors.any { entry ->
+                        entry.gridX == expectedGridX &&
+                            entry.gridY == curGridY &&
+                            !entry.simIp.isNullOrBlank() &&
+                            entry.simPort > 0
+                    }
+                }
+
                 suspend fun crossBorderTo(sourceRegion: String, targetRegion: String, eastbound: Boolean) {
                     val stageX = if (eastbound) 245f else 11f
                     s.teleport(sourceRegion, stageX, 128f, 60f)
-                    val _ =
-                        eventually(timeoutMs = 60_000, what = "avatar staged near border of $sourceRegion") {
-                            s.agentPosition.value?.takeIf { pos ->
-                                s.region.value?.name == sourceRegion &&
-                                    if (eastbound) pos.x > 240f else pos.x < 16f
+                    try {
+                        val _ =
+                            eventually(timeoutMs = 60_000, what = "avatar staged near border of $sourceRegion") {
+                                s.agentPosition.value?.takeIf { pos ->
+                                    s.region.value?.name == sourceRegion &&
+                                        if (eastbound) pos.x > 240f else pos.x < 16f
+                                }
                             }
+                    } catch (e: AssertionError) {
+                        println("LIVE_CROSSING_STAGE_TIMEOUT ${formatCrossingDiagnostics(sourceRegion, targetRegion, eastbound)}")
+                        throw e
+                    }
+                    try {
+                        eventually(
+                            timeoutMs = 30_000,
+                            what = "neighbor child circuit ready for $targetRegion from $sourceRegion",
+                        ) {
+                            Unit.takeIf { isNeighborCircuitReady(targetRegion, eastbound) }
                         }
-                    delay(2_000)
+                    } catch (e: AssertionError) {
+                        println(
+                            "LIVE_CROSSING_NEIGHBOR_TIMEOUT ${formatCrossingDiagnostics(sourceRegion, targetRegion, eastbound)}",
+                        )
+                        throw e
+                    }
+                    delay(500)
                     recorder.recordCircuit(s.currentCircuit)
                     val yaw = if (eastbound) 0f else PI.toFloat()
                     val crossStartNs = System.nanoTime()
@@ -1245,6 +1306,9 @@ class OpenSimWorkloadBenchmarkTest {
                                 s.capabilities.value.takeIf { "GetTexture" in it }
                             }
                         primary.timingHttp?.updateCapabilities(targetCaps)
+                    } catch (e: AssertionError) {
+                        println("LIVE_CROSSING_TIMEOUT ${formatCrossingDiagnostics(sourceRegion, targetRegion, eastbound)}")
+                        throw e
                     } finally {
                         s.setMovement(forward = 0, strafe = 0, yaw = yaw, fly = true)
                     }
@@ -1286,6 +1350,28 @@ class OpenSimWorkloadBenchmarkTest {
                     samplesMs = borderCrossingDurationsMs,
                     p50BudgetMs = borderCrossingBudgetMs,
                     p95BudgetMs = borderCrossingBudgetMs,
+                )
+            }
+            // Capture full-run GetTexture and EventQueueGet samples after teleport-churn and
+            // region-crossing complete so post-transition capability fetches are included.
+            recorder.recordCapabilityLatencyNanos(
+                capability = "GetTexture",
+                elapsedNanos = texDecodeNs,
+                samplesMs = primary.timingHttp?.getTextureSamplesMs?.toList().orEmpty(),
+            )
+            val eqSamples = primary.timingHttp?.eventQueueSamplesMs?.toList().orEmpty()
+            val eqSamplesNs = primary.timingHttp?.eventQueueSamplesNs?.toList().orEmpty()
+            if (eqSamples.isNotEmpty() && eqSamplesNs.isNotEmpty()) {
+                recorder.recordCapabilityLatencyNanos(
+                    capability = "EventQueueGet",
+                    elapsedNanos = eqSamplesNs.last(),
+                    samplesMs = eqSamples,
+                )
+            } else {
+                recorder.recordUnsupportedOperation(
+                    name = "event_queue_get",
+                    reason = "No EventQueueGet poll completed during workload benchmark '${canonicalTier.id}'",
+                    status = "NO_POLL",
                 )
             }
             recorder.recordCircuit(s.currentCircuit)
@@ -1360,6 +1446,69 @@ class OpenSimWorkloadBenchmarkTest {
         }
     }
 
+    private suspend fun prewarmPbrMaterialBindings(
+        url: String,
+        canonicalTier: CanonicalWorkloadTier,
+        account: AccountCredential,
+        startRegion: String,
+    ) {
+        val rawHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(rawHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val loginResult = loginPatiently(rawHttp, url, account, startRegion)
+            session.connect(loginResult)
+            assertEquals(ConnectionState.CONNECTED, session.state.value)
+            val _ = eventually(what = "region handshake for PBR pre-warm (${account.name})") {
+                session.region.value?.takeIf { !it.name.isNullOrEmpty() }
+            }
+            val _ = eventually(what = "capabilities for PBR pre-warm") {
+                session.capabilities.value.takeIf { "GetTexture" in it }
+            }
+            val _ = settleScene(session)
+            val nonAvatars = session.scene.snapshot().filter { !it.isAvatar }
+            val texIds = extractDistinctTextures(nonAvatars)
+            val existingMaterialIds = nonAvatars.flatMap { it.materialIds }.distinct()
+            val setupResult =
+                DensePbrMaterialSetup.prepare(
+                    expectedMaterialCount = canonicalTier.pbrMaterialCount,
+                    existingMaterialIds = existingMaterialIds,
+                    sampleTextureIds = texIds,
+                    targetObjectIds = nonAvatars.mapNotNull { it.fullId },
+                    failFastOnMissingBindings = false,
+                    awaitUploadCapabilities = {
+                        val _ =
+                            eventually(timeoutMs = 30_000, what = "ViewerAsset and NewFileAgentInventory capabilities") {
+                                session.capabilities.value.takeIf { "ViewerAsset" in it && "NewFileAgentInventory" in it }
+                            }
+                    },
+                    uploadMaterial = { name, gltfMaterialBytes ->
+                        session.uploadMaterialAsset(
+                            name = name,
+                            gltfMaterialBytes = gltfMaterialBytes,
+                        ).assetId
+                    },
+                    commitFaceMaterial = { targetObjectId, faces, mat ->
+                        val _ = session.commitFacesMaterialEdit(targetObjectId, faces, mat)
+                    },
+                )
+            println(
+                "LIVE_PBR_PREWARM tier=${canonicalTier.id} preloaded=${setupResult.bindingsPreloaded} " +
+                    "provisioned=${setupResult.provisionedCount}/${canonicalTier.pbrMaterialCount} " +
+                    "durationMs=${setupResult.setupDurationMs}",
+            )
+        } finally {
+            try {
+                session.logout()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Best-effort logout during pre-warm teardown.
+            }
+            scope.cancel()
+        }
+    }
+
     @Test
     fun runWorkloadProfileBenchmark() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL")
@@ -1372,6 +1521,21 @@ class OpenSimWorkloadBenchmarkTest {
         val regions = parseRegions()
         val accounts = parseAccounts()
         val startRegion = regions.first()
+
+        val pbrPrewarmOnly =
+            System.getenv("OPENSIM_PBR_PREWARM_ONLY")?.trim()?.lowercase() in setOf("1", "true", "yes")
+        if (pbrPrewarmOnly) {
+            if (canonicalTier.usesPbrMaterials) {
+                prewarmPbrMaterialBindings(
+                    url = url!!,
+                    canonicalTier = canonicalTier,
+                    account = accounts.first(),
+                    startRegion = startRegion,
+                )
+            }
+            return@runBlocking
+        }
+
         val recorder = LiveLatencyRecorder(suite = "OpenSimWorkloadBenchmarkTest", testName = profile)
         warmUpSharedAllocations(profile = profile, seed = seed, regions = regions, accounts = accounts)
         val heapBefore = settledHeapUsedMb()

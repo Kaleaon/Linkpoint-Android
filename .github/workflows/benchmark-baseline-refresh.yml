@@ -125,24 +125,39 @@ jobs:
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
-          ./gradlew \
+          run_benchmark_stage() {
+            local stage_name="$1"
+            shift
+            local stage_rc=0
+            echo "=== Benchmark Stage: ${stage_name} ===" | tee -a build/reports/benchmark-gradle.log
+            ./gradlew \
+              "$@" \
+              -Plinkpoint.enableSpotless=false \
+              -Plinkpoint.skipNativeBuild=true \
+              -Plinkpoint.skipFilamentMaterials=true \
+              --dependency-verification=strict \
+              --max-workers=1 \
+              --build-cache \
+              --no-daemon \
+              --continue \
+              --stacktrace 2>&1 | tee -a build/reports/benchmark-gradle.log || stage_rc=$?
+            if [ "$stage_rc" -ne 0 ]; then
+              echo "::warning::Benchmark stage '${stage_name}' exited with status ${stage_rc}; continuing remaining stages for diagnostics."
+              GRADLE_RC="$stage_rc"
+            fi
+          }
+          run_benchmark_stage "Library JVM suites" \
             :core:benchmarkTest \
             :world:benchmarkTest \
             :viewer-data:benchmarkTest \
-            :media-audio:benchmarkTest \
-            :app:benchmarkTest \
+            :media-audio:benchmarkTest
+          run_benchmark_stage "App JVM suite" \
+            :app:benchmarkTest
+          run_benchmark_stage "Host native C++ suites" \
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeOcclusion \
             :app:benchmarkNativeTexcomp \
-            :app:benchmarkNativeVorbis \
-            -Plinkpoint.enableSpotless=false \
-            -Plinkpoint.skipNativeBuild=true \
-            -Plinkpoint.skipFilamentMaterials=true \
-            --dependency-verification=strict \
-            --max-workers=1 \
-            --build-cache \
-            --no-daemon \
-            --stacktrace 2>&1 | tee build/reports/benchmark-gradle.log || GRADLE_RC=$?
+            :app:benchmarkNativeVorbis
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"

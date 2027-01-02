@@ -32,11 +32,13 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -44,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -166,7 +167,7 @@ fun GridSearchScreenState.FilterControlsSection(
         enter = motion.expandEnterTransition(),
         exit = motion.shrinkExitTransition(),
     ) {
-        ThemedSurface(
+        ThemedCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,8 +175,7 @@ fun GridSearchScreenState.FilterControlsSection(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val density = LocalLinkpointLook.current.densityTokens
@@ -202,33 +202,32 @@ fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = maxPriceText,
-                        onValueChange = { maxPriceText = it.filter(Char::isDigit) },
-                        label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_max_price)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("grid_search_filter_max_price"),
-                    )
-                    ThemedTextField(
-                        value = minAreaText,
-                        onValueChange = { minAreaText = it.filter(Char::isDigit) },
-                        label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_min_area)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("grid_search_filter_min_area"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = maxPriceText,
+                            onValueChange = { maxPriceText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_max_price)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("grid_search_filter_max_price"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = minAreaText,
+                            onValueChange = { minAreaText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_min_area)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("grid_search_filter_min_area"),
+                        )
+                    },
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.commerce_grid_search_sort),

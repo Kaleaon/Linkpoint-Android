@@ -155,25 +155,50 @@ def _build_valid_macrobenchmark_candidate(
             }
 
     if include_scene_rez_metrics:
-        for rez_metric, med, p95 in (
-            ("timeToFirst3DFrameMs", 240.0, 310.0),
-            ("sceneRez90Ms", 950.0, 1180.0),
-            ("sceneRez100Ms", 1320.0, 1620.0),
+        for case_name, tier_name, metrics in (
+            (
+                "sceneRezFilamentDensePbrLogin",
+                "pr",
+                (
+                    ("timeToFirst3DFrameMs", 240.0, 310.0),
+                    ("sceneRez90Ms", 950.0, 1180.0),
+                    ("sceneRez100Ms", 1320.0, 1620.0),
+                ),
+            ),
+            (
+                "sceneRezFilamentDensePbrWarmLogin",
+                "full",
+                (
+                    ("timeToFirst3DFrameMs", 140.0, 190.0),
+                    ("sceneRez90Ms", 320.0, 410.0),
+                    ("sceneRez100Ms", 420.0, 530.0),
+                ),
+            ),
+            (
+                "sceneRezFilamentWarmReturnTeleport",
+                "full",
+                (
+                    ("timeToFirst3DFrameMs", 110.0, 150.0),
+                    ("sceneRez90Ms", 220.0, 290.0),
+                    ("sceneRez100Ms", 290.0, 370.0),
+                ),
+            ),
         ):
-            if omitted_scene_rez_metric == rez_metric:
-                continue
-            metric_name = f"sceneRezFilamentDensePbrLogin.{rez_metric}"
-            key = f"SceneRezBenchmark::{metric_name}"
-            benchmarks[key] = {
-                "suite": "SceneRezBenchmark",
-                "metric": metric_name,
-                "unit": "ms",
-                "direction": "lower_is_better",
-                "sampleCount": 5,
-                "median": med,
-                "p95": p95,
-                "tier": "pr",
-            }
+            for rez_metric, med, p95 in metrics:
+                if omitted_scene_rez_metric == rez_metric and case_name == "sceneRezFilamentDensePbrLogin":
+                    continue
+                metric_name = f"{case_name}.{rez_metric}"
+                key = f"SceneRezBenchmark::{metric_name}"
+                benchmarks[key] = {
+                    "suite": "SceneRezBenchmark",
+                    "metric": metric_name,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": med,
+                    "p95": p95,
+                    "tier": tier_name,
+                }
 
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
@@ -397,6 +422,71 @@ def _build_valid_opensim_live_latency_candidate(
     }
 
 
+def _build_valid_opensim_workload_latency_candidate(
+    *,
+    workflow: str = "OpenSim Workload Baseline Refresh",
+    run_id: str = "51530001234",
+    instrumentation_sha256: str | None = None,
+    profiles: tuple[str, ...] | None = None,
+) -> dict:
+    resolved_digest = (
+        instrumentation_sha256
+        if instrumentation_sha256 is not None
+        else report_junit.compute_live_instrumentation_digest(REPO_ROOT)
+    )
+    selected_profiles = (
+        profiles
+        if profiles is not None
+        else tuple(tier["id"] for tier in report_benchmarks.load_canonical_workloads()["tiers"])
+    )
+    metrics: dict[str, dict] = {}
+    telemetry: dict[str, dict] = {}
+    for idx, profile in enumerate(selected_profiles):
+        prefix = f"OpenSimWorkloadBenchmarkTest.{profile}"
+        metrics[f"{prefix}::login"] = {"elapsedMs": round(75.0 + idx * 5.0, 2)}
+        metrics[f"{prefix}::capabilities"] = {"elapsedMs": round(1.5 + idx * 0.2, 2)}
+        telemetry[prefix] = {
+            "lastPingRttMs": round(12.0 + idx * 0.5, 2),
+            "packetLossRatio": 0.0,
+            "assetCompletionRatio": 1.0,
+        }
+    return {
+        "schemaVersion": 1,
+        "generatedAtUtc": "2026-12-24T06:20:00Z",
+        "commit": {
+            "sha": VALID_COMMIT_SHA,
+            "branch": "main",
+            "workflow": workflow,
+            "runId": run_id,
+            "instrumentationSha256": resolved_digest,
+        },
+        "environment": {
+            "os": "Linux",
+            "opensimVersion": "0.9.3.0",
+        },
+        "defaults": {
+            "softThresholdPct": 50.0,
+            "hardThresholdPct": 150.0,
+            "minDeltaMs": 250.0,
+            "minDeltaRelCap": 0.15,
+            "minAbsNoiseFloorMs": report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            "p50SoftThresholdPct": 50.0,
+            "p50HardThresholdPct": 150.0,
+            "p95SoftThresholdPct": 50.0,
+            "p95HardThresholdPct": 150.0,
+            "pingRttSoftThresholdPct": 50.0,
+            "pingRttHardThresholdPct": 150.0,
+            "pingRttMinDeltaMs": 25.0,
+            "packetLossWarnDelta": 0.005,
+            "packetLossFailDelta": 0.01,
+            "assetCompletionWarnDelta": 0.02,
+            "assetCompletionFailDelta": 0.10,
+        },
+        "metrics": metrics,
+        "telemetry": telemetry,
+    }
+
+
 def _build_valid_opensim_workload_candidate(
     *,
     workflow: str = "OpenSim Workload Baseline Refresh",
@@ -517,6 +607,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/opensim_live_latency_baseline.json",
             "tools/ci/opensim_workload_baseline.json",
+            "tools/ci/opensim_workload_latency_baseline.json",
             "app/src/main/baseline-prof.txt",
             "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
         )
@@ -635,6 +726,11 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "opensim-workload",
             "opensim_workload_baseline_candidate.json",
             _build_valid_opensim_workload_candidate(),
+        )
+        self._write_candidate(
+            "opensim-workload",
+            "opensim_workload_latency_baseline_candidate.json",
+            _build_valid_opensim_workload_latency_candidate(),
         )
 
     def test_validate_macrobenchmark_candidate_requires_scene_rez_baselines(self) -> None:
@@ -1076,7 +1172,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         self.assertEqual(
             [v.artifact_key for v in validated],
-            ["opensim_live_latency", "opensim_workload"],
+            ["opensim_live_latency", "opensim_workload", "opensim_workload_latency"],
         )
         self.assertTrue(summary_path.is_file())
         self.assertIn("51525520576", summary)
@@ -1099,10 +1195,18 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             require_max_spread=True,
             require_renderer_trace_baselines=False,
         )
+        promoted_workload_latency = json.loads(
+            (self.root / "tools/ci/opensim_workload_latency_baseline.json").read_text(encoding="utf-8")
+        )
+        report_junit.validate_latency_baseline_document(
+            promoted_workload_latency,
+            require_run_provenance=True,
+        )
 
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
+        self.assertIn('OPENSIM_WORKLOAD_LATENCY_STRICT="${OPENSIM_WORKLOAD_LATENCY_STRICT:-1}"', guardrails)
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
@@ -1113,6 +1217,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             [
                 "check_repo_guardrails.sh: OPENSIM_LIVE_LATENCY_STRICT=1",
                 "check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1",
+                "check_repo_guardrails.sh: OPENSIM_WORKLOAD_LATENCY_STRICT=1",
             ],
         )
 
@@ -1120,6 +1225,9 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self._populate_all_valid_candidates()
         original_latency = (self.root / "tools/ci/opensim_live_latency_baseline.json").read_text(encoding="utf-8")
         original_workload = (self.root / "tools/ci/opensim_workload_baseline.json").read_text(encoding="utf-8")
+        original_workload_latency = (
+            self.root / "tools/ci/opensim_workload_latency_baseline.json"
+        ).read_text(encoding="utf-8")
         original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
 
         rc = promote_device_baselines.main(
@@ -1144,9 +1252,28 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             original_workload,
         )
         self.assertEqual(
+            (self.root / "tools/ci/opensim_workload_latency_baseline.json").read_text(encoding="utf-8"),
+            original_workload_latency,
+        )
+        self.assertEqual(
             (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
             original_guardrails,
         )
+
+    def test_rejects_opensim_workload_latency_missing_canonical_profiles(self) -> None:
+        incomplete_candidate = _build_valid_opensim_workload_latency_candidate(
+            profiles=("sparse-baseline", "dense-pbr"),
+        )
+        path = self._write_candidate(
+            "bad-workload-latency-incomplete",
+            "opensim_workload_latency_baseline_candidate.json",
+            incomplete_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_opensim_workload_latency_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("crowded-avatars", str(ctx.exception))
 
     def test_rejects_opensim_live_latency_zero_elapsed_ms_and_missing_provenance(self) -> None:
         zero_candidate = _build_valid_opensim_live_latency_candidate()
@@ -1944,15 +2071,17 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             artifacts_dir=self.artifacts_dir,
         )
 
-        self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 14)
+        self.assertEqual(len(validated), 12)
+        self.assertEqual(len(ratchets), 15)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
+        self.assertTrue((self.root / "tools/ci/opensim_workload_latency_baseline.json").is_file())
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
+        self.assertIn('OPENSIM_WORKLOAD_LATENCY_STRICT="${OPENSIM_WORKLOAD_LATENCY_STRICT:-1}"', guardrails)
         ratchet_config = json.loads(
             (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
         )
@@ -2328,6 +2457,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             "PHYSICAL_THERMAL_STABILITY_STRICT",
             "OPENSIM_LIVE_LATENCY_STRICT",
             "OPENSIM_WORKLOAD_STRICT",
+            "OPENSIM_WORKLOAD_LATENCY_STRICT",
             "APP_TEST_SHARD_TIMINGS_STRICT",
         )
         cases = (
@@ -2374,14 +2504,41 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                         "opensim-workload",
                         "opensim_workload_baseline_candidate.json",
                         _build_valid_opensim_workload_candidate(),
+                    ),
+                    (
+                        "opensim-workload",
+                        "opensim_workload_latency_baseline_candidate.json",
+                        _build_valid_opensim_workload_latency_candidate(),
+                    ),
+                ],
+                ["opensim_workload", "opensim_workload_latency"],
+                [
+                    "tools/ci/opensim_workload_baseline.json",
+                    "tools/ci/opensim_workload_latency_baseline.json",
+                ],
+                {"OPENSIM_WORKLOAD_STRICT", "OPENSIM_WORKLOAD_LATENCY_STRICT"},
+                False,
+                False,
+                [
+                    "check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1",
+                    "check_repo_guardrails.sh: OPENSIM_WORKLOAD_LATENCY_STRICT=1",
+                ],
+            ),
+            (
+                "opensim-workload-latency",
+                [
+                    (
+                        "opensim-workload",
+                        "opensim_workload_latency_baseline_candidate.json",
+                        _build_valid_opensim_workload_latency_candidate(),
                     )
                 ],
-                ["opensim_workload"],
-                ["tools/ci/opensim_workload_baseline.json"],
-                {"OPENSIM_WORKLOAD_STRICT"},
+                ["opensim_workload_latency"],
+                ["tools/ci/opensim_workload_latency_baseline.json"],
+                {"OPENSIM_WORKLOAD_LATENCY_STRICT"},
                 False,
                 False,
-                ["check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1"],
+                ["check_repo_guardrails.sh: OPENSIM_WORKLOAD_LATENCY_STRICT=1"],
             ),
             (
                 "physical-macrobenchmark",
@@ -2507,6 +2664,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             '- physical-and-profile',
             '- opensim-live-latency',
             '- opensim-workload',
+            '- opensim-workload-latency',
             '- opensim',
             '- all',
             'has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"',
@@ -2529,7 +2687,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'SCOPES+=("opensim-live-latency")',
             'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
             'SCOPES+=("opensim-workload")',
-            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|app-test-shard-timings|all)',
+            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim-workload-latency|opensim|app-test-shard-timings|all)',
             'if [ "${SCOPE}" = "macrobenchmark" ] || [ "${SCOPE}" = "emulator-macrobenchmark" ]',
             'if [ "${SCOPE}" = "pss-soak" ]',
             'if [ "${SCOPE}" = "thermal-stability" ]',
@@ -2568,6 +2726,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'opensim-workload-baseline-candidate-',
             'tools/ci/opensim_live_latency_baseline.json',
             'tools/ci/opensim_workload_baseline.json',
+            'tools/ci/opensim_workload_latency_baseline.json',
             'success() &&',
             '--draft',
         ):
@@ -2970,7 +3129,14 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         if scope == "opensim-workload":
             doc = _build_valid_opensim_workload_candidate(workflow=workflow_name, run_id=run_id)
             doc["commit"]["sha"] = head_sha
-            return {"opensim_workload_baseline_candidate.json": json.dumps(doc).encode("utf-8")}
+            latency_doc = _build_valid_opensim_workload_latency_candidate(
+                workflow=workflow_name, run_id=run_id
+            )
+            latency_doc["commit"]["sha"] = head_sha
+            return {
+                "opensim_workload_baseline_candidate.json": json.dumps(doc).encode("utf-8"),
+                "opensim_workload_latency_baseline_candidate.json": json.dumps(latency_doc).encode("utf-8"),
+            }
         raise ValueError(f"Unsupported scope for default candidate zip: {scope}")
 
     def _build_state(
@@ -5297,8 +5463,16 @@ class InspectPromotionCandidateTests(unittest.TestCase):
                 workflow="OpenSim Workload Baseline Refresh",
                 run_id="998877",
             )
+            valid_latency_doc = _build_valid_opensim_workload_latency_candidate(
+                workflow="OpenSim Workload Baseline Refresh",
+                run_id="998877",
+            )
+            valid_latency_bytes = json.dumps(valid_latency_doc).encode("utf-8")
             valid_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(valid_doc).encode("utf-8")}
+                {
+                    "opensim_workload_baseline_candidate.json": json.dumps(valid_doc).encode("utf-8"),
+                    "opensim_workload_latency_baseline_candidate.json": valid_latency_bytes,
+                }
             )
             valid_zip = tmp / "valid-workload.zip"
             valid_zip.write_bytes(valid_bytes)
@@ -5312,15 +5486,31 @@ class InspectPromotionCandidateTests(unittest.TestCase):
                 workflow="OpenSim Workload Baseline Refresh",
                 repo_root=REPO_ROOT,
                 check_workload_contract=True,
+                check_instrumentation_digest=True,
             )
             self.assertEqual(summary.suite, "opensim-workload")
+
+            # Dedicated opensim-workload-latency suite also passes on the same archive.
+            latency_summary = inspect_promotion_candidate.inspect_candidate_archive(
+                valid_zip,
+                suite="opensim-workload-latency",
+                run_id="998877",
+                sha=VALID_COMMIT_SHA,
+                workflow="OpenSim Workload Baseline Refresh",
+                repo_root=REPO_ROOT,
+                check_instrumentation_digest=True,
+            )
+            self.assertEqual(latency_summary.suite, "opensim-workload-latency")
 
             # Missing tier in workloadContract.tierFingerprints is rejected via API and CLI --json-result.
             incomplete_doc = copy.deepcopy(valid_doc)
             first_tier = next(iter(incomplete_doc["workloadContract"]["tierFingerprints"]))
             del incomplete_doc["workloadContract"]["tierFingerprints"][first_tier]
             incomplete_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(incomplete_doc).encode("utf-8")}
+                {
+                    "opensim_workload_baseline_candidate.json": json.dumps(incomplete_doc).encode("utf-8"),
+                    "opensim_workload_latency_baseline_candidate.json": valid_latency_bytes,
+                }
             )
             incomplete_zip = tmp / "incomplete-workload.zip"
             incomplete_zip.write_bytes(incomplete_bytes)
@@ -5375,7 +5565,10 @@ class InspectPromotionCandidateTests(unittest.TestCase):
             stale_fp_doc = copy.deepcopy(valid_doc)
             stale_fp_doc["workloadContract"]["tierFingerprints"]["region-crossing"] = "f" * 64
             stale_fp_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(stale_fp_doc).encode("utf-8")}
+                {
+                    "opensim_workload_baseline_candidate.json": json.dumps(stale_fp_doc).encode("utf-8"),
+                    "opensim_workload_latency_baseline_candidate.json": valid_latency_bytes,
+                }
             )
             stale_fp_zip = tmp / "workload-stale-fp.zip"
             stale_fp_zip.write_bytes(stale_fp_bytes)
@@ -5399,7 +5592,10 @@ class InspectPromotionCandidateTests(unittest.TestCase):
             pending_doc = copy.deepcopy(valid_doc)
             pending_doc["workloadContract"]["pendingCalibration"] = "Still pending"
             pending_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(pending_doc).encode("utf-8")}
+                {
+                    "opensim_workload_baseline_candidate.json": json.dumps(pending_doc).encode("utf-8"),
+                    "opensim_workload_latency_baseline_candidate.json": valid_latency_bytes,
+                }
             )
             pending_zip = tmp / "pending-workload.zip"
             pending_zip.write_bytes(pending_bytes)
@@ -5431,7 +5627,10 @@ class InspectPromotionCandidateTests(unittest.TestCase):
                 report_benchmarks.compute_benchmarks_digest(missing_suite_doc["benchmarks"])
             )
             missing_suite_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(missing_suite_doc).encode("utf-8")}
+                {
+                    "opensim_workload_baseline_candidate.json": json.dumps(missing_suite_doc).encode("utf-8"),
+                    "opensim_workload_latency_baseline_candidate.json": valid_latency_bytes,
+                }
             )
             missing_suite_zip = tmp / "missing-suite-workload.zip"
             missing_suite_zip.write_bytes(missing_suite_bytes)

@@ -417,8 +417,9 @@ fun resolveShellBottomBarBorder(
  * Shared edge-to-edge bottom-bar container for Linkpoint layout shells.
  *
  * Draws the outer chrome background, shape, border, and elevation continuously behind the system
- * navigation bar, then applies [safeBottomBarPadding] BEFORE enforcing `heightIn(min = minHeight)`
- * on the inner content column so gesture insets never shrink the interactive bar area.
+ * navigation bar, then applies [safeBottomBarPadding] (or bottom-only [safeAreaChromePadding] when
+ * [applyHorizontalSystemBarPadding] is `false`) BEFORE enforcing `heightIn(min = minHeight)` on
+ * the inner content column so gesture insets never shrink the interactive bar area.
  *
  * When [clampToBookLeadingPane] is enabled and [LocalWindowPosture] reports a BOOK foldable with
  * valid split geometry, the interactive container clamps to [rememberBookLeadingPaneWidthDp],
@@ -438,6 +439,7 @@ fun ShellBottomBarContainer(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
     applySystemBarPadding: Boolean = true,
+    applyHorizontalSystemBarPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     glassAlpha: Float = 0.82f,
     cornerRadius: Dp? = null,
@@ -454,7 +456,7 @@ fun ShellBottomBarContainer(
     } else {
         null
     }
-    val horizontalInsetWidthDp = if (applySystemBarPadding) {
+    val horizontalInsetWidthDp = if (applySystemBarPadding && applyHorizontalSystemBarPadding) {
         rememberSafeAreaChromeHorizontalInsetWidthDp(
             bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
         )
@@ -490,14 +492,11 @@ fun ShellBottomBarContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (applySystemBarPadding) {
-                            if (bookLeadingPaneWidthDp != null) {
-                                Modifier.safeBookLeadingBottomBarPadding()
-                            } else {
-                                Modifier.safeBottomBarPadding()
-                            }
-                        } else {
-                            Modifier
+                        when {
+                            !applySystemBarPadding -> Modifier
+                            !applyHorizontalSystemBarPadding -> Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
+                            bookLeadingPaneWidthDp != null -> Modifier.safeBookLeadingBottomBarPadding()
+                            else -> Modifier.safeBottomBarPadding()
                         },
                     )
                     .heightIn(min = minHeight)
