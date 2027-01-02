@@ -13,7 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -765,6 +770,338 @@ class M3ExpressiveShellSurfaceContractTest {
                 field.isAccessible = true
                 field.get(modifier) as? Float
             }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun scrollableDockActivePillUsesFull64dpWidthAt200FontScale() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertScrollableDockPillWidthIs64dp(
+            selectedDestination = NavDestination.MORE,
+            fontScale = 2.0f,
+            posture = WindowPostureState.FLAT,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun scrollableDockActivePillUsesFull64dpWidthAt320dpWidth() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-night")
+        assertScrollableDockPillWidthIs64dp(
+            selectedDestination = NavDestination.MORE,
+            fontScale = 1.0f,
+            posture = WindowPostureState.FLAT,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun scrollableDockActivePillUsesFull64dpWidthInFoldableBookPosture() {
+        RuntimeEnvironment.setQualifiers("w720dp-h900dp-port-night")
+        assertScrollableDockPillWidthIs64dp(
+            selectedDestination = NavDestination.CHAT,
+            fontScale = 1.0f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 340, top = 0, right = 380, bottom = 900),
+                isSeparating = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactDockPillAnimatesUnderExpressiveMotionAndSnapsUnderReducedMotion() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var rootView: View? = null
+        var observedScheme: ColorScheme? = null
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var reduceMotion by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalReduceMotionPreference provides reduceMotion) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrastOverride = false,
+                ) {
+                    observedScheme = MaterialTheme.colorScheme
+                    val snackState = remember { SnackbarHostState() }
+                    val shellState = ShellChromeState(
+                        title = "Shell",
+                        subtitle = "Material 3 Expressive",
+                        balance = "L$ 0",
+                        isWide = false,
+                        snack = snackState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                    )
+                    M3ExpressiveShell(state = shellState) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.waitForIdle()
+
+        val cs = checkNotNull(observedScheme)
+        val view = checkNotNull(rootView)
+
+        // Under MotionProfile.EXPRESSIVE, switching tabs animates across intermediate frames.
+        composeRule.runOnIdle {
+            selectedDestination = NavDestination.MORE
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(32L)
+        val midTransitionBitmap = captureNodeBitmapNow(view, "nav_tab_pill_${NavDestination.MORE.testTagKey}")
+        val sampleX = (midTransitionBitmap.width * 0.27f).roundToInt().coerceIn(1, midTransitionBitmap.width - 2)
+        val sampleY = midTransitionBitmap.height / 2
+        val midPixel = midTransitionBitmap.pixelColor(sampleX, sampleY)
+        assertColorsDiffer(
+            message = "Expected expressive dock pill mid-transition frame to differ from unselected dock surface",
+            first = midPixel,
+            second = cs.surfaceContainerHigh,
+            minDelta = 0.015f,
+        )
+        assertColorsDiffer(
+            message = "Expected expressive dock pill mid-transition frame to be strictly before settled primaryContainer",
+            first = midPixel,
+            second = cs.primaryContainer,
+            minDelta = 0.015f,
+        )
+
+        composeRule.mainClock.advanceTimeBy(1000L)
+        val settledBitmap = captureNodeBitmapNow(view, "nav_tab_pill_${NavDestination.MORE.testTagKey}")
+        assertColorClose(
+            message = "Expected expressive dock pill to settle to primaryContainer",
+            expected = cs.primaryContainer,
+            actual = settledBitmap.pixelColor(sampleX, sampleY),
+        )
+
+        // Under reduced motion, switching tabs must snap to primaryContainer on the first frame.
+        composeRule.runOnIdle {
+            reduceMotion = true
+            selectedDestination = NavDestination.MAP
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val reducedBitmap = captureNodeBitmapNow(view, "nav_tab_pill_${NavDestination.MAP.testTagKey}")
+        val reducedSampleX = (reducedBitmap.width * 0.27f).roundToInt().coerceIn(1, reducedBitmap.width - 2)
+        val reducedSampleY = reducedBitmap.height / 2
+        assertColorClose(
+            message = "Expected reduced-motion dock pill to snap immediately to primaryContainer on frame 1",
+            expected = cs.primaryContainer,
+            actual = reducedBitmap.pixelColor(reducedSampleX, reducedSampleY),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compressedRailPillAnimatesUnderExpressiveMotionAndSnapsUnderReducedMotion() {
+        RuntimeEnvironment.setQualifiers("w640dp-h360dp-land-night")
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var rootView: View? = null
+        var observedScheme: ColorScheme? = null
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var reduceMotion by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalReduceMotionPreference provides reduceMotion) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrastOverride = false,
+                ) {
+                    observedScheme = MaterialTheme.colorScheme
+                    val snackState = remember { SnackbarHostState() }
+                    val shellState = ShellChromeState(
+                        title = "Shell",
+                        subtitle = "Material 3 Expressive",
+                        balance = "L$ 0",
+                        isWide = true,
+                        snack = snackState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = { selectedDestination = it },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                    )
+                    M3ExpressiveShell(state = shellState) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(1000L)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_m3_expressive_rail").assertIsDisplayed()
+        val cs = checkNotNull(observedScheme)
+        val view = checkNotNull(rootView)
+
+        // Under MotionProfile.EXPRESSIVE, compressed rail pill animates across intermediate frames.
+        composeRule.runOnIdle {
+            selectedDestination = NavDestination.FRIENDS
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(32L)
+        val midBitmap = captureNodeBitmapNow(view, "nav_tab_${NavDestination.FRIENDS.testTagKey}")
+        val sampleX = (midBitmap.width / 8).coerceIn(2, midBitmap.width - 3)
+        val sampleY = midBitmap.height / 2
+        val midPixel = midBitmap.pixelColor(sampleX, sampleY)
+        assertColorsDiffer(
+            message = "Expected compressed rail mid-transition frame to differ from unselected rail surface",
+            first = midPixel,
+            second = cs.surfaceContainer,
+            minDelta = 0.015f,
+        )
+        assertColorsDiffer(
+            message = "Expected compressed rail mid-transition frame to be strictly before settled primaryContainer",
+            first = midPixel,
+            second = cs.primaryContainer,
+            minDelta = 0.015f,
+        )
+
+        composeRule.mainClock.advanceTimeBy(1000L)
+        val settledBitmap = captureNodeBitmapNow(view, "nav_tab_${NavDestination.FRIENDS.testTagKey}")
+        assertColorClose(
+            message = "Expected compressed rail pill to settle to primaryContainer",
+            expected = cs.primaryContainer,
+            actual = settledBitmap.pixelColor(sampleX, sampleY),
+        )
+
+        // Under reduced motion, compressed rail pill must snap to primaryContainer on frame 1.
+        composeRule.runOnIdle {
+            reduceMotion = true
+            selectedDestination = NavDestination.MAP
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val reducedBitmap = captureNodeBitmapNow(view, "nav_tab_${NavDestination.MAP.testTagKey}")
+        val reducedSampleX = (reducedBitmap.width / 8).coerceIn(2, reducedBitmap.width - 3)
+        val reducedSampleY = reducedBitmap.height / 2
+        assertColorClose(
+            message = "Expected reduced-motion compressed rail pill to snap immediately to primaryContainer on frame 1",
+            expected = cs.primaryContainer,
+            actual = reducedBitmap.pixelColor(reducedSampleX, reducedSampleY),
+        )
+    }
+
+    private fun assertScrollableDockPillWidthIs64dp(
+        selectedDestination: NavDestination,
+        fontScale: Float,
+        posture: WindowPostureState,
+    ) {
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sixCompactItems = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+                LocalWindowPosture provides posture,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrastOverride = false,
+                ) {
+                    val snackState = remember { SnackbarHostState() }
+                    val shellState = ShellChromeState(
+                        title = "Settings",
+                        subtitle = "Material 3 Expressive",
+                        balance = "L$ 0",
+                        isWide = false,
+                        snack = snackState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selectedDestination,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                        compactItems = sixCompactItems,
+                    )
+                    M3ExpressiveShell(state = shellState) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scrollableNodes = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected scrollable compact dock for fontScale=$fontScale posture=${posture.kind}",
+            scrollableNodes.isNotEmpty(),
+        )
+
+        val pillBounds = composeRule.onNodeWithTag(
+            "nav_tab_pill_${selectedDestination.testTagKey}",
+            useUnmergedTree = true,
+        ).assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected scrollable active pill width to be 64.dp (got ${pillBounds.width})",
+            abs((pillBounds.width - 64.dp).value) <= 0.5f,
+        )
+        assertTrue(
+            "Expected scrollable active pill height >= 32.dp (got ${pillBounds.height})",
+            pillBounds.height >= 31.5.dp,
+        )
+    }
+
+    private fun captureNodeBitmapNow(rootView: View, tag: String): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
