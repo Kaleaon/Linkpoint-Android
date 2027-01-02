@@ -63,6 +63,8 @@ import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -206,7 +208,7 @@ fun AssetUploadScreen(
         if (launchBulkPickerOnOpen && !uiState.bulkPickerAutoLaunched) {
             uiState.bulkPickerAutoLaunched = true
             val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
+                uiState.parseError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
             }
         }
     }
@@ -442,7 +444,7 @@ fun AssetUploadScreen(
                             },
                             onAddFiles = {
                                 val _ = documentPicker.safeLaunch(arrayOf("*/*")) {
-                                    uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                    uiState.parseError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                                 }
                             },
                             onRenameItem = bulkController::renameItem,
@@ -474,11 +476,11 @@ fun AssetUploadScreen(
                                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(
                                     ClipData.newPlainText(
-                                        ctx.getString(R.string.inventory_properties_asset_uuid),
+                                        ctx.getString(FeatureInventoryR.string.inventory_properties_asset_uuid),
                                         uuid.toString(),
                                     ),
                                 )
-                                uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                                uiState.statusNotice = ctx.getString(FeatureSocialR.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
                             companionLslBanner = uiState.pendingSoundLslScript?.let { lslState ->
                                 {
@@ -530,7 +532,7 @@ fun AssetUploadScreen(
                                     onPickDocument = {
                                         val filter = if (uiState.kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(uiState.kind)
                                         val _ = documentPicker.safeLaunch(filter) {
-                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.parseError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                                         }
                                     },
                                     onPickCustomLodFile = { tier: MeshLodTier ->
@@ -538,7 +540,7 @@ fun AssetUploadScreen(
                                             mimeTypes = mimeFilterForKind(UploadAssetKind.MESH),
                                             target = "$CUSTOM_MESH_TARGET_LOD_PREFIX${tier.name}",
                                         ) {
-                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.parseError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                                         }
                                     },
                                     onPickCustomPhysicsFile = {
@@ -546,7 +548,7 @@ fun AssetUploadScreen(
                                             mimeTypes = mimeFilterForKind(UploadAssetKind.MESH),
                                             target = CUSTOM_MESH_TARGET_PHYSICS,
                                         ) {
-                                            uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
+                                            uiState.parseError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
                                         }
                                     },
                                     onExportGlb = {
@@ -638,7 +640,7 @@ private fun exportAssetUploadGlb(
             )
         },
         onUnavailable = {
-            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+            uiState.uploadError = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable)
         },
     )
 }
@@ -910,11 +912,11 @@ private fun AssetUploadMetadataPane(
                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                 cm?.setPrimaryClip(
                     ClipData.newPlainText(
-                        ctx.getString(R.string.inventory_properties_asset_uuid),
+                        ctx.getString(FeatureInventoryR.string.inventory_properties_asset_uuid),
                         uuid.toString(),
                     ),
                 )
-                uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
+                uiState.statusNotice = ctx.getString(FeatureSocialR.string.commerce_upload_notice_copied_uuid, uuid.toString())
             },
         )
     }

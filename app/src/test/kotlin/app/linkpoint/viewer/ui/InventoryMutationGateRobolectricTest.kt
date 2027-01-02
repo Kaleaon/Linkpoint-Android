@@ -58,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -170,9 +171,9 @@ class InventoryMutationGateRobolectricTest {
             renamingTarget = InventoryTarget.Item(sampleItem)
         }
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val saveLabel = app.getString(R.string.social_info_save)
-        val cancelLabel = app.getString(R.string.action_cancel)
-        val newNameLabel = app.getString(R.string.social_info_new_name)
+        val saveLabel = app.getString(FeatureInventoryR.string.social_info_save)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
+        val newNameLabel = app.getString(FeatureInventoryR.string.social_info_new_name)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -242,11 +243,11 @@ class InventoryMutationGateRobolectricTest {
         }
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
         val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
-        val createLabel = app.getString(R.string.social_info_create)
-        val folderNameLabel = app.getString(R.string.social_info_folder_name)
-        val deleteLabel = app.getString(R.string.social_info_delete_permanently_2)
-        val emptyTrashLabel = app.getString(R.string.social_info_empty_trash_2)
-        val emptyLostLabel = app.getString(R.string.social_info_empty_lost_and_found_2)
+        val createLabel = app.getString(FeatureInventoryR.string.social_info_create)
+        val folderNameLabel = app.getString(FeatureInventoryR.string.social_info_folder_name)
+        val deleteLabel = app.getString(FeatureInventoryR.string.social_info_delete_permanently_2)
+        val emptyTrashLabel = app.getString(FeatureInventoryR.string.social_info_empty_trash_2)
+        val emptyLostLabel = app.getString(FeatureInventoryR.string.social_info_empty_lost_and_found_2)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -442,7 +443,7 @@ class InventoryMutationGateRobolectricTest {
         val host = createHost("inventory_gate_dest_picker_test", ConnectionState.CONNECTED)
         val inv = sampleInventory()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val cancelLabel = app.getString(R.string.action_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
         var gateEnabled by mutableStateOf(false)
         var pickedFolderId: UUID? = null
         var dismissed = false
@@ -558,8 +559,8 @@ class InventoryMutationGateRobolectricTest {
     fun createMenuSheetDisablesLeafActionsWhenGatedButAllowsSubpageNavigation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val newNotecardLabel = app.getString(R.string.inventory_create_new_notecard)
-        val newClothesLabel = app.getString(R.string.inventory_create_new_clothes)
+        val newNotecardLabel = app.getString(FeatureInventoryR.string.inventory_create_new_notecard)
+        val newClothesLabel = app.getString(FeatureInventoryR.string.inventory_create_new_clothes)
         var gateState by mutableStateOf(InventoryMutationGateState(isConnected = false, isBusy = false))
         var notecardClicked = false
 
@@ -604,7 +605,7 @@ class InventoryMutationGateRobolectricTest {
         val host = createHost("inventory_gate_props_test", ConnectionState.CONNECTED)
         val inv = sampleInventory()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val cancelLabel = app.getString(R.string.action_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
         var gateState by mutableStateOf(InventoryMutationGateState(isConnected = false, isBusy = false))
 
         composeRule.setContent {
@@ -1122,7 +1123,7 @@ class InventoryMutationGateRobolectricTest {
         )
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
         val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
-        val newFolderLabel = app.getString(R.string.social_info_new_folder)
+        val newFolderLabel = app.getString(FeatureInventoryR.string.social_info_new_folder)
         val moveLabel = app.getString(FeatureInventoryR.string.social_info_move_to_folder)
         var mutationBusy by mutableStateOf(false)
 
