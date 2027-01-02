@@ -366,7 +366,7 @@ fun LoginResponsiveLayout(
     val posture = LocalWindowPosture.current
     val windowLayoutClass = LocalWindowLayoutClass.current
     val windowHeightDp = windowLayoutClass.heightDp
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {
         it.severity == BugReportSeverity.FATAL_CRASH || it.severity == BugReportSeverity.NATIVE_OR_ANR

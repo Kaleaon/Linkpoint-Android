@@ -784,7 +784,7 @@ private fun ProfileExtrasBodyWithQuickActions(
     quickActionsContent: @Composable () -> Unit,
     bodyContent: @Composable ColumnScope.() -> Unit,
 ) {
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
     val bodyScrollState = rememberScrollState()

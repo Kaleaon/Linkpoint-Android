@@ -76,7 +76,7 @@ internal fun RootMainZenShellHost(
         reducedMotion = zenReducedMotion,
     )
     val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
-    val zenImeVisible = rememberImeVisible()
+    val zenImeVisible = rememberEffectiveImeVisible()
     val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
     val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
     val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)

@@ -8247,6 +8247,123 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
 
+    def test_raw_ime_visibility_and_direct_remember_ime_visible_invariant(self) -> None:
+        from check_kotlin_source_invariants import (
+            IME_VISIBILITY_PRIMITIVE_REL_PATH,
+            check_repo,
+            find_raw_ime_visibility_violations,
+        )
+
+        # Positive violations: direct comparison, reversed comparison, local-var comparison,
+        # and direct rememberImeVisible() calls across feature/app/ui modules.
+        bad_direct = """
+@Composable
+fun Sample() {
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeActive = WindowInsets.ime.getBottom(LocalDensity.current) != 0
+    val imeReversed = 0 < WindowInsets.ime.getBottom(LocalDensity.current)
+    val imeViaHelper = rememberImeVisible()
+}
+"""
+        hits = find_raw_ime_visibility_violations(
+            bad_direct,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt",
+        )
+        self.assertEqual(len(hits), 4, hits)
+        self.assertEqual(sum("rememberEffectiveImeVisible()" in h for h in hits), 4, hits)
+
+        bad_local_var = """
+@Composable
+fun SearchHeader() {
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val foldHeader = imeBottomPx > 0 || isCompactHeight
+}
+"""
+        local_hits = find_raw_ime_visibility_violations(
+            bad_local_var,
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SearchHeader.kt",
+        )
+        self.assertEqual(len(local_hits), 1, local_hits)
+        self.assertIn("imeBottomPx", local_hits[0])
+
+        # Allowed: legitimate numeric pixel arithmetic (padding, hinge frames, snackbar clearance).
+        legit_numeric = """
+@Composable
+fun LegitInsetMath(density: Density) {
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeBottomDp = with(density) { imeBottomPx.toDp() }
+    val uncovered = (safeAreaChromeInsets().getBottom(density) - WindowInsets.ime.getBottom(density)).coerceAtLeast(0)
+    val rawWindowImeBottomPx: Int = WindowInsets.ime.getBottom(LocalDensity.current)
+    // WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val doc = "rememberImeVisible()"
+    val imeVisible = rememberEffectiveImeVisible()
+}
+"""
+        self.assertEqual(
+            find_raw_ime_visibility_violations(
+                legit_numeric,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegitInsetMath.kt",
+            ),
+            [],
+        )
+
+        # Allowed: SharedUiComponentPrimitives.kt defines rememberImeVisible() and rememberEffectiveImeVisible().
+        self.assertEqual(
+            find_raw_ime_visibility_violations(
+                """
+@Composable
+fun rememberImeVisible(): Boolean {
+    val density = LocalDensity.current
+    return WindowInsets.isImeVisible || WindowInsets.ime.getBottom(density) > 0
+}
+@Composable
+fun rememberEffectiveImeVisible(): Boolean {
+    val localImeVisible = rememberImeVisible()
+    return LocalHostImeVisible.current || localImeVisible
+}
+""",
+                IME_VISIBILITY_PRIMITIVE_REL_PATH,
+            ),
+            [],
+        )
+
+        # End-to-end check_repo() verifies discovery across all production Kotlin roots
+        # (including feature-inventory, feature-build-studio, feature-world-tools, viewer-host-ui).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel, content in (
+                (
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Ok.kt",
+                    "package app.linkpoint.viewer.ui\nfun ok() = 1\n",
+                ),
+                (
+                    "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BadEditor.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val x = rememberImeVisible() }\n",
+                ),
+                (
+                    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BadStudio.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val x = WindowInsets.ime.getBottom(d) > 0 }\n",
+                ),
+                (
+                    "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/BadOutbox.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val px = WindowInsets.ime.getBottom(d); val b = px != 0 }\n",
+                ),
+                (
+                    IME_VISIBILITY_PRIMITIVE_REL_PATH,
+                    "package app.linkpoint.viewer.ui\nfun rememberImeVisible() = WindowInsets.ime.getBottom(d) > 0\n",
+                ),
+            ):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            repo_violations, _, _ = check_repo(root)
+            ime_violations = [v for v in repo_violations if "rememberEffectiveImeVisible()" in v]
+            self.assertEqual(len(ime_violations), 3, ime_violations)
+            self.assertTrue(any("feature-inventory" in v for v in ime_violations))
+            self.assertTrue(any("feature-build-studio" in v for v in ime_violations))
+            self.assertTrue(any("feature-world-tools" in v for v in ime_violations))
+
 
 if __name__ == "__main__":
     unittest.main()

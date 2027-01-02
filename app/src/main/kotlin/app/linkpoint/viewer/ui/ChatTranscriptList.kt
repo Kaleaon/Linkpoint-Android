@@ -13,7 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -150,7 +149,7 @@ internal fun TranscriptList(
         )
     }
     val keywordAlertStateA11y = stringResource(R.string.chat_keyword_alert_state_a11y)
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeOpen = rememberEffectiveImeVisible()
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }

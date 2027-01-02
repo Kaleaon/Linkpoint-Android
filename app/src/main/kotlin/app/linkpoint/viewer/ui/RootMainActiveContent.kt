@@ -164,7 +164,7 @@ internal fun RootMainActiveContent(
             )
             val shellNavChrome = LocalLinkpointLayout.current.navChrome
             val shellInSplitPane = LocalInSplitCockpitPane.current
-            val shellImeVisible = rememberImeVisible()
+            val shellImeVisible = rememberEffectiveImeVisible()
             val suppressTopSubViewBar = shouldSuppressTopSubViewBar(
                 navChrome = shellNavChrome,
                 screenKey = shellSubViewKey,

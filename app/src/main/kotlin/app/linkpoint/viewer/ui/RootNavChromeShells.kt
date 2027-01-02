@@ -184,7 +184,7 @@ internal fun PolishedGlassShell(
         activeSafetyPillCount = activeSafetyPillCount,
         safetyPillSpacing = safetyPillSpacing,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive

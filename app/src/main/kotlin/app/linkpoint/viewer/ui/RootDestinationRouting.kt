@@ -170,7 +170,7 @@ internal fun RootSplitCockpitContent(
 
             else -> null
         }
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
     val effectiveSplitWeights = resolveSplitPaneWeights(
@@ -364,7 +364,7 @@ internal fun ShellBodyWithOverlayInsets(
     suppressWorldFloatingOverlays: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
     val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
@@ -1099,7 +1099,7 @@ internal fun ShellScaffoldFrame(
     },
     content: @Composable () -> Unit,
 ) {
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val mergeHeaderIntoRail = hideTopBarWhenHeaderMerged && compactPolicy.mergeHeaderIntoRail

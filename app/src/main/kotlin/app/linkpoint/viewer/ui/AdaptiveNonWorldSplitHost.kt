@@ -178,7 +178,7 @@ internal fun NonWorldSplitHost(
     val headerCollapseAction = if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
     val secondarySafeAreaEdges = resolveNonWorldSecondarySafeAreaEdges(isVerticalSplit, imeVisible)
     var primaryPaneHasFocus by remember { mutableStateOf(false) }

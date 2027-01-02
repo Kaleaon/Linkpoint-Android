@@ -94,7 +94,7 @@ internal fun LiquidGlassShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val chromeRuleWidth = resolveShellRuleWidth(layout.borderWidth)
     val glassRimWidth = if (look.highContrast) look.controlBorderWidth else chromeRuleWidth

@@ -136,6 +136,13 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      WorldRendererSceneSyncFrameUpdate.collectSecondaryPassVisibilityVolumes
      must resolve sun shadowFar via WorldRenderOptimization.resolveFilamentSunShadowFar
      instead of calling resolveSunShadowFar with hardcoded SHADOW_MAX_CASTER_DISTANCE.
+ 32. Effective IME visibility detection across all discovered production Kotlin
+     roots: forbids boolean WindowInsets.ime.getBottom(...) visibility checks
+     (e.g. > 0, != 0, == 0, >= 1, <= 0, < 1 directly or via a local binding)
+     and direct rememberImeVisible() calls outside
+     viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt
+     (use rememberEffectiveImeVisible() instead so floating keyboards and
+     LocalHostImeVisible propagation work consistently).
 """
 
 from __future__ import annotations
@@ -168,6 +175,7 @@ from kotlin_lexing_helpers import (  # noqa: E402
     strip_class_body_noise,
     strip_top_level_default_value as _strip_top_level_default_value,
 )
+from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 from ui_semantic_token_invariants import (  # noqa: E402
     THEME_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATHS,
@@ -2677,6 +2685,24 @@ def check_repo(
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
     violations.extend(find_migrated_radio_chip_picker_violations(main_sources))
 
+    discovered_prod_roots = discover_production_kotlin_roots(repo_root)
+    checked_ime_rel_paths: set[str] = set()
+    for root in discovered_prod_roots:
+        root_dir = root if root.is_absolute() else repo_root / root
+        if not root_dir.is_dir():
+            continue
+        for kt_file in sorted(root_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            if rel_repo in checked_ime_rel_paths:
+                continue
+            checked_ime_rel_paths.add(rel_repo)
+            source = main_sources.get(rel_repo)
+            if source is None:
+                source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_raw_ime_visibility_violations(source, rel_repo))
+
     return violations, len(ui_files), len(main_files)
 
 
@@ -3630,6 +3656,100 @@ def find_filament_sun_shadow_far_tier_ceiling_violations(
                     f"{rel_path}:{line}: {fun_name}(...) must not call resolveSunShadowFar(...) "
                     "directly; use WorldRenderOptimization.resolveFilamentSunShadowFar(...)"
                 )
+    return violations
+
+
+IME_VISIBILITY_PRIMITIVE_REL_PATH = (
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/SharedUiComponentPrimitives.kt"
+)
+_DIRECT_REMEMBER_IME_VISIBLE_RE = re.compile(r"\brememberImeVisible\s*\(")
+_WINDOW_INSETS_IME_GET_BOTTOM_RE = re.compile(r"\bWindowInsets\s*\.\s*ime\s*\.\s*getBottom\s*\(")
+_IME_BOTTOM_RHS_BOOL_CMP_RE = re.compile(
+    r"^\s*(?:>\s*0[fFLl]?\b|>=\s*1[fFLl]?\b|!=\s*0[fFLl]?\b|==\s*0[fFLl]?\b|<=\s*0[fFLl]?\b|<\s*1[fFLl]?\b)"
+)
+_IME_BOTTOM_LHS_BOOL_CMP_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_.])0[fFLl]?\s*(?:<|!=|==|>=)|(?<![A-Za-z0-9_.])1[fFLl]?\s*(?:<=|>))\s*$"
+)
+_IME_BOTTOM_LOCAL_DECL_RE = re.compile(
+    r"\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_.]+\s*)?=\s*$"
+)
+
+
+def _slice_enclosing_block_tail(masked: str, start: int) -> str:
+    """Return the remainder of the current brace-delimited block starting at *start*."""
+    depth = 0
+    for idx in range(start, len(masked)):
+        ch = masked[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            if depth == 0:
+                return masked[start:idx]
+            depth -= 1
+    return masked[start:]
+
+
+def find_raw_ime_visibility_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid boolean WindowInsets.ime.getBottom(...) checks and direct rememberImeVisible() calls.
+
+    Allows legitimate numeric WindowInsets.ime.getBottom(...) pixel arithmetic (padding,
+    hinge frames, snackbar clearance) and exempts SharedUiComponentPrimitives.kt where
+    rememberImeVisible() and rememberEffectiveImeVisible() are defined.
+    """
+    if rel_repo == IME_VISIBILITY_PRIMITIVE_REL_PATH:
+        return []
+    if "rememberImeVisible" not in source and "WindowInsets" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+
+    for match in _DIRECT_REMEMBER_IME_VISIBLE_RE.finditer(masked):
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: direct rememberImeVisible() call bypasses LocalHostImeVisible "
+            "(use rememberEffectiveImeVisible() instead)"
+        )
+
+    for match in _WINDOW_INSETS_IME_GET_BOTTOM_RE.finditer(masked):
+        open_paren = match.end() - 1
+        call_end = _skip_balanced_parens(masked, open_paren)
+        if call_end < 0:
+            continue
+        call_start = match.start()
+        if _IME_BOTTOM_RHS_BOOL_CMP_RE.match(masked[call_end:]) or _IME_BOTTOM_LHS_BOOL_CMP_RE.search(
+            masked[:call_start]
+        ):
+            line_no = source.count("\n", 0, call_start) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw boolean WindowInsets.ime.getBottom(...) visibility check "
+                "misses floating keyboards and LocalHostImeVisible "
+                "(use rememberEffectiveImeVisible() instead)"
+            )
+            continue
+
+        decl_match = _IME_BOTTOM_LOCAL_DECL_RE.search(masked[:call_start])
+        if decl_match is None:
+            continue
+        var_name = decl_match.group(1)
+        block_tail = _slice_enclosing_block_tail(masked, call_end)
+        var_cmp_re = re.compile(
+            rf"(?:\b{re.escape(var_name)}\s*(?:>\s*0[fFLl]?\b|>=\s*1[fFLl]?\b|!=\s*0[fFLl]?\b|"
+            rf"==\s*0[fFLl]?\b|<=\s*0[fFLl]?\b|<\s*1[fFLl]?\b)|"
+            rf"(?:(?<![A-Za-z0-9_.])0[fFLl]?\s*(?:<|!=|==|>=)|"
+            rf"(?<![A-Za-z0-9_.])1[fFLl]?\s*(?:<=|>))\s*{re.escape(var_name)}\b)"
+        )
+        for cmp_match in var_cmp_re.finditer(block_tail):
+            line_no = source.count("\n", 0, call_end + cmp_match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw boolean IME visibility check on '{var_name}' "
+                "(from WindowInsets.ime.getBottom(...)) misses floating keyboards and "
+                "LocalHostImeVisible (use rememberEffectiveImeVisible() instead)"
+            )
+
     return violations
 
 

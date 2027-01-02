@@ -323,7 +323,7 @@ fun PeopleHubScreen(host: ViewerHost) {
         useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
         inSplitPane = LocalInSplitCockpitPane.current,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val renderParentHubTabs: @Composable () -> Unit = {
         PeopleHubTabBar(
             entries = hubEntries,

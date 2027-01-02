@@ -642,7 +642,7 @@ fun AdaptiveSplitCockpitPane(
             }
             .testTag("adaptive_split_cockpit_pane"),
     ) {
-        val imeVisible = rememberImeVisible()
+        val imeVisible = rememberEffectiveImeVisible()
         val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
             navChrome = LocalLinkpointLayout.current.navChrome,
             screenKey = cockpitSubViewKey,

@@ -662,4 +662,34 @@ class ImeVisibilityComposeRobolectricTest {
         assertFalse(showNestedDialog)
         val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
     }
+
+    @Test
+    fun modalSoftKeyBarHidesWhenLocalHostImeVisibleIsTrueAndReappearsWhenFalse() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        var hostImeVisible by mutableStateOf(false)
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                CompositionLocalProvider(LocalHostImeVisible provides hostImeVisible) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options", allowDuringTextInput = false) {},
+                        right = SoftKeyAction("Close", allowDuringTextInput = true) {},
+                    )
+                    ModalSoftKeyBar()
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+
+        hostImeVisible = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+
+        hostImeVisible = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+    }
 }

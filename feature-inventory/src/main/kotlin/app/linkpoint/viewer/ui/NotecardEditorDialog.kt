@@ -75,7 +75,6 @@ fun NotecardEditorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hostWindowHeightDp = rememberWindowHeightDp()
-    val hostImeVisible = rememberImeVisible()
     val effectiveFontScale = currentEffectiveFontScale()
     val isCreate = mode is NotecardEditMode.Create
     val isTaskEdit = mode is NotecardEditMode.EditTask
@@ -801,7 +800,6 @@ fun NotecardEditorDialog(
                 editorMatches = editorMatches,
                 saving = saving,
                 hostWindowHeightDp = hostWindowHeightDp,
-                hostImeVisible = hostImeVisible,
                 effectiveFontScale = effectiveFontScale,
                 byteCount = byteCount,
                 isOverLimit = isOverLimit,
@@ -867,7 +865,6 @@ private fun NotecardEditorBodyAndFindSection(
     editorMatches: List<IntRange>,
     saving: Boolean,
     hostWindowHeightDp: androidx.compose.ui.unit.Dp,
-    hostImeVisible: Boolean,
     effectiveFontScale: Float,
     byteCount: Int,
     isOverLimit: Boolean,
@@ -1012,7 +1009,7 @@ private fun NotecardEditorBodyAndFindSection(
     }
     val editorLineBounds = resolveAdaptiveEditorLineBounds(
         windowHeightDp = hostWindowHeightDp,
-        isImeVisible = hostImeVisible || rememberImeVisible(),
+        isImeVisible = rememberEffectiveImeVisible(),
         effectiveFontScale = effectiveFontScale,
     )
     ThemedTextField(
