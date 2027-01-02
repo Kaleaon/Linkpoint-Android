@@ -850,6 +850,7 @@
     <string name="phototools_scene_preset_skip_battery">Energiesparmodus</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Kamera nicht verfügbar</string>
     <string name="phototools_scene_preset_skip_gles2">GLES-2-Limit</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Sparmodus</string>
     <string name="phototools_scene_preset_skip_inventory">EEP-Asset nicht verfügbar</string>
     <string name="phototools_scene_preset_skip_not_saved">Nicht gespeichert</string>
     <string name="phototools_scene_preset_skip_rlva">Durch RLVa gesperrt</string>
