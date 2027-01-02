@@ -102,9 +102,9 @@ internal class FilamentClearcoatIridescenceCache(
 ) {
     companion object {
         const val DEFAULT_MAX_ENTRIES: Int =
-            RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES
         const val DEFAULT_MAX_BYTES: Long =
-            RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES
+            RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES
 
         private fun uploadPackedClearcoatIridescence(
             engine: Engine,
