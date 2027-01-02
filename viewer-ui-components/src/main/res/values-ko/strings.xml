@@ -421,7 +421,7 @@
     <string name="automation_outbound_scope_local_lan">로컬 LAN</string>
     <string name="automation_outbound_send_test_button">테스트 이벤트 보내기</string>
     <string name="automation_outbound_sending_test">테스트 전송 중…</string>
-    <string name="automation_outbound_sign_hmac_label">Keystore HMAC로 서명</string>
+    <string name="automation_outbound_sign_hmac_label">HMAC로 서명</string>
     <string name="automation_outbound_test_delivered_broadcast">테스트 브로드캐스트 전송됨 (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">테스트 전달됨 · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">테스트 실패: %1$s</string>
@@ -952,11 +952,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">슬롯 충돌: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">임시 부착물을 교체하면 인벤토리에 사본이 없으므로 영구적으로 삭제됩니다.</string>
-    <string name="core_disconnect_capabilities_expired">리전 세션이 만료되었습니다 — 기능 엔드포인트가 HTTP 404/410을 반환했습니다</string>
-    <string name="core_disconnect_capabilities_unreachable">리전 기능에 연결할 수 없습니다</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">리전 기능에 연결할 수 없습니다 (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">리전 이벤트 대기열이 만료되었습니다 (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">리전 이벤트 대기열이 응답하지 않습니다</string>
+    <string name="core_disconnect_capabilities_expired">리전 세션이 만료되었습니다. 계속하려면 다시 연결하세요.</string>
+    <string name="core_disconnect_capabilities_unreachable">리전 서비스에 연결할 수 없습니다. 연결을 확인하고 다시 연결해 보세요.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">리전 서비스에 연결할 수 없습니다(%1$s). 연결을 확인하고 다시 연결해 보세요.</string>
+    <string name="core_disconnect_event_queue_expired">리전 세션이 만료되었습니다. 재개하려면 다시 연결하세요.</string>
+    <string name="core_disconnect_event_queue_unresponsive">리전 업데이트 응답이 중단되었습니다. 재개하려면 다시 연결하세요.</string>
     <string name="core_disconnect_in_region">%2$s에서 %1$s.</string>
     <string name="core_disconnect_kicked_detail">시뮬레이터에 의해 연결이 끊어졌습니다: %1$s</string>
     <string name="core_disconnect_kicked_generic">시뮬레이터에 의해 연결이 끊어졌습니다</string>
@@ -991,7 +991,7 @@
     <string name="core_login_tos_not_accepted">로그인하기 전에 %1$s의 서비스 약관에 동의하세요</string>
     <string name="core_login_tos_required">로그인하기 전에 그리드 서비스 약관에 동의해야 합니다</string>
     <string name="core_login_update_required">이 그리드는 최신 버전의 뷰어가 필요합니다</string>
-    <string name="core_login_xmlrpc_fault">로그인 서버 XML-RPC 오류: %1$s</string>
+    <string name="core_login_xmlrpc_fault">로그인 서버에서 오류가 반환되었습니다: %1$s. 잠시 후 다시 시도하세요.</string>
     <string name="core_notice_ancestor_contains_protected_folder">%1$s 폴더에 보호된 폴더 %2$s이(가) 포함되어 있어 수정할 수 없습니다.</string>
     <string name="core_notice_ancestor_contains_worn_item">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">폴더 %1$s에 착용 중인 복사 불가 항목 %2$s이(가) 포함되어 있어 오브젝트에 추가할 수 없습니다. 먼저 벗거나 분리하세요.</string>
@@ -1029,8 +1029,8 @@
     <string name="core_notice_cannot_target_avatar_take">아바타는 가져올 수 없습니다.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">아바타의 사본은 가져올 수 없습니다.</string>
     <string name="core_notice_cannot_target_avatar_trash">아바타는 휴지통으로 이동할 수 없습니다.</string>
-    <string name="core_notice_capabilities_expired_restoring">세션 기능이 만료되었습니다. 연결을 복구하는 중…</string>
-    <string name="core_notice_circuit_unanswered">시뮬레이터가 서킷 요청에 응답하지 않았습니다</string>
+    <string name="core_notice_capabilities_expired_restoring">리전 세션이 만료되었습니다. 연결을 복원하는 중…</string>
+    <string name="core_notice_circuit_unanswered">리전이 연결 요청에 응답하지 않았습니다. 다시 연결해 보세요.</string>
     <string name="core_notice_cof_folder_cannot_remove">현재 의상 폴더는 제거할 수 없습니다.</string>
     <string name="core_notice_cof_folder_cannot_update">현재 의상 폴더는 직접 업데이트할 수 없습니다.</string>
     <string name="core_notice_cof_folder_cannot_wear">현재 의상 폴더는 직접 착용할 수 없습니다.</string>
@@ -1478,7 +1478,7 @@
     <plurals name="core_syschat_updated_bulk_content_perms">
         <item quantity="other">%2$s의 %1$d개 항목 콘텐츠 권한을 업데이트했습니다</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">EstateChangeInfo 기능을 통해 에스테이트 설정을 업데이트했습니다</string>
+    <string name="core_syschat_updated_estate_settings">에스테이트 설정을 업데이트했습니다.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="other">그룹 차단 목록을 업데이트했습니다 (%1$d명 차단됨)</item>
     </plurals>
@@ -1495,7 +1495,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">구획 \"%1$s\"(%2$s) 판매 설정을 업데이트했습니다</string>
     <string name="core_syschat_updated_pbr_terrain">지역 PBR 지형 재질을 업데이트했습니다</string>
-    <string name="core_syschat_updated_region_combat">DispatchRegionInfo 기능을 통해 지역 전투 설정을 업데이트했습니다</string>
+    <string name="core_syschat_updated_region_combat">리전 전투 설정을 업데이트했습니다.</string>
     <string name="core_syschat_updated_resident_profile">주민 프로필을 업데이트했습니다</string>
     <string name="core_syschat_updated_wearable_layer_order">%1$s의 레이어 순서를 업데이트했습니다</string>
     <string name="core_syschat_uploaded_asset">%1$s \"%2$s\"을(를) 업로드했습니다</string>
@@ -1678,7 +1678,7 @@
     <string name="enum_bom_channel_skirt">치마</string>
     <string name="enum_bom_channel_upper_body">상체</string>
     <string name="enum_bug_report_severity_fatal_crash">치명적 충돌</string>
-    <string name="enum_bug_report_severity_native_or_anr">네이티브 / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">앱 멈춤 / 충돌</string>
     <string name="enum_bug_report_severity_network_error">네트워크 / 그리드</string>
     <string name="enum_bug_report_severity_non_fatal_error">치명적이지 않은 오류</string>
     <string name="enum_bug_report_severity_user_feedback">사용자 보고서</string>
@@ -2477,7 +2477,7 @@
     <string name="script_dialog_shortcuts_heading">이 오브젝트의 단축키</string>
     <string name="script_dialog_unpin_action_cd">%1$s 고정 해제</string>
     <string name="settings_auto_replace_import_empty">선택한 파일이 비어 있습니다.</string>
-    <string name="settings_auto_replace_import_invalid_schema">올바른 Firestorm autoreplace.xml LLSD 문서가 아닙니다.</string>
+    <string name="settings_auto_replace_import_invalid_schema">선택한 파일은 유효한 Firestorm 자동 치환 XML 파일이 아닙니다. 내보낸 autoreplace.xml 파일을 선택하고 다시 시도하세요.</string>
     <string name="settings_auto_replace_import_malformed_generic">자동 바꾸기 파일이 올바른 XML 형식이 아닙니다.</string>
     <string name="settings_auto_replace_import_no_lists">선택한 파일에서 올바른 치환 목록을 찾을 수 없습니다.</string>
     <string name="settings_automation_default_rule_name">자동 규칙</string>
@@ -2778,7 +2778,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">선택한 XML 파일이 비어 있습니다.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">선택한 XML 파일에 인식할 수 있는 모양 매개변수가 없습니다.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">%1$s 펼치기</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">선택한 XML 파일이 올바른 Firestorm linden_genepool 모양이 아닙니다.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">선택한 파일은 유효한 Firestorm 체형 XML 파일이 아닙니다. 내보낸 체형 파일을 선택하고 다시 시도하세요.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">선택한 파일이 올바른 XML이 아닙니다.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">이 XML 파일의 모든 모양 슬라이더가 이미 현재 초안과 일치합니다.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">착용 중인 모양은 수정 불가입니다. 미리보기에 적용한 뒤 새 모양으로 저장을 사용하세요.</string>
@@ -2791,7 +2791,7 @@
     <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
         <item quantity="other">변경 없는 슬라이더 %1$d개</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">지원되지 않는 linden_genepool XML 버전입니다. 버전 1.0이 필요합니다.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">지원되지 않는 체형 XML 버전입니다. 버전 1.0 형식으로 체형을 내보낸 후 다시 시도하세요.</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
     <string name="settings_outfits_restored_shape_edits">이전 체형 편집을 복원했습니다</string>
     <string name="settings_outfits_restored_slot_edits">%1$s 편집을 복원했습니다</string>

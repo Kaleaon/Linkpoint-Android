@@ -421,7 +421,7 @@
     <string name="automation_outbound_scope_local_lan">本地局域网</string>
     <string name="automation_outbound_send_test_button">发送测试事件</string>
     <string name="automation_outbound_sending_test">正在发送测试…</string>
-    <string name="automation_outbound_sign_hmac_label">使用 Keystore HMAC 签名</string>
+    <string name="automation_outbound_sign_hmac_label">使用 HMAC 签名</string>
     <string name="automation_outbound_test_delivered_broadcast">测试广播已发送 (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">测试已送达 · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">测试失败：%1$s</string>
@@ -952,11 +952,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">槽位冲突：%1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">替换临时附着物会永久销毁它，因为物品栏中不存在副本。</string>
-    <string name="core_disconnect_capabilities_expired">区域会话已过期 — 功能端点返回了 HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">无法访问区域功能</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">无法访问区域功能 (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">区域事件队列已过期 (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">区域事件队列已停止响应</string>
+    <string name="core_disconnect_capabilities_expired">区域会话已过期。请重新连接以继续。</string>
+    <string name="core_disconnect_capabilities_unreachable">无法连接到区域服务。请检查网络连接并重试。</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">无法连接到区域服务（%1$s）。请检查网络连接并重试。</string>
+    <string name="core_disconnect_event_queue_expired">区域会话已过期。请重新连接以恢复。</string>
+    <string name="core_disconnect_event_queue_unresponsive">区域更新已停止响应。请重新连接以恢复。</string>
     <string name="core_disconnect_in_region">在 %2$s 中%1$s。</string>
     <string name="core_disconnect_kicked_detail">已被模拟器断开连接：%1$s</string>
     <string name="core_disconnect_kicked_generic">您已被模拟器断开连接</string>
@@ -991,7 +991,7 @@
     <string name="core_login_tos_not_accepted">登录前请先同意 %1$s 的服务条款</string>
     <string name="core_login_tos_required">您必须先同意网格的服务条款才能登录</string>
     <string name="core_login_update_required">此网格需要更新版本的客户端</string>
-    <string name="core_login_xmlrpc_fault">登录服务器 XML-RPC 错误：%1$s</string>
+    <string name="core_login_xmlrpc_fault">登录服务器返回错误：%1$s。请稍后重试。</string>
     <string name="core_notice_ancestor_contains_protected_folder">文件夹 %1$s 包含受保护文件夹 %2$s，无法修改。</string>
     <string name="core_notice_ancestor_contains_worn_item">文件夹 %1$s 包含正在穿戴的项目 %2$s，无法移至回收站。请先脱下或卸下。</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">文件夹 %1$s 包含正在穿戴的不可复制物品 %2$s，无法添加到对象。请先脱下或卸下。</string>
@@ -1029,8 +1029,8 @@
     <string name="core_notice_cannot_target_avatar_take">无法拿取虚拟形象。</string>
     <string name="core_notice_cannot_target_avatar_take_copy">无法拿取虚拟形象的副本。</string>
     <string name="core_notice_cannot_target_avatar_trash">无法将虚拟形象移至回收站。</string>
-    <string name="core_notice_capabilities_expired_restoring">会话功能已过期。正在恢复连接…</string>
-    <string name="core_notice_circuit_unanswered">模拟器未响应电路请求</string>
+    <string name="core_notice_capabilities_expired_restoring">区域会话已过期。正在恢复连接…</string>
+    <string name="core_notice_circuit_unanswered">区域未响应您的连接请求。请尝试重新连接。</string>
     <string name="core_notice_cof_folder_cannot_remove">无法移除当前服装文件夹。</string>
     <string name="core_notice_cof_folder_cannot_update">无法直接更新当前服装文件夹。</string>
     <string name="core_notice_cof_folder_cannot_wear">无法直接穿戴当前服装文件夹。</string>
@@ -1478,7 +1478,7 @@
     <plurals name="core_syschat_updated_bulk_content_perms">
         <item quantity="other">已更新 %2$s 中 %1$d 个项目的内容权限</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">已通过 EstateChangeInfo 能力更新庄园设置</string>
+    <string name="core_syschat_updated_estate_settings">已更新领地设置。</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="other">已更新群组封禁列表（已封禁 %1$d 人）</item>
     </plurals>
@@ -1495,7 +1495,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">已更新地块“%1$s”（%2$s）的出售信息</string>
     <string name="core_syschat_updated_pbr_terrain">已更新区域 PBR 地形材质</string>
-    <string name="core_syschat_updated_region_combat">已通过 DispatchRegionInfo 能力更新区域战斗设置</string>
+    <string name="core_syschat_updated_region_combat">已更新区域战斗设置。</string>
     <string name="core_syschat_updated_resident_profile">已更新居民个人资料</string>
     <string name="core_syschat_updated_wearable_layer_order">已更新 %1$s 的图层顺序</string>
     <string name="core_syschat_uploaded_asset">已上传 %1$s“%2$s”</string>
@@ -1678,7 +1678,7 @@
     <string name="enum_bom_channel_skirt">裙子</string>
     <string name="enum_bom_channel_upper_body">上半身</string>
     <string name="enum_bug_report_severity_fatal_crash">致命崩溃</string>
-    <string name="enum_bug_report_severity_native_or_anr">原生 / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">应用卡死 / 崩溃</string>
     <string name="enum_bug_report_severity_network_error">网络 / 网格</string>
     <string name="enum_bug_report_severity_non_fatal_error">非致命错误</string>
     <string name="enum_bug_report_severity_user_feedback">用户报告</string>
@@ -2477,7 +2477,7 @@
     <string name="script_dialog_shortcuts_heading">此对象的快捷方式</string>
     <string name="script_dialog_unpin_action_cd">取消置顶 %1$s</string>
     <string name="settings_auto_replace_import_empty">所选文件为空。</string>
-    <string name="settings_auto_replace_import_invalid_schema">该文件不是有效的 Firestorm autoreplace.xml LLSD 文档。</string>
+    <string name="settings_auto_replace_import_invalid_schema">所选文件不是有效的 Firestorm 自动替换 XML 文件。请选择导出的 autoreplace.xml 文件并重试。</string>
     <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_automation_default_rule_name">自动规则</string>
@@ -2778,7 +2778,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">展开 %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">所选 XML 文件不是有效的 Firestorm linden_genepool 体型文件。</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">所选文件不是有效的 Firestorm 体型 XML 文件。请选择导出的体型文件并重试。</string>
     <string name="settings_outfits_appearance_xml_import_malformed">所选文件不是有效的 XML。</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">此 XML 文件中的所有体型滑块均与当前草稿一致。</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">当前穿戴的体型不可修改。请先应用以预览，然后使用“另存为新形状”。</string>
@@ -2791,7 +2791,7 @@
     <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
         <item quantity="other">%1$d 个滑块未更改</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的 linden_genepool XML 版本。需要版本 1.0。</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的体型 XML 版本。请以 1.0 版本格式导出体型后重试。</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
     <string name="settings_outfits_restored_shape_edits">已恢复先前的体型编辑</string>
     <string name="settings_outfits_restored_slot_edits">已恢复%1$s的编辑</string>

@@ -264,7 +264,7 @@
     <string name="outbound_bridge_deliveries_clear">مسح</string>
     <string name="outbound_bridge_deliveries_title">عمليات التسليم الأخيرة</string>
     <string name="outbound_bridge_delivery_test_tag">اختبار</string>
-    <string name="outbound_bridge_hmac_secret_label">سر توقيع Keystore HMAC</string>
+    <string name="outbound_bridge_hmac_secret_label">سر توقيع HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">مفتاح الإيقاف الفوري مفعّل. يتم حظر البثوث والويب هوك الصادرة حتى إعادة الضبط.</string>
     <string name="outbound_bridge_package_label_input">تسمية العرض (اختياري)</string>
     <string name="outbound_bridge_package_name_label">اسم حزمة أندرويد</string>
@@ -279,7 +279,7 @@
     <string name="outbound_bridge_webhook_auth_label">المصادقة</string>
     <string name="outbound_bridge_webhook_auth_none">بلا</string>
     <string name="outbound_bridge_webhook_label_input">تسمية نقطة النهاية</string>
-    <string name="outbound_bridge_webhook_secret_input">سر Keystore / رمز Bearer (اختياري)</string>
+    <string name="outbound_bridge_webhook_secret_input">سر التوقيع / رمز Bearer (اختياري)</string>
     <string name="outbound_bridge_webhook_url_input">رابط ويب هوك (HTTPS أو شبكة محلية)</string>
     <string name="outbound_bridge_webhooks_empty">لم يتم حفظ أي نقاط نهاية ويب هوك بعد.</string>
     <string name="outbound_bridge_webhooks_title">نقاط نهاية ويب هوك المحفوظة</string>
@@ -418,12 +418,12 @@
     <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتاً في %1$s. سيتم إعادة تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) في مخزن مفاتيح Android.</item>
-        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) على هذا الجهاز.</item>
+        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="zero">تم حذف %1$d من الملفات المخزنة مؤقتًا الأقدم (%2$s).</item>
