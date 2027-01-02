@@ -20,7 +20,6 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -369,8 +368,8 @@ class InventoryCopyAssetUuidComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertNull(uiState.activeSheetTarget)
-        val expectedLabel = app.getString(R.string.inventory_properties_asset_uuid)
-        val expectedNotice = app.getString(R.string.inventory_properties_copied_uuid, expectedLabel)
+        val expectedLabel = app.getString(FeatureInventoryR.string.inventory_properties_asset_uuid)
+        val expectedNotice = app.getString(FeatureInventoryR.string.inventory_properties_copied_uuid, expectedLabel)
         assertEquals(expectedNotice, uiState.outfitNotice)
 
         val clipboard = app.getSystemService(ClipboardManager::class.java)
