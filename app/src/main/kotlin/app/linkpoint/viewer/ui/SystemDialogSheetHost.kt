@@ -445,6 +445,71 @@ internal fun resolveSystemDialogShellOverlayBottomDp(
     return shellOverlayBottomDp
 }
 
+internal data class SystemDialogSheetHeights(
+    val outerMaxHeight: Dp,
+    val maxSheetHeight: Dp,
+    val constrainedMaxHeight: Dp,
+)
+
+internal fun resolveSystemDialogSheetHeights(
+    windowHeightDp: Dp,
+    topSafeInsetDp: Dp,
+    remainingTopClearanceDp: Dp,
+    unconsumedBottomInsetDp: Dp,
+    effectiveShellOverlayBottomDp: Dp,
+    dragHandleHeightDp: Dp,
+    isConstrained: Boolean,
+    postureKind: DevicePostureKind,
+    paneHeightDp: Dp,
+): SystemDialogSheetHeights {
+    val safeTopInsetDp = topSafeInsetDp.coerceAtLeast(0.dp)
+    val safeRemainingTopClearanceDp = remainingTopClearanceDp.coerceAtLeast(0.dp)
+    val safeUnconsumedBottomInsetDp = unconsumedBottomInsetDp.coerceAtLeast(0.dp)
+    val safeShellOverlayBottomDp = effectiveShellOverlayBottomDp.coerceAtLeast(0.dp)
+    val safeDragHandleHeightDp = dragHandleHeightDp.coerceAtLeast(0.dp)
+
+    val outerAvailableHeight = (windowHeightDp - safeTopInsetDp).coerceAtLeast(0.dp)
+    val effectiveBottomClearanceDp = maxOf(safeUnconsumedBottomInsetDp, safeShellOverlayBottomDp)
+    val availableViewportHeight = (windowHeightDp - safeTopInsetDp - effectiveBottomClearanceDp)
+        .coerceAtLeast(0.dp)
+    val availableBodyHeight = (availableViewportHeight - safeDragHandleHeightDp).coerceAtLeast(0.dp)
+    val maxSheetHeight = if (windowHeightDp > 0.dp) {
+        (availableViewportHeight * 0.65f)
+            .coerceAtLeast(240.dp)
+            .coerceAtMost(availableBodyHeight)
+    } else {
+        480.dp
+    }
+    val outerMaxHeight = when {
+        isConstrained && paneHeightDp > 0.dp ->
+            (paneHeightDp - safeRemainingTopClearanceDp).coerceAtLeast(0.dp)
+
+        windowHeightDp > 0.dp -> outerAvailableHeight
+
+        else -> Dp.Unspecified
+    }
+    val constrainedMaxHeight = if (
+        isConstrained &&
+        postureKind == DevicePostureKind.TABLETOP &&
+        paneHeightDp > 0.dp
+    ) {
+        val tabletopBodyCap = (
+            paneHeightDp -
+                safeRemainingTopClearanceDp -
+                effectiveBottomClearanceDp -
+                safeDragHandleHeightDp
+            ).coerceAtLeast(0.dp)
+        maxSheetHeight.coerceAtMost(tabletopBodyCap)
+    } else {
+        maxSheetHeight
+    }
+    return SystemDialogSheetHeights(
+        outerMaxHeight = outerMaxHeight,
+        maxSheetHeight = maxSheetHeight,
+        constrainedMaxHeight = constrainedMaxHeight,
+    )
+}
+
 @Composable
 internal fun SystemDialogSheetContainer(
     categoryLabel: String,
@@ -461,15 +526,9 @@ internal fun SystemDialogSheetContainer(
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val safeChromeInsets = safeAreaChromeInsets()
-    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
-    val bottomSafeInsetDp = with(density) {
-        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
-    }
     val shellOverlayBottomDp = LocalShellOverlayInsets.current.calculateBottomPadding()
     val leadingPaneBottomDockOnly = LocalShellLeadingPaneBottomDock.current
     val dragHandleHeightDp = 48.dp
-    val outerAvailableHeight = (windowHeightDp - topSafeInsetDp).coerceAtLeast(0.dp)
     val accent = accentColorOverride ?: cs.primary
     val currentOnClose by rememberUpdatedState(onClose)
     val transitionAudio = rememberModalTransitionAudioController(
@@ -522,6 +581,16 @@ internal fun SystemDialogSheetContainer(
             fillWindowWhenUnconstrained = false,
             paneTestTag = "hinge_safe_system_dialog_pane",
         ) { safePane ->
+            val safeChromeInsets = safeAreaChromeInsets()
+            val topSafeInsetPx = safeChromeInsets.getTop(density)
+            val topSafeInsetDp = with(density) { topSafeInsetPx.toDp() }
+            val remainingTopClearanceDp = with(density) {
+                (topSafeInsetPx - safePane.safePanePx.topPx).coerceAtLeast(0f).toDp()
+            }
+            val rawBottomInsetPx = safeChromeInsets.union(WindowInsets.ime).getBottom(density)
+            val unconsumedBottomInsetDp = with(density) {
+                (rawBottomInsetPx - safePane.consumedBottomInsetPx).coerceAtLeast(0).toDp()
+            }
             val effectiveShellOverlayBottomDp = resolveSystemDialogShellOverlayBottomDp(
                 shellOverlayBottomDp = shellOverlayBottomDp,
                 leadingPaneBottomDockOnly = leadingPaneBottomDockOnly,
@@ -529,42 +598,24 @@ internal fun SystemDialogSheetContainer(
                 postureKind = safePane.postureKind,
                 isRelocatedAboveHinge = safePane.isRelocatedAboveHinge,
             )
-            val effectiveBottomClearanceDp = maxOf(bottomSafeInsetDp, effectiveShellOverlayBottomDp)
-            val availableViewportHeight = (windowHeightDp - topSafeInsetDp - effectiveBottomClearanceDp).coerceAtLeast(0.dp)
-            val availableBodyHeight = (availableViewportHeight - dragHandleHeightDp).coerceAtLeast(0.dp)
-            val maxSheetHeight = if (windowHeightDp > 0.dp) {
-                (availableViewportHeight * 0.65f)
-                    .coerceAtLeast(240.dp)
-                    .coerceAtMost(availableBodyHeight)
-            } else {
-                480.dp
-            }
+            val sheetHeights = resolveSystemDialogSheetHeights(
+                windowHeightDp = windowHeightDp,
+                topSafeInsetDp = topSafeInsetDp,
+                remainingTopClearanceDp = remainingTopClearanceDp,
+                unconsumedBottomInsetDp = unconsumedBottomInsetDp,
+                effectiveShellOverlayBottomDp = effectiveShellOverlayBottomDp,
+                dragHandleHeightDp = dragHandleHeightDp,
+                isConstrained = safePane.isConstrained,
+                postureKind = safePane.postureKind,
+                paneHeightDp = safePane.paneHeightDp,
+            )
             val sheetMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
                 560.dp.coerceAtMost(safePane.paneWidthDp)
             } else {
                 560.dp
             }
-            val outerMaxHeight = when {
-                safePane.isConstrained && safePane.paneHeightDp > 0.dp -> safePane.paneHeightDp
-                windowHeightDp > 0.dp -> outerAvailableHeight
-                else -> Dp.Unspecified
-            }
-            val constrainedMaxHeight = if (
-                safePane.isConstrained &&
-                safePane.postureKind == DevicePostureKind.TABLETOP &&
-                safePane.paneHeightDp > 0.dp
-            ) {
-                val effectiveBottomInsetDp = if (safePane.isRelocatedAboveHinge) {
-                    0.dp
-                } else {
-                    effectiveBottomClearanceDp
-                }
-                val tabletopBodyCap = (safePane.paneHeightDp - effectiveBottomInsetDp - dragHandleHeightDp)
-                    .coerceAtLeast(0.dp)
-                maxSheetHeight.coerceAtMost(tabletopBodyCap)
-            } else {
-                maxSheetHeight
-            }
+            val outerMaxHeight = sheetHeights.outerMaxHeight
+            val constrainedMaxHeight = sheetHeights.constrainedMaxHeight
             ThemedDockedSheetSurface(
                 modifier = Modifier
                     .widthIn(max = sheetMaxWidth)
