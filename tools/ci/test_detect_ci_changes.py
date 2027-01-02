@@ -1036,7 +1036,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
 
     def test_real_dispatcher_test_baseline_triggers_core_mockgrid_app_and_wear_only(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
-        scanner_path = repo_root / "core/src/testFixtures/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
+        scanner_path = repo_root / "test-support/src/main/kotlin/app/linkpoint/core/WallClockPollingScanner.kt"
         scanner_text = scanner_path.read_text(encoding="utf-8")
         expected_flags = {
             "code": True,

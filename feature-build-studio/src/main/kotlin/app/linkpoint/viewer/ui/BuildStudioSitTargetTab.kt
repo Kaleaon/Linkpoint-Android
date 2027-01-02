@@ -86,8 +86,8 @@ fun BuildStudioSitTargetTab(
     onSnapToTop: () -> Unit,
     onCopyLsl: () -> Unit,
     onDeployScript: () -> Unit,
-    host: ViewerHost? = null,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val listSpacing = density.listSpacing
