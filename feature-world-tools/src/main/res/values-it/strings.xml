@@ -1916,6 +1916,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="spatial_pin_save">Salva segnaposto</string>
     <string name="spatial_pin_set_waypoint">Imposta punto di passaggio</string>
     <string name="spatial_pin_share_pin">Condividi segnaposto</string>
+    <string name="spatial_pin_share_unavailable">Nessuna app di condivisione è disponibile su questo dispositivo. SLURL copiato negli appunti.</string>
     <string name="spatial_pin_slurl_copied">SLURL del segnaposto copiata</string>
     <string name="spatial_pin_title_label">Titolo del segnaposto</string>
     <string name="spatial_pin_title_placeholder">ad es. Punto foto — Molo al tramonto</string>

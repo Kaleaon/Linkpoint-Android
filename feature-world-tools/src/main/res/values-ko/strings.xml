@@ -1856,6 +1856,7 @@
     <string name="spatial_pin_save">핀 저장</string>
     <string name="spatial_pin_set_waypoint">경유 지점 설정</string>
     <string name="spatial_pin_share_pin">핀 공유</string>
+    <string name="spatial_pin_share_unavailable">이 기기에서 사용할 수 있는 공유 앱이 없습니다. SLURL이 클립보드에 복사되었습니다.</string>
     <string name="spatial_pin_slurl_copied">핀 SLURL이 복사되었습니다</string>
     <string name="spatial_pin_title_label">핀 제목</string>
     <string name="spatial_pin_title_placeholder">예: 사진 명소 — 노을 부두</string>

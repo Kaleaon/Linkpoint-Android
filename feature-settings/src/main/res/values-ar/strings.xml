@@ -10,6 +10,7 @@
     <string name="account_identity_tone_default">افتراضي النظام</string>
     <string name="account_identity_tone_label">نغمة الإشعار</string>
     <string name="account_identity_tone_picker_title">نغمة الإشعار لـ %1$s</string>
+    <string name="account_identity_tone_picker_unavailable">لا يتوفر منتقي نغمات إشعارات على هذا الجهاز.</string>
     <string name="account_identity_tone_silent">صامت</string>
     <string name="avatar_render_settings_add_resident">+ إضافة مقيم</string>
     <string name="avatar_render_settings_add_resident_dialog_title">إضافة استثناء عرض أفاتار</string>

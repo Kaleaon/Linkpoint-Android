@@ -431,6 +431,7 @@
     <string name="visual_lens_section_links">감지된 링크 및 QR</string>
     <string name="visual_lens_section_text">추출된 텍스트</string>
     <string name="visual_lens_share_chooser">추출된 텍스트 공유</string>
+    <string name="visual_lens_share_unavailable">이 기기에서 사용할 수 있는 공유 앱이 없습니다.</string>
     <string name="visual_lens_source_prim_texture">프림 텍스처</string>
     <string name="visual_lens_source_viewport_crop">뷰포트 자르기</string>
     <string name="visual_lens_switch_to_prim_texture">프림 텍스처</string>
@@ -1749,6 +1750,7 @@
     <string name="world_sound_explorer_looping">반복</string>
     <string name="world_sound_explorer_one_shot">1회성</string>
     <string name="world_sound_explorer_stop">중지</string>
+    <string name="world_sound_external_browser_unavailable">이 기기에서 사용할 수 있는 브라우저 앱이 없습니다.</string>
     <string name="world_sound_head_tracked_spatial_audio">머리 추적 공간 오디오</string>
     <string name="world_sound_live_mixer_activity_high">높은 활동</string>
     <string name="world_sound_live_mixer_activity_moderate">보통</string>

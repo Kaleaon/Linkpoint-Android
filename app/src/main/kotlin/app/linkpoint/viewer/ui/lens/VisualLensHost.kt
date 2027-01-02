@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
+import app.linkpoint.viewer.ui.launchExternalIntentSafely
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -175,6 +176,7 @@ fun VisualLensHost(
     val defaultTitle = stringResource(R.string.visual_lens_title)
     val copiedStatus = stringResource(R.string.visual_lens_copied_status)
     val shareChooserTitle = stringResource(R.string.visual_lens_share_chooser)
+    val shareUnavailableStatus = stringResource(R.string.visual_lens_share_unavailable)
     val connectionRequiredStatus = stringResource(R.string.visual_lens_action_requires_connection)
 
     val title = when (target) {
@@ -509,7 +511,12 @@ fun VisualLensHost(
         val chooser = Intent.createChooser(sendIntent, shareChooserTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val _ = runCatching { context.startActivity(chooser) }
+        if (context.launchExternalIntentSafely(chooser).isFailure) {
+            statusNotice = VisualLensStatusNotice(
+                message = shareUnavailableStatus,
+                isError = true,
+            )
+        }
     }
 
     LaunchedEffect(target) {

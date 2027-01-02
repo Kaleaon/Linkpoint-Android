@@ -1916,6 +1916,7 @@
     <string name="spatial_pin_save">Enregistrer l\'épingle</string>
     <string name="spatial_pin_set_waypoint">Définir un point de passage</string>
     <string name="spatial_pin_share_pin">Partager l\'épingle</string>
+    <string name="spatial_pin_share_unavailable">Aucune application de partage n\'est disponible sur cet appareil. SLURL copiée dans le presse-papiers.</string>
     <string name="spatial_pin_slurl_copied">SLURL de l\'épingle copiée</string>
     <string name="spatial_pin_title_label">Titre de l\'épingle</string>
     <string name="spatial_pin_title_placeholder">p. ex. Coin photo — Jetée au couchant</string>

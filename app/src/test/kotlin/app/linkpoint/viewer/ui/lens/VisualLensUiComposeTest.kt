@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.ui.lens
 
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.Box
@@ -16,6 +20,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -1597,5 +1602,49 @@ class VisualLensUiComposeTest {
         assertFalse(showLens)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
         composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun visualLensHost_shareChooserActivityNotFoundSurfacesLocalizedErrorNotice() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val failingContext = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent?): Unit = throw ActivityNotFoundException("No share app")
+
+            override fun startActivity(intent: Intent?, options: Bundle?): Unit = throw ActivityNotFoundException("No share app")
+        }
+        val scanner = VisualLensScanner(
+            ocrEngine = { "Welcome to Linkpoint Plaza" },
+            qrEngine = { null },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalContext provides failingContext) {
+                    VisualLensHost(
+                        host = app.host,
+                        target = VisualLensSessionTarget.ViewportLens,
+                        surfaceViewProvider = { null },
+                        onDismiss = {},
+                        scannerOverride = scanner,
+                        captureSnapshot = { createBitmap(64, 64, Bitmap.Config.ARGB_8888) },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_crop_scan").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("visual_lens_crop_scan").assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("visual_lens_share").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val _ = composeRule.onNodeWithTag("visual_lens_share").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("visual_lens_status")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.visual_lens_share_unavailable))
     }
 }

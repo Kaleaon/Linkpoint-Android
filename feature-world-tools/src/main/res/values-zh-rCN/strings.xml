@@ -1856,6 +1856,7 @@
     <string name="spatial_pin_save">保存标记</string>
     <string name="spatial_pin_set_waypoint">设置路径点</string>
     <string name="spatial_pin_share_pin">分享标记</string>
+    <string name="spatial_pin_share_unavailable">此设备上没有可用的分享应用。已将 SLURL 复制到剪贴板。</string>
     <string name="spatial_pin_slurl_copied">已复制标记 SLURL</string>
     <string name="spatial_pin_title_label">标记标题</string>
     <string name="spatial_pin_title_placeholder">例如：拍照点 — 日落码头</string>

@@ -183,6 +183,7 @@ fun SoundScreen(host: ViewerHost) {
     var pendingBookmarkDelete by remember { mutableStateOf<StreamBookmark?>(null) }
     var pendingClearTracks by remember { mutableStateOf(false) }
     var showManageMediaSites by remember { mutableStateOf(false) }
+    var parcelMediaExternalOpenError by remember(audio.media?.url) { mutableStateOf<String?>(null) }
 
     val openCastPicker = rememberCastRoutePickerLauncher(
         isConnected = castState.isConnected,
@@ -764,38 +765,14 @@ fun SoundScreen(host: ViewerHost) {
                                             }
                                         }
                                         if (externalUrl != null) {
-                                            ThemedButton(
-                                                onClick = {
-                                                    val safeUrl = validatedExternalParcelMediaUrl(media.url)
-                                                    if (safeUrl != null) {
-                                                        val evaluation =
-                                                            host.evaluateMediaDomain(
-                                                                url = safeUrl,
-                                                                source = MediaFilterSource.PARCEL_MEDIA,
-                                                            )
-                                                        if (evaluation == MediaDomainEvaluation.ALLOWED) {
-                                                            val _ =
-                                                                runCatching {
-                                                                    ctx.startActivity(
-                                                                        Intent(
-                                                                            Intent.ACTION_VIEW,
-                                                                            safeUrl.toUri(),
-                                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                                    )
-                                                                }
-                                                        }
-                                                    }
-                                                },
-                                                modifier =
-                                                Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("sound_media_open_externally"),
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                            ) {
-                                                Text(stringResource(R.string.world_sound_open_externally))
-                                            }
+                                            ParcelMediaExternalOpenButton(
+                                                host = host,
+                                                media = media,
+                                                onErrorChange = { parcelMediaExternalOpenError = it },
+                                            )
                                         }
                                     }
+                                    ParcelMediaExternalOpenErrorBanner(parcelMediaExternalOpenError)
                                 }
                             }
                             if (castState.isConnected && castState.activeSource == CastMediaSource.PARCEL_VIDEO) {
@@ -885,4 +862,53 @@ fun SoundScreen(host: ViewerHost) {
         },
         onDismissDeleteBookmark = { pendingBookmarkDelete = null },
     )
+}
+
+@Composable
+private fun ParcelMediaExternalOpenButton(
+    host: ViewerHost,
+    media: app.linkpoint.core.model.ParcelMedia,
+    onErrorChange: (String?) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val browserUnavailableMsg = stringResource(R.string.world_sound_external_browser_unavailable)
+    ThemedButton(
+        onClick = {
+            val safeUrl = validatedExternalParcelMediaUrl(media.url)
+            if (safeUrl != null) {
+                val evaluation = host.evaluateMediaDomain(
+                    url = safeUrl,
+                    source = MediaFilterSource.PARCEL_MEDIA,
+                )
+                if (evaluation == MediaDomainEvaluation.ALLOWED) {
+                    val launchResult = ctx.launchExternalIntentSafely(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            safeUrl.toUri(),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                    onErrorChange(if (launchResult.isFailure) browserUnavailableMsg else null)
+                }
+            }
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("sound_media_open_externally"),
+        variant = ThemedButtonVariant.OUTLINED,
+    ) {
+        Text(stringResource(R.string.world_sound_open_externally))
+    }
+}
+
+@Composable
+private fun ParcelMediaExternalOpenErrorBanner(errorMessage: String?) {
+    if (errorMessage != null) {
+        ThemedInlineStatusBanner(
+            message = errorMessage,
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = LiveRegionMode.Polite,
+            modifier = Modifier.testTag("sound_media_external_open_error"),
+        )
+    }
 }

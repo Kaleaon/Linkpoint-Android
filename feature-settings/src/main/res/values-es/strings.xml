@@ -10,6 +10,7 @@
     <string name="account_identity_tone_default">Predeterminado del sistema</string>
     <string name="account_identity_tone_label">Tono de notificación</string>
     <string name="account_identity_tone_picker_title">Tono de notificación para %1$s</string>
+    <string name="account_identity_tone_picker_unavailable">No hay ningún selector de tonos de notificación disponible en este dispositivo.</string>
     <string name="account_identity_tone_silent">Silencioso</string>
     <string name="avatar_render_settings_add_resident">+ Añadir residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Añadir excepción de renderizado de avatar</string>

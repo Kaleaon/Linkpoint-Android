@@ -10,6 +10,7 @@
     <string name="account_identity_tone_default">Systemstandard</string>
     <string name="account_identity_tone_label">Benachrichtigungston</string>
     <string name="account_identity_tone_picker_title">Benachrichtigungston für %1$s</string>
+    <string name="account_identity_tone_picker_unavailable">Auf diesem Gerät ist keine Auswahl für Benachrichtigungstöne verfügbar.</string>
     <string name="account_identity_tone_silent">Stumm</string>
     <string name="avatar_render_settings_add_resident">+ Bewohner hinzufügen</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Avatar-Render-Ausnahme hinzufügen</string>

@@ -1,11 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
@@ -27,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h915dp-port")
@@ -237,5 +248,68 @@ class PerAccountIdentityUiComposeRobolectricTest {
 
         composeRule.onNodeWithTag("alt_distinct_group_switch_$tagSuffix").performClick()
         assertFalse(lastDistinctGroup)
+    }
+
+    @Test
+    fun altAccountSwitcherSurfacesLocalizedNoticeWhenTonePickerThrowsActivityNotFound() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousAccounts = host.savedAccounts.value
+        val profile = SavedAccountProfile(
+            gridKey = Grid.AGNI.key,
+            gridLabel = Grid.AGNI.label,
+            residentName = "Alice Resident",
+        )
+        host.savedAccounts.value = listOf(profile)
+
+        val failingRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ): Unit = throw ActivityNotFoundException("No ringtone picker")
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.byKey("obsidian"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides failingRegistryOwner) {
+                        AltAccountSwitcherDialog(
+                            host = host,
+                            onOpenPresenceSettings = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val listNode = composeRule.onNode(hasScrollAction())
+            val customizeTag = "alt_customize_${profile.gridKey}_${profile.residentName}"
+            val _ = listNode.performScrollToNode(hasTestTag(customizeTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(customizeTag).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val tonePickerTag = "alt_tone_picker_${profile.gridKey}_${profile.residentName}"
+            val _ = listNode.performScrollToNode(hasTestTag(tonePickerTag))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(tonePickerTag).assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            val _ = listNode.performScrollToNode(hasTestTag("alt_switch_biometric_error"))
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("alt_switch_biometric_error")
+                .assertIsDisplayed()
+                .assertTextContains(app.getString(FeatureSettingsR.string.account_identity_tone_picker_unavailable))
+        } finally {
+            host.savedAccounts.value = previousAccounts
+        }
     }
 }

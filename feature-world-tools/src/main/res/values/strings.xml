@@ -1893,6 +1893,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="spatial_pin_save">Save Pin</string>
     <string name="spatial_pin_set_waypoint">Set Waypoint</string>
     <string name="spatial_pin_share_pin">Share Pin</string>
+    <string name="spatial_pin_share_unavailable">No share app is available on this device. SLURL copied to clipboard.</string>
     <string name="spatial_pin_slurl_copied">Pin SLURL copied</string>
     <string name="spatial_pin_title_label">Pin title</string>
     <string name="spatial_pin_title_placeholder">e.g. Photo Spot — Sunset Pier</string>

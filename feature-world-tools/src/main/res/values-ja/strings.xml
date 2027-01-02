@@ -1856,6 +1856,7 @@
     <string name="spatial_pin_save">ピンを保存</string>
     <string name="spatial_pin_set_waypoint">ウェイポイントを設定</string>
     <string name="spatial_pin_share_pin">ピンを共有</string>
+    <string name="spatial_pin_share_unavailable">この端末には共有アプリがありません。SLURL をクリップボードにコピーしました。</string>
     <string name="spatial_pin_slurl_copied">ピンのSLURLをコピーしました</string>
     <string name="spatial_pin_title_label">ピンのタイトル</string>
     <string name="spatial_pin_title_placeholder">例：撮影スポット — 夕日の桟橋</string>
