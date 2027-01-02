@@ -1302,6 +1302,9 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
         emptySet()
     }
     val needsCofSync = cofId != null && (allCofRemovalTargets.isNotEmpty() || baseOutfitIdsToUnlink.isNotEmpty())
+    if (needsCofSync) {
+        ensureCofReadyForOutfitMutation(folderId = folderId, cofId = cofId)?.let { return it }
+    }
     var committedStackableOrder = buildStackableOrderBySlot(updatedWearables, modifiedStackableSlots)
     val cofSyncOk = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,

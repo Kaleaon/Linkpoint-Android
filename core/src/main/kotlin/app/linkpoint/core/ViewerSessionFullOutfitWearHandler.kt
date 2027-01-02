@@ -140,7 +140,12 @@ internal suspend fun ViewerSession.wearOutfitFolderResultImpl(
             val freshInv = _inventory.value
             val freshCofId = freshInv.currentOutfitFolderId()
             if (replace && freshCofId != null) {
-                val cofLinks = freshInv.items[freshCofId].orEmpty().filter { it.assetType == AT_LINK }
+                ensureCofReadyForOutfitMutation(
+                    folderId = fixedDestinationFolderId ?: folderId,
+                    cofId = freshCofId,
+                    fallbackFolderName = copyPlan.sourceFolderName,
+                )?.let { return@withOutfitMutationLock it }
+                val cofLinks = _inventory.value.items[freshCofId].orEmpty().filter { it.assetType == AT_LINK }
                 if (cofLinks.isNotEmpty()) {
                     ensureLinkTargetsLoaded(cofLinks)
                 }
@@ -170,7 +175,6 @@ internal suspend fun ViewerSession.wearOutfitFolderResultImpl(
                 attachmentsBlockedByRlva = combinedAttachmentsBlocked,
             )
             applyWearOutfitPlan(
-                inv = postCopyInv,
                 cofId = freshCofId,
                 effectiveBaseFolderId = fixedDestinationFolderId ?: folderId,
                 isLibrarySourceFolder = isLibrarySourceFolder,
@@ -186,10 +190,45 @@ internal suspend fun ViewerSession.wearOutfitFolderResultImpl(
     }
 }
 
+internal fun ViewerSession.failCofLoadBeforeOutfitMutation(
+    folderId: UUID,
+    fallbackFolderName: String? = null,
+): OutfitActionResult.Failed {
+    val folderName = _inventory.value.folders[folderId]?.name?.trim()?.takeIf { it.isNotBlank() }
+        ?: fallbackFolderName?.trim()?.takeIf { it.isNotBlank() }
+        ?: "Outfit"
+    val cofReason = SystemChatReason.CofSyncFailedForFolder(folderName)
+    val msg = cofReason.toDiagnosticEnglish()
+    system(cofReason)
+    val _ = _notices.tryEmit(
+        ViewerNotice.Error(
+            msg,
+            typedReason = SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE),
+        ),
+    )
+    return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
+}
+
+internal suspend fun ViewerSession.ensureCofReadyForOutfitMutation(
+    folderId: UUID,
+    cofId: UUID?,
+    fallbackFolderName: String? = null,
+): OutfitActionResult.Failed? {
+    if (cofId == null || cofId in _inventory.value.loaded) return null
+    val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+        cofCoordinator.ensureCofLoaded(cofId)
+    }
+    if (!cofLoaded) {
+        return failCofLoadBeforeOutfitMutation(folderId = folderId, fallbackFolderName = fallbackFolderName)
+    }
+    return null
+}
+
 internal suspend fun ViewerSession.ensureOutfitAndCofLoaded(
     folderId: UUID,
     cofId: UUID?,
     invBefore: InventoryState,
+    requireCof: Boolean = true,
 ): OutfitActionResult.Failed? {
     val loadedBefore = invBefore.loaded
     val needOutfit = folderId !in loadedBefore
@@ -201,9 +240,8 @@ internal suspend fun ViewerSession.ensureOutfitAndCofLoaded(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Preserve best-effort COF sync: retry the outfit folder and COF separately
-                // when the batched fetch fails so a transient combined failure does not leave
-                // COF unloaded before stale-link reconciliation.
+                // Retry the outfit folder and COF separately when the batched fetch fails so
+                // a transient combined failure does not leave COF unloaded before mutation.
                 if (folderId !in _inventory.value.loaded) {
                     try {
                         fetchInventoryFolder(folderId)
@@ -216,9 +254,20 @@ internal suspend fun ViewerSession.ensureOutfitAndCofLoaded(
                     }
                 }
                 if (cofId !in _inventory.value.loaded) {
-                    appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                        val _ = cofCoordinator.ensureCofLoaded(cofId)
+                    val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        cofCoordinator.ensureCofLoaded(cofId)
                     }
+                    if (requireCof && !cofLoaded) {
+                        return failCofLoadBeforeOutfitMutation(folderId)
+                    }
+                }
+            }
+            if (requireCof && cofId !in _inventory.value.loaded) {
+                val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                    cofCoordinator.ensureCofLoaded(cofId)
+                }
+                if (!cofLoaded) {
+                    return failCofLoadBeforeOutfitMutation(folderId)
                 }
             }
         }
@@ -236,8 +285,11 @@ internal suspend fun ViewerSession.ensureOutfitAndCofLoaded(
         }
 
         needCof -> {
-            appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                val _ = cofCoordinator.ensureCofLoaded(cofId)
+            val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                cofCoordinator.ensureCofLoaded(cofId)
+            }
+            if (requireCof && !cofLoaded) {
+                return failCofLoadBeforeOutfitMutation(folderId)
             }
         }
     }
@@ -526,7 +578,7 @@ private suspend fun ViewerSession.wearOutfitFolderResultPhase1(
     isLibrarySourceFolder: Boolean,
     includeGestures: Boolean = true,
 ): WearOutfitPhase1Result {
-    ensureOutfitAndCofLoaded(folderId, cofId, invBefore)?.let {
+    ensureOutfitAndCofLoaded(folderId, cofId, invBefore, requireCof = replace)?.let {
         return WearOutfitPhase1Result.Completed(it)
     }
 
@@ -612,7 +664,6 @@ private suspend fun ViewerSession.wearOutfitFolderResultPhase1(
     )
     return WearOutfitPhase1Result.Completed(
         applyWearOutfitPlan(
-            inv = inv,
             cofId = cofId,
             effectiveBaseFolderId = folderId,
             isLibrarySourceFolder = false,
@@ -624,7 +675,6 @@ private suspend fun ViewerSession.wearOutfitFolderResultPhase1(
 }
 
 private suspend fun ViewerSession.applyWearOutfitPlan(
-    inv: InventoryState,
     cofId: UUID?,
     effectiveBaseFolderId: UUID,
     isLibrarySourceFolder: Boolean,
@@ -632,7 +682,13 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
     plan: WearOutfitPlan,
     includeGestures: Boolean = true,
 ): OutfitActionResult {
-    val activeInv = inv
+    if (replace && cofId != null) {
+        ensureCofReadyForOutfitMutation(
+            folderId = effectiveBaseFolderId,
+            cofId = cofId,
+        )?.let { return it }
+    }
+    val activeInv = _inventory.value
     val updatedWearables = plan.updatedWearables
     val removedWearableIds = plan.removedWearableIds
     val lockedWearableTargetIds = plan.lockedWearableTargetIds
