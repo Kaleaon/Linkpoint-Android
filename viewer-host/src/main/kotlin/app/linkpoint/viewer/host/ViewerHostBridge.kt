@@ -74,6 +74,12 @@ object ViewerHostBridge {
     private var pushPresenceWidgetUpdateImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
+    private var pushQuickActionsWidgetUpdateImpl: (Context) -> Unit = { _ -> }
+
+    @Volatile
+    private var pushEconomyWidgetUpdateImpl: (Context) -> Unit = { _ -> }
+
+    @Volatile
     private var processDueScheduledGroupNoticesImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
@@ -179,6 +185,8 @@ object ViewerHostBridge {
         enqueueLocaleRefresh: (Context) -> Boolean = { false },
         updateRuntimeDeviceTier: (Context, DeviceHardwareProfile, DeviceTier) -> Unit = { _, _, _ -> },
         pushPresenceWidgetUpdate: (Context) -> Unit = { _ -> },
+        pushQuickActionsWidgetUpdate: (Context) -> Unit = { _ -> },
+        pushEconomyWidgetUpdate: (Context) -> Unit = { _ -> },
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
         registerScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
         unregisterScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
@@ -230,6 +238,8 @@ object ViewerHostBridge {
         enqueueLocaleRefreshImpl = enqueueLocaleRefresh
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
+        pushQuickActionsWidgetUpdateImpl = pushQuickActionsWidgetUpdate
+        pushEconomyWidgetUpdateImpl = pushEconomyWidgetUpdate
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
         registerScheduledGroupNoticeHostImpl = registerScheduledGroupNoticeHost
         unregisterScheduledGroupNoticeHostImpl = unregisterScheduledGroupNoticeHost
@@ -383,6 +393,16 @@ object ViewerHostBridge {
     fun pushPresenceWidgetUpdate(context: Context) {
         ensureDiscovered()
         val _ = runCatching { pushPresenceWidgetUpdateImpl(context) }
+    }
+
+    fun pushQuickActionsWidgetUpdate(context: Context) {
+        ensureDiscovered()
+        val _ = runCatching { pushQuickActionsWidgetUpdateImpl(context) }
+    }
+
+    fun pushEconomyWidgetUpdate(context: Context) {
+        ensureDiscovered()
+        val _ = runCatching { pushEconomyWidgetUpdateImpl(context) }
     }
 
     fun processDueScheduledGroupNotices(context: Context) {
