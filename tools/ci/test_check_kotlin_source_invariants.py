@@ -5399,18 +5399,202 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             )
             (ui_dir / "ParcelBoundsSelector.kt").write_text(parcel_src, encoding="utf-8")
             (ui_dir / "FeatureCard.kt").write_text(feature_src, encoding="utf-8")
+            from dataclasses import replace
+            from ui_semantic_token_invariants import BrutalistUiWashCanvasExemption
+
+            scoped_manifest = replace(
+                manifest,
+                brutalist_ui_wash_exempt_canvas_overlays={
+                    "ParcelBoundsSelector.kt": BrutalistUiWashCanvasExemption(
+                        line_ranges=((3, 3),),
+                        rationale="L3: synthetic canvas border color",
+                    ),
+                },
+            )
             violations = check_ui_semantic_token_invariants(
                 root,
                 {
                     "ParcelBoundsSelector.kt": parcel_src,
                     "FeatureCard.kt": feature_src,
                 },
-                manifest,
+                scoped_manifest,
                 strict_manifest_checks=False,
             )
             wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
             self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
             self.assertIn("FeatureCard.kt:3:", wash_violations[0])
+
+    def test_brutalist_ui_wash_scoped_canvas_exemptions_enforce_outside_scope(self) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            BrutalistUiWashCanvasExemption,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        hud_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun SettingsControl() {\n"
+            "    ThemedSurface(containerColor = cs.primary.copy(alpha = 0.25f)) {}\n"
+            "}\n"
+            "private fun HudOverlayLayoutPreview() {\n"
+            "    val borderColor = cs.primary.copy(alpha = 0.65f)\n"
+            "}\n"
+        )
+        nameplate_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun resolveAvatarNameplateAccentColors(flag: Boolean): Any = when (flag) {\n"
+            "    true -> Border(borderColor = cs.primary.copy(alpha = 0.65f))\n"
+            "    false -> Border(borderColor = cs.secondary.copy(alpha = 0.50f))\n"
+            "}\n"
+            "fun OtherHelper() {\n"
+            "    ThemedSurface(containerColor = cs.tertiary.copy(alpha = 0.30f)) {}\n"
+            "}\n"
+        )
+        parcel_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun ParcelBoundsSelector() {\n"
+            "    ThemedSurface(containerColor = cs.primary.copy(alpha = 0.20f)) {}\n"
+            "    val borderColor = cs.onSurface.copy(alpha = 0.85f)\n"
+            "    val gridLineColor = cs.outlineVariant.copy(alpha = 0.35f)\n"
+            "    ThemedSurface(containerColor = cs.secondary.copy(alpha = 0.40f)) {}\n"
+            "}\n"
+        )
+        scoped_manifest = replace(
+            default_ui_token_exemption_manifest(),
+            brutalist_ui_wash_exempt_canvas_overlays={
+                "HudOverlayLayoutControls.kt": BrutalistUiWashCanvasExemption(
+                    functions=("HudOverlayLayoutPreview",),
+                    rationale="Block-bodied canvas preview helper",
+                ),
+                "ProjectedWorldLabelOverlaySupport.kt": BrutalistUiWashCanvasExemption(
+                    functions=("resolveAvatarNameplateAccentColors",),
+                    rationale="Expression-bodied nameplate accent resolver",
+                ),
+                "ParcelBoundsSelector.kt": BrutalistUiWashCanvasExemption(
+                    line_ranges=((4, 5),),
+                    rationale="L4-L5: Parcel grid palette block",
+                ),
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {
+                    "HudOverlayLayoutControls.kt": hud_src,
+                    "ProjectedWorldLabelOverlaySupport.kt": nameplate_src,
+                    "ParcelBoundsSelector.kt": parcel_src,
+                },
+                scoped_manifest,
+                strict_manifest_checks=False,
+            )
+        wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
+        self.assertEqual(len(wash_violations), 4, msg=f"Unexpected wash violations: {wash_violations}")
+        self.assertTrue(any("HudOverlayLayoutControls.kt:3:" in v for v in wash_violations))
+        self.assertTrue(any("ProjectedWorldLabelOverlaySupport.kt:7:" in v for v in wash_violations))
+        self.assertTrue(any("ParcelBoundsSelector.kt:3:" in v for v in wash_violations))
+        self.assertTrue(any("ParcelBoundsSelector.kt:6:" in v for v in wash_violations))
+
+    def test_brutalist_ui_wash_scoped_exemption_staleness_and_manifest_validation(self) -> None:
+        import json
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            BrutalistUiWashCanvasExemption,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            load_ui_token_exemption_manifest,
+        )
+
+        # 1. Stale function name, function without sub-opaque alpha, out-of-bounds line range,
+        #    and shifted line range without sub-opaque alpha must all fail strict validation.
+        clean_fn_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun EmptyPreview() {\n"
+            "    val borderColor = cs.primary\n"
+            "}\n"
+        )
+        shifted_range_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun ParcelBoundsSelector() {\n"
+            "    val a = cs.primary\n"
+            "    val b = cs.secondary\n"
+            "    val borderColor = cs.onSurface.copy(alpha = 0.85f)\n"
+            "}\n"
+        )
+        stale_manifest = replace(
+            default_ui_token_exemption_manifest(),
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset(),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset(),
+            non_spacing_inline_exemption_allowlists={},
+            non_ui_module_lcars_contract_files=frozenset(),
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            unshaped_modal_exempt_files=frozenset(),
+            brutalist_ui_wash_exempt_canvas_overlays={
+                "MissingFn.kt": BrutalistUiWashCanvasExemption(
+                    functions=("DoesNotExist",),
+                    rationale="Missing function test",
+                ),
+                "NoAlphaFn.kt": BrutalistUiWashCanvasExemption(
+                    functions=("EmptyPreview",),
+                    rationale="Function without alpha test",
+                ),
+                "OutOfBounds.kt": BrutalistUiWashCanvasExemption(
+                    line_ranges=((2, 20),),
+                    rationale="Out of bounds line range test",
+                ),
+                "ShiftedRange.kt": BrutalistUiWashCanvasExemption(
+                    line_ranges=((3, 4),),
+                    rationale="Shifted line range without alpha test",
+                ),
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {
+                    "MissingFn.kt": clean_fn_src,
+                    "NoAlphaFn.kt": clean_fn_src,
+                    "OutOfBounds.kt": shifted_range_src,
+                    "ShiftedRange.kt": shifted_range_src,
+                },
+                stale_manifest,
+                strict_manifest_checks=True,
+            )
+            stale_violations = [
+                v for v in violations if "stale brutalist_ui_wash_exempt_canvas_overlays entry" in v
+            ]
+            self.assertEqual(len(stale_violations), 4, msg=f"Unexpected stale violations: {stale_violations}")
+            self.assertTrue(any("MissingFn.kt" in v and "function 'DoesNotExist' not found" in v for v in stale_violations))
+            self.assertTrue(any("NoAlphaFn.kt" in v and "function 'EmptyPreview' has 0 remaining" in v for v in stale_violations))
+            self.assertTrue(any("OutOfBounds.kt" in v and "out of bounds" in v for v in stale_violations))
+            self.assertTrue(any("ShiftedRange.kt" in v and "line range L3-L4 has 0 remaining" in v for v in stale_violations))
+
+            # 2. Manifest JSON schema rejects legacy whole-file string, empty scope, and inverted range.
+            repo_manifest_path = Path(__file__).resolve().parent / "ui_token_exemption_manifest.json"
+            raw = json.loads(repo_manifest_path.read_text(encoding="utf-8"))
+            raw["brutalist_ui_wash_exempt_canvas_overlays"] = {
+                "LegacyString.kt": "whole file string",
+                "EmptyScope.kt": {"rationale": "no functions or line_ranges"},
+                "InvertedRange.kt": {"line_ranges": [[10, 5]], "rationale": "inverted"},
+            }
+            bad_manifest_path = root / "bad_manifest.json"
+            bad_manifest_path.write_text(json.dumps(raw), encoding="utf-8")
+            _, errors = load_ui_token_exemption_manifest(bad_manifest_path)
+            self.assertTrue(any("LegacyString.kt" in e for e in errors), msg=f"Errors: {errors}")
+            self.assertTrue(any("EmptyScope.kt" in e for e in errors), msg=f"Errors: {errors}")
+            self.assertTrue(any("InvertedRange.kt" in e for e in errors), msg=f"Errors: {errors}")
 
     def test_unguarded_brutalist_ui_wash_flags_non_hud_modifier_alpha_and_allows_exemptions(self) -> None:
         from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
@@ -7942,6 +8126,47 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             invariants.find_adaptive_dialog_list_without_reserve_violations(
                 bad_direct_src, rel, allowlist=frozenset({rel})
             ),
+            [],
+        )
+
+    def test_raw_brutalist_wireframe_gating_guardrail(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_brutalist_wireframe_gating_violations,
+            find_unguarded_brutalist_ui_wash_violations,
+        )
+
+        synthetic_bad = (
+            "val c = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "    brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,\n"
+            ")\n"
+            "val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast\n"
+            "val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "val allowHalo = look.chromeProfile != ChromeProfile.BRUTALIST\n"
+        )
+        hits = find_raw_brutalist_wireframe_gating_violations(synthetic_bad, "Synthetic.kt")
+        self.assertEqual(len(hits), 4, hits)
+
+        synthetic_clean = (
+            "// brutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "val doc = \"brutalist = look.chromeProfile == ChromeProfile.BRUTALIST\"\n"
+            "val transform = if (chromeProfile == ChromeProfile.BRUTALIST) { s -> s } else { s -> s.uppercase() }\n"
+            "val c = AccessibleControlsDefaults.resolveStatusBadgeColors(\n"
+            "    tone = StatusBadgeTone.WARNING,\n"
+            "    surface = parentSurface,\n"
+            "    colorScheme = cs,\n"
+            "    linkpointColors = lp,\n"
+            "    look = look,\n"
+            ")\n"
+            "if (isListening && !look.usesWireframeChromePolicy) {\n"
+            "    Box(modifier = Modifier.alpha(0.4f))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_raw_brutalist_wireframe_gating_violations(synthetic_clean, "Clean.kt"),
+            [],
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(synthetic_clean, "Clean.kt"),
             [],
         )
 
