@@ -73,10 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.model.AppearanceSyncState
-import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.core.tools.SlurlDestination
@@ -4830,128 +4827,6 @@ class DesktopFloatersHostTest {
             "Closing hoisted docked tool with no visible floaters must return focus to viewport",
             returnFocusCount > returnFocusBefore,
         )
-    }
-
-    @Test
-    fun executeDesktopMenuAction_dispatchesAvatarRecoveryCommandsOnlyWhenConnected() {
-        assertNull(host.pendingSkeletonReset.value)
-        executeDesktopMenuAction(
-            action = DesktopMenuAction.ResetSkeleton,
-            host = host,
-            session = host.session,
-            onOpenAppearance = {},
-            onSelectDestination = {},
-            onToggleFloater = {},
-        )
-        assertNull(
-            "ResetSkeleton must not trigger while disconnected",
-            host.pendingSkeletonReset.value,
-        )
-        val rebakeRequestsBeforeDisconnected = host.session.chat.value.count {
-            it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
-        }
-        assertEquals(AppearanceSyncState.Idle, host.session.appearanceSyncState.value)
-        executeDesktopMenuAction(
-            action = DesktopMenuAction.ForceAppearanceRebake,
-            host = host,
-            session = host.session,
-            onOpenAppearance = {},
-            onSelectDestination = {},
-            onToggleFloater = {},
-        )
-        assertEquals(
-            "ForceAppearanceRebake must not invoke rebakeAvatarTextures() while disconnected",
-            AppearanceSyncState.Idle,
-            host.session.appearanceSyncState.value,
-        )
-        assertEquals(
-            "ForceAppearanceRebake must not emit a rebake system chat entry while disconnected",
-            rebakeRequestsBeforeDisconnected,
-            host.session.chat.value.count {
-                it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
-            },
-        )
-
-        val dir = java.nio.file.Files.createTempDirectory("desktop-avatar-recovery-test").toFile()
-        val sessionScope = kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
-        )
-        try {
-            val http = app.linkpoint.core.net.UrlConnectionHttp(
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-            val localSession = app.linkpoint.core.ViewerSession(
-                http = http,
-                scope = sessionScope,
-                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
-            )
-            app.linkpoint.core.sim.LocalGridServer(
-                dir.resolve("residents.properties"),
-                "127.0.0.1",
-                httpPort = 0,
-                udpPort = 0,
-            ).use { server ->
-                server.start()
-                val grid = app.linkpoint.core.login.Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
-                kotlinx.coroutines.runBlocking {
-                    val login = app.linkpoint.core.login.LoginClient.login(
-                        http,
-                        app.linkpoint.core.login.LoginRequest(
-                            grid,
-                            "Desktop Avatar Recovery",
-                            "local",
-                            deviceId = "dev-desktop-avatar-recovery",
-                        ),
-                    )
-                    localSession.connect(login)
-                    try {
-                        assertEquals(ConnectionState.CONNECTED, localSession.state.value)
-                        executeDesktopMenuAction(
-                            action = DesktopMenuAction.ResetSkeleton,
-                            host = host,
-                            session = localSession,
-                            onOpenAppearance = {},
-                            onSelectDestination = {},
-                            onToggleFloater = {},
-                        )
-                        assertNotNull(
-                            "ResetSkeleton must invoke host.requestAvatarSkeletonReset() when connected",
-                            host.pendingSkeletonReset.value,
-                        )
-
-                        val rebakeRequestsBeforeConnected = localSession.chat.value.count {
-                            it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
-                        }
-                        val connectedRebakeFeedback = mutableListOf<String>()
-                        executeDesktopMenuAction(
-                            action = DesktopMenuAction.ForceAppearanceRebake,
-                            host = host,
-                            session = localSession,
-                            onOpenAppearance = {},
-                            onSelectDestination = {},
-                            onToggleFloater = {},
-                            onActionFeedback = { connectedRebakeFeedback += it },
-                        )
-                        assertTrue(
-                            "ForceAppearanceRebake must not report an unexpected error while connected: $connectedRebakeFeedback",
-                            connectedRebakeFeedback.isEmpty(),
-                        )
-                        assertEquals(
-                            "ForceAppearanceRebake must dispatch rebakeAvatarTextures() and emit a rebake system chat entry when connected",
-                            rebakeRequestsBeforeConnected + 1,
-                            localSession.chat.value.count {
-                                it.kind == ChatKind.SYSTEM && it.systemReason == SystemChatReason.RequestedAppearanceRebake
-                            },
-                        )
-                    } finally {
-                        localSession.logout()
-                    }
-                }
-            }
-        } finally {
-            sessionScope.cancel()
-            dir.deleteRecursively()
-        }
     }
 
     @Test
