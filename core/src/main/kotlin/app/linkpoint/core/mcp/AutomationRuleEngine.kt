@@ -250,6 +250,45 @@ sealed class AutomationRuleEvent {
     ) : AutomationRuleEvent()
 }
 
+/** High-level outcome of [AutomationRuleEngine.simulate]. */
+enum class AutomationRuleSimulationOutcome {
+    WOULD_FIRE,
+    WOULD_NOT_TRIGGER,
+    BLOCKED,
+}
+
+/** Evaluation result for a single [AutomationCondition] during dry-run rule simulation. */
+data class AutomationConditionCheckResult(
+    val condition: AutomationCondition,
+    val passed: Boolean,
+)
+
+/**
+ * Pure, side-effect-free dry-run evaluation report produced by [AutomationRuleEngine.simulate].
+ *
+ * Never schedules debounced jobs, mutates cooldown timers or hysteresis latches, emits live
+ * events, or invokes [McpSessionBridge.executeTool].
+ */
+data class AutomationRuleSimulationReport(
+    val rule: AutomationRule,
+    val outcome: AutomationRuleSimulationOutcome,
+    val triggerMatched: Boolean,
+    val triggerSummary: String?,
+    val gridScopeMatched: Boolean,
+    val guardConditionsMatched: Boolean,
+    val conditionResults: List<AutomationConditionCheckResult>,
+    val hysteresisLatched: Boolean,
+    val cooldownActive: Boolean,
+    val cooldownRemainingMs: Long,
+    val teleportLoopBlocked: Boolean,
+    val disallowedToolName: String?,
+    val killSwitchEngaged: Boolean,
+    val routineMissing: Boolean,
+    val routineReport: RoutineSimulationReport?,
+    val blockingReasons: List<String>,
+    val summary: String,
+)
+
 /**
  * Pure-JVM event-driven automation engine that evaluates [AutomationRule] bindings against
  * debounced transitions from region, parcel, battery/thermal telemetry, and app foreground state.
@@ -384,6 +423,222 @@ class AutomationRuleEngine(
         synchronized(lock) {
             lastFiredAtMs.clear()
         }
+    }
+
+    /**
+     * Pure, side-effect-free dry-run evaluation of [rule] against a transition from
+     * [previousContext] to [sampleContext] at [nowMs].
+     *
+     * Evaluates trigger transitions, grid scope, guard conditions, hysteresis latches, active
+     * cooldown timers, teleport-loop guardrails, disallowed tool guardrails, kill-switch state,
+     * and the target routine's step dry-run without scheduling execution or mutating any engine
+     * state (cooldowns, latches, pending jobs, or `previousSnapshot`).
+     */
+    fun simulate(
+        rule: AutomationRule,
+        previousContext: AutomationContextSnapshot,
+        sampleContext: AutomationContextSnapshot,
+        nowMs: Long = clockMs(),
+    ): AutomationRuleSimulationReport {
+        val killSwitchEngaged = policy.killSwitchEngaged.value
+        val gridScopeMatched = matchesGridScope(rule, sampleContext)
+        val conditionResults = rule.conditions.map { cond ->
+            AutomationConditionCheckResult(
+                condition = cond,
+                passed = isGuardConditionActive(cond, sampleContext),
+            )
+        }
+        val guardConditionsMatched = areGuardConditionsActive(rule, sampleContext)
+
+        val (cooldownRemainingMs, crowdLatchedNow, batteryLatchedNow) = synchronized(lock) {
+            val lastFired = lastFiredAtMs[rule.id]
+            val remaining = if (lastFired != null) {
+                (rule.cooldownMs - (nowMs - lastFired)).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            Triple(
+                remaining,
+                rule.id in crowdHysteresisLatched,
+                rule.id in batteryHysteresisLatched,
+            )
+        }
+        val cooldownActive = cooldownRemainingMs > 0L
+
+        val hysteresisLatched = when (rule.triggerType) {
+            AutomationTriggerType.CROWD_COUNT_HIGH -> {
+                if (!crowdLatchedNow) {
+                    false
+                } else {
+                    val threshold = AutomationCrowdThreshold.parseThreshold(
+                        rule.matchValue,
+                        AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
+                    )
+                    val resetAt = (threshold - AutomationCrowdThreshold.hysteresisMargin(threshold)).coerceAtLeast(0)
+                    sampleContext.nearbyAvatarCount > resetAt
+                }
+            }
+
+            AutomationTriggerType.CROWD_COUNT_LOW -> {
+                if (!crowdLatchedNow) {
+                    false
+                } else {
+                    val threshold = AutomationCrowdThreshold.parseThreshold(
+                        rule.matchValue,
+                        AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
+                    )
+                    val resetAt = threshold + AutomationCrowdThreshold.hysteresisMargin(threshold)
+                    sampleContext.nearbyAvatarCount < resetAt
+                }
+            }
+
+            AutomationTriggerType.BATTERY_BELOW -> {
+                if (!batteryLatchedNow) {
+                    false
+                } else {
+                    val percent = sampleContext.batteryPercent
+                    val threshold = AutomationBatteryThreshold.parseThreshold(
+                        rule.matchValue,
+                        AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+                    )
+                    val resetAt = (threshold + AutomationBatteryThreshold.HYSTERESIS_PERCENT).coerceAtMost(100)
+                    percent == null || percent < resetAt
+                }
+            }
+
+            AutomationTriggerType.BATTERY_AT_LEAST -> {
+                if (!batteryLatchedNow) {
+                    false
+                } else {
+                    val percent = sampleContext.batteryPercent
+                    val threshold = AutomationBatteryThreshold.parseThreshold(
+                        rule.matchValue,
+                        AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+                    )
+                    val resetAt = (threshold - AutomationBatteryThreshold.HYSTERESIS_PERCENT).coerceAtLeast(0)
+                    percent == null || percent > resetAt
+                }
+            }
+
+            else -> false
+        }
+
+        val triggerPayload = if (!hysteresisLatched) {
+            evaluateTransitionPayload(rule, previousContext, sampleContext)
+        } else {
+            null
+        }
+        val triggerMatched = triggerPayload != null
+        val triggerSummary = triggerPayload?.toDiagnosticSummary()
+
+        val routine = routinesProvider().firstOrNull { it.id == rule.routineId }
+        val routineMissing = routine == null
+        val disallowedToolName = routine?.steps
+            ?.firstOrNull { !QuickRoutineRunner.isToolAllowedInRoutine(it.toolName) }
+            ?.toolName
+        val teleportLoopBlocked = routine != null &&
+            rule.triggerType.blocksTeleportSteps &&
+            AutomationStepBuilders.containsTeleportStep(routine)
+        val routineReport = routine?.let { runner.simulate(it, userInitiated = false) }
+
+        val blockingReasons = buildList {
+            if (killSwitchEngaged) {
+                add(QuickRoutineRunner.KILL_SWITCH_REASON)
+            }
+            if (routineMissing) {
+                add("Target routine '${rule.routineId}' was not found.")
+            }
+            if (disallowedToolName != null) {
+                add("Blocked: tool '$disallowedToolName' is not permitted in automatic rules.")
+            }
+            if (teleportLoopBlocked) {
+                add("Blocked: teleport steps are disallowed on ${rule.triggerType.name} triggers (teleport-loop guard).")
+            }
+            if (cooldownActive) {
+                val secs = ((cooldownRemainingMs + 999L) / 1_000L).coerceAtLeast(1L)
+                add("Cooldown active (${secs}s remaining).")
+            }
+            if (hysteresisLatched) {
+                add("Hysteresis latch is active until threshold resets.")
+            }
+            if (!gridScopeMatched) {
+                add("Grid scope '${rule.gridScope}' does not match sample context.")
+            }
+            if (!guardConditionsMatched) {
+                add("Guard conditions (${rule.conditionMatchMode.name}) did not pass.")
+            }
+            if (routineReport != null && routineReport.blockedCount > 0) {
+                add("Routine has ${routineReport.blockedCount} blocked step(s).")
+            }
+        }
+
+        val hardBlocked = killSwitchEngaged ||
+            routineMissing ||
+            disallowedToolName != null ||
+            teleportLoopBlocked ||
+            cooldownActive ||
+            hysteresisLatched ||
+            (routineReport != null && routineReport.blockedCount > 0)
+
+        val outcome = when {
+            hardBlocked -> AutomationRuleSimulationOutcome.BLOCKED
+            triggerMatched && gridScopeMatched && guardConditionsMatched -> AutomationRuleSimulationOutcome.WOULD_FIRE
+            else -> AutomationRuleSimulationOutcome.WOULD_NOT_TRIGGER
+        }
+
+        val summary = when (outcome) {
+            AutomationRuleSimulationOutcome.WOULD_FIRE -> {
+                val disabledNote = if (!rule.enabled) " (rule currently disabled)" else ""
+                "Would fire '${rule.name}'$disabledNote · Zero live actions"
+            }
+
+            AutomationRuleSimulationOutcome.BLOCKED ->
+                blockingReasons.firstOrNull() ?: "Rule is blocked · Zero live actions"
+
+            AutomationRuleSimulationOutcome.WOULD_NOT_TRIGGER -> when {
+                !gridScopeMatched -> "Would not trigger: grid scope mismatch · Zero live actions"
+                !guardConditionsMatched -> "Would not trigger: guard conditions not met · Zero live actions"
+                else -> "Would not trigger: no matching edge transition · Zero live actions"
+            }
+        }
+
+        return AutomationRuleSimulationReport(
+            rule = rule,
+            outcome = outcome,
+            triggerMatched = triggerMatched,
+            triggerSummary = triggerSummary,
+            gridScopeMatched = gridScopeMatched,
+            guardConditionsMatched = guardConditionsMatched,
+            conditionResults = conditionResults,
+            hysteresisLatched = hysteresisLatched,
+            cooldownActive = cooldownActive,
+            cooldownRemainingMs = cooldownRemainingMs,
+            teleportLoopBlocked = teleportLoopBlocked,
+            disallowedToolName = disallowedToolName,
+            killSwitchEngaged = killSwitchEngaged,
+            routineMissing = routineMissing,
+            routineReport = routineReport,
+            blockingReasons = blockingReasons,
+            summary = summary,
+        )
+    }
+
+    /**
+     * Convenience overload of [simulate] that uses the engine's current baseline snapshot (or an
+     * empty baseline if none has been observed yet) as `previousContext`.
+     */
+    fun simulate(
+        rule: AutomationRule,
+        sampleContext: AutomationContextSnapshot,
+        nowMs: Long = clockMs(),
+    ): AutomationRuleSimulationReport {
+        val baseline = synchronized(lock) { previousSnapshot } ?: AutomationContextSnapshot()
+        return simulate(
+            rule = rule,
+            previousContext = baseline,
+            sampleContext = sampleContext,
+            nowMs = nowMs,
+        )
     }
 
     private fun scheduleDebouncedExecution(
