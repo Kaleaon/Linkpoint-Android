@@ -42,24 +42,8 @@ private data class OutfitMetadataSyncPayload(
 )
 
 internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
-    // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
-    scope.launch {
-        session.liveNotifications.collect { record ->
-            notificationPresentation.onLiveNotification(record)
-        }
-    }
-    // Play optional nearby chat typing sound when a new resident starts typing in local chat.
-    scope.launch {
-        var prevTypingPeerIds = session.localTypingPeers.value.keys.toSet()
-        session.localTypingPeers.collect { peers ->
-            val currentIds = peers.keys
-            val newPeerId = currentIds.firstOrNull { it !in prevTypingPeerIds }
-            prevTypingPeerIds = currentIds.toSet()
-            if (newPeerId != null) {
-                playUiSound(UiSoundEffect.CHAT_TYPING, senderId = newPeerId)
-            }
-        }
-    }
+    wireLiveNotificationCollector()
+    wireLocalTypingSoundCollector()
     // Emit floating friend presence toasts and play FRIEND_ONLINE chime after initial roster load.
     scope.launch {
         var initialized = false
@@ -757,5 +741,29 @@ private fun ViewerHost.scheduleFriendPresenceHistoryRecording(
             friendIds = trackableOnlineIds,
             timestampMs = observedAtMs,
         )
+    }
+}
+
+private fun ViewerHost.wireLiveNotificationCollector() {
+    // Route live incoming simulator alerts and LoadURL records to toasts, modal dialogs, and sound cues.
+    scope.launch {
+        session.liveNotifications.collect { record ->
+            notificationPresentation.onLiveNotification(record)
+        }
+    }
+}
+
+private fun ViewerHost.wireLocalTypingSoundCollector() {
+    // Play optional nearby chat typing sound when a new resident starts typing in local chat.
+    scope.launch {
+        var prevTypingPeerIds = session.localTypingPeers.value.keys.toSet()
+        session.localTypingPeers.collect { peers ->
+            val currentIds = peers.keys
+            val newPeerId = currentIds.firstOrNull { it !in prevTypingPeerIds }
+            prevTypingPeerIds = currentIds.toSet()
+            if (newPeerId != null) {
+                playUiSound(UiSoundEffect.CHAT_TYPING, senderId = newPeerId)
+            }
+        }
     }
 }

@@ -243,7 +243,7 @@
     <string name="outbound_bridge_deliveries_clear">Limpar</string>
     <string name="outbound_bridge_deliveries_title">Entregas recentes</string>
     <string name="outbound_bridge_delivery_test_tag">TESTE</string>
-    <string name="outbound_bridge_hmac_secret_label">Segredo de assinatura HMAC criptografado</string>
+    <string name="outbound_bridge_hmac_secret_label">Segredo de assinatura HMAC</string>
     <string name="outbound_bridge_kill_switch_blocked">O interruptor de emergência está ativo. Broadcasts e webhooks de saída ficam bloqueados até ser redefinido.</string>
     <string name="outbound_bridge_package_label_input">Rótulo de exibição (opcional)</string>
     <string name="outbound_bridge_package_name_label">Nome do pacote Android</string>
@@ -258,7 +258,7 @@
     <string name="outbound_bridge_webhook_auth_label">Autenticação</string>
     <string name="outbound_bridge_webhook_auth_none">Nenhuma</string>
     <string name="outbound_bridge_webhook_label_input">Rótulo do endpoint</string>
-    <string name="outbound_bridge_webhook_secret_input">Segredo criptografado / token Bearer (opcional)</string>
+    <string name="outbound_bridge_webhook_secret_input">Segredo de assinatura / token Bearer (opcional)</string>
     <string name="outbound_bridge_webhook_url_input">URL do webhook (HTTPS ou LAN local)</string>
     <string name="outbound_bridge_webhooks_empty">Nenhum endpoint de webhook salvo ainda.</string>
     <string name="outbound_bridge_webhooks_title">Endpoints de webhook salvos</string>

@@ -429,7 +429,7 @@
     <string name="automation_outbound_scope_local_lan">LAN locale</string>
     <string name="automation_outbound_send_test_button">Invia evento di test</string>
     <string name="automation_outbound_sending_test">Invio test…</string>
-    <string name="automation_outbound_sign_hmac_label">Firma con HMAC crittografato</string>
+    <string name="automation_outbound_sign_hmac_label">Firma con HMAC</string>
     <string name="automation_outbound_test_delivered_broadcast">Broadcast di test inviato (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">Test consegnato · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">Test non riuscito: %1$s</string>

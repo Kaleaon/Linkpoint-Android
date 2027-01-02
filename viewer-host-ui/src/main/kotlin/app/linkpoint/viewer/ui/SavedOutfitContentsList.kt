@@ -42,14 +42,13 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -201,7 +200,7 @@ fun SavedOutfitContentsList(
                     .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("${testTagPrefix}_contents_loading_$folderId"),
             ) {
-                CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
+                ThemedCircularProgressIndicator(modifier = Modifier.size(14.dp), contentDescription = null)
                 Text(
                     text = stringResource(UiComponentsR.string.outfits_loading_contents),
                     style = MaterialTheme.typography.labelSmall,

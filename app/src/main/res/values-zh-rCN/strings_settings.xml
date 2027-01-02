@@ -229,7 +229,7 @@
     <string name="outbound_bridge_deliveries_clear">清除</string>
     <string name="outbound_bridge_deliveries_title">最近投递记录</string>
     <string name="outbound_bridge_delivery_test_tag">测试</string>
-    <string name="outbound_bridge_hmac_secret_label">加密的 HMAC 签名密钥</string>
+    <string name="outbound_bridge_hmac_secret_label">HMAC 签名密钥</string>
     <string name="outbound_bridge_kill_switch_blocked">紧急停止开关已启用。在重置前将阻止所有出站广播和 Webhook。</string>
     <string name="outbound_bridge_package_label_input">显示标签（可选）</string>
     <string name="outbound_bridge_package_name_label">Android 包名</string>
@@ -244,7 +244,7 @@
     <string name="outbound_bridge_webhook_auth_label">身份验证</string>
     <string name="outbound_bridge_webhook_auth_none">无</string>
     <string name="outbound_bridge_webhook_label_input">端点标签</string>
-    <string name="outbound_bridge_webhook_secret_input">加密密钥 / Bearer 令牌（可选）</string>
+    <string name="outbound_bridge_webhook_secret_input">签名密钥 / Bearer 令牌（可选）</string>
     <string name="outbound_bridge_webhook_url_input">Webhook URL（HTTPS 或本地局域网）</string>
     <string name="outbound_bridge_webhooks_empty">尚未保存任何 Webhook 端点。</string>
     <string name="outbound_bridge_webhooks_title">已保存的 Webhook 端点</string>
