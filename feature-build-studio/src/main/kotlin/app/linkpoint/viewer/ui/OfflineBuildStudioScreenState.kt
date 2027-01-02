@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
+import app.linkpoint.core.scene.SitTargetGhostPreview
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PrimforgeProject
@@ -40,6 +41,7 @@ internal class OfflineBuildStudioScreenState(
     activeAssetPickerState: MutableState<OfflineAssetPickerRequest?>,
     activeTabState: MutableState<BuildStudioTab>,
     arrayGhostPreviewState: MutableState<ProceduralArrayGhostPreview?>,
+    sitTargetGhostPreviewState: MutableState<SitTargetGhostPreview?>,
     particlePreviewOverrideState: MutableState<ParticlePreviewOverride?>,
     createPresetState: MutableState<OfflinePrimShapePreset>,
     showWeightBreakdownState: MutableState<Boolean>,
@@ -77,6 +79,7 @@ internal class OfflineBuildStudioScreenState(
     var activeAssetPicker by activeAssetPickerState
     var activeTab by activeTabState
     var arrayGhostPreview by arrayGhostPreviewState
+    var sitTargetGhostPreview by sitTargetGhostPreviewState
     var particlePreviewOverride by particlePreviewOverrideState
     var createPreset by createPresetState
     var showWeightBreakdown by showWeightBreakdownState
@@ -144,6 +147,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     }
     val activeTabState = rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     val arrayGhostPreviewState = remember { mutableStateOf<ProceduralArrayGhostPreview?>(null) }
+    val sitTargetGhostPreviewState = remember { mutableStateOf<SitTargetGhostPreview?>(null) }
     val particlePreviewOverrideState = remember { mutableStateOf<ParticlePreviewOverride?>(null) }
     val createPresetState = rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     val showWeightBreakdownState = rememberSaveable { mutableStateOf(false) }
@@ -199,6 +203,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             activeAssetPickerState = activeAssetPickerState,
             activeTabState = activeTabState,
             arrayGhostPreviewState = arrayGhostPreviewState,
+            sitTargetGhostPreviewState = sitTargetGhostPreviewState,
             particlePreviewOverrideState = particlePreviewOverrideState,
             createPresetState = createPresetState,
             showWeightBreakdownState = showWeightBreakdownState,

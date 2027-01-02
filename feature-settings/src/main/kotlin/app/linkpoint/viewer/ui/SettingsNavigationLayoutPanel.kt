@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -908,6 +909,7 @@ fun NavigationLayoutDestinationRow(
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
+                        modifier = Modifier.semantics { hideFromAccessibility() },
                     )
                     Text(
                         text = statusText,
@@ -920,7 +922,9 @@ fun NavigationLayoutDestinationRow(
                         maxLines = 2,
                         softWrap = true,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("settings_nav_layout_status_$key"),
+                        modifier = Modifier
+                            .testTag("settings_nav_layout_status_$key")
+                            .semantics { hideFromAccessibility() },
                     )
                 }
             }
