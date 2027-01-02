@@ -178,6 +178,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     val _ = offlineOutboxStore.clearAccount(removedScope)
     lindenLedger.evictAccountInMemory(removedScope)
     merchantReplyTemplates.clearAccount(removedScope)
+    imInboxTriage.evictAccountInMemory(removedScope)
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
@@ -209,6 +210,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             val _ = outfitLookbookStore.clearAccount(removedScope)
             cancelPendingInventorySnapshotWritesForAccount(removedScope)
             offlineInventorySnapshotStore.clearAccount(removedScope)
+            val _ = imInboxTriage.clearAccount(removedScope)
         }
         lindenLedger.clearAccountAndAwait(removedScope)
         landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)

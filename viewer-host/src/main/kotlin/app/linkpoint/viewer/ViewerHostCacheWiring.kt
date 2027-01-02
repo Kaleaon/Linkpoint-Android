@@ -679,30 +679,47 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
-                purgePriority = 32,
-                bytesUsedProvider = { runtime.scriptRevisionStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
-                perGridBytesProvider = { runtime.scriptRevisionStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.scriptRevisionStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
-                purgePriority = 33,
-                perGridBytesProvider = { runtime.merchantReplyTemplateStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
-                reclaimer = { bytesToFree ->
-                    runtime.merchantReplyTemplateStoreRef?.reclaimBytes(
-                        bytesToFree = bytesToFree,
-                        activeAccountScope = activeAccountKey(),
-                    ) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
+            *chatAndTemplateStorageContributors().toTypedArray(),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
+
+private fun ViewerHostRuntime.chatAndTemplateStorageContributors(): List<ExternalStorageContributor> = listOf(
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
+        purgePriority = 32,
+        bytesUsedProvider = { scriptRevisionStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { scriptRevisionStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            scriptRevisionStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+        purgePriority = 33,
+        perGridBytesProvider = { merchantReplyTemplateStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            merchantReplyTemplateStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+        purgePriority = 34,
+        bytesUsedProvider = { imInboxTriageStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { imInboxTriageStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            imInboxTriageStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+)

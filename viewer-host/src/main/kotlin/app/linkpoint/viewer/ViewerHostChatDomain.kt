@@ -42,6 +42,7 @@ import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.ui.AppearanceDraftController
@@ -139,6 +140,7 @@ interface ViewerHostChatDomain {
     val pendingChatDropPayload: MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>
     val chatSentHistory: ChatSentHistoryStore
     val dismissedImThreads: ImDismissedThreadStore
+    val imInboxTriageStore: app.linkpoint.viewer.data.ImInboxTriageStore
     val imInboxTriage: ImInboxTriageController
     val chatNavigationState: ChatNavigationStateStore
     val chatTabTarget: MutableStateFlow<Pair<Long, Int>?>
@@ -817,8 +819,15 @@ internal class ViewerHostChatDomainImpl(
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     override val dismissedImThreads = ImDismissedThreadStore()
 
+    /** Account-scoped persistent store for IM thread pins, snoozed threads, and message bookmarks. */
+    override val imInboxTriageStore = ImSnoozeReminderScheduler.defaultStore(runtime.app)
+        .also { runtime.imInboxTriageStoreRef = it }
+
     /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
-    override val imInboxTriage = ImInboxTriageController(appContext = runtime.app)
+    override val imInboxTriage = ImInboxTriageController(
+        appContext = runtime.app,
+        store = imInboxTriageStore,
+    )
 
     /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
     override val chatNavigationState = ChatNavigationStateStore()

@@ -562,6 +562,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
 
+    @Volatile
+    internal var imInboxTriageStoreRef: ImInboxTriageStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile

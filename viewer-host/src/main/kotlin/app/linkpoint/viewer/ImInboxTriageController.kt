@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.Context
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.ImInboxTriageSnapshot
 import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.ImMessageBookmark
@@ -28,6 +29,12 @@ class ImInboxTriageController(
     },
     private val cancelAlarm: (Context, String, UUID, Long) -> Unit = { ctx, scope, peerId, nowMs ->
         ImSnoozeReminderScheduler.cancel(ctx, scope, peerId, nowMs = nowMs)
+    },
+    private val cancelAccountAlarms: (Context, String, Long, ImInboxTriageStore) -> Int = { ctx, scope, nowMs, triageStore ->
+        ImSnoozeReminderScheduler.cancelForAccount(ctx, scope, nowMs = nowMs, store = triageStore)
+    },
+    private val cancelGridAlarms: (Context, String, Long, ImInboxTriageStore) -> Int = { ctx, gridScope, nowMs, triageStore ->
+        ImSnoozeReminderScheduler.cancelForGrid(ctx, gridScope, nowMs = nowMs, store = triageStore)
     },
 ) {
     private val lock = Any()
@@ -73,6 +80,62 @@ class ImInboxTriageController(
             boundAccountScope = null
             _state.value = ImInboxTriageSnapshot.EMPTY
         }
+    }
+
+    /**
+     * Immediately resets in-memory triage state when [accountScope] matches the currently bound
+     * account without performing disk I/O.
+     */
+    fun evictAccountInMemory(accountScope: String) {
+        if (accountScope.isBlank()) return
+        val normalized = ImInboxTriageStore.sanitizeScope(accountScope)
+        synchronized(lock) {
+            if (boundAccountScope == normalized) {
+                _state.value = ImInboxTriageSnapshot.EMPTY
+            }
+        }
+    }
+
+    /**
+     * Cancels all pending snooze alarms for [accountScope], deletes persisted triage files on disk,
+     * and resets in-memory state when [accountScope] matches the currently bound account.
+     */
+    fun clearAccount(accountScope: String): Boolean {
+        if (accountScope.isBlank()) return false
+        val normalized = ImInboxTriageStore.sanitizeScope(accountScope)
+        val nowMs = clock()
+        val _ = cancelAccountAlarms(appContext, normalized, nowMs, store)
+        val deleted = synchronized(lock) {
+            if (boundAccountScope == normalized) {
+                _state.value = ImInboxTriageSnapshot.EMPTY
+            }
+            store.clearAccount(normalized)
+        }
+        if (deleted) {
+            val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        }
+        return deleted
+    }
+
+    /**
+     * Cancels all pending snooze alarms for [gridScope], deletes matching persisted triage
+     * directories on disk, and resets in-memory state when the bound account belongs to [gridScope].
+     */
+    fun clearGrid(gridScope: String): Int {
+        if (gridScope.isBlank()) return 0
+        val nowMs = clock()
+        val _ = cancelGridAlarms(appContext, gridScope, nowMs, store)
+        val deleted = synchronized(lock) {
+            val current = boundAccountScope
+            if (current != null && ImInboxTriageStore.matchesGrid(current, gridScope)) {
+                _state.value = ImInboxTriageSnapshot.EMPTY
+            }
+            store.clearGrid(gridScope)
+        }
+        if (deleted > 0) {
+            val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
+        }
+        return deleted
     }
 
     fun setPinned(peerId: UUID, pinned: Boolean): Boolean {

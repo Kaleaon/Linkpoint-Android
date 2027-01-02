@@ -16,6 +16,7 @@ import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
+import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
@@ -479,6 +480,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             merchantReplyTemplates.clearAccount(accountScope)
         }
     }
+    val _ = imInboxTriage.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!ImInboxTriageStore.matchesGrid(accountScope, gridCacheKey)) {
+            val _ = imInboxTriage.clearAccount(accountScope)
+        }
+    }
     landWatchdog.clearGridAndAwait(gridCacheKey)
     notecardDraftStore.clearGrid(gridCacheKey)
     scriptRevisionStore.clearGrid(gridCacheKey)
@@ -661,6 +668,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                 lindenLedger.clearAccountAndAwait(accountScope)
                                 merchantReplyTemplates.clearAccount(accountScope)
+                                val _ = imInboxTriage.clearAccount(accountScope)
                                 performanceDeckController.clearAccount(accountScope)
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)

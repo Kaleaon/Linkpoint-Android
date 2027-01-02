@@ -146,4 +146,52 @@ class ImInboxTriageStoreTest {
         val expectedTomorrow = ZonedDateTime.of(2027, 1, 2, 9, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals(expectedTomorrow, computeImSnoozeUntilMs(ImSnoozePreset.TOMORROW, noon, zone))
     }
+
+    @Test
+    fun byteAccountingMatchesGridAndReclaimsInactiveBeforeActive() {
+        val root = tempFolder.newFolder("triage_bytes")
+        val store = ImInboxTriageStore(root)
+        val agniScopeA = "agni_${"a".repeat(64)}"
+        val agniScopeB = "agni_${"b".repeat(64)}"
+        val customScope = "osgrid_${"c".repeat(64)}"
+        val peerA = UUID.randomUUID()
+        val peerB = UUID.randomUUID()
+        val peerC = UUID.randomUUID()
+
+        assertTrue(ImInboxTriageStore.matchesGrid(agniScopeA, "agni"))
+        assertTrue(ImInboxTriageStore.matchesGrid(customScope, "osgrid"))
+        assertFalse(ImInboxTriageStore.matchesGrid(agniScopeA, "osgrid"))
+        assertFalse(ImInboxTriageStore.matchesGrid("", "agni"))
+        assertFalse(ImInboxTriageStore.matchesGrid(agniScopeA, ""))
+
+        val _ = store.setPinned(agniScopeA, peerA, pinned = true, nowMs = 1_000L)
+        val _ = store.setPinned(agniScopeB, peerB, pinned = true, nowMs = 2_000L)
+        val _ = store.setPinned(customScope, peerC, pinned = true, nowMs = 3_000L)
+
+        // Make agniScopeB older so it is evicted before protected agniScopeA.
+        val fileA = store.indexFile(agniScopeA)
+        val fileB = store.indexFile(agniScopeB)
+        val fileC = store.indexFile(customScope)
+        assertTrue(fileB.setLastModified(10_000L))
+        assertTrue(fileC.setLastModified(20_000L))
+        assertTrue(fileA.setLastModified(30_000L))
+
+        val perGrid = store.perGridBytesOnDisk()
+        assertEquals(fileA.length() + fileB.length(), perGrid["agni"])
+        assertEquals(fileC.length(), perGrid["osgrid"])
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(fileA.length() + fileB.length() + fileC.length(), store.totalBytesOnDisk())
+
+        // Stray top-level file is counted only in sharedLegacyBytesOnDisk, not double-counted in perGridBytesOnDisk.
+        val stray = java.io.File(root, "stray.tmp")
+        stray.writeBytes(ByteArray(64) { 1 })
+        assertEquals(64L, store.sharedLegacyBytesOnDisk())
+        assertEquals(fileA.length() + fileB.length(), store.perGridBytesOnDisk()["agni"])
+
+        // Reclaiming one file's worth of bytes evicts oldest inactive scope while protecting agniScopeA.
+        val reclaimed = store.reclaimBytes(bytesToFree = fileB.length(), activeAccountScope = agniScopeA)
+        assertTrue(reclaimed.filesRemoved >= 1)
+        assertFalse("Oldest inactive scope must be evicted first", fileB.exists())
+        assertTrue("Active account scope must be preserved while inactive scopes suffice", fileA.exists())
+    }
 }
