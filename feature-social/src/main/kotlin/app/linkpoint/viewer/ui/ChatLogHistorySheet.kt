@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
@@ -398,7 +397,7 @@ fun ChatLogHistorySheet(
                 val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
                     modifier = listModifier
-                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 620.dp) else Modifier)
+                        .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.adaptiveViewportMaxHeight(fallbackMaxHeight = 620.dp) else Modifier)
                         .testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(),
                 ) {
