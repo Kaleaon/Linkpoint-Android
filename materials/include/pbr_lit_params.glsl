@@ -89,7 +89,7 @@
         // bound textured spotlights resolved by SpotProjector.kt, sharing one
         // 2-slot shadow atlas (uProjShadowMap).
         { type : float,  name : uUseProjector },
-        { type : float3, name : uProjOrigin },
+        { type : float3, name : uProjOrigin, precision : high },
         { type : float3, name : uProjAxis },
         { type : float3, name : uProjRight },
         { type : float3, name : uProjUp },
@@ -103,7 +103,7 @@
         { type : float3, name : uProjColor },
         { type : float,  name : uProjFalloff },
         { type : float,  name : uProjSize },
-        { type : float3, name : uProjCenter },
+        { type : float3, name : uProjCenter, precision : high },
         // Shadow factor fallback for the diffuse term only (spotLightF:319
         // multiplies the diffuse by shadow; :330 leaves the ambiance
         // unshadowed). Used as 1.0 when uUseProjShadowMap is 0 (shadows
@@ -123,7 +123,7 @@
         // uProjMap 2-slot gobo atlas via uProjUvRect0/uProjUvRect1, preserving
         // Filament FL1 9-sampler budget alongside uSpecularMap).
         { type : float,  name : uUseProjector1 },
-        { type : float3, name : uProjOrigin1 },
+        { type : float3, name : uProjOrigin1, precision : high },
         { type : float3, name : uProjAxis1 },
         { type : float3, name : uProjRight1 },
         { type : float3, name : uProjUp1 },
@@ -137,7 +137,7 @@
         { type : float3, name : uProjColor1 },
         { type : float,  name : uProjFalloff1 },
         { type : float,  name : uProjSize1 },
-        { type : float3, name : uProjCenter1 },
+        { type : float3, name : uProjCenter1, precision : high },
 //!ifndef PBR_LIT_SKIP_LOCAL_BOX_PROBE
         // Oriented local reflection probe parallax (box-projected or ellipsoid-projected IBL):
         // uLocalProbeWeight > 0.001 enables local-probe sampling of
@@ -147,7 +147,7 @@
         // where isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax,
         // and useNativeIbl > 0.5 skips postLightingColor replacement for settled camera probes.
         { type : float,  name : uLocalProbeWeight },
-        { type : float3, name : uLocalProbeCenter },
+        { type : float3, name : uLocalProbeCenter, precision : high },
         { type : float3, name : uLocalProbeAxisX },
         { type : float3, name : uLocalProbeAxisY },
         { type : float3, name : uLocalProbeAxisZ },

@@ -1386,10 +1386,16 @@ class LitShaderContractTest {
 
         val qualityHighPattern = Regex("""\bquality\s*:\s*high\b""")
         val highpProjectorParams = listOf(
+            "uProjOrigin",
+            "uProjOrigin1",
+            "uProjCenter",
+            "uProjCenter1",
             "uProjShadowTexelSize",
             "uProjLightSpaceMatrix",
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
+            "uWaterHeight",
+            "uUnderwaterCausticsTime",
         )
         for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "prim_lit_refract_thin", "terrain")) {
             val raw = File(materialsDir(), "$name.mat").readText()
