@@ -1249,6 +1249,7 @@
     <string name="sound_ui_event_offer_received">Предложение инвентаря</string>
     <string name="sound_ui_event_preview_cd">Прослушать %1$s</string>
     <string name="sound_ui_event_radar_alert">Оповещение радара</string>
+    <string name="sound_ui_event_radar_watchlist_alert">Тревога наблюдения</string>
     <string name="sound_ui_event_snapshot_shutter">Затвор снимка</string>
     <string name="sound_ui_event_teleport">Телепортация</string>
     <string name="sound_ui_event_vip_friend_im">ЛС от VIP-друга</string>

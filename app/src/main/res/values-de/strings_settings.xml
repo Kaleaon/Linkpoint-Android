@@ -1133,6 +1133,7 @@
     <string name="sound_ui_event_offer_received">Inventarangebot</string>
     <string name="sound_ui_event_preview_cd">%1$s vorhören</string>
     <string name="sound_ui_event_radar_alert">Radar-Hinweis</string>
+    <string name="sound_ui_event_radar_watchlist_alert">Watchlist-Alarm</string>
     <string name="sound_ui_event_snapshot_shutter">Fotoauslöser</string>
     <string name="sound_ui_event_teleport">Teleportation</string>
     <string name="sound_ui_event_vip_friend_im">VIP-Freundes-IM</string>

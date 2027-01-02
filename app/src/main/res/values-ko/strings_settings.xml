@@ -1075,6 +1075,7 @@
     <string name="sound_ui_event_offer_received">인벤토리 제안</string>
     <string name="sound_ui_event_preview_cd">%1$s 미리 듣기</string>
     <string name="sound_ui_event_radar_alert">레이더 알림</string>
+    <string name="sound_ui_event_radar_watchlist_alert">감시 목록 알림</string>
     <string name="sound_ui_event_snapshot_shutter">스냅샷 셔터</string>
     <string name="sound_ui_event_teleport">텔레포트</string>
     <string name="sound_ui_event_vip_friend_im">VIP 친구 IM</string>
