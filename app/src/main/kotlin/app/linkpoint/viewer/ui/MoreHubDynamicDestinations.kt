@@ -9,14 +9,39 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
+ * Maps a promotable [MoreScreen] to its corresponding top-level [NavDestination], or `null` when
+ * [screen] has no primary navigation destination counterpart.
+ */
+internal fun resolvePromotableNavDestination(screen: MoreScreen): NavDestination? = when (screen) {
+    MoreScreen.INVENTORY -> NavDestination.INVENTORY
+    MoreScreen.GROUPS -> NavDestination.GROUPS
+    MoreScreen.OUTFITS -> NavDestination.OUTFITS
+    MoreScreen.AREA_SEARCH -> NavDestination.OBJECTS
+    MoreScreen.PARCEL -> NavDestination.PARCEL
+    MoreScreen.TRANSACTIONS -> NavDestination.TRANSACTIONS
+    MoreScreen.BLOCKED -> NavDestination.MUTE_LIST
+    else -> null
+}
+
+/**
+ * Returns the primary [NavDestination] for [screen] when that destination is currently visible
+ * in [visibleNavDestinations], or `null` if [screen] should open inside the More hub instead.
+ */
+internal fun resolvePromotedPrimaryDestinationForMoreItem(
+    screen: MoreScreen,
+    visibleNavDestinations: Collection<NavDestination>,
+): NavDestination? = resolvePromotableNavDestination(screen)?.takeIf { it in visibleNavDestinations }
+
+/**
  * Resolves the effective [MoreSection] for [screen] given the active [visibleNavDestinations]
  * and [developerModeEnabled] state.
  *
  * - Developer-only screens (`screen.requiresDeveloperMode == true`) resolve to `null` while
  *   [developerModeEnabled] is `false`.
- * - [MoreScreen.INVENTORY] is deduplicated (`null`) while [NavDestination.INVENTORY] is visible
- *   in the active primary bar or rail, and dynamically surfaces under [MoreSection.WORLD_AND_ASSETS]
- *   whenever [NavDestination.INVENTORY] is hidden.
+ * - Promotable screens (`INVENTORY`, `GROUPS`, `OUTFITS`, `AREA_SEARCH`, `PARCEL`, `TRANSACTIONS`,
+ *   and `BLOCKED`) are deduplicated (`null`) while their corresponding [NavDestination] is visible
+ *   in the active primary bar or rail, and surface under their declared [MoreScreen.section]
+ *   whenever that destination is not visible (including empty desktop workspace lists).
  */
 internal fun resolveMoreScreenSection(
     screen: MoreScreen,
@@ -24,14 +49,7 @@ internal fun resolveMoreScreenSection(
     developerModeEnabled: Boolean = false,
 ): MoreSection? = when {
     screen.requiresDeveloperMode && !developerModeEnabled -> null
-
-    screen == MoreScreen.INVENTORY ->
-        if (NavDestination.INVENTORY !in visibleNavDestinations) {
-            MoreSection.WORLD_AND_ASSETS
-        } else {
-            null
-        }
-
+    resolvePromotedPrimaryDestinationForMoreItem(screen, visibleNavDestinations) != null -> null
     else -> screen.section
 }
 

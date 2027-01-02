@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -241,17 +242,15 @@ fun PhototoolsCameraTabContent(
                     .linkpointPoliteStatus()
                     .testTag("phototools_gyro_status"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
                 ThemedChip(
                     label = stringResource(FeatureWorldToolsR.string.phototools_gyro_recenter),
                     icon = LinkpointIcons.World.TargetCrosshair,
                     enabled = !gyroViewfinderState.locked,
                     onClick = onRecenterGyroViewfinder,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_gyro_recenter"),
                 )
@@ -267,8 +266,7 @@ fun PhototoolsCameraTabContent(
                     checked = gyroViewfinderState.locked,
                     accent = cs.tertiary,
                     onClick = onToggleGyroLock,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_gyro_lock"),
                 )
@@ -678,10 +676,9 @@ fun PhototoolsCameraRailSection(
                 recordOnPlay = recordOnPlay,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             if (railPlaybackState.isPlaying) {
                 ThemedChip(
                     label = stringResource(FeatureWorldToolsR.string.phototools_camera_rail_stop),
@@ -689,8 +686,7 @@ fun PhototoolsCameraRailSection(
                     active = true,
                     accent = cs.error,
                     onClick = onStopRail,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_rail_stop"),
                 )
@@ -700,8 +696,7 @@ fun PhototoolsCameraRailSection(
                     icon = LinkpointIcons.Media.Play,
                     enabled = canRunDraft,
                     onClick = { if (canRunDraft) onPreviewRail(buildDraftRail(recordOnPlay = false)) },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_rail_preview"),
                 )
@@ -711,17 +706,15 @@ fun PhototoolsCameraRailSection(
                     enabled = canRunDraft && videoRecordingSupported && !videoRecordingBusy,
                     accent = cs.primary,
                     onClick = { if (canRunDraft) onRecordRail(buildDraftRail(recordOnPlay = true)) },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("phototools_rail_record"),
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
+        AdaptiveActionButtonGroup(
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        ) { itemModifier ->
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.phototools_camera_rail_save),
                 icon = LinkpointIcons.Action.Save,
@@ -731,8 +724,7 @@ fun PhototoolsCameraRailSection(
                         onSaveRail(buildDraftRail(recordOnPlay = false))
                     }
                 },
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_rail_save"),
             )
@@ -745,7 +737,7 @@ fun PhototoolsCameraRailSection(
                     draftAnchorPose = null
                     selectedIds = emptyList()
                 },
-                modifier = Modifier
+                modifier = itemModifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("phototools_rail_clear"),
             )

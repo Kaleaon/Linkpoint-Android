@@ -215,7 +215,7 @@
     <string name="core_notice_rlva_share_restricted">La condivisione dell\'inventario è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_viewnote_restricted">La visualizzazione o la modifica delle note è bloccata dalle restrizioni RLVa.</string>
     <string name="inventory_action_change_thumbnail">Cambia miniatura</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Imposta o rimuovi la miniatura sincronizzata nel cloud</string>
     <string name="inventory_action_cleanup_broken_links">Pulisci collegamenti interrotti…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Ispeziona e rimuovi collegamenti orfani di outfit o inventario</string>
     <string name="inventory_action_copy">Copia</string>
@@ -759,7 +759,7 @@
     <string name="inventory_settings_apply_local">Applica solo a me</string>
     <string name="inventory_settings_apply_local_desc">Visualizza in anteprima questo ambiente localmente senza modificare il lotto</string>
     <string name="inventory_settings_apply_parcel">Applica al lotto</string>
-    <string name="inventory_settings_apply_parcel_desc">Invia questo ambiente al lotto corrente tramite ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Applica questo ambiente alla parcella corrente</string>
     <string name="inventory_settings_confirm_parcel_body">Applicare \"%1$s\" a %2$s? I visitatori in questo lotto vedranno questo ambiente.</string>
     <string name="inventory_settings_confirm_parcel_title">Applicare risorsa Impostazioni al lotto?</string>
     <string name="inventory_settings_open_eep">Apri nell\'editor EEP</string>
@@ -1110,6 +1110,8 @@
     <string name="outfits_worn_attachment_edit">Modifica in Build Studio</string>
     <string name="outfits_worn_attachment_edit_desc">Apri nella vista 3D del mondo per regolare posizione e scala</string>
     <string name="outfits_worn_attachment_find_original_desc">Mostra l\'elemento originale nell\'inventario</string>
+    <string name="outfits_worn_attachment_fit">Adatta accessorio</string>
+    <string name="outfits_worn_attachment_fit_desc">Apri lo studio tattile di adattamento e specchio simmetrico</string>
     <string name="outfits_worn_attachment_scene_unavailable">L\'accessorio non è ancora caricato nella scena corrente.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Indossato su %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Scollega dall\'avatar</string>
@@ -1346,7 +1348,7 @@
     <string name="thumbnail_clear_confirm_body">Rimuovere la miniatura attuale di %1$s? Questa operazione non può essere annullata.</string>
     <string name="thumbnail_clear_confirm_title">Rimuovere la miniatura?</string>
     <string name="thumbnail_picker_dialog_title">Scegli texture miniatura</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione miniature AISv3 non disponibile su questa griglia · Solo anteprima locale</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronizzazione cloud delle miniature non disponibile su questa grid · Solo anteprima locale</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Vista 3D o foto del dispositivo · Tariffa di caricamento L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">Cattura e carica istantanea</string>
     <string name="thumbnail_sheet_clear_action">Rimuovi miniatura</string>
@@ -1357,8 +1359,8 @@
     <string name="thumbnail_sheet_save_local_title">Salva solo anteprima locale</string>
     <string name="thumbnail_sheet_synced_caption">Sincronizzata tra i viewer di Second Life</string>
     <string name="thumbnail_sheet_title">Cambia miniatura: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">La sincronizzazione miniature AISv3 non è disponibile su questa griglia. La cattura dell\'anteprima locale funziona ancora.</string>
-    <string name="thumbnail_status_cleared_local_only">Miniatura locale rimossa per %1$s (sincronizzazione AISv3 non disponibile su questa griglia).</string>
+    <string name="thumbnail_status_ais_unavailable">La sincronizzazione cloud delle miniature non è disponibile su questa grid. Puoi comunque salvare un’anteprima locale.</string>
+    <string name="thumbnail_status_cleared_local_only">Miniatura locale rimossa per %1$s (sincronizzazione cloud non disponibile su questa grid).</string>
     <string name="thumbnail_status_synced">Miniatura sincronizzata per %1$s.</string>
     <string name="thumbnail_upload_asset_description">Miniatura di %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s miniatura</string>
