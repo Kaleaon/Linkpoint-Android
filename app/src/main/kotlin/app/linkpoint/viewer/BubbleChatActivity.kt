@@ -60,7 +60,7 @@ import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible
-import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.rememberKeypadMode
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.flow.collectLatest
@@ -263,7 +263,7 @@ class BubbleChatActivity : ComponentActivity() {
                             color = MaterialTheme.colorScheme.background,
                         ) {
                             NonShellSoftKeyBarHost {
-                                val showSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
+                                val showSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberEffectiveImeVisible()
                                 val contentSafeAreaModifier = if (showSoftKeyBar) {
                                     Modifier.safeAreaChromePadding(
                                         WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
