@@ -426,6 +426,7 @@
     <string name="settings_cache_shared_shopping_wishlists_label">Списки покупок</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Индекс журнала путешествий</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Миниатюры журнала путешествий</string>
+    <string name="settings_cache_shared_sound_studio_chunks_label">Буфер Sound Studio</string>
     <string name="settings_cache_shared_spatial_pins_label">Пространственные метки</string>
     <string name="settings_cache_shared_studio_build_sync_label">Манифесты синхронизации Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Локальные текстуры Build Studio</string>

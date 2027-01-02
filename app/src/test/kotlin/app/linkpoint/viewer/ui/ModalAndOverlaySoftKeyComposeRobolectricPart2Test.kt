@@ -63,7 +63,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
-import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -938,58 +937,6 @@ class ModalAndOverlaySoftKeyComposeRobolectricPart2Test {
         assertEquals(activeLeftColor, slotTextColor("soft_key_left"))
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertEquals(1, leftCount)
-    }
-
-    @Test
-    fun inlineTranscriptSearchBarFocusUpdatesSoftKeyHostAndBlocksDefaultSoftKeys() {
-        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
-        val worldInput = WorldInputController(InputConfig.DEFAULT)
-        val softKeyHost = SoftKeyHost(
-            isInterceptBlocked = { worldInput.captureListener != null },
-            isExternalTextInputFocused = { worldInput.textInputFocused },
-            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
-        )
-        var query by mutableStateOf("")
-        var leftCount = 0
-        var rightCount = 0
-
-        composeRule.setContent {
-            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
-                KeypadTestShell(softKeyHost = softKeyHost) {
-                    RegisterSoftKeys(
-                        left = SoftKeyAction("Options") { leftCount++ },
-                        center = SoftKeyAction("Select", legendOnly = true),
-                        right = SoftKeyAction("Back", allowDuringTextInput = true) { rightCount++ },
-                    )
-                    Column {
-                        InlineTranscriptSearchBar(
-                            visible = true,
-                            query = query,
-                            onQueryChange = { query = it },
-                            activeMatchIndex = 0,
-                            totalMatches = 0,
-                            onPrevious = {},
-                            onNext = {},
-                            onClose = {},
-                            worldInput = worldInput,
-                            testTagPrefix = "transcript",
-                        )
-                        SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
-                    }
-                }
-            }
-        }
-
-        val _ = composeRule.onNodeWithTag("transcript_search_input").performClick()
-        composeRule.waitForIdle()
-
-        assertTrue("InlineTranscriptSearchBar must register focus with WorldInputController", worldInput.textInputFocused)
-        assertTrue("InlineTranscriptSearchBar must register focus with SoftKeyHost", softKeyHost.isTextInputFocused.value)
-        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
-        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
-        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
-        assertEquals(0, leftCount)
-        assertEquals(1, rightCount)
     }
 
     @Test

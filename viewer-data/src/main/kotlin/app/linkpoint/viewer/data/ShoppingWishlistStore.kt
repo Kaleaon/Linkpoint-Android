@@ -47,7 +47,28 @@ data class ShoppingWishlistItem(
     val vendorObjectId: String? = null,
     val createdAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
+    val saleEndsAtMs: Long? = null,
+    val reminderLeadTimeMinutes: Int? = null,
+    val linkedHuntStopId: String? = null,
 ) {
+    /** Remaining milliseconds until [saleEndsAtMs] (clamped at 0), or `null` when no sale deadline is set. */
+    fun remainingSaleMs(nowMs: Long): Long? = saleEndsAtMs?.let { (it - nowMs).coerceAtLeast(0L) }
+
+    /** True when this item has a future sale deadline. */
+    fun isSaleActive(nowMs: Long): Boolean = saleEndsAtMs != null && saleEndsAtMs > nowMs
+
+    /** True when this item's sale deadline is in the future and within [windowMs]. */
+    fun isExpiringSoon(
+        nowMs: Long,
+        windowMs: Long = DEFAULT_EXPIRING_SOON_WINDOW_MS,
+    ): Boolean {
+        val endsAt = saleEndsAtMs ?: return false
+        return endsAt > nowMs && (endsAt - nowMs) <= windowMs
+    }
+
+    /** True when this item has a sale deadline that has already passed. */
+    fun isSaleExpired(nowMs: Long): Boolean = saleEndsAtMs != null && saleEndsAtMs <= nowMs
+
     /** Canonical store SLURL falling back to [HopTourShareCodec.canonicalSlurl] when coordinates are present. */
     fun resolvedSlurl(): String {
         val explicit = storeSlurl.trim()
@@ -66,6 +87,8 @@ data class ShoppingWishlistItem(
 
     companion object {
         const val DEFAULT_CATEGORY: String = "General"
+        const val DEFAULT_EXPIRING_SOON_WINDOW_MS: Long = 48L * 60L * 60L * 1000L
+        const val DEFAULT_REMINDER_LEAD_TIME_MINUTES: Int = 60
     }
 }
 
@@ -329,6 +352,9 @@ object ShoppingWishlistReducer {
         vendorObjectId: String? = null,
         nowMs: Long,
         id: String = UUID.randomUUID().toString(),
+        saleEndsAtMs: Long? = null,
+        reminderLeadTimeMinutes: Int? = null,
+        linkedHuntStopId: String? = null,
     ): Pair<ShoppingWishlistSnapshot, ShoppingWishlistItem> {
         val cleanTitle = title.trim().ifEmpty { regionName.trim().ifEmpty { "Vendor Item" } }
         val cleanCreator = creatorName.trim()
@@ -345,6 +371,9 @@ object ShoppingWishlistReducer {
         }
         val cleanVendorId = vendorObjectId?.trim()?.takeIf { it.isNotEmpty() }
         val resolvedCategory = category?.trim()?.takeIf { it.isNotEmpty() } ?: inferCategory(cleanTitle)
+        val cleanSaleEndsAt = saleEndsAtMs?.takeIf { it > 0L }
+        val cleanReminderLead = reminderLeadTimeMinutes?.takeIf { it > 0 }
+        val cleanHuntStopId = linkedHuntStopId?.trim()?.takeIf { it.isNotEmpty() }
 
         val existingIdx = snapshot.items.indexOfFirst { existing ->
             (cleanVendorId != null && existing.vendorObjectId != null && existing.vendorObjectId.equals(cleanVendorId, ignoreCase = true)) ||
@@ -370,6 +399,9 @@ object ShoppingWishlistReducer {
                 category = category?.trim()?.takeIf { it.isNotEmpty() } ?: existing.category,
                 vendorObjectId = cleanVendorId ?: existing.vendorObjectId,
                 updatedAtMs = nowMs,
+                saleEndsAtMs = cleanSaleEndsAt ?: existing.saleEndsAtMs,
+                reminderLeadTimeMinutes = cleanReminderLead ?: existing.reminderLeadTimeMinutes,
+                linkedHuntStopId = cleanHuntStopId ?: existing.linkedHuntStopId,
             )
             val mutable = snapshot.items.toMutableList()
             mutable[existingIdx] = updated
@@ -392,6 +424,9 @@ object ShoppingWishlistReducer {
             vendorObjectId = cleanVendorId,
             createdAtMs = nowMs,
             updatedAtMs = nowMs,
+            saleEndsAtMs = cleanSaleEndsAt,
+            reminderLeadTimeMinutes = cleanReminderLead,
+            linkedHuntStopId = cleanHuntStopId,
         )
         val updatedList = (listOf(created) + snapshot.items).take(MAX_ITEMS)
         return snapshot.copy(items = updatedList) to created
@@ -448,6 +483,93 @@ object ShoppingWishlistReducer {
                 )
             } else {
                 item
+            }
+        },
+    )
+
+    /** Sets or clears a weekend sale deadline and reminder lead time on [itemId]. */
+    fun setSaleCountdown(
+        snapshot: ShoppingWishlistSnapshot,
+        itemId: String,
+        saleEndsAtMs: Long?,
+        reminderLeadTimeMinutes: Int?,
+        nowMs: Long,
+    ): ShoppingWishlistSnapshot {
+        val cleanEnds = saleEndsAtMs?.takeIf { it > 0L }
+        val cleanLead = if (cleanEnds != null) {
+            reminderLeadTimeMinutes?.takeIf { it > 0 }
+        } else {
+            null
+        }
+        return snapshot.copy(
+            items = snapshot.items.map { item ->
+                if (item.id == itemId) {
+                    item.copy(
+                        saleEndsAtMs = cleanEnds,
+                        reminderLeadTimeMinutes = cleanLead,
+                        updatedAtMs = nowMs,
+                    )
+                } else {
+                    item
+                }
+            },
+        )
+    }
+
+    /** Links or unlinks a hunt stop ID on [itemId]. */
+    fun linkHuntStop(
+        snapshot: ShoppingWishlistSnapshot,
+        itemId: String,
+        huntStopId: String?,
+        nowMs: Long,
+    ): ShoppingWishlistSnapshot = snapshot.copy(
+        items = snapshot.items.map { item ->
+            if (item.id == itemId) {
+                item.copy(
+                    linkedHuntStopId = huntStopId?.trim()?.takeIf { it.isNotEmpty() },
+                    updatedAtMs = nowMs,
+                )
+            } else {
+                item
+            }
+        },
+    )
+
+    /**
+     * Returns active (non-purchased, non-skipped) wishlist items whose sale ends within
+     * [windowMs] of [nowMs], sorted by soonest expiration first.
+     */
+    fun expiringSoonItems(
+        items: List<ShoppingWishlistItem>,
+        nowMs: Long,
+        windowMs: Long = ShoppingWishlistItem.DEFAULT_EXPIRING_SOON_WINDOW_MS,
+    ): List<ShoppingWishlistItem> = items
+        .filter {
+            it.decision != WishlistDecision.PURCHASED &&
+                it.decision != WishlistDecision.SKIPPED &&
+                it.isExpiringSoon(nowMs = nowMs, windowMs = windowMs)
+        }
+        .sortedWith(compareBy<ShoppingWishlistItem> { it.saleEndsAtMs ?: Long.MAX_VALUE }.thenBy { it.title })
+
+    /**
+     * Sorts [items] by sale deadline: active upcoming sales earliest-first, followed by items
+     * without a sale deadline, followed by already-expired sales.
+     */
+    fun sortBySaleDeadline(
+        items: List<ShoppingWishlistItem>,
+        nowMs: Long,
+    ): List<ShoppingWishlistItem> = items.sortedWith(
+        compareBy<ShoppingWishlistItem> { item ->
+            when {
+                item.isSaleActive(nowMs) -> 0
+                item.saleEndsAtMs == null -> 1
+                else -> 2
+            }
+        }.thenBy { item ->
+            if (item.isSaleActive(nowMs)) {
+                item.saleEndsAtMs ?: Long.MAX_VALUE
+            } else {
+                Long.MAX_VALUE
             }
         },
     )
@@ -712,6 +834,9 @@ open class ShoppingWishlistStore(
         val vendorObjectId: String? = null,
         val createdAtMs: Long = 0L,
         val updatedAtMs: Long = 0L,
+        val saleEndsAtMs: Long? = null,
+        val reminderLeadTimeMinutes: Int? = null,
+        val linkedHuntStopId: String? = null,
     )
 
     @Serializable
@@ -776,6 +901,9 @@ open class ShoppingWishlistStore(
                         vendorObjectId = item.vendorObjectId,
                         createdAtMs = item.createdAtMs,
                         updatedAtMs = item.updatedAtMs,
+                        saleEndsAtMs = item.saleEndsAtMs?.takeIf { it > 0L },
+                        reminderLeadTimeMinutes = item.reminderLeadTimeMinutes?.takeIf { it > 0 },
+                        linkedHuntStopId = item.linkedHuntStopId?.trim()?.takeIf { it.isNotEmpty() },
                     )
                 },
             )
@@ -806,6 +934,9 @@ open class ShoppingWishlistStore(
                     vendorObjectId = item.vendorObjectId?.trim()?.takeIf { it.isNotEmpty() },
                     createdAtMs = item.createdAtMs,
                     updatedAtMs = item.updatedAtMs,
+                    saleEndsAtMs = item.saleEndsAtMs?.takeIf { it > 0L },
+                    reminderLeadTimeMinutes = item.reminderLeadTimeMinutes?.takeIf { it > 0 },
+                    linkedHuntStopId = item.linkedHuntStopId?.trim()?.takeIf { it.isNotEmpty() },
                 )
             }
             return ShoppingWishlistSnapshot(items = items)
