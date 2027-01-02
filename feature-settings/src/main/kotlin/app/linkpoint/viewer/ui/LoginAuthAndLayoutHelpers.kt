@@ -778,9 +778,9 @@ fun LoginResponsiveLayout(
                     }
                 },
             )
-            if (layout.navChrome == NavChrome.PIP_BOY) {
-                CrtScanlineOverlay(enabled = crtEnabled)
-            }
+        }
+        if (layout.navChrome == NavChrome.PIP_BOY) {
+            CrtScanlineOverlay(enabled = crtEnabled)
         }
     }
 }

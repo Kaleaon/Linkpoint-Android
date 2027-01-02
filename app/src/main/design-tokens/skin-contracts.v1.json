@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
   "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
-  "contentHash": "sha256:da37e4d1bfae1c455fede80e55fadf6617d9d8e95a2d8f13c6c0cb0ef5843f5a",
-  "sourceContentHash": "sha256:da37e4d1bfae1c455fede80e55fadf6617d9d8e95a2d8f13c6c0cb0ef5843f5a",
+  "contentHash": "sha256:772953fc9a8a086eb84e0c9a1380efb070c4fa22e25476b3c7fd4843eee11b5a",
+  "sourceContentHash": "sha256:772953fc9a8a086eb84e0c9a1380efb070c4fa22e25476b3c7fd4843eee11b5a",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
@@ -1069,6 +1069,10 @@
       {
         "name": "STARGATE_TACTICAL_RULE",
         "description": "Tactical chevron-flanked rule divider for Stargate Command headers."
+      },
+      {
+        "name": "PIP_BOY_TELEMETRY_RULE",
+        "description": "Segmented phosphor telemetry rule divider for Pip-Boy headers and panels."
       }
     ]
   },

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -118,13 +119,14 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
-import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedInlineInputWell
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.DictationMessage
 import app.linkpoint.viewer.voice.DictationState
@@ -1230,7 +1232,15 @@ private fun WorldChatInputRow(
                 .weight(1f)
                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET)
                 .linkpointFocusRing(interactionSource = chatInputInteractionSource)
-                .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
+                .themedInlineInputWell(
+                    look = look,
+                    shape = look.inputShape,
+                    skeuomorphContentPadding = PaddingValues(
+                        horizontal = look.densityTokens.compactSpacing,
+                        vertical = look.densityTokens.microSpacing,
+                    ),
+                    testTag = "world_chat_input_well",
+                ),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
@@ -1400,7 +1410,7 @@ private fun WorldChatBarLayoutContent(
         } else {
             0.dp
         }
-        val retroInputWellChromeWidth = if (look.retroControlBevel.enabled) {
+        val retroInputWellChromeWidth = if (look.retroControlBevel.enabled || look.usesSkeuomorphTactileBevel()) {
             with(density) { ((WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH / 2).roundToPx() * 2).toDp() }
         } else {
             0.dp

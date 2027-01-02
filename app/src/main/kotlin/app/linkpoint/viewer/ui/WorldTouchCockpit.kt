@@ -65,6 +65,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
@@ -215,6 +216,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -445,6 +447,7 @@ fun WorldTouchCockpit(
                                 showReleaseKeys = showReleaseKeys,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
@@ -466,6 +469,7 @@ fun WorldTouchCockpit(
                                 isConnected = driveState.isConnected,
                                 onToggleMouselook = driveCallbacks.onToggleMouselook,
                                 onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                                hudScale = hudScale,
                             )
                             ThemedHorizontalDivider(color = dividerColor)
                         }
@@ -629,6 +633,7 @@ fun WorldTouchCockpit(
     driveState: TouchCockpitDriveState = TouchCockpitDriveState(),
     driveCallbacks: TouchCockpitDriveCallbacks = TouchCockpitDriveCallbacks(),
     driveInteractions: TouchCockpitDriveInteractions? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     WorldTouchCockpit(
         presentationState = presentationState,
@@ -647,6 +652,7 @@ fun WorldTouchCockpit(
         driveState = driveState,
         driveCallbacks = driveCallbacks,
         driveInteractions = driveInteractions,
+        hudScale = hudScale,
         modifier = modifier,
     )
 }
@@ -663,8 +669,11 @@ private fun TouchCockpitCompactBannersRow(
     showReleaseKeys: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val performHaptic = rememberHapticPerformer()
     val standLockedState = stringResource(R.string.world_rlva_locked_state)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
@@ -766,9 +775,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = !isMouselookForced,
                             contentDescription = exitMouselookCd,
                             stateDescription = exitMouselookState,
+                            scale = clampedScale,
                             onClick = onToggleMouselook,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_exit_mouselook_button"),
                         )
                     }
@@ -781,9 +791,10 @@ private fun TouchCockpitCompactBannersRow(
                             enabled = isConnected,
                             contentDescription = releaseKeysCd,
                             stateDescription = releaseKeysState,
+                            scale = clampedScale,
                             onClick = onReleaseScriptControls,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                                 .testTag("world_touch_cockpit_release_keys_chip"),
                         )
                     }
@@ -882,9 +893,12 @@ private fun TouchCockpitContextualActionsBanner(
     isConnected: Boolean,
     onToggleMouselook: () -> Unit,
     onReleaseScriptControls: () -> Unit,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val exitMouselookLabel = stringResource(R.string.world_touch_cockpit_exit_mouselook)
     val exitMouselookCd = stringResource(R.string.world_touch_cockpit_exit_mouselook_cd)
     val exitMouselookState = stringResource(
@@ -925,9 +939,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = !isMouselookForced,
                 contentDescription = exitMouselookCd,
                 stateDescription = exitMouselookState,
+                scale = clampedScale,
                 onClick = onToggleMouselook,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_exit_mouselook_button"),
             )
         }
@@ -940,9 +955,10 @@ private fun TouchCockpitContextualActionsBanner(
                 enabled = isConnected,
                 contentDescription = releaseKeysCd,
                 stateDescription = releaseKeysState,
+                scale = clampedScale,
                 onClick = onReleaseScriptControls,
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                     .testTag("world_touch_cockpit_release_keys_chip"),
             )
         }

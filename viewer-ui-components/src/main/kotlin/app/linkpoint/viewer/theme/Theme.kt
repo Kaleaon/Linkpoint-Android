@@ -420,6 +420,11 @@ fun LinkpointTheme(
             )
         }
     }
+    val effectiveGlassEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
+        glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
+    } else {
+        glassEffectsEnabled
+    }
     val resolvedLook = remember(
         scheme,
         extra,
@@ -428,6 +433,7 @@ fun LinkpointTheme(
         layout.key,
         compactDensityEnabled,
         effectiveHighContrast,
+        effectiveGlassEffectsEnabled,
     ) {
         LookResolver.resolve(
             layout = layout,
@@ -437,6 +443,7 @@ fun LinkpointTheme(
             paletteDesktopAdaptation = effectivePalette.desktopAdaptation,
             compactDensityEnabled = compactDensityEnabled,
             highContrast = effectiveHighContrast,
+            glassEnabled = effectiveGlassEffectsEnabled,
         )
     }
     val reducedMotion = rememberReducedMotionEnabled()
@@ -449,11 +456,6 @@ fun LinkpointTheme(
         uiEffectsCrtEnabled = uiEffectsState?.crtEffectsEnabled,
     )
     val effectiveCrtEffectsEnabled = crtStatus == CrtStatus.ON
-    val effectiveGlassEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
-        glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
-    } else {
-        glassEffectsEnabled
-    }
     val effectiveBackdropBlurEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
         effectiveGlassEffectsEnabled && uiEffectsState.backdropBlurAllowed
     } else {

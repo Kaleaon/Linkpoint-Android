@@ -273,6 +273,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.RlvaPayRestricted)
             add(SessionNoticeReason.RlvaBuyRestricted)
             add(SessionNoticeReason.RlvaInteractRestricted)
+            add(SessionNoticeReason.RlvaLocationRestricted)
             add(SessionNoticeReason.TeleportTimedOut)
             add(SessionNoticeReason.TeleportFailed(null))
             add(SessionNoticeReason.TeleportFailed("Destination full"))
