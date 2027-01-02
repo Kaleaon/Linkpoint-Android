@@ -759,6 +759,7 @@ fun ThemedDropdownSelector(
     showLabel: Boolean = false,
     expandedStateLabel: String = viewerStringResource("a11y_state_expanded", "Expanded"),
     collapsedStateLabel: String = viewerStringResource("a11y_state_collapsed", "Collapsed"),
+    menuModifier: Modifier = Modifier,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -780,6 +781,7 @@ fun ThemedDropdownSelector(
         ThemedClickableSurface(
             onClick = { onExpandedChange(!expanded) },
             enabled = enabled,
+            selected = expanded,
             shape = resolvedShape,
             color = containerColor,
             border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
@@ -841,6 +843,7 @@ fun ThemedDropdownSelector(
         ThemedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
+            modifier = menuModifier,
             content = menuContent,
         )
     }

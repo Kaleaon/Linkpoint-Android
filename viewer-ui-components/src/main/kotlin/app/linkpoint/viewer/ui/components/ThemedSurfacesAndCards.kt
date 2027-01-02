@@ -451,6 +451,7 @@ fun ThemedSurface(
                 bevelRaised = bevelRaised,
                 enabled = enabled,
                 minChromeContrast = look.chromeFloor,
+                bevelInset = if (LookResolver.isSharpBevel(layout)) resolvedSurfaceColors.border?.width ?: 0.dp else 0.dp,
             )
         } else {
             Modifier

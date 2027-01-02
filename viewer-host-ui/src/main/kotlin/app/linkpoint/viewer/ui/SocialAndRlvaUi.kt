@@ -168,8 +168,8 @@ fun rlvaRestrictionDescriptionRes(behaviour: String): Int = when (
     "showhovertexthud" -> UiComponentsR.string.social_rlva_desc_showhovertexthud
     "camunlock" -> UiComponentsR.string.social_rlva_desc_camunlock
     "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> UiComponentsR.string.social_rlva_desc_camdist
-    "camavdist" -> UiComponentsR.string.social_rlva_desc_camavdist
-    "camtextures" -> UiComponentsR.string.social_rlva_desc_camtextures
+    "camavdist", "setcam_avdist" -> UiComponentsR.string.social_rlva_desc_camavdist
+    "camtextures", "setcam_textures" -> UiComponentsR.string.social_rlva_desc_camtextures
     "setcam" -> UiComponentsR.string.social_rlva_desc_setcam
     "setcam_distmin", "setcam_distmax" -> UiComponentsR.string.social_rlva_desc_setcam_dist
     "setcam_fovmin", "setcam_fovmax" -> UiComponentsR.string.social_rlva_desc_setcam_fov

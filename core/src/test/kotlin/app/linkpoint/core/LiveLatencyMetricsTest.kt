@@ -3,14 +3,19 @@ package app.linkpoint.core
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
 import app.linkpoint.core.inventory.AisTransport
+import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.EventQueue
 import app.linkpoint.core.net.EventQueueExit
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.UrlConnectionHttp
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
@@ -22,8 +27,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 class LiveLatencyMetricsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -929,5 +942,132 @@ class LiveLatencyMetricsTest {
 
         assertTrue(decoded.budgetViolations.any { it.metric == "operation:inter_region_teleport:p95" })
         assertTrue(decoded.budgetViolations.any { it.metric == "operation:border_crossing:p95" })
+    }
+
+    @Test
+    fun localLoopbackInventoryApiV3EnforcesAisOutfitAndTailBudgets() = runBlocking {
+        val createdFolders = CopyOnWriteArrayList<String>()
+        val deletedFolders = CopyOnWriteArrayList<String>()
+        val executor = Executors.newCachedThreadPool()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = executor
+        server.createContext("/CAPS/ais3/") { exchange ->
+            val method = exchange.requestMethod.uppercase()
+            val path = exchange.requestURI.path
+            val _ = exchange.requestBody.use { it.readBytes() }
+            val (status, payload) = when {
+                method == "POST" && path.startsWith("/CAPS/ais3/category/") -> {
+                    val createdId = UUID.randomUUID()
+                    createdFolders += createdId.toString()
+                    200 to Llsd.toXml(mapOf("category_id" to createdId))
+                }
+
+                method == "DELETE" && path.startsWith("/CAPS/ais3/category/") -> {
+                    val folderId = path.removePrefix("/CAPS/ais3/category/")
+                    deletedFolders += folderId
+                    200 to Llsd.toXml(mapOf("deleted" to true))
+                }
+
+                else -> 404 to Llsd.toXml(mapOf("error" to "unexpected $method $path"))
+            }
+            val bytes = payload.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/llsd+xml")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val aisUrl = "http://127.0.0.1:${server.address.port}/CAPS/ais3"
+            val parentId = UUID.randomUUID().toString()
+
+            val timingHttp = CapabilityTimingHttp(UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL))
+            timingHttp.updateCapabilities(mapOf("InventoryAPIv3" to aisUrl))
+            val ais = AisClient(HttpAisTransport(timingHttp), aisUrl)
+
+            val passDir = tempFolder.newFolder("ais3-loopback-pass")
+            val strictBudgets = LiveLatencyBudgets(enforcementMode = BudgetEnforcementMode.STRICT)
+            val passRecorder = LiveLatencyRecorder(
+                suite = "Ais3LocalLoopbackLatencyTest",
+                testName = "createAndDeleteFolderWithinBudgets",
+                budgets = strictBudgets,
+                outputDir = passDir,
+            )
+            val startNs = System.nanoTime()
+            repeat(3) { idx ->
+                val folderId = ais.createFolder(parentId = parentId, name = "LinkpointLoopbackAisProbe-$idx")
+                assertTrue("Expected DELETE to succeed for $folderId", ais.deleteFolder(folderId))
+            }
+            val elapsedNs = (System.nanoTime() - startNs).coerceAtLeast(1L)
+            passRecorder.recordCapabilityLatencyNanos(
+                capability = "AIS3",
+                elapsedNanos = elapsedNs,
+                samplesMs = timingHttp.ais3SamplesMs.toList(),
+            )
+            val passReport = passRecorder.finishAndEnforce()
+            assertEquals("PASS", passReport.status)
+            assertTrue(passReport.budgetViolations.isEmpty())
+            assertEquals(3, createdFolders.size)
+            assertEquals(createdFolders.toList(), deletedFolders.toList())
+            assertEquals(6, timingHttp.ais3SamplesMs.size)
+            val aisOp = passReport.operations.single { it.name == "ais3_cof" }
+            assertNull(aisOp.status)
+            assertTrue(aisOp.withinBudget)
+            assertEquals(strictBudgets.aisOutfitMs, aisOp.budgetMs)
+            assertEquals(strictBudgets.ais3P50Ms, aisOp.p50BudgetMs)
+            assertEquals(strictBudgets.ais3P95Ms, aisOp.p95BudgetMs)
+            assertNotNull(aisOp.p50Ms)
+            assertNotNull(aisOp.p95Ms)
+
+            // Verify strict mode rejects slow AIS3 loopback responses against aisOutfitMs, ais3P50Ms, and ais3P95Ms
+            // using a deterministic monotonic clock (no wall-clock Thread.sleep).
+            val fakeClockNs = AtomicLong(0L)
+            val slowTimingHttp = CapabilityTimingHttp(
+                delegate = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+                monotonicNs = { fakeClockNs.addAndGet(35_000_000L) },
+            )
+            slowTimingHttp.updateCapabilities(mapOf("InventoryAPIv3" to aisUrl))
+            val slowAis = AisClient(HttpAisTransport(slowTimingHttp), aisUrl)
+            val tightBudgets = LiveLatencyBudgets.fromEnv(
+                mapOf(
+                    "OPENSIM_BUDGET_MODE" to "strict",
+                    "OPENSIM_BUDGET_AIS_OUTFIT_MS" to "15",
+                    "OPENSIM_BUDGET_AIS3_P50_MS" to "10",
+                    "OPENSIM_BUDGET_AIS3_P95_MS" to "10",
+                ),
+            )
+            val failDir = tempFolder.newFolder("ais3-loopback-fail")
+            val failRecorder = LiveLatencyRecorder(
+                suite = "Ais3LocalLoopbackLatencyTest",
+                testName = "slowLoopbackBreachesBudgets",
+                budgets = tightBudgets,
+                outputDir = failDir,
+            )
+            val slowStartNs = fakeClockNs.get()
+            val slowFolderId = slowAis.createFolder(parentId = parentId, name = "LinkpointSlowAisProbe")
+            assertTrue(slowAis.deleteFolder(slowFolderId))
+            val slowElapsedNs = (fakeClockNs.get() - slowStartNs).coerceAtLeast(1L)
+            failRecorder.recordCapabilityLatencyNanos(
+                capability = "AIS3",
+                elapsedNanos = slowElapsedNs,
+                samplesMs = slowTimingHttp.ais3SamplesMs.toList(),
+            )
+            val err = try {
+                val _ = failRecorder.finishAndEnforce()
+                null
+            } catch (e: AssertionError) {
+                e
+            }
+            assertNotNull("Expected slow AIS3 loopback run to fail strict budgets", err)
+            val failReport = Json.decodeFromString<LiveLatencyReport>(
+                failDir.resolve("Ais3LocalLoopbackLatencyTest-slowLoopbackBreachesBudgets.json").readText(Charsets.UTF_8),
+            )
+            assertEquals("FAIL", failReport.status)
+            assertTrue(failReport.budgetViolations.any { it.metric == "operation:ais3_cof" })
+            assertTrue(failReport.budgetViolations.any { it.metric == "operation:ais3_cof:p50" })
+            assertTrue(failReport.budgetViolations.any { it.metric == "operation:ais3_cof:p95" })
+        } finally {
+            server.stop(0)
+            executor.shutdownNow()
+        }
     }
 }
