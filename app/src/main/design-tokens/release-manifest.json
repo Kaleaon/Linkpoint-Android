@@ -22,16 +22,16 @@
     "skin-contracts.v1.json": {
       "file": "skin-contracts.v1.json",
       "schemaVersion": 1,
-      "contentHash": "sha256:7d8c54dab5ee6e26c41045fadf8684aaa51ee27bb7d03604545e9cf9429eda24",
-      "sha256": "e5b4f91ae29f023883d340aacece24e755ea58edd810a970da065b44a14b2ca6",
-      "bytes": 36727
+      "contentHash": "sha256:07e2bc7645b8fb1c9b0cc3fbcd72688e9a18a01c21e3313fd51643984058f3e7",
+      "sha256": "95e49e15ef4c5e085e7797c65d29d18659c0794811d79b4d44f8b359ab7338d6",
+      "bytes": 36583
     },
     "skin-contracts.v2.json": {
       "file": "skin-contracts.v2.json",
       "schemaVersion": 2,
-      "contentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
-      "sha256": "9f22f927df58f9278f92001f71d3df8500c13aa009d78273b7e857d725bf4a14",
-      "bytes": 47453
+      "contentHash": "sha256:e072701fbb25d30a7e331e4569d55e75388311ddbd6ea88011afd5cd64dcea3e",
+      "sha256": "f03571522e7cb85fabfc78351622eb2dc179fd61267d90e4865924ea4ff8bfbf",
+      "bytes": 47309
     },
     "navigation-taxonomy.v1.json": {
       "file": "navigation-taxonomy.v1.json",
