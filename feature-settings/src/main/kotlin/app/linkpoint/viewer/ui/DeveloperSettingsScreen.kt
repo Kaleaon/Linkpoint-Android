@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -467,16 +468,16 @@ fun DeveloperSettingsScreen(
                         onCheckedChange = { host.setPerformanceMonitorEnabled(it) },
                         modifier = Modifier.testTag("dev_settings_perf_monitor_toggle"),
                     )
-                    ThemedSurface(
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLow,
                         shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("dev_settings_perf_live_summary"),
-                    ) {
+                    ) { contentPadding ->
                         val contentCs = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.padding(density.cardPadding),
+                            modifier = Modifier.padding(contentPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                         ) {
                             Text(

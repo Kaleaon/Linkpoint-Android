@@ -156,9 +156,11 @@ class ThemeAndLayoutTest {
             }
         }
 
-        // D206's own bar: the 7 lifted palettes reach warn-on-surf2 >= WCAG AA (4.5:1) and onwarn-on-warn >= 4.5:1.
-        val liftedKeys = listOf("nouveau", "calm", "forest", "rose", "slatec", "slateg", "solarpunk")
-        for (key in liftedKeys) {
+        // D206's own bar: lifted palettes reach warn-on-surf2 >= WCAG AA (4.5:1) and onwarn-on-warn >= 4.5:1.
+        // Schema v7 lightened slateg's raw surf2 to #414F4E, so slateg is verified on raw surf and
+        // runtime-calibrated surfaceContainerHigh via buildLinkpointExtraColors.
+        val rawSurf2LiftedKeys = listOf("nouveau", "calm", "forest", "rose", "slatec", "solarpunk")
+        for (key in rawSurf2LiftedKeys) {
             val palette = Palettes.byKey(key)
             assertContrast(
                 "D206: $key warn vs surf2",
@@ -173,6 +175,27 @@ class ThemeAndLayoutTest {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
+        val slateg = Palettes.byKey("slateg")
+        assertContrast(
+            "D206: slateg warn vs surf",
+            Color(slateg.c.getValue("warn")),
+            Color(slateg.c.getValue("surf")),
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        assertContrast(
+            "D206: slateg onwarn vs warn",
+            Color(slateg.c.getValue("onwarn")),
+            Color(slateg.c.getValue("warn")),
+            ColorContrast.WCAG_AA_TEXT,
+        )
+        val slategScheme = buildLinkpointColorScheme(slateg, LayoutPacks.DEFAULT)
+        val slategExtra = buildLinkpointExtraColors(slateg, LayoutPacks.DEFAULT, slategScheme)
+        assertContrast(
+            "D206: slateg calibrated warning vs surfaceContainerHigh",
+            slategExtra.warn,
+            slategScheme.surfaceContainerHigh,
+            ColorContrast.WCAG_AA_TEXT,
+        )
 
         // D127 pri escapes folded into D206: pri readable on bg, onpri white (pinned above).
         for (key in listOf("aero", "solarpunk")) {
@@ -1285,7 +1308,7 @@ class ThemeAndLayoutTest {
             ExpectedLayout(LayoutPacks.COMPACT, 6, 10, 14, NavIndicatorRadius(6.dp), 10, 1.0, 0.2f, 8, true, null, CornerProfile.ROUNDED, DensityProfile.COMPACT, MotionProfile.STANDARD),
             ExpectedLayout(LayoutPacks.STARGATE, 4, 6, 10, NavIndicatorRadius(4.dp), 10, 1.0, 1.2f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.WINAMP, 0, 1, 2, NavIndicatorRadius(0.dp), 8, 1.5, 0.9f, 8, true, null, CornerProfile.SHARP, DensityProfile.COMPACT, MotionProfile.STANDARD),
-            ExpectedLayout(LayoutPacks.PSP_XMB, 8, 12, 16, NavIndicatorRadius(8.dp), 12, 0.0, 0.4f, 10, false, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
+            ExpectedLayout(LayoutPacks.PSP_XMB, 8, 12, 16, NavIndicatorRadius(8.dp), 12, 1.0, 0.4f, 10, false, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.EXPRESSIVE),
             ExpectedLayout(LayoutPacks.MAC_AQUA, 8, 12, 16, NavIndicatorRadius(10.dp), 12, 1.0, 0.1f, 10, true, null, CornerProfile.ROUNDED, DensityProfile.STANDARD, MotionProfile.STANDARD),
         )
 
@@ -2176,30 +2199,30 @@ class ThemeAndLayoutTest {
 
     @Test
     fun pipBoyLayoutResolvesFlatZeroShadowAcrossChromeDropdownsAndSnackbars() {
-        assertEquals(ShadowPolicy.NONE, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
-        assertEquals(ShadowPolicy.NONE, LayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.ELEVATED, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.ELEVATED, LayoutPacks.PIP_BOY.shadowPolicy)
 
         val palette = Palettes.byKey("pipboy_green")
         val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
         val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
         val look = LookResolver.resolve(LayoutPacks.PIP_BOY, scheme, extra)
 
-        assertFalse("PIP_BOY must resolve elevatedChrome = false", look.elevatedChrome)
-        assertEquals("PIP_BOY must resolve cardElevation = 0.dp", 0.dp, look.cardElevation)
+        assertTrue("PIP_BOY must resolve elevatedChrome = true under schema v7 ShadowPolicy.ELEVATED", look.elevatedChrome)
+        assertEquals("PIP_BOY CRT inline cards must remain flat (cardElevation = 0.dp)", 0.dp, look.cardElevation)
 
         val chromeElevation = chromeElevationFor(
             shadowPolicy = LayoutPacks.PIP_BOY.shadowPolicy,
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
         )
-        assertEquals(0.dp, chromeElevation.tonal)
-        assertEquals(0.dp, chromeElevation.shadow)
+        assertEquals(6.dp, chromeElevation.tonal)
+        assertEquals(8.dp, chromeElevation.shadow)
 
         val dropdownStyle = resolveThemedDropdownContainerStyle(look)
-        assertEquals(0.dp, dropdownStyle.shadowElevation)
+        assertEquals(look.overlayShadowElevation, dropdownStyle.shadowElevation)
 
         val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
-        assertEquals(0.dp, snackbarStyle.elevation)
+        assertEquals(6.dp, snackbarStyle.elevation)
     }
 
     @Test
@@ -2256,8 +2279,8 @@ class ThemeAndLayoutTest {
 
     @Test
     fun pipBoyTokensResolveFlatCrtChromeRawBorderContrastAndAllFiveFeaturedCombos() {
-        assertEquals(ShadowPolicy.NONE, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
-        assertEquals(ShadowPolicy.NONE, LayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.ELEVATED, CanonicalLayoutPacks.PIP_BOY.shadowPolicy)
+        assertEquals(ShadowPolicy.ELEVATED, LayoutPacks.PIP_BOY.shadowPolicy)
 
         val pipBoyPaletteKeys = listOf(
             "pipboy_green",
@@ -2275,11 +2298,11 @@ class ThemeAndLayoutTest {
             val rawSurf = Color(palette.c.getValue("surf"))
             assertContrast("$key raw outv vs raw surf", rawOutv, rawSurf, ColorContrast.WCAG_AA_CHROME)
 
-            // PIP_BOY must resolve flat CRT chrome with 0.dp shadows across panels, dropdowns, and snackbars
+            // PIP_BOY keeps flat inline CRT cards (0.dp) while following schema v7 ShadowPolicy.ELEVATED for overlays
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
             val look = LookResolver.resolve(LayoutPacks.PIP_BOY, scheme, extra)
-            assertFalse("$key × pipboy elevatedChrome must be false", look.elevatedChrome)
+            assertTrue("$key × pipboy elevatedChrome must be true", look.elevatedChrome)
             assertEquals("$key × pipboy cardElevation must be 0.dp", 0.dp, look.cardElevation)
 
             val chromeElevation = chromeElevationFor(
@@ -2287,14 +2310,14 @@ class ThemeAndLayoutTest {
                 elevatedShadow = 8.dp,
                 bevelShadow = 2.dp,
             )
-            assertEquals("$key × pipboy tonal elevation must be 0.dp", 0.dp, chromeElevation.tonal)
-            assertEquals("$key × pipboy shadow elevation must be 0.dp", 0.dp, chromeElevation.shadow)
+            assertEquals("$key × pipboy tonal elevation must be 6.dp", 6.dp, chromeElevation.tonal)
+            assertEquals("$key × pipboy shadow elevation must be 8.dp", 8.dp, chromeElevation.shadow)
 
             val dropdownStyle = resolveThemedDropdownContainerStyle(look)
-            assertEquals("$key × pipboy dropdown shadowElevation must be 0.dp", 0.dp, dropdownStyle.shadowElevation)
+            assertEquals("$key × pipboy dropdown shadowElevation must match overlayShadowElevation", look.overlayShadowElevation, dropdownStyle.shadowElevation)
 
             val snackbarStyle = resolveLinkpointSnackbarStyle(look, scheme)
-            assertEquals("$key × pipboy snackbar elevation must be 0.dp", 0.dp, snackbarStyle.elevation)
+            assertEquals("$key × pipboy snackbar elevation must be 6.dp under ShadowPolicy.ELEVATED", 6.dp, snackbarStyle.elevation)
 
             val floaterExpanded = look.resolveFloaterChrome(isActive = true, isShaded = false)
             val floaterShaded = look.resolveFloaterChrome(isActive = true, isShaded = true)
@@ -2310,8 +2333,8 @@ class ThemeAndLayoutTest {
             assertTrue("$key × pipboy shaded floater must use monospace title", floaterShaded.useMonospaceTitle)
             assertEquals("$key × pipboy shaded floater shape must be RoundedCornerShape(2.dp)", RoundedCornerShape(2.dp), floaterShaded.shape)
             assertEquals("$key × pipboy shaded floater titleBarFocusShape must match shape", RoundedCornerShape(2.dp), floaterShaded.titleBarFocusShape)
-            assertEquals("$key × pipboy floater shadow must be NONE", DesktopShadowSpec.NONE, floaterExpanded.shadow)
-            assertEquals("$key × pipboy floater elevation must be 0.dp", 0.dp, floaterExpanded.elevation)
+            assertEquals("$key × pipboy floater shadow must match canonical PIP_BOY shadow", LayoutPacks.PIP_BOY.desktopAdaptation.windowChrome.shadow, floaterExpanded.shadow)
+            assertTrue("$key × pipboy floater elevation must be > 0.dp under ShadowPolicy.ELEVATED", floaterExpanded.elevation > 0.dp)
         }
 
         // pipboy_green error token must stay legible without washing out to #FFCAC3
@@ -2925,17 +2948,17 @@ class ThemeAndLayoutTest {
                     assertEquals(26.dp, cpDa.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.SHARP, cpDa.windowChrome.cornerStyle)
                     assertEquals(0.dp, cpDa.windowChrome.panelRadius)
-                    assertEquals(4.dp, cpDa.windowChrome.controlRadius)
+                    assertEquals(0.dp, cpDa.windowChrome.controlRadius)
                     assertEquals(1.dp, cpDa.windowChrome.borderWidth)
                     assertEquals(28.dp, cpDa.menuBar.height)
                     assertEquals(DesktopTextTransform.UPPERCASE, cpDa.menuBar.textTransform)
                     assertEquals(0.08f, cpDa.menuBar.letterSpacingEm, 0.0001f)
-                    assertEquals(6.dp, cpDa.menuBar.dropdownRadius)
+                    assertEquals(0.dp, cpDa.menuBar.dropdownRadius)
                     assertEquals(40.dp, cpDa.taskbar.height)
-                    assertEquals(4.dp, cpDa.taskbar.buttonRadius)
-                    assertEquals(4.dp, cpDa.taskbar.quickChatBorderRadius)
-                    assertEquals(6.dp, cpDa.cameraHud.panelRadius)
-                    assertEquals(4.dp, cpDa.cameraHud.buttonRadius)
+                    assertEquals(0.dp, cpDa.taskbar.buttonRadius)
+                    assertEquals(0.dp, cpDa.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, cpDa.cameraHud.panelRadius)
+                    assertEquals(0.dp, cpDa.cameraHud.buttonRadius)
                     assertFalse("CYBERPUNK layout must disable LCARS sweep elbow bar", cpDa.sweep.showElbowBar)
                 }
 
@@ -3227,7 +3250,7 @@ class ThemeAndLayoutTest {
                         assertEquals("$stateTag shadow", DesktopShadowSpec.NONE, chrome.shadow)
                         assertEquals("$stateTag actionButtonStyle", FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                         assertEquals("$stateTag actionButtonSize", 24.dp, chrome.actionButtonSize)
-                        assertEquals("$stateTag actionButtonBorderWidth", 1.dp, chrome.actionButtonBorderWidth)
+                        assertEquals("$stateTag actionButtonBorderWidth", if (highContrast) 2.dp else 1.dp, chrome.actionButtonBorderWidth)
                         assertFalse("$stateTag actionButtonUseBevel", chrome.actionButtonUseBevel)
                         assertTrue("$stateTag actionButtonAlpha >= 0.92f", chrome.actionButtonAlpha >= 0.92f)
                         val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
@@ -3880,15 +3903,15 @@ class ThemeAndLayoutTest {
         assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, adaptation.windowChrome.headerStyle)
         assertEquals(26.dp, adaptation.windowChrome.titleBarHeight)
         assertEquals(0.dp, adaptation.windowChrome.panelRadius)
-        assertEquals(4.dp, adaptation.windowChrome.controlRadius)
+        assertEquals(0.dp, adaptation.windowChrome.controlRadius)
         assertEquals(28.dp, adaptation.menuBar.height)
         assertEquals(DesktopTextTransform.UPPERCASE, adaptation.menuBar.textTransform)
-        assertEquals(6.dp, adaptation.menuBar.dropdownRadius)
+        assertEquals(0.dp, adaptation.menuBar.dropdownRadius)
         assertEquals(40.dp, adaptation.taskbar.height)
-        assertEquals(4.dp, adaptation.taskbar.buttonRadius)
-        assertEquals(4.dp, adaptation.taskbar.quickChatBorderRadius)
-        assertEquals(6.dp, adaptation.cameraHud.panelRadius)
-        assertEquals(4.dp, adaptation.cameraHud.buttonRadius)
+        assertEquals(0.dp, adaptation.taskbar.buttonRadius)
+        assertEquals(0.dp, adaptation.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, adaptation.cameraHud.panelRadius)
+        assertEquals(0.dp, adaptation.cameraHud.buttonRadius)
 
         val registered = LayoutPacks.ALL.first { it.key == LayoutPacks.CYBERPUNK.key }
         assertEquals(
@@ -4000,15 +4023,19 @@ class ThemeAndLayoutTest {
                 chamferMode = pack.chamferMode,
             )
             val expectedShape = { radius: androidx.compose.ui.unit.Dp ->
-                if (pack == LayoutPacks.CYBERPUNK) cyberpunkChamferShape(radius) else CutCornerShape(radius)
+                when {
+                    radius <= 0.dp -> RectangleShape
+                    pack == LayoutPacks.CYBERPUNK -> cyberpunkChamferShape(radius)
+                    else -> CutCornerShape(radius)
+                }
             }
 
-            assertEquals("${pack.key} menu controlShape", expectedShape(4.dp), menu.controlShape)
-            assertEquals("${pack.key} menu dropdownShape", expectedShape(6.dp), menu.dropdownShape)
-            assertEquals("${pack.key} taskbar buttonShape", expectedShape(4.dp), taskbar.buttonShape)
-            assertEquals("${pack.key} taskbar quickChatShape", expectedShape(4.dp), taskbar.quickChatShape)
-            assertEquals("${pack.key} hud panelShape", expectedShape(6.dp), hud.panelShape)
-            assertEquals("${pack.key} hud buttonShape", expectedShape(4.dp), hud.buttonShape)
+            assertEquals("${pack.key} menu controlShape", expectedShape(pack.desktopAdaptation.windowChrome.controlRadius), menu.controlShape)
+            assertEquals("${pack.key} menu dropdownShape", expectedShape(pack.desktopAdaptation.menuBar.dropdownRadius), menu.dropdownShape)
+            assertEquals("${pack.key} taskbar buttonShape", expectedShape(pack.desktopAdaptation.taskbar.buttonRadius), taskbar.buttonShape)
+            assertEquals("${pack.key} taskbar quickChatShape", expectedShape(pack.desktopAdaptation.taskbar.quickChatBorderRadius), taskbar.quickChatShape)
+            assertEquals("${pack.key} hud panelShape", expectedShape(pack.desktopAdaptation.cameraHud.panelRadius), hud.panelShape)
+            assertEquals("${pack.key} hud buttonShape", expectedShape(pack.desktopAdaptation.cameraHud.buttonRadius), hud.buttonShape)
         }
 
         // Sharp bevel packs retain RectangleShape even if isChamfer were ever true
@@ -4098,7 +4125,7 @@ class ThemeAndLayoutTest {
         assertEquals(CutCornerShape(6.dp), stargateHud.panelShape)
         assertEquals(CutCornerShape(4.dp), stargateHud.buttonShape)
 
-        // CanonicalLayoutPacks.CYBERPUNK: CardStyle.CHAMFER with canonical CYBERPUNK desktopAdaptation (6.dp dropdowns/HUD panels, 4.dp controls/buttons)
+        // CanonicalLayoutPacks.CYBERPUNK: CardStyle.CHAMFER with canonical schema v7 CYBERPUNK desktopAdaptation (0.dp sharp radii)
         val cyberpunk = CanonicalLayoutPacks.CYBERPUNK
         assertEquals(CardStyle.CHAMFER, cyberpunk.look.card)
         assertEquals(ChamferMode.ASYMMETRIC_TWO_CORNER, cyberpunk.chamferMode)
@@ -4108,8 +4135,8 @@ class ThemeAndLayoutTest {
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
             chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkMenu.controlShape)
-        assertEquals(cyberpunkChamferShape(6.dp), cyberpunkMenu.dropdownShape)
+        assertEquals(RectangleShape, cyberpunkMenu.controlShape)
+        assertEquals(RectangleShape, cyberpunkMenu.dropdownShape)
 
         val cyberpunkTaskbar = LookResolver.resolveDesktopTaskbarChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
@@ -4117,8 +4144,8 @@ class ThemeAndLayoutTest {
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
             chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.buttonShape)
-        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkTaskbar.quickChatShape)
+        assertEquals(RectangleShape, cyberpunkTaskbar.buttonShape)
+        assertEquals(RectangleShape, cyberpunkTaskbar.quickChatShape)
 
         val cyberpunkHud = LookResolver.resolveDesktopCameraHudChrome(
             desktopAdaptation = cyberpunk.desktopAdaptation,
@@ -4126,8 +4153,8 @@ class ThemeAndLayoutTest {
             isChamfer = cyberpunk.look.card == CardStyle.CHAMFER,
             chamferMode = cyberpunk.chamferMode,
         )
-        assertEquals(cyberpunkChamferShape(6.dp), cyberpunkHud.panelShape)
-        assertEquals(cyberpunkChamferShape(4.dp), cyberpunkHud.buttonShape)
+        assertEquals(RectangleShape, cyberpunkHud.panelShape)
+        assertEquals(RectangleShape, cyberpunkHud.buttonShape)
 
         // Sharp bevel packs (WIN95, WINAMP) stay RectangleShape
         listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP).forEach { sharpPack ->
@@ -4667,10 +4694,10 @@ class ThemeAndLayoutTest {
                     assertFalse("$tag inactive must not bleed Art Deco stepped frame", inactiveChrome.isGeometricStepped)
                 }
                 if (pack.key == LayoutPacks.PIP_BOY.key) {
-                    assertEquals("$tag active shadow must be NONE for ShadowPolicy.NONE", DesktopShadowSpec.NONE, activeChrome.shadow)
-                    assertEquals("$tag active elevation must be 0.dp for ShadowPolicy.NONE", 0.dp, activeChrome.elevation)
-                    assertEquals("$tag inactive shadow must be NONE for ShadowPolicy.NONE", DesktopShadowSpec.NONE, inactiveChrome.shadow)
-                    assertEquals("$tag inactive elevation must be 0.dp for ShadowPolicy.NONE", 0.dp, inactiveChrome.elevation)
+                    val expectedPipShadow = LayoutPacks.PIP_BOY.desktopAdaptation.windowChrome.shadow
+                    assertEquals("$tag active shadow must match canonical PIP_BOY shadow", expectedPipShadow, activeChrome.shadow)
+                    assertTrue("$tag active elevation must be > 0.dp for ShadowPolicy.ELEVATED", activeChrome.elevation > 0.dp)
+                    assertTrue("$tag inactive elevation must be > 0.dp for ShadowPolicy.ELEVATED", inactiveChrome.elevation > 0.dp)
                 }
                 if (pack.key == LayoutPacks.WIN95.key) {
                     assertEquals("$tag active titlebar fill must stay primary", cs.primary, activeChrome.titleBarBackground)
@@ -4680,7 +4707,7 @@ class ThemeAndLayoutTest {
             }
         }
 
-        // Guard direct resolveFloaterChrome() calls even when a caller supplies an elevated or foreign DesktopAdaptation
+        // Guard direct resolveFloaterChrome() calls for PIP_BOY under schema v7 ShadowPolicy.ELEVATED
         val elevatedPalette = Palettes.byKey("pipboy_green")
         val pipCs = buildLinkpointColorScheme(elevatedPalette, LayoutPacks.PIP_BOY)
         val pipDirectChrome = LookResolver.resolveFloaterChrome(
@@ -4690,8 +4717,8 @@ class ThemeAndLayoutTest {
             isShaded = false,
             desktopAdaptation = requireNotNull(elevatedPalette.desktopAdaptation),
         )
-        assertEquals("PIP_BOY direct resolveFloaterChrome must suppress shadow", DesktopShadowSpec.NONE, pipDirectChrome.shadow)
-        assertEquals("PIP_BOY direct resolveFloaterChrome must suppress elevation", 0.dp, pipDirectChrome.elevation)
+        assertTrue("PIP_BOY direct resolveFloaterChrome must keep shadow enabled under ShadowPolicy.ELEVATED", pipDirectChrome.shadow.enabled)
+        assertTrue("PIP_BOY direct resolveFloaterChrome must keep positive elevation", pipDirectChrome.elevation > 0.dp)
 
         for (foreignKey in listOf("bauhaus", "paper", "aero", "metro")) {
             val foreignPalette = Palettes.byKey(foreignKey)

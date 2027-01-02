@@ -59,6 +59,10 @@ interface ViewerHostNotificationsDomain {
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
     fun playScheduledGroupNoticeForegroundChime()
+    fun playImSnoozeForegroundChime(
+        senderId: UUID? = null,
+        accountScope: String? = null,
+    )
     val privacyShieldState: StateFlow<PrivacyShieldState>
     val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
@@ -362,6 +366,23 @@ internal class ViewerHostNotificationsDomainImpl(
         }
     }
 
+    /** Plays the foreground chime for a firing IM snooze reminder via [LocalUiSounds]. */
+    override fun playImSnoozeForegroundChime(
+        senderId: UUID?,
+        accountScope: String?,
+    ) {
+        with(host) {
+            playUiSound(
+                effect = UiSoundEffect.IM_RECEIVED,
+                senderId = senderId,
+                respectDoNotDisturb = true,
+                channel = BackgroundNotificationChannel.PRIVATE_IM,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+                accountScope = accountScope,
+            )
+        }
+    }
+
     /** Centralized unified Privacy Shield state (manual toggle + automatic recording protection). */
     internal val privacyShieldController = PrivacyShieldController(
         initialManualEnabled = prefs.privacyShieldManualEnabled,
@@ -579,7 +600,7 @@ internal class ViewerHostNotificationsDomainImpl(
     override val incidentEvidenceLockerStore = IncidentEvidenceLockerStore(
         rootDir = java.io.File(app.filesDir, IncidentEvidenceLockerStore.DIR_NAME),
         ioDispatcher = runtime.persistenceIoDispatcher,
-    )
+    ).also { runtime.incidentEvidenceLockerStoreRef = it }
 
     private val _evidenceLockerOpen = MutableStateFlow(false)
     override val evidenceLockerOpen: StateFlow<Boolean> = _evidenceLockerOpen.asStateFlow()

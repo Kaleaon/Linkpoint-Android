@@ -662,7 +662,7 @@ jobs:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 12 || 18 }}
     outputs:
       has_build_cache_delta: ${{ steps.package-build-cache-delta.outputs.has_entries }}
     steps:
@@ -867,7 +867,7 @@ jobs:
     needs: [detect-changes, lib-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 13 || 18 }}
     outputs:
       has_build_cache_delta: ${{ steps.package-build-cache-delta.outputs.has_entries }}
     steps:

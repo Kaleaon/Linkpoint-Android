@@ -189,6 +189,7 @@ internal fun GraphicsMeshAvatarsTabSection(
             effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
             governorBadgeLabel = maxNonImpostorsBadgeLabel,
             badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
+            embeddedInAccordion = true,
         )
     }
 
@@ -235,6 +236,7 @@ internal fun GraphicsMeshAvatarsTabSection(
             pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
             pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
             avatarPbrControlState = avatarPbrControlState,
+            embeddedInAccordion = true,
         )
         val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
         val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
