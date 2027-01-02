@@ -368,7 +368,7 @@ abstract class AgentWearablesAndCofSyncTestBase {
         )
     }
 
-    protected data class BaseOutfitCoordinatorHarness internal constructor(
+    protected class BaseOutfitCoordinatorHarness internal constructor(
         internal val coordinator: CofSyncCoordinator,
         val invFlow: MutableStateFlow<InventoryState>,
         val createdRequests: CopyOnWriteArrayList<Pair<Int, String>>,

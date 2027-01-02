@@ -381,7 +381,7 @@ class AltMonitorSheetRobolectricTest {
 
     @Test
     fun rendersEmptyStateWhenNoCompanionsActive() {
-        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<app.linkpoint.viewer.TestLinkpointApp>()
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp>()
         var manageClicked = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
