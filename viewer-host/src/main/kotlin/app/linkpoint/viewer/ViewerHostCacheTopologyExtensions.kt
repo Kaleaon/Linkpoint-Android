@@ -140,6 +140,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     clearParcelLandResourcesReport()
     clearParcelBudgetFocusLocalId()
     voiceLiveCaptions.resetForDisconnect()
+    griefGuard.onSessionOrRegionReset()
+    griefPanicShieldController.reset()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
     eventReadyKitCoordinator.cancelAll()

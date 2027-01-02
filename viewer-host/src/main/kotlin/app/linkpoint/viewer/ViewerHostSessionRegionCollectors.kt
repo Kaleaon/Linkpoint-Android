@@ -1116,6 +1116,7 @@ private fun ViewerHost.wireConnectionStateTransitionCollectors() {
                     } else {
                         null
                     }
+                    resetGriefProtectionIfDisconnected()
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
                     progressiveDrawDistanceController.reset()
@@ -1681,5 +1682,12 @@ internal fun diffStackableLayerOrders(
         if (prevOrder != nextOrder) {
             put(slot, nextOrder)
         }
+    }
+}
+
+internal fun ViewerHost.resetGriefProtectionIfDisconnected() {
+    if (session.state.value == ConnectionState.DISCONNECTED) {
+        griefGuard.onSessionOrRegionReset()
+        griefPanicShieldController.reset()
     }
 }

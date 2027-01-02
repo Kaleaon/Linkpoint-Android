@@ -696,6 +696,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     pendingMapRegionQuery.value = null
     clearSessionNotifications()
     privacyShieldController.resetTransientNotices()
+    griefGuard.onSessionOrRegionReset()
+    griefPanicShieldController.reset()
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     voiceLiveCaptions.resetForDisconnect()
