@@ -81,6 +81,39 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_VAULT_STAGING,
+                purgePriority = -9,
+                bytesUsedProvider = {
+                    with(runtime.host) {
+                        ResidentVaultCodec.stagedBytesUsed(app.cacheDir) +
+                            LinkpointBackupAgent.stagedBytesUsed(app.filesDir)
+                    }
+                },
+                reclaimer = { bytesToFree ->
+                    with(runtime.host) {
+                        val vaultPurged = ResidentVaultCodec.reclaimStaleBytes(
+                            stagingParentDir = app.cacheDir,
+                            bytesToFree = bytesToFree,
+                        )
+                        val remainingBytes = (bytesToFree - vaultPurged.bytesFreed).coerceAtLeast(0L)
+                        val backupPurged = if (remainingBytes > 0L) {
+                            LinkpointBackupAgent.reclaimStaleFiles(
+                                filesDir = app.filesDir,
+                                bytesToFree = remainingBytes,
+                                bypassGraceWindow = false,
+                            )
+                        } else {
+                            PurgeResult()
+                        }
+                        PurgeResult(
+                            filesRemoved = vaultPurged.filesRemoved + backupPurged.filesRemoved,
+                            bytesFreed = vaultPurged.bytesFreed + backupPurged.bytesFreed,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS,
                 purgePriority = -8,
                 bytesUsedProvider = {

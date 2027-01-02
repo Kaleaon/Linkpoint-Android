@@ -179,6 +179,22 @@ class ViewerHostCacheWiringGovernanceTest {
             "SAF staging contributor must provide a Reclaimable policy",
             safContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
         )
+
+        // Vault and Auto Backup staging must be registered as CLEARED_ON_ALL_GRIDS_CLEAR + Reclaimable with negative purgePriority.
+        val vaultStagingContributor = byId[AssetCacheManager.CONTRIBUTOR_VAULT_STAGING]
+        assertNotNull("Expected vault staging contributor to be registered in ViewerHostCacheWiring", vaultStagingContributor)
+        assertEquals(
+            ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            vaultStagingContributor!!.clearLifecycle,
+        )
+        assertTrue(
+            "Vault staging contributor must have negative purgePriority so it reclaims before persistent stores",
+            vaultStagingContributor.purgePriority < 0,
+        )
+        assertTrue(
+            "Vault staging contributor must provide a Reclaimable policy",
+            vaultStagingContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
+        )
     }
 
     @Test
