@@ -1040,7 +1040,6 @@ private fun MoreSectionCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val navChrome = layout.navChrome
-    val densityTokens = look.densityTokens
     val sectionSurfaceColor = hubChrome.sectionSurfaceColor
     val cardBorder = hubChrome.sectionCardBorder
     val sectionElevation =
@@ -1050,6 +1049,11 @@ private fun MoreSectionCard(
             0.dp
         }
     val suppressSectionTopRule = look.look.head == HeadStyle.STACK
+    val drawsSectionTopRule = shouldMoreSectionDrawTopHairlineRule(
+        hasCardBorder = cardBorder != null,
+        topRuleWidth = hubChrome.topRuleWidth,
+        headStyle = look.look.head,
+    )
     val sectionDecor =
         when {
             isFrosted -> Modifier
@@ -1072,11 +1076,7 @@ private fun MoreSectionCard(
                 )
             }
 
-            shouldMoreSectionDrawTopHairlineRule(
-                hasCardBorder = cardBorder != null,
-                topRuleWidth = hubChrome.topRuleWidth,
-                headStyle = look.look.head,
-            ) -> {
+            drawsSectionTopRule -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
                     color = hubChrome.topRuleColor,
@@ -1115,7 +1115,12 @@ private fun MoreSectionCard(
                 navChrome = navChrome,
                 hubChrome = hubChrome,
             ),
-            contentPadding = densityTokens.cardContentPadding,
+            contentPadding = resolveMoreSectionContentPadding(
+                look = look,
+                hubChrome = hubChrome,
+                isFrosted = isFrosted,
+                drawsSectionTopRule = drawsSectionTopRule,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(sectionDecor)
