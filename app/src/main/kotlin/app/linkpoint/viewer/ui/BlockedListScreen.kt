@@ -898,6 +898,7 @@ private fun BlockedSoundCard(
                             },
                         ),
                     variant = if (isPreviewing) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    // ui-audio-quiet: sound preview button avoids masking the played sound
                     playInteractionSound = false,
                     selected = isPreviewing,
                 ) {

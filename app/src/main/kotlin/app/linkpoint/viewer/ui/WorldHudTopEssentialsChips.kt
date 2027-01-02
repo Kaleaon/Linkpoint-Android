@@ -277,6 +277,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             active = soundIndicator.state != HeaderSoundState.IDLE,
                             checked = activeTool == ActiveWorldTool.VOICE_MIXER,
                             accent = soundAccent,
+                            // ui-audio-quiet: voice mixer sheet emits modal transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -295,6 +296,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             icon = LinkpointIcons.System.Sliders,
                             checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                             accent = cs.primary,
+                            // ui-audio-quiet: quick prefs tool drawer emits transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -315,6 +317,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             icon = WORLD_TOOLS_MENU_ICON,
                             checked = secondaryToolActive,
                             accent = cs.tertiary,
+                            // ui-audio-quiet: tools menu drawer emits transition audio
                             playInteractionSound = false,
                             scale = topEssentialsScale,
                             onClick = {
@@ -348,6 +351,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.World.LandmarkPin,
                     checked = venueActive,
                     accent = cs.primary,
+                    // ui-audio-quiet: venue profile sheet emits transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -387,6 +391,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Action.Search,
                     checked = true,
                     accent = cs.primary,
+                    // ui-audio-quiet: closing command palette emits tool transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -407,6 +412,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.World.TargetCrosshair,
                     checked = true,
                     accent = cs.primary,
+                    // ui-audio-quiet: closing target picker emits tool transition audio
                     playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
@@ -474,7 +480,6 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     icon = LinkpointIcons.Media.ParcelStream,
                     checked = externalPresentationState.isPresentingExternally,
                     accent = cs.primary,
-                    playInteractionSound = false,
                     scale = topEssentialsScale,
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -662,7 +667,6 @@ private fun WorldScreenState.WorldHudSltClockChip(
         label = clockLabel,
         checked = clockDisplayMode != ClockDisplayMode.LOCAL,
         accent = cs.primary,
-        playInteractionSound = false,
         scale = topEssentialsScale,
         onClick = {
             performHaptic(HapticEffect.CHIP_TAP)
@@ -945,7 +949,6 @@ internal fun WorldComplexityXRayHudChip(
         icon = LinkpointIcons.System.PerformanceFps,
         checked = checked,
         accent = cs.tertiary,
-        playInteractionSound = false,
         scale = scale,
         onClick = onToggle,
         modifier = Modifier
@@ -988,6 +991,7 @@ internal fun WorldObjectBudgetXRayHudChip(
             icon = LinkpointIcons.System.PerformanceFps,
             checked = true,
             accent = cs.tertiary,
+            // ui-audio-quiet: object budget X-Ray chip audio is tracked separately
             playInteractionSound = false,
             scale = scale,
             onClick = onCycleMetric,

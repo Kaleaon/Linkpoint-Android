@@ -483,7 +483,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 },
                                 active = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening quick prefs tool drawer emits transition audio
                                 modifier = Modifier
                                     .size(railButtonSize)
                                     .focusRequester(quickPrefsTriggerFocusRequester)
@@ -504,7 +504,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 },
                                 active = oneHandedToolsActive,
                                 accent = cs.tertiary,
-                                playInteractionSound = false,
+                                playInteractionSound = false, // ui-audio-quiet: opening tools menu drawer emits transition audio
                                 modifier = Modifier
                                     .size(railButtonSize)
                                     .focusRequester(toolsMenuTriggerFocusRequester)
