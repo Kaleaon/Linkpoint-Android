@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
+
+internal fun cyberpunkSectionTitleIndicatorShape(): CutCornerShape = cyberpunkChamferShape(2.dp)
 
 /**
  * Shared decorative leading indicator renderer for [ThemedSectionTitle] and [ThemedAccordionSection].
@@ -125,7 +129,7 @@ fun SectionTitleLeadingIndicatorChrome(
         SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
             Modifier
                 .size(width = 12.dp, height = 8.dp)
-                .clip(ChamferedCornerShape(2.dp))
+                .clip(cyberpunkSectionTitleIndicatorShape())
                 .background(color)
                 .then(decorativeModifier),
         )

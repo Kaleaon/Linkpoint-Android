@@ -1586,7 +1586,7 @@ class AgentWearablesAndCofTest {
                 failures = failures,
             )
 
-            val ok = coordinator.syncAddItems(listOf(shirt))
+            val ok = coordinator.syncAddItems(listOf(shirt)).succeeded
             assertFalse("syncAddItems must return false on UDP rejection", ok)
             assertEquals(1, failures.size)
             assertTrue("Expected IOException cause on UDP rejection", failures.single().second is IOException)
@@ -1612,7 +1612,7 @@ class AgentWearablesAndCofTest {
                 failures = failures,
             )
 
-            val ok = coordinator.syncAddItems(listOf(shirt))
+            val ok = coordinator.syncAddItems(listOf(shirt)).succeeded
             assertFalse("syncAddItems must return false when unconfirmed UDP link is absent after COF refresh", ok)
             assertEquals(1, refreshCalls.get())
             assertEquals(1, failures.size)
@@ -1654,7 +1654,7 @@ class AgentWearablesAndCofTest {
                 failures = failures,
             )
 
-            val ok = coordinator.syncAddItems(listOf(shirt))
+            val ok = coordinator.syncAddItems(listOf(shirt)).succeeded
             assertTrue("syncAddItems must return true when forced COF refresh confirms the UDP link", ok)
             assertEquals(1, refreshCalls.get())
             assertTrue("No sync failure should be reported when refreshed COF contains the link", failures.isEmpty())
@@ -1890,7 +1890,7 @@ class AgentWearablesAndCofTest {
                 onSyncFailure = { msg, err -> throw AssertionError("Unexpected sync failure: $msg", err) },
                 canFetchCof = { true },
             )
-            assertTrue(coordinator.syncAddItems(listOf(shirt)))
+            assertTrue(coordinator.syncAddItems(listOf(shirt)).succeeded)
             assertEquals(2, seenUrls.size)
             assertEquals("Retries must reuse identical ?tid= URL", seenUrls[0], seenUrls[1])
             assertEquals("Must not fall back to UDP when AISv3 retry succeeds", 0, udpLinkCalls.get())
@@ -1987,7 +1987,7 @@ class AgentWearablesAndCofTest {
                 onSyncFailure = { msg, err -> throw AssertionError("Unexpected sync failure: $msg", err) },
                 canFetchCof = { true },
             )
-            assertTrue(coordinator.syncAddItems(listOf(pants)))
+            assertTrue(coordinator.syncAddItems(listOf(pants)).succeeded)
             assertEquals("Initial attempt + 2 retries = 3 attempts", 3, seenUrls.size)
             assertEquals("All retries must share exact same ?tid= URL", 1, seenUrls.toSet().size)
             assertEquals("Reconciliation must prevent UDP replay of already-committed link", 0, udpLinkCalls.get())
