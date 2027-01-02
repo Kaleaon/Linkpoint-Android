@@ -452,26 +452,26 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
     offscreenPlan: OffscreenPassFramePlan,
 ) {
     var waterDepthCapturedInPass = initialWaterDepthCapturedInPass
-    // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
-    val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
-    val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
-    val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
-    parcelOverlayRenderer.syncAndDraw(
-        program = lib[GlesShaderProgramId.PARTICLE],
-        viewProj = viewProjMat,
-        whiteTextureId = tex.whiteTextureId,
-        overlay = session.parcelOverlayState,
-        heightmap = session.heightmap,
-        showPropertyLines = effectivePropertyLines,
-        showLandOwners = effectiveLandOwners,
-        banLineMode = effectiveBanMode,
-        avatarPos = session.agentPosition.value,
-        linearOutput = linearSceneOutput,
-        counters = frameCounters,
-    )
+    if (shouldRenderGlesWorldOverlays(cubemapPoseOverride)) {
+        // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
+        val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
+        parcelOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            overlay = session.parcelOverlayState,
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = session.agentPosition.value,
+            linearOutput = linearSceneOutput,
+            counters = frameCounters,
+        )
 
-    // 5c. On-demand Physics Shapes collision debug overlay (GL_TRIANGLES fill + GL_LINES outline)
-    if (cubemapPoseOverride == null) {
+        // 5c. On-demand Physics Shapes collision debug overlay (GL_TRIANGLES fill + GL_LINES outline)
         physicsOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
@@ -739,3 +739,12 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
         }
     }
 }
+
+/**
+ * Returns `true` when world-space overlays (parcel property lines/tints/ban lines, physics shapes,
+ * array ghost preview, parcel highlight, and render metadata) should run in the current pass.
+ *
+ * 360-degree cubemap face captures provide a non-null [cubemapPoseOverride] and skip these passes
+ * without clearing cached GPU overlay buffers.
+ */
+internal fun shouldRenderGlesWorldOverlays(cubemapPoseOverride: CameraPose?): Boolean = cubemapPoseOverride == null
