@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveSoundTargetSubView(targetKey: String): String? = when (targetKey) {
     SOUND_VOICE_PANEL_KEY, SOUND_LOCAL_3D_PANEL_KEY -> "mixer"
@@ -411,7 +412,7 @@ fun SoundScreen(host: ViewerHost) {
                                 host.soundController.resetSourceOverrides()
                                 if (snackbarHost != null && previousOverrides.hasOverrides) {
                                     val msg = ctx.getString(R.string.world_sound_live_mixer_reset_all_undo)
-                                    val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                    val undoLabel = ctx.getString(UiComponentsR.string.shell_undo_action)
                                     scope.launch {
                                         val _ = showUndoSnackbar(
                                             hostState = snackbarHost,

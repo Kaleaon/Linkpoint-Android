@@ -48,6 +48,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Behavioral Robolectric Compose tests verifying that RLVa `@showinv=n` locks all five modal
@@ -159,8 +161,8 @@ class RlvaInventoryPickersRobolectricTest {
 
         val exemptRecipient = UUID.fromString("22222222-2222-4222-8222-222222222222")
         val blockedRecipient = UUID.fromString("33333333-3333-4333-8333-333333333333")
-        val lockedMessage = app.getString(R.string.world_rlva_inventory_locked_message)
-        val shareRestrictedMessage = app.getString(R.string.core_notice_rlva_share_restricted)
+        val lockedMessage = app.getString(FeatureInventoryR.string.world_rlva_inventory_locked_message)
+        val shareRestrictedMessage = app.getString(FeatureInventoryR.string.core_notice_rlva_share_restricted)
 
         // @showinv=n alone blocks direct share picker entry with locked message.
         applyRlvaCommand(host, "@showinv=n")
@@ -211,7 +213,7 @@ class RlvaInventoryPickersRobolectricTest {
 
         // Initially locked: locked placeholder visible, search/breadcrumbs/items hidden.
         val _ = composeRule.onNodeWithTag("inventory_share_picker_rlva_locked").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.world_rlva_inventory_locked_message)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.world_rlva_inventory_locked_message)).assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("inventory_share_picker_search").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("inventory_share_picker_breadcrumbs").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("inventory_share_picker_item_${item.id}").fetchSemanticsNodes().isEmpty())
@@ -470,7 +472,7 @@ class RlvaInventoryPickersRobolectricTest {
         // 2. InventorySharePickerSheet renders a single editorial title and ThemedToolPanel close button.
         composeRule.runOnIdle { activeSheet = 1 }
         composeRule.waitForIdle()
-        val shareTitle = app.getString(R.string.inventory_share_picker_title, "Alex")
+        val shareTitle = app.getString(FeatureSocialR.string.inventory_share_picker_title, "Alex")
         assertEquals(1, composeRule.onAllNodesWithText(shareTitle).fetchSemanticsNodes().size)
         val _ = composeRule.onNodeWithTag("inventory_share_picker_close")
             .assertIsDisplayed()
@@ -534,7 +536,7 @@ class RlvaInventoryPickersRobolectricTest {
 
         // Initially locked: locked modal visible, folder fetch skipped, personal textures hidden.
         val _ = composeRule.onNodeWithTag("profile_texture_picker_rlva_locked").assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.world_rlva_inventory_locked_message)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.world_rlva_inventory_locked_message)).assertIsDisplayed()
         assertEquals("Folder fetch must not run while @showinv=n is active", 0, fetchCount)
         assertTrue(composeRule.onAllNodesWithTag("profile_texture_picker_dialog").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText("Marble Surface").fetchSemanticsNodes().isEmpty())
