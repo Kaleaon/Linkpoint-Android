@@ -1,19 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Application
 import android.content.ClipboardManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -25,6 +32,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
@@ -34,18 +42,21 @@ import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.feature.inventory.TestFeatureInventoryApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryLandmarkInspectorRobolectricTest {
@@ -54,6 +65,30 @@ class InventoryLandmarkInspectorRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun installResourceBridge() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val fallbackStringId = FeatureInventoryR.string.world_places_slurl_copied
+        ViewerResourceBridge.install(
+            stringProvider = { key ->
+                val id = app.resources.getIdentifier(key.name.lowercase(), "string", app.packageName)
+                if (id != 0) id else fallbackStringId
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { name ->
+                val id = app.resources.getIdentifier(name, "string", app.packageName)
+                if (id != 0) id else fallbackStringId
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000901")
     private val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000902")
@@ -730,5 +765,276 @@ class InventoryLandmarkInspectorRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorExitsEditModeAndHidesEditToggleUnderRlvaShowInvRestriction() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        host.setRlvaEnabled(true)
+        host.session.clearRlvaRestrictions()
+
+        val inv = buildInventory()
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryLandmarkInspectorSheet(
+                        landmark = landmarkItem,
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        fetchLandmarkAssetOverride = { null },
+                        resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Enter inline edit mode while inventory is unlocked.
+            composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_landmark_inspector_edit_form").assertIsDisplayed()
+
+            // Activating RLVa @showinv=n exits edit mode and hides the edit toggle.
+            applyRlvaCommand(host, "@showinv=n")
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_landmark_inspector_edit_form").assertDoesNotExist()
+            composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+        } finally {
+            host.session.clearRlvaRestrictions()
+            host.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun inspectorHidesEditToggleForProtectedFolderLandmark() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val protectedFolderId = UUID.fromString("92000000-0000-4000-8000-000000000992")
+        val protectedItem = landmarkItem.copy(
+            id = UUID.fromString("93000000-0000-4000-8000-000000000993"),
+            parentId = protectedFolderId,
+        )
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val protectedFolder = InventoryFolder(protectedFolderId, rootId, "Protected Spots", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                protectedFolderId to protectedFolder,
+            ),
+            items = mapOf(protectedFolderId to listOf(protectedItem)),
+            loaded = setOf(rootId, protectedFolderId),
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", emptyMap<UUID, ResolvedLandmark>())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = protectedItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorHidesEditToggleForCurrentOutfitFolderLandmark() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val cofFolderId = UUID.fromString("94000000-0000-4000-8000-000000000994")
+        val cofItem = landmarkItem.copy(
+            id = UUID.fromString("95000000-0000-4000-8000-000000000995"),
+            parentId = cofFolderId,
+        )
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val cofFolder = InventoryFolder(cofFolderId, rootId, "Current Outfit", 46, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                cofFolderId to cofFolder,
+            ),
+            items = mapOf(cofFolderId to listOf(cofItem)),
+            loaded = setOf(rootId, cofFolderId),
+        )
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", emptyMap<UUID, ResolvedLandmark>())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = cofItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorHidesEditToggleForNoModifyLandmark() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val noModifyLandmark = landmarkItem.copy(
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val inv = buildInventory(listOf(noModifyLandmark))
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = noModifyLandmark,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun inspectorBlocksSheetDismissalWhileInlineSaveIsInFlight() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureInventoryApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val favoriteLinkId = UUID.fromString("96000000-0000-4000-8000-000000000996")
+        val favoriteLink = InventoryItem(
+            id = favoriteLinkId,
+            parentId = favoritesFolderId,
+            name = landmarkItem.name,
+            assetType = 24, // AT_LINK
+            invType = 3,
+            description = landmarkItem.description,
+            assetId = landmarkItemId,
+        )
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val landmarks = InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1)
+        val favorites = InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                landmarksFolderId to landmarks,
+                favoritesFolderId to favorites,
+            ),
+            items = mapOf(
+                landmarksFolderId to listOf(landmarkItem),
+                favoritesFolderId to listOf(favoriteLink),
+            ),
+            loaded = setOf(rootId, landmarksFolderId, favoritesFolderId),
+        )
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", listOf(favoriteLink))
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        val saveGate = CompletableDeferred<Unit>()
+        val renamedLinks = mutableListOf<Pair<UUID, String>>()
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = landmarkItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = { dismissCount++ },
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                    renameInventoryItemOverride = { id, newName -> renamedLinks += id to newName },
+                    updateInventoryItemPropertiesOverride = { _, _ -> saveGate.await() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_name_input").performTextClearance()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_name_input").performTextInput("Saved Hall")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_notes_input").performTextClearance()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_notes_input").performTextInput("Updated notes")
+        composeRule.waitForIdle()
+
+        // Start save while updateInventoryItemPropertiesOverride is suspended.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_save")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Header Close button is disabled, and scrim tap + Escape key are blocked while save is in flight.
+        composeRule.onNodeWithTag("tool_panel_close").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Close sheet")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNode(isFocused()).performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, dismissCount)
+        composeRule.onNodeWithTag("inventory_landmark_confirm_dialog").assertIsDisplayed()
+
+        // Release save gate and verify target save + favorite link rename finish cleanly.
+        val _ = saveGate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(favoriteLinkId to "Saved Hall"), renamedLinks)
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_form").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_title").assertTextContains("Saved Hall")
+
+        // Once save finishes, dismissal is re-enabled.
+        composeRule.onNodeWithTag("tool_panel_close")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
     }
 }

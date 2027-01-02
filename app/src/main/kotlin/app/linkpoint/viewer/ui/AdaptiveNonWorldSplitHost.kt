@@ -133,6 +133,8 @@ internal fun NonWorldSplitHost(
     hasExplicitPaneMode: Boolean? = null,
     activeMoreSubscreen: String? = null,
     activePeopleHubTab: String? = null,
+    primaryTopChrome: (@Composable () -> Unit)? = null,
+    primaryBottomChrome: (@Composable () -> Unit)? = null,
     primaryContent: @Composable () -> Unit,
 ) {
     val observedActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
@@ -320,11 +322,42 @@ internal fun NonWorldSplitHost(
         onPrimaryFocusChanged = { primaryPaneHasFocus = it },
         onSecondaryFocusChanged = { secondaryPaneHasFocus = it },
         primaryContent = { paneModifier ->
-            Box(
+            BoxWithConstraints(
                 modifier = paneModifier
                     .testTag("non_world_split_primary_pane"),
             ) {
-                wrappedPrimaryContent()
+                val primaryPaneAvailableWidthDp = maxWidth.takeIf { constraints.hasBoundedWidth }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (primaryTopChrome != null) {
+                        if (primaryPaneAvailableWidthDp != null) {
+                            CompositionLocalProvider(
+                                LocalCompactNavBarAvailableWidth provides primaryPaneAvailableWidthDp,
+                            ) {
+                                primaryTopChrome()
+                            }
+                        } else {
+                            primaryTopChrome()
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        wrappedPrimaryContent()
+                    }
+                    if (primaryBottomChrome != null) {
+                        if (primaryPaneAvailableWidthDp != null) {
+                            CompositionLocalProvider(
+                                LocalCompactNavBarAvailableWidth provides primaryPaneAvailableWidthDp,
+                            ) {
+                                primaryBottomChrome()
+                            }
+                        } else {
+                            primaryBottomChrome()
+                        }
+                    }
+                }
             }
         },
         secondaryContent = { paneModifier ->
@@ -1274,15 +1307,17 @@ internal fun PersistentRadarMapPane(
     }
     val effectiveMode = if (paneMode in allowedModes) paneMode else allowedModes.first()
 
+    val pack = LocalLinkpointLayout.current
     val radarLabel = stringResource(R.string.tab_radar)
     val mapLabel = stringResource(R.string.tab_map)
     val locale = Locale.getDefault()
+    val formattedRadarLabel = if (pack.uppercaseHeaders) radarLabel.uppercase(locale) else radarLabel
+    val formattedMapLabel = if (pack.uppercaseHeaders) mapLabel.uppercase(locale) else mapLabel
     val headerTitle = when (effectiveMode) {
-        PersistentSidePaneMode.BOTH -> "${radarLabel.uppercase(locale)} · ${mapLabel.uppercase(locale)}"
-        PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
-        PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
+        PersistentSidePaneMode.BOTH -> "$formattedRadarLabel · $formattedMapLabel"
+        PersistentSidePaneMode.RADAR -> formattedRadarLabel
+        PersistentSidePaneMode.MAP -> formattedMapLabel
     }
-    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val lp = LocalLinkpoint.current

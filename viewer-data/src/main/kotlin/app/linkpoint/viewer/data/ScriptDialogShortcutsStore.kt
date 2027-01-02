@@ -65,32 +65,6 @@ object ScriptDialogShortcutsCodec {
         val macros: List<ScriptDialogMacro> = emptyList(),
     )
 
-    private fun esc(s: String): String = s.replace("\\", "\\\\")
-        .replace("|", "\\p")
-        .replace("\r", "")
-        .replace("\n", "\\n")
-
-    private fun unesc(s: String): String {
-        val sb = StringBuilder(s.length)
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> sb.append('\\')
-                    'p' -> sb.append('|')
-                    'n' -> sb.append('\n')
-                    else -> sb.append(s[i + 1])
-                }
-                i += 2
-            } else {
-                sb.append(ch)
-                i++
-            }
-        }
-        return sb.toString()
-    }
-
     private fun escStep(s: String): String = s.replace("\\", "\\\\")
         .replace("|", "\\p")
         .replace(";", "\\s")
@@ -147,9 +121,9 @@ object ScriptDialogShortcutsCodec {
             if (pin.label.isEmpty()) continue
             sb.append(KIND_PIN).append('|')
                 .append(pin.objectId).append('|')
-                .append(esc(pin.objectName.trim())).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(pin.objectName.trim())).append('|')
                 .append(pin.ownerId?.toString().orEmpty()).append('|')
-                .append(esc(pin.label)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(pin.label)).append('|')
                 .append(pin.pinnedAtEpochMs)
                 .append('\n')
         }
@@ -158,9 +132,9 @@ object ScriptDialogShortcutsCodec {
             if (clean.steps.isEmpty()) continue
             sb.append(KIND_MACRO).append('|')
                 .append(clean.id).append('|')
-                .append(esc(clean.name)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.name)).append('|')
                 .append(clean.objectId).append('|')
-                .append(esc(clean.objectName)).append('|')
+                .append(DelimitedTextCodec.escapePipeMultiline(clean.objectName)).append('|')
                 .append(clean.ownerId?.toString().orEmpty()).append('|')
                 .append(clean.updatedAtEpochMs).append('|')
                 .append(encodeSteps(clean.steps))
@@ -181,11 +155,11 @@ object ScriptDialogShortcutsCodec {
                 KIND_PIN -> {
                     if (parts.size < 6) continue
                     val objectId = runCatching { UUID.fromString(parts[1].trim()) }.getOrNull() ?: continue
-                    val objectName = unesc(parts[2]).trim()
+                    val objectName = DelimitedTextCodec.unescapePipeMultiline(parts[2]).trim()
                     val ownerId = parts[3].trim().takeIf { it.isNotEmpty() }?.let { token ->
                         runCatching { UUID.fromString(token) }.getOrNull()
                     }
-                    val label = unesc(parts[4])
+                    val label = DelimitedTextCodec.unescapePipeMultiline(parts[4])
                     if (label.isEmpty()) continue
                     val pinnedAt = parts[5].trim().toLongOrNull() ?: 0L
                     pins += ScriptDialogPinnedButton(
@@ -201,9 +175,9 @@ object ScriptDialogShortcutsCodec {
                     if (parts.size < 8) continue
                     val id = runCatching { UUID.fromString(parts[1].trim()) }.getOrNull() ?: continue
                     if (!seenMacroIds.add(id)) continue
-                    val name = unesc(parts[2]).trim()
+                    val name = DelimitedTextCodec.unescapePipeMultiline(parts[2]).trim()
                     val objectId = runCatching { UUID.fromString(parts[3].trim()) }.getOrNull() ?: continue
-                    val objectName = unesc(parts[4]).trim()
+                    val objectName = DelimitedTextCodec.unescapePipeMultiline(parts[4]).trim()
                     val ownerId = parts[5].trim().takeIf { it.isNotEmpty() }?.let { token ->
                         runCatching { UUID.fromString(token) }.getOrNull()
                     }
