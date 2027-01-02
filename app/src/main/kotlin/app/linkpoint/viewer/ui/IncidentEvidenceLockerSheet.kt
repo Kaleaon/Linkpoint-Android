@@ -709,7 +709,7 @@ private fun IncidentEvidenceLockerTopBar(
             containerColor = resolvedStyle.containerColor,
             contentColor = resolvedStyle.contentColor,
             useDefaultBorder = false,
-            allowBorderlessInBrutalist = false,
+            allowBorderlessInBrutalist = true,
             modifier = Modifier.fillMaxWidth(),
         ) {
             val surfaceCs = MaterialTheme.colorScheme

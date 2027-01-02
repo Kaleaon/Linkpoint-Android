@@ -32,6 +32,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
@@ -104,6 +105,7 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     const val SNAPSHOT_DESKTOP_STARGATE = "overlay_desktop_workspace_stargate.png"
     const val SNAPSHOT_THEMED_DIALOG_STARGATE = "overlay_themed_dialog_stargate.png"
+    const val SNAPSHOT_THEMED_DIALOG_STARGATE_RTL = "overlay_themed_dialog_stargate_rtl.png"
     const val SNAPSHOT_SHEET_BOTTOM_STARGATE = "overlay_themed_sheet_bottom_sheet_stargate.png"
 
     const val SNAPSHOT_THEMED_DIALOG_LCARS = "overlay_themed_dialog_lcars.png"
@@ -138,6 +140,7 @@ object OverlayAndDesktopVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_SHEET_BOTTOM_MAC_AQUA_DARK,
         SNAPSHOT_DESKTOP_STARGATE,
         SNAPSHOT_THEMED_DIALOG_STARGATE,
+        SNAPSHOT_THEMED_DIALOG_STARGATE_RTL,
         SNAPSHOT_SHEET_BOTTOM_STARGATE,
         SNAPSHOT_THEMED_DIALOG_LCARS,
         SNAPSHOT_THEMED_DIALOG_LCARS_RTL,
@@ -295,6 +298,7 @@ class OverlayAndDesktopVisualSnapshotTest {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         settleTimeMs: Long = 300L,
+        layoutDirection: LayoutDirection? = null,
     ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
@@ -306,6 +310,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             viewportHeightDp = viewportHeightDp,
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = true,
+            layoutDirection = layoutDirection,
         )
     }
 
@@ -1216,6 +1221,49 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_STARGATE,
             viewportWidthDp = 360f,
             viewportHeightDp = 800f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun themedDialogStargateRtlSnapshot() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalDecorativeMotionAllowed provides false,
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+            ) {
+                LinkpointTheme(palette = stargateAtlantisPalette, layout = LayoutPacks.STARGATE) {
+                    ThemedDialog(
+                        title = "Gate Dialing Protocol",
+                        subtitle = "Pegasus Gate · 128,128",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        dismissButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.OUTLINED) {
+                                Text("Cancel")
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(onClick = {}, variant = ThemedButtonVariant.PRIMARY) {
+                                Text("Engage")
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Confirm iris telemetry clearance before establishing an outbound wormhole link.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_STARGATE_RTL,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            layoutDirection = LayoutDirection.Rtl,
         )
     }
 

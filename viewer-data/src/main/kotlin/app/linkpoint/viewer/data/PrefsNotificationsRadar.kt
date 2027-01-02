@@ -228,6 +228,11 @@ var Prefs.friendPresenceSound: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, v) }
 
+/** Record strictly local per-grid friend online hours for the meetup availability heatmap. */
+var Prefs.friendPresenceHistoryEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_HISTORY_ENABLED, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_HISTORY_ENABLED, v) }
+
 /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
 var Prefs.notifyIncomingVoiceCalls: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
