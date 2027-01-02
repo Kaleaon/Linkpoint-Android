@@ -123,6 +123,7 @@ fun ThemedModalDialog(
     paneContentAlignment: Alignment = Alignment.Center,
     paneTestTag: String? = null,
     dimBehind: Boolean = true,
+    blurBackdrop: Boolean = dimBehind,
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRight: SoftKeyAction? = null,
@@ -164,9 +165,7 @@ fun ThemedModalDialog(
 
     val hostImeVisible = rememberEffectiveImeVisible()
     val hostInputMode = LocalInputModeManager.current.inputMode
-    if (dimBehind) {
-        RegisterBackdropBlurOverlay()
-    }
+    RegisterBackdropBlurOverlay(enabled = blurBackdrop)
     // ui-audio-primitive: ThemedDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {

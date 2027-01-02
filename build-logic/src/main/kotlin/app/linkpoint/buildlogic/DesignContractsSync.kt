@@ -600,6 +600,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val layoutPacksFile: RegularFileProperty
 
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val layoutPackShardsDir: DirectoryProperty
+
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val motionTokensFile: RegularFileProperty
@@ -619,6 +623,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val wearTokensFile: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val wearPaletteShardsDir: DirectoryProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -643,11 +651,24 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                 logger.warn(warning)
             }
         val expectedIcons = IconRegistryCodegen.render(iconRegistryFile.get().asFile)
-        val shardsDir = paletteShardsDir.get().asFile
-        val expectedShardEntries =
-            expected.entries
-                .filter { it.key.startsWith(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX) }
-                .sortedBy { it.key }
+        val shardSpecs =
+            listOf(
+                Triple(
+                    DesignTokenCodegen.LAYOUT_PACK_SHARD_DIR_PREFIX,
+                    layoutPackShardsDir.get().asFile,
+                    "layout pack",
+                ),
+                Triple(
+                    DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX,
+                    paletteShardsDir.get().asFile,
+                    "palette",
+                ),
+                Triple(
+                    DesignTokenCodegen.WEAR_PALETTE_SHARD_DIR_PREFIX,
+                    wearPaletteShardsDir.get().asFile,
+                    "Wear palette",
+                ),
+            )
         val pairs =
             buildList {
                 add(
@@ -671,10 +692,6 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                         expected.getValue("GeneratedCanonicalPalettes.kt"),
                     ),
                 )
-                for ((relPath, expectedContent) in expectedShardEntries) {
-                    val shardName = relPath.removePrefix(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX)
-                    add(Triple(relPath, File(shardsDir, shardName), expectedContent))
-                }
                 add(
                     Triple(
                         "LinkpointIcons.kt",
@@ -696,6 +713,16 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                         expected.getValue("GeneratedCanonicalDensityAndBevelTokens.kt"),
                     ),
                 )
+                for ((prefix, shardsDir, _) in shardSpecs) {
+                    val expectedShardEntries =
+                        expected.entries
+                            .filter { it.key.startsWith(prefix) }
+                            .sortedBy { it.key }
+                    for ((relPath, expectedContent) in expectedShardEntries) {
+                        val shardName = relPath.removePrefix(prefix)
+                        add(Triple(relPath, File(shardsDir, shardName), expectedContent))
+                    }
+                }
             }
         val drifted = mutableListOf<String>()
         for ((fileName, actualFile, expectedContent) in pairs) {
@@ -705,13 +732,16 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                 drifted += "$fileName (content differs from design-tokens snapshot)"
             }
         }
-        val expectedShardNames =
-            expectedShardEntries
-                .map { it.key.removePrefix(DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX) }
-                .toSet()
-        for (existing in shardsDir.listFiles().orEmpty().sortedBy { it.name }) {
-            if (existing.isFile && existing.name.endsWith(".kt") && existing.name !in expectedShardNames) {
-                drifted += "${DesignTokenCodegen.PALETTE_SHARD_DIR_PREFIX}${existing.name} (stale unexpected palette shard)"
+        for ((prefix, shardsDir, label) in shardSpecs) {
+            val expectedShardNames =
+                expected.keys
+                    .filter { it.startsWith(prefix) }
+                    .map { it.removePrefix(prefix) }
+                    .toSet()
+            for (existing in shardsDir.listFiles().orEmpty().sortedBy { it.name }) {
+                if (existing.isFile && existing.name.endsWith(".kt") && existing.name !in expectedShardNames) {
+                    drifted += "$prefix${existing.name} (stale unexpected $label shard)"
+                }
             }
         }
         if (drifted.isNotEmpty()) {
