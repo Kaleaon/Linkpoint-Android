@@ -287,6 +287,17 @@ fun resolveQueuedChatRowSurfaceStyle(
             startAccentBarColor = accentBarColor,
         )
     }
+    if (look.look.card == CardStyle.RULE) {
+        return ChatTranscriptRowSurfaceStyle(
+            containerColor = look.cardSurface,
+            border = null,
+            bottomRuleWidth = 0.dp,
+            bottomRuleColor = Color.Transparent,
+            startAccentBarWidth = 0.dp,
+            startAccentBarColor = Color.Transparent,
+            borderColor = rawAccentColor,
+        )
+    }
     if (look.isCommandPromptChrome) {
         val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
             colorScheme = colorScheme,

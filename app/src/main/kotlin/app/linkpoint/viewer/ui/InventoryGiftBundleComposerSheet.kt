@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import app.linkpoint.core.model.GiftBundleDeliveryProgress
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
 import app.linkpoint.core.model.GiftBundleDeliveryResult
 import app.linkpoint.core.model.GiftBundleRecipient
+import app.linkpoint.core.model.GiftBundleStagingFolderDisposition
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RlvaPrivacyRedactor
@@ -93,6 +95,37 @@ internal data class GiftBundleRecipientOption(
     val subtitle: String,
     val isOnline: Boolean = false,
 )
+
+internal fun formatGiftBundleSuccessSummary(
+    ctx: Context,
+    folderName: String,
+    result: GiftBundleDeliveryResult,
+): String {
+    val base = ctx.resources.getQuantityString(
+        R.plurals.inventory_gift_bundle_success_summary,
+        result.succeededCount,
+        LocaleFormatters.isolateBidi(folderName),
+        result.succeededCount,
+    )
+    val dispositionNote = when (result.stagingFolderDisposition) {
+        GiftBundleStagingFolderDisposition.MOVED_TO_TRASH ->
+            ctx.getString(R.string.inventory_gift_bundle_result_moved_to_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_nocopy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_LOCAL_COPY ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_local_copy)
+
+        GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH ->
+            ctx.getString(R.string.inventory_gift_bundle_result_retained_no_trash)
+
+        GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE ->
+            result.cleanupError?.takeIf { it.isNotBlank() }
+                ?: ctx.getString(R.string.inventory_gift_bundle_result_retained_cleanup_failed)
+    }
+    return "$base $dispositionNote"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -339,11 +372,14 @@ internal fun InventoryGiftBundleComposerSheet(
                 onDismiss()
             }
         },
+        title = stringResource(R.string.inventory_gift_bundle_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(R.string.inventory_gift_bundle_title),
+        closeTestTag = "gift_bundle_close",
+        closeContentDescription = stringResource(R.string.action_close),
         canDismiss = !isDelivering,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp,
+        compactBodyHeaderReserve = 140.dp,
         modifier = Modifier.testTag("inventory_gift_bundle_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -605,46 +641,22 @@ internal fun InventoryGiftBundleComposerContent(
     val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 1. Header Bar
-        Row(
+        // 1. Live items-ready summary
+        Text(
+            text = pluralStringResource(
+                R.plurals.inventory_gift_bundle_items_ready,
+                visibleEntries.size,
+                includedEntries.size,
+                visibleEntries.size,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = density.controlHorizontalPadding)
-                .padding(top = density.microSpacing, bottom = density.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.inventory_gift_bundle_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_gift_bundle_items_ready,
-                        visibleEntries.size,
-                        includedEntries.size,
-                        visibleEntries.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("gift_bundle_items_ready_subtitle"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onCancel,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("gift_bundle_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+                .padding(top = density.microSpacing, bottom = density.compactSpacing)
+                .testTag("gift_bundle_items_ready_subtitle"),
+        )
 
         if (!mutationGate.isConnected || (!isDelivering && mutationGate.isBusy)) {
             InventoryMutationGateNotice(
@@ -757,6 +769,14 @@ internal fun InventoryGiftBundleComposerContent(
                     icon = null,
                     modifier = Modifier.testTag("gift_bundle_delivery_result"),
                 )
+            } else if (deliveryResult != null && deliveryResult.allSucceeded) {
+                val ctx = LocalContext.current
+                ThemedInlineStatusBanner(
+                    message = formatGiftBundleSuccessSummary(ctx, folderName, deliveryResult),
+                    tone = StatusBadgeTone.POSITIVE,
+                    icon = null,
+                    modifier = Modifier.testTag("gift_bundle_delivery_success_result"),
+                )
             }
 
             // 2. Section 1: Items & Permissions
@@ -792,6 +812,7 @@ internal fun InventoryGiftBundleComposerContent(
                 onNotecardBodyChange = { notecardBody = it },
                 keepLocalCopy = keepLocalCopy,
                 onKeepLocalCopyChange = { keepLocalCopy = it },
+                hasIncludedNoCopy = hasIncludedNoCopy,
                 isDelivering = isDelivering,
                 modifier = textInputModifier,
                 sectionShape = sectionShape,
@@ -1035,6 +1056,7 @@ private fun GiftBundlePackageSection(
     onNotecardBodyChange: (String) -> Unit,
     keepLocalCopy: Boolean,
     onKeepLocalCopyChange: (Boolean) -> Unit,
+    hasIncludedNoCopy: Boolean,
     isDelivering: Boolean,
     modifier: Modifier,
     sectionShape: Shape,
@@ -1108,6 +1130,14 @@ private fun GiftBundlePackageSection(
                 onCheckedChange = onKeepLocalCopyChange,
                 modifier = Modifier.testTag("gift_bundle_keep_local_copy"),
             )
+            if (hasIncludedNoCopy) {
+                Text(
+                    text = stringResource(R.string.inventory_gift_bundle_nocopy_staging_kept_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("gift_bundle_nocopy_staging_note"),
+                )
+            }
         }
     }
 }

@@ -208,6 +208,7 @@ fun BuildStudioCreateTab(
             selection = foliageSelection,
             onStatus = onStatus,
             showCardChrome = false,
+            embeddedInAccordion = true,
         )
     }
     val selectionExpanded = sectionState.isExpanded(BuildStudioSectionIds.CREATE_SELECTION_LINKING)

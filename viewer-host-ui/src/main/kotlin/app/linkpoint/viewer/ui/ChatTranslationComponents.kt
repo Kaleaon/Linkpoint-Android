@@ -548,6 +548,7 @@ fun OutgoingTranslationPreviewStrip(
                 ThemedChip(
                     label = stringResource(UiComponentsR.string.social_chat_reply_in_chip, replyLanguageCode.uppercase()),
                     active = true,
+                    // ui-audio-quiet: opens reply language picker modal which emits DRAWER_OPEN
                     playInteractionSound = false,
                     onClick = onPickLanguage,
                     modifier = Modifier.testTag("chat_reply_language_chip"),

@@ -344,9 +344,39 @@ fun AlphaBodyMapSheet(
                 onDismiss()
             }
         },
-        paneTitleText = stringResource(ViewerResourceBridge.stringResByName("alpha_body_map_title", "Alpha Body Map")),
+        title = stringResource(ViewerResourceBridge.stringResByName("alpha_body_map_title", "Alpha Body Map")),
+        titleTestTag = "alpha_body_map_title",
+        closeTestTag = "alpha_body_map_close",
+        closeContentDescription = stringResource(UiComponentsR.string.alpha_body_map_close_cd),
+        headerActions = {
+            ThemedIconButton(
+                enabled = state.canUndo && !saving,
+                onClick = { state = state.undo() },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("alpha_body_map_undo"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Undo,
+                    contentDescription = stringResource(UiComponentsR.string.alpha_body_map_undo_cd),
+                )
+            }
+            ThemedIconButton(
+                enabled = state.canRedo && !saving,
+                onClick = { state = state.redo() },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("alpha_body_map_redo"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Restart,
+                    contentDescription = stringResource(UiComponentsR.string.alpha_body_map_redo_cd),
+                )
+            }
+        },
         canDismiss = !saving,
-        compactBodyHeaderReserve = 240.dp,
+        scrollableBody = false,
+        compactBodyHeaderReserve = 180.dp,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -363,73 +393,6 @@ fun AlphaBodyMapSheet(
                 .testTag("alpha_body_map_sheet"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            // Top bar: Close + Title + Undo / Redo
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    ThemedIconButton(
-                        enabled = !saving,
-                        onClick = {
-                            uploadedChannelCache = emptyMap()
-                            onClearAlphaPreviewMasks()
-                            onDismiss()
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("alpha_body_map_close"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(UiComponentsR.string.alpha_body_map_close_cd),
-                        )
-                    }
-                    Text(
-                        text = stringResource(ViewerResourceBridge.stringResByName("alpha_body_map_title", "Alpha Body Map")),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .linkpointHeading()
-                            .testTag("alpha_body_map_title"),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedIconButton(
-                        enabled = state.canUndo && !saving,
-                        onClick = { state = state.undo() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("alpha_body_map_undo"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Undo,
-                            contentDescription = stringResource(UiComponentsR.string.alpha_body_map_undo_cd),
-                        )
-                    }
-                    ThemedIconButton(
-                        enabled = state.canRedo && !saving,
-                        onClick = { state = state.redo() },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("alpha_body_map_redo"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Restart,
-                            contentDescription = stringResource(UiComponentsR.string.alpha_body_map_redo_cd),
-                        )
-                    }
-                }
-            }
-
             // Preset chips row
             LazyRow(
                 modifier = Modifier

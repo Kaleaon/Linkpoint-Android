@@ -226,7 +226,7 @@ class ModalTriggerAudioOptOutComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_snooze_preset_1h").performClick()
         composeRule.waitForIdle()
 
-        // Snoozed thread: switch to SNOOZED filter; tapping unsnooze performs immediate action and emits BUTTON_TAP.
+        // Snoozed thread: switch to SNOOZED filter; tapping unsnooze performs immediate action and emits TOGGLE_OFF.
         selectedFilter = ImInboxFilter.SNOOZED
         composeRule.waitForIdle()
 
@@ -237,7 +237,7 @@ class ModalTriggerAudioOptOutComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_thread_snooze_row_$snoozedPeerId").performClick()
         composeRule.waitForIdle()
         assertEquals(snoozedPeerId, unsnoozedId)
-        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), captured)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), captured)
     }
 
     @Test
