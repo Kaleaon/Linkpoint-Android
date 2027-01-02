@@ -481,8 +481,12 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
-MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
+LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS = 50.0
+LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS = 100.0
+MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 25.0
+MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 40.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -612,6 +616,15 @@ def _require_finite_number(value, label, *, non_negative=False):
     return num
 
 
+def _resolve_non_zero_noise_floor_cap(abs_base_ms):
+    """Return the tiered upper cap (ms) for non-zero absolute noise floors."""
+    if abs_base_ms < LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS:
+        return min(MAX_FAST_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    if abs_base_ms < LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS:
+        return min(MAX_MID_NON_ZERO_LATENCY_NOISE_FLOOR_MS, MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    return MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+
+
 def resolve_latency_noise_floor(
     base_ms,
     *,
@@ -627,10 +640,12 @@ def resolve_latency_noise_floor(
     Mirrors ``resolve_noise_floor`` in ``tools/ci/report_benchmarks.py``.
     Uses a per-metric ``minDeltaMs`` override if provided, or otherwise
     ``default_min_delta``. For non-zero ``base_ms`` when ``min_delta_rel_cap > 0``
-    and ``allow_uncapped`` is ``False``, the floor is capped by
-    ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
-    overrides or defaults never blind regression gates while small baselines
-    tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
+    and ``allow_uncapped`` is ``False``, the absolute floor component is capped
+    by latency tier (at most 25ms for baselines < 50ms, 40ms for 50ms..100ms,
+    and ``MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS`` for >= 100ms), and the resolved
+    floor is ``min(base_floor, max(abs(base_ms) * min_delta_rel_cap, bounded_min_abs))``
+    so oversized overrides or defaults never blind regression gates while small
+    baselines tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
     (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
     tighter explicit ``metric_override`` values). Explicit
     ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
@@ -648,11 +663,13 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
+            abs_base = abs(base_val)
+            tier_cap = _resolve_non_zero_noise_floor_cap(abs_base)
             bounded_min_abs = min(
                 max(0.0, float(min_abs_floor)),
-                MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+                tier_cap,
             )
-            return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
+            return min(base_floor, max(abs_base * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
     elif not allow_uncapped and zero_baseline_max_floor is not None:
@@ -1061,6 +1078,7 @@ def validate_latency_baseline_document(
             )
             if entry_elapsed != 0.0:
                 soft_abs = abs(entry_elapsed) * (entry_soft / 100.0)
+                hard_abs = abs(entry_elapsed) * (entry_hard / 100.0)
                 if entry_min_abs_floor > MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding effective noise floor "
@@ -1087,6 +1105,26 @@ def validate_latency_baseline_document(
                         f"Latency baseline entry {key!r} has blinding effective noise floor ({rel_capped_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_MID_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= soft_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
+                    )
+                if (
+                    entry_elapsed >= LATENCY_NOISE_FLOOR_FAST_BUCKET_THRESHOLD_MS
+                    and effective_floor > 0.0
+                    and effective_floor >= hard_abs
+                ):
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f">= hard threshold delta ({hard_abs:.6g}, {entry_hard:.1f}% of elapsedMs {entry_elapsed}); "
+                        f"lower minAbsNoiseFloorMs/noise floor or set 'allowUncappedNoiseFloor': true."
                     )
             else:
                 if entry_min_delta is not None and entry_min_delta > MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS:

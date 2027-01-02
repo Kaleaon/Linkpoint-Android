@@ -1808,4 +1808,100 @@ class LoginTest {
         assertEquals("https://www.kitely.example/market", resolved.grid.helperUri)
         assertEquals("Kitely", resolved.grid.label)
     }
+
+    @Test
+    fun decodeCustomListStripsInsecureFlagsAndDropsCleartextLoginsForLindenLabHosts() {
+        val sampleFingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val rawJson = """
+            [
+              {
+                "key": "custom-sl-https",
+                "label": "Custom Agni",
+                "loginUrl": "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                "helperUri": "http://helper.example.org/economy",
+                "registerUrl": "http://register.example.org/",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true,
+                "tlsFingerprintSha256": "$sampleFingerprint"
+              },
+              {
+                "key": "custom-sl-http",
+                "label": "Cleartext Agni",
+                "loginUrl": "http://login.aditi.lindenlab.com/cgi-bin/login.cgi",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true
+              },
+              {
+                "key": "custom-opensim",
+                "label": "OpenSim Custom",
+                "loginUrl": "http://grid.opensim.example:8002/",
+                "helperUri": "http://grid.opensim.example:8002/economy",
+                "allowCleartextCaps": true,
+                "allowInsecureTls": true,
+                "tlsFingerprintSha256": "$sampleFingerprint"
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = Grid.decodeCustomList(rawJson)
+        assertEquals(2, decoded.size)
+
+        val slGrid = decoded.first { it.key == "custom-sl-https" }
+        assertFalse(slGrid.allowCleartextCaps)
+        assertFalse(slGrid.allowInsecureTls)
+        assertEquals(null, slGrid.tlsFingerprintSha256)
+        assertEquals("", slGrid.helperUri)
+        assertEquals("", slGrid.registerUrl)
+
+        assertFalse("Cleartext http:// Linden Lab login entry must be dropped", decoded.any { it.key == "custom-sl-http" })
+
+        val openSimGrid = decoded.first { it.key == "custom-opensim" }
+        assertTrue(openSimGrid.allowCleartextCaps)
+        assertTrue(openSimGrid.allowInsecureTls)
+        assertEquals(sampleFingerprint, openSimGrid.tlsFingerprintSha256)
+        assertEquals("http://grid.opensim.example:8002/economy", openSimGrid.helperUri)
+    }
+
+    @Test
+    fun resolveCustomGridWithProbeEnforcesStrictTlsAndHttpsOnLindenLabHosts() = runBlocking {
+        val sampleFingerprint = "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"
+        val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+
+        val resolvedSl = LoginClient.resolveCustomGridWithProbe(
+            http = http,
+            rawUri = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+            customLabel = "Custom SL",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+            tlsFingerprintSha256 = sampleFingerprint,
+        )
+        assertFalse(resolvedSl.grid.allowCleartextCaps)
+        assertFalse(resolvedSl.grid.allowInsecureTls)
+        assertEquals(null, resolvedSl.grid.tlsFingerprintSha256)
+
+        val cleartextSlBlocked = runCatching {
+            LoginClient.resolveCustomGridWithProbe(
+                http = http,
+                rawUri = "http://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                allowCleartextCaps = true,
+                allowInsecureTls = true,
+            )
+        }.exceptionOrNull()
+        assertTrue(
+            "Expected cleartext http:// Linden Lab login URI to be blocked, got $cleartextSlBlocked",
+            cleartextSlBlocked is IllegalArgumentException,
+        )
+
+        val resolvedOpenSim = LoginClient.resolveCustomGridWithProbe(
+            http = http,
+            rawUri = "http://grid.opensim.example:8002/",
+            customLabel = "OpenSim",
+            allowCleartextCaps = true,
+            allowInsecureTls = true,
+            tlsFingerprintSha256 = sampleFingerprint,
+        )
+        assertTrue(resolvedOpenSim.grid.allowCleartextCaps)
+        assertTrue(resolvedOpenSim.grid.allowInsecureTls)
+        assertEquals(sampleFingerprint, resolvedOpenSim.grid.tlsFingerprintSha256)
+    }
 }

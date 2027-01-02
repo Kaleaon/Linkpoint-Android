@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import android.opengl.GLES30
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.image.J2kEncoder
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -498,6 +500,7 @@ class GlesLegacyBumpCacheLifecycleTest {
         val format: Int,
         val type: Int,
         val byteCount: Int,
+        val bytes: ByteArray,
     )
 
     private class RecordingGlesTextureGlOps(
@@ -565,6 +568,9 @@ class GlesLegacyBumpCacheLifecycleTest {
             pixels: ByteBuffer,
         ) {
             totalGlCalls++
+            val uploadedBytes = ByteArray(pixels.remaining())
+            val dup = pixels.duplicate()
+            val _ = dup.get(uploadedBytes)
             uploads += RecordedTexImage2D(
                 glId = boundTextureId,
                 level = level,
@@ -573,7 +579,8 @@ class GlesLegacyBumpCacheLifecycleTest {
                 height = height,
                 format = format,
                 type = type,
-                byteCount = pixels.remaining(),
+                byteCount = uploadedBytes.size,
+                bytes = uploadedBytes,
             )
             if (errorOnTexImage2D != GLES20.GL_NO_ERROR) {
                 pendingErrors.addLast(errorOnTexImage2D)
@@ -818,6 +825,95 @@ class GlesLegacyBumpCacheLifecycleTest {
         assertEquals(1L, pool.missCount)
         assertEquals(13L, pool.hitCount)
         assertEquals(1, pool.pooledCount)
+    }
+
+    @Test
+    fun proceduralUploadPacksRg8OnEs3AndHalvesEstimatedGpuBytesComparedToEs2Rgba8() {
+        val es3Ops = RecordingGlesTextureGlOps(nextHandle = 1400)
+        val es3Cache = GlesLegacyBumpCache(glOps = es3Ops)
+        es3Cache.configureContext(isEs3 = true, maxHardwareAnisotropy = 8.0f)
+        assertTrue(es3Cache.isEs3)
+
+        val es2Ops = RecordingGlesTextureGlOps(nextHandle = 1500)
+        val es2Cache = GlesLegacyBumpCache(glOps = es2Ops)
+        es2Cache.configureContext(isEs3 = false, maxHardwareAnisotropy = 8.0f)
+        assertFalse(es2Cache.isEs3)
+
+        val expectedDims = listOf(64, 32, 16, 8, 4, 2, 1)
+        val expectedPixelsPerPreset = expectedDims.sumOf { it.toLong() * it.toLong() }
+
+        val woodEs3 = checkNotNull(es3Cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
+        val woodEs2 = checkNotNull(es2Cache.getOrCreate(LegacySurfaceMaterial.BUMP_WOODGRAIN, null))
+        assertEquals(expectedPixelsPerPreset * 2L, es3Cache.estimatedGpuBytes)
+        assertEquals(expectedPixelsPerPreset * 4L, es2Cache.estimatedGpuBytes)
+        assertEquals(es2Cache.estimatedGpuBytes / 2L, es3Cache.estimatedGpuBytes)
+
+        val es3Uploads = es3Ops.uploads.filter { it.glId == woodEs3.glId }
+        val es2Uploads = es2Ops.uploads.filter { it.glId == woodEs2.glId }
+        assertEquals(expectedDims.size, es3Uploads.size)
+        assertEquals(expectedDims.size, es2Uploads.size)
+        for ((lvl, dim) in expectedDims.withIndex()) {
+            val u3 = es3Uploads[lvl]
+            val u2 = es2Uploads[lvl]
+            assertEquals(lvl, u3.level)
+            assertEquals(dim, u3.width)
+            assertEquals(dim, u3.height)
+            assertEquals(GLES30.GL_RG8, u3.internalFormat)
+            assertEquals(GLES30.GL_RG, u3.format)
+            assertEquals(GLES20.GL_UNSIGNED_BYTE, u3.type)
+            assertEquals(dim * dim * 2, u3.byteCount)
+
+            assertEquals(GLES20.GL_RGBA, u2.internalFormat)
+            assertEquals(GLES20.GL_RGBA, u2.format)
+            assertEquals(dim * dim * 4, u2.byteCount)
+
+            val expectedPacked = ByteArray(dim * dim * 2)
+            GlesLegacyBumpCache.packRgba8ToRg8(src = u2.bytes, dst = expectedPacked, pixelCount = dim * dim)
+            assertArrayEquals("Level $lvl RG8 payload must match source R/G channels", expectedPacked, u3.bytes)
+        }
+
+        // Verify all procedural presets 3..17 upload as RG8 on ES 3.0.
+        for (preset in 3..17) {
+            assertNotNull(es3Cache.getOrCreate(preset, null))
+        }
+        assertEquals(expectedPixelsPerPreset * 2L * 15L, es3Cache.estimatedGpuBytes)
+        assertTrue(es3Ops.uploads.all { it.internalFormat == GLES30.GL_RG8 && it.format == GLES30.GL_RG })
+
+        // Context loss resets isEs3 back to false without GL calls; subsequent uploads stay on GL_RGBA until reconfigured.
+        val glCallsBeforeReset = es3Ops.totalGlCalls
+        es3Cache.resetAfterContextLoss()
+        assertEquals(glCallsBeforeReset, es3Ops.totalGlCalls)
+        assertFalse(es3Cache.isEs3)
+        assertEquals(0L, es3Cache.estimatedGpuBytes)
+
+        val afterReset = checkNotNull(es3Cache.getOrCreate(LegacySurfaceMaterial.BUMP_BARK, null))
+        val afterResetUploads = es3Ops.uploads.filter { it.glId == afterReset.glId }
+        assertEquals(expectedDims.size, afterResetUploads.size)
+        assertTrue(afterResetUploads.all { it.internalFormat == GLES20.GL_RGBA && it.format == GLES20.GL_RGBA })
+        assertEquals(expectedPixelsPerPreset * 4L, es3Cache.estimatedGpuBytes)
+    }
+
+    @Test
+    fun alphaBearingNormalDataKeepsRgba8EvenOnEs3() {
+        val glOps = RecordingGlesTextureGlOps(nextHandle = 1600)
+        val cache = GlesLegacyBumpCache(glOps = glOps, isEs3 = true)
+        val alphaNormal = TextureData(
+            width = 4,
+            height = 4,
+            levels = listOf(
+                ByteArray(4 * 4 * 4) { 128.toByte() },
+                ByteArray(2 * 2 * 4) { 128.toByte() },
+                ByteArray(1 * 1 * 4) { 128.toByte() },
+            ),
+            hasAlpha = true,
+            isFullyTransparent = false,
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+        val entry = checkNotNull(cache.uploadRgba8NormalGl(alphaNormal))
+        val uploads = glOps.uploads.filter { it.glId == entry.glId }
+        assertEquals(3, uploads.size)
+        assertTrue(uploads.all { it.internalFormat == GLES20.GL_RGBA && it.format == GLES20.GL_RGBA })
     }
 
     companion object {

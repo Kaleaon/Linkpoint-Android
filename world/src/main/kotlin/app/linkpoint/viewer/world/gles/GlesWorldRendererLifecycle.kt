@@ -139,7 +139,10 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
     val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
     _gpuSkinningSupportedState.value = es3Pipeline && glContext.supportsHardwareSkinning
-    legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
+    legacyBumpCache.configureContext(
+        isEs3 = es3Pipeline,
+        maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+    )
     splitSpecularGpuCache.configureContext(
         maxTextureSize = glContext.maxTextureSize,
         isEs3 = es3Pipeline,
@@ -350,9 +353,11 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         isEs3 = es3Pipeline,
         gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
     )
+    val staticSkyIblEnabled = effectivePbrMaterialsEnabled() || dynamicSkyIbl
     val skyIbl = if (es3Pipeline) {
         GlesSkyIblManager(
             cubemapSize = RenderTierPolicy.forTier(deviceTier).skyCubemapSize,
+            staticIblEnabled = staticSkyIblEnabled,
         ).also { it.initGlResources() }
     } else {
         null
@@ -363,6 +368,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     syncAnisotropy(texCache)
     skyIblManager = skyIbl
     lastAppliedDynamicSkyIbl = null
+    lastAppliedStaticSkyIbl = null
     lastAllowedDynamicSkyIblRebuild = null
     hudPass = hud
     postBloomPass = post
@@ -430,6 +436,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     skyIblManager?.handleContextLost()
     skyIblManager = null
     lastAppliedDynamicSkyIbl = null
+    lastAppliedStaticSkyIbl = null
     enclosingLocalProbeObj = null
     localProbeAmbiance.reset()
     localProbeCrossFade.reset()
@@ -647,6 +654,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         skyIblManager?.destroy()
         skyIblManager = null
         lastAppliedDynamicSkyIbl = null
+        lastAppliedStaticSkyIbl = null
         enclosingLocalProbeObj = null
         localProbeAmbiance.reset()
         textures?.destroy()
