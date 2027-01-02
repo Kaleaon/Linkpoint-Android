@@ -702,6 +702,99 @@ class RunGmdSlicesTest(unittest.TestCase):
         )
         self.assertEqual(rc, 2)
 
+    def test_failed_slice_surfaces_progress_stages_and_tombstone_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stub_logcat = tmp_path / "stub_logcat.py"
+            _write_executable(
+                stub_logcat,
+                "#!/usr/bin/env python3\n"
+                "import argparse, signal, sys, time\n"
+                "from pathlib import Path\n"
+                "p = argparse.ArgumentParser()\n"
+                "p.add_argument('--output-dir', required=True)\n"
+                "p.add_argument('--buffers', default='crash,events')\n"
+                "p.add_argument('--capture-tombstones', action='store_true')\n"
+                "p.add_argument('--adb', default='adb')\n"
+                "args, _ = p.parse_known_args()\n"
+                "out = Path(args.output_dir)\n"
+                "out.mkdir(parents=True, exist_ok=True)\n"
+                "(out / 'logcat-crash.txt').write_text(\n"
+                "    'F DEBUG   : signal 6 (SIGABRT) in libfilament-jni.so\\n', encoding='utf-8'\n"
+                ")\n"
+                "(out / 'tombstones.txt').write_text(\n"
+                "    '=== dumpsys dropbox data_app_native_crash ===\\n#00 pc 000abc libfilament-jni.so\\n',\n"
+                "    encoding='utf-8',\n"
+                ")\n"
+                "(out / 'logcat-events.txt').write_text(\n"
+                "    'I am_proc_died: [0,4242,app.linkpoint.viewer,0,1]\\n', encoding='utf-8'\n"
+                ")\n"
+                "stop = False\n"
+                "def _sig(_s, _f):\n"
+                "    global stop\n"
+                "    stop = True\n"
+                "signal.signal(signal.SIGTERM, _sig)\n"
+                "while not stop:\n"
+                "    time.sleep(0.05)\n",
+            )
+            stub_gradlew = tmp_path / "gradlew"
+            diag_ready_marker = tmp_path / "build/reports/thermal-stability-slices/filament/diagnostics/tombstones.txt"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                f"diag_marker = Path({str(diag_ready_marker)!r})\n"
+                "deadline = time.monotonic() + 3.0\n"
+                "while time.monotonic() < deadline and not diag_marker.is_file():\n"
+                "    time.sleep(0.02)\n"
+                "add_dir = Path('app/build/outputs/managed_device_android_test_additional_output/debugAndroidTest/managedDevice/pixel6Api34Atd')\n"
+                "add_dir.mkdir(parents=True, exist_ok=True)\n"
+                "(add_dir / 'thermal-progress-filament.txt').write_text(\n"
+                "    'activity-launched\\nphase-NOMINAL\\nteardown-destroy-renderers\\n',\n"
+                "    encoding='utf-8',\n"
+                ")\n"
+                "print('INSTRUMENTATION_STATUS_CODE: -1', flush=True)\n"
+                "sys.exit(1)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "thermal-stability",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(stub_logcat),
+                        "--zero-xml-retries",
+                        "0",
+                        "--slice",
+                        "filament=app.linkpoint.viewer.ThermalStabilityInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 1)
+            slice_dir = tmp_path / "build/reports/thermal-stability-slices/filament"
+            meta = json.loads((slice_dir / "slice-result.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["lastStage"], "teardown-destroy-renderers")
+            self.assertEqual(len(meta["progressStages"]), 1)
+            self.assertIn("SIGABRT", "\n".join(meta["crashDiagnostics"]["crashLogTail"]))
+            self.assertIn("data_app_native_crash", "\n".join(meta["crashDiagnostics"]["tombstoneTail"]))
+            self.assertIn("am_proc_died", "\n".join(meta["crashDiagnostics"]["eventCrashLines"]))
+
+            combined_log = (tmp_path / "build/reports/thermal-stability-gradle.log").read_text(encoding="utf-8")
+            self.assertIn("last progress stage: teardown-destroy-renderers", combined_log)
+            self.assertIn("data_app_native_crash", combined_log)
+            self.assertIn("am_proc_died", combined_log)
+
 
 if __name__ == "__main__":
     unittest.main()
