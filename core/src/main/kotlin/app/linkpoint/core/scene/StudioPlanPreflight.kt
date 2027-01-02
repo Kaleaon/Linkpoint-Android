@@ -267,6 +267,47 @@ data class StudioPlanPreflightResult(
 }
 
 /**
+ * Evaluates structural Second Life linkset limits (max [LinksetRules.MAX_LINKSET_PRIMS] prims per
+ * linkset and max [LinksetRules.MAX_LINK_DISTANCE_METERS] meter span between any two prims in a
+ * linkset) independently of live simulator or parcel state.
+ */
+fun evaluateStructuralLinksetBlockers(
+    prims: List<LocalScenePrim>,
+): List<StudioPlanPreflightBlocker> {
+    if (prims.size < 2) return emptyList()
+    val blockers = ArrayList<StudioPlanPreflightBlocker>()
+    val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
+    for (prim in prims) {
+        primsByLocalId[prim.localId] = prim
+    }
+    val linkablePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+    val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(linkablePrims)
+    for (members in linksetsByRoot.values) {
+        if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
+            blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
+                primCount = members.size,
+                maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
+            )
+            // Count blocker is sufficient; skip O(n^2) pairwise span check on oversized imported groups.
+            continue
+        }
+        if (members.size >= 2) {
+            val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
+                members = members,
+                primsByLocalId = primsByLocalId,
+            )
+            if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
+                blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(
+                    maxDistanceMeters = spanMeters,
+                    maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS,
+                )
+            }
+        }
+    }
+    return blockers
+}
+
+/**
  * Evaluate whether [project] can be rezzed or reconciled in [parcel] under standard Second Life /
  * OpenSim parcel creation permissions (`ParcelFlags.CREATE_OBJECTS`,
  * `ParcelFlags.CREATE_GROUP_OBJECTS`, direct parcel ownership, and
@@ -337,26 +378,8 @@ fun evaluateStudioProjectPreflight(
     }
     if (project.prims.isEmpty()) {
         blockers += StudioPlanPreflightBlocker.EmptyPlan
-    } else if (project.prims.size >= 2) {
-        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(project.prims.size)
-        for (prim in project.prims) {
-            primsByLocalId[prim.localId] = prim
-        }
-        val linkablePrims = project.prims.filterNot { PCode.isFoliage(it.pcode) }
-        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(linkablePrims)
-        for (members in linksetsByRoot.values) {
-            if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
-                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = members.size, maxPrims = LinksetRules.MAX_LINKSET_PRIMS)
-                // Count blocker is sufficient; skip O(n^2) pairwise span check on oversized imported groups.
-                continue
-            }
-            if (members.size >= 2) {
-                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(members = members, primsByLocalId = primsByLocalId)
-                if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
-                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(maxDistanceMeters = spanMeters, maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS)
-                }
-            }
-        }
+    } else {
+        blockers += evaluateStructuralLinksetBlockers(project.prims)
     }
 
     if (parcel == null || parcel.localId < 0) {
