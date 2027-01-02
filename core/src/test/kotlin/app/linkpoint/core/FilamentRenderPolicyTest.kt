@@ -1404,9 +1404,30 @@ class FilamentRenderPolicyTest {
         )
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
-        assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
+        assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
         assertEquals(2048, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3))
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 3, gpuOverloaded = true))
+        for (tier in DeviceTier.entries) {
+            for (detail in 0..4) {
+                for (overloaded in listOf(false, true)) {
+                    for (batterySaver in listOf(false, true)) {
+                        val maxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+                            shadowDetail = detail,
+                            gpuOverloaded = overloaded,
+                            batterySaver = batterySaver,
+                            deviceTier = tier,
+                        )
+                        assertTrue(
+                            "Expected power-of-two max shadow map size for tier=$tier detail=$detail overloaded=$overloaded battery=$batterySaver, got $maxSize",
+                            maxSize > 0 && (maxSize and (maxSize - 1)) == 0,
+                        )
+                        if (tier == DeviceTier.CONSTRAINED) {
+                            assertTrue("CONSTRAINED maxShadowMapSize must not exceed 1024, got $maxSize", maxSize <= 1024)
+                        }
+                    }
+                }
+            }
+        }
 
         val fullSplits = floatArrayOf(0.06f, 0.22f, 0.54f)
         for (c in 1..4) {

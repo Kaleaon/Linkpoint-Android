@@ -229,9 +229,9 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = capNotice.assertIsDisplayed()
         val _ = capNotice.assertTextContains("256px", substring = true)
 
-        val preserveAvatarToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
-        val _ = preserveAvatarToggle.performScrollTo()
-        val _ = preserveAvatarToggle.performClick()
+        val scopeAllChip = composeRule.onNodeWithTag("settings_graphics_preset_scope_all")
+        val _ = scopeAllChip.performScrollTo()
+        val _ = scopeAllChip.performClick()
         composeRule.waitForIdle()
 
         val _ = midChip.performScrollTo()
@@ -1055,12 +1055,15 @@ class GraphicsSettingsTierComposeRobolectricTest {
             ProgressBarRangeInfo(GraphicsPreset.MID.level.toFloat(), sliderRange, sliderSteps),
         )
         composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
-        val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
-        val _ = preserveToggle.performScrollTo()
-        val _ = preserveToggle.assertIsOn()
+        val scopeAll = composeRule.onNodeWithTag("settings_graphics_preset_scope_all")
+        val scopeWorldOnly = composeRule.onNodeWithTag("settings_graphics_preset_scope_world_only")
+        val scopeAvatarOnly = composeRule.onNodeWithTag("settings_graphics_preset_scope_avatar_only")
+        val _ = scopeWorldOnly.performScrollTo().assertIsSelected()
+        val _ = scopeAll.performScrollTo().assertIsNotSelected()
+        val _ = scopeAvatarOnly.performScrollTo().assertIsNotSelected()
 
         // Customizing avatar settings immediately flips panel subtitle status to Custom and displays the avatar-differs notice,
-        // while the master slider stays aligned to the WORLD_ONLY preset (Mid) while preserveAvatarSettings is ON.
+        // while the master slider stays aligned to the WORLD_ONLY preset (Mid) while WORLD_ONLY scope is active.
         composeRule.runOnUiThread {
             host.setGpuSkinningEnabled(false)
             host.setMaxAvatarComplexity(240_000)
@@ -1079,7 +1082,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = differsNotice.performScrollTo()
         val _ = differsNotice.assertTextContains("Mid", substring = true)
 
-        // Selecting HIGH chip with preserve toggle ON updates world fields while preserving all 4 avatar overrides,
+        // Selecting HIGH chip with WORLD_ONLY scope updates world fields while preserving all 4 avatar overrides,
         // and aligns the master slider to High under WORLD_ONLY scope.
         val highChip = composeRule.onNodeWithTag("settings_graphics_preset_high")
         val _ = highChip.performScrollTo()
@@ -1100,20 +1103,47 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = differsNotice.performScrollTo()
         val _ = differsNotice.assertTextContains("High", substring = true)
 
-        // Turning off preservation switches slider to ALL scope (Custom) and selecting LOW chip applies all 24 fields.
-        val _ = preserveToggle.performScrollTo()
-        val _ = preserveToggle.performClick()
+        // Switching to AVATAR_ONLY and selecting LOW updates only avatar fields while leaving HIGH world fields
+        // and custom governor priority untouched, aligning the slider/chip to Low and showing world-differs notice.
+        composeRule.runOnUiThread {
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+        }
         composeRule.waitForIdle()
-        val _ = preserveToggle.assertIsOff()
-        val _ = qualitySlider.performScrollTo()
-        val _ = qualitySlider.assert(hasStateDescription("Custom (~High)"))
+        val _ = scopeAvatarOnly.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = scopeAvatarOnly.assertIsSelected()
 
         val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
         val _ = lowChip.performScrollTo()
         val _ = lowChip.performClick()
         composeRule.waitForIdle()
 
+        assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+        assertEquals(GraphicsPreset.LOW.gpuSkinningEnabled, host.gpuSkinningEnabled.value)
+        assertEquals(GraphicsPreset.LOW.maxAvatarComplexity, host.maxAvatarComplexity.value)
+        assertEquals(GraphicsPreset.LOW.maxNonImpostorAvatars, host.maxNonImpostorAvatars.value)
+        assertEquals(GraphicsPreset.LOW.avatarPhysicsDetail, host.avatarPhysicsDetail.value, 0.001f)
+        val _ = lowChip.performScrollTo().assertIsSelected()
+        val _ = qualitySlider.performScrollTo()
+        val _ = qualitySlider.assert(hasStateDescription("Low"))
+        val worldDiffersNotice = composeRule.onNodeWithTag("settings_graphics_world_differs_notice")
+        val _ = worldDiffersNotice.performScrollTo()
+        val _ = worldDiffersNotice.assertTextContains("Low", substring = true)
+
+        // Switching to ALL switches slider to ALL scope (Custom) and selecting LOW chip applies all 35 fields.
+        val _ = scopeAll.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = scopeAll.assertIsSelected()
+        val _ = qualitySlider.performScrollTo()
+        val _ = qualitySlider.assert(hasStateDescription("Custom (~High)"))
+
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+
         assertEquals(GraphicsPreset.LOW.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GovernorDegradationPriority.DEFAULT, host.governorDegradationPriority.value)
         assertEquals(GraphicsPreset.LOW.gpuSkinningEnabled, host.gpuSkinningEnabled.value)
         assertEquals(GraphicsPreset.LOW.maxAvatarComplexity, host.maxAvatarComplexity.value)
         assertEquals(GraphicsPreset.LOW.maxNonImpostorAvatars, host.maxNonImpostorAvatars.value)
@@ -1124,10 +1154,10 @@ class GraphicsSettingsTierComposeRobolectricTest {
             ProgressBarRangeInfo(GraphicsPreset.LOW.level.toFloat(), sliderRange, sliderSteps),
         )
         composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_graphics_world_differs_notice").assertDoesNotExist()
 
-        // Re-enabling preservation and clicking Reset to Recommended still restores all 24 fields (ALL scope).
-        val _ = preserveToggle.performScrollTo()
-        val _ = preserveToggle.performClick()
+        // Switching back to WORLD_ONLY and clicking Reset to Recommended still restores all fields (ALL scope).
+        val _ = scopeWorldOnly.performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.runOnUiThread {
             host.setMaxNonImpostorAvatars(14)
@@ -1193,14 +1223,20 @@ class GraphicsSettingsTierComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val scopeAll = composeRule.onNodeWithTag("settings_graphics_preset_scope_all")
+        val scopeWorldOnly = composeRule.onNodeWithTag("settings_graphics_preset_scope_world_only")
+        val scopeAvatarOnly = composeRule.onNodeWithTag("settings_graphics_preset_scope_avatar_only")
+        val savedPresetsAccordion = composeRule.onNodeWithTag("settings_graphics_accordion_saved_presets")
+        val _ = savedPresetsAccordion.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val clubbingChip = composeRule.onNodeWithTag("settings_saved_preset_clubbing")
         val photographyChip = composeRule.onNodeWithTag("settings_saved_preset_photography")
         val savedAvatarDiffersNotice = composeRule.onNodeWithTag("settings_graphics_saved_preset_avatar_differs_notice")
+        val savedWorldDiffersNotice = composeRule.onNodeWithTag("settings_graphics_saved_preset_world_differs_notice")
 
-        // Preserve toggle defaults ON (WORLD_ONLY): Clubbing matches on world fields and displays the notice.
-        val _ = preserveToggle.performScrollTo()
-        val _ = preserveToggle.assertIsOn()
+        // Scope defaults to WORLD_ONLY: Clubbing matches on world fields and displays the avatar-differs notice.
+        val _ = scopeWorldOnly.performScrollTo().assertIsSelected()
         val _ = clubbingChip.performScrollTo()
         val _ = clubbingChip.assertIsSelected()
         val _ = photographyChip.performScrollTo()
@@ -1208,7 +1244,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = savedAvatarDiffersNotice.performScrollTo()
         val _ = savedAvatarDiffersNotice.assertTextContains("Clubbing", substring = true)
 
-        // Tapping Photography with preserve ON applies Photography world settings, leaves all 8 avatar settings
+        // Tapping Photography under WORLD_ONLY applies Photography world settings, leaves all 8 avatar settings
         // untouched, highlights Photography, and updates the avatar-differs notice to Photography.
         val _ = photographyChip.performScrollTo()
         val _ = photographyChip.performClick()
@@ -1230,18 +1266,35 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = savedAvatarDiffersNotice.performScrollTo()
         val _ = savedAvatarDiffersNotice.assertTextContains("Photography", substring = true)
 
-        // Turning preserve OFF immediately switches active matching to ALL scope, deselecting Photography
-        // and hiding the WORLD_ONLY avatar-differs notice.
-        val _ = preserveToggle.performScrollTo()
-        val _ = preserveToggle.performClick()
+        // Switching to AVATAR_ONLY and tapping Clubbing applies Clubbing avatar settings while keeping
+        // Photography world settings untouched, selects Clubbing, and shows the world-differs notice.
+        val _ = scopeAvatarOnly.performScrollTo().performClick()
         composeRule.waitForIdle()
-        val _ = preserveToggle.assertIsOff()
+        val _ = clubbingChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256f, host.drawDistanceMeters.value, 0.01f)
+        assertTrue(host.gpuSkinningEnabled.value)
+        assertEquals(90_000, host.maxAvatarComplexity.value)
+        assertEquals(10, host.maxNonImpostorAvatars.value)
+        val _ = clubbingChip.performScrollTo().assertIsSelected()
+        val _ = savedWorldDiffersNotice.performScrollTo()
+        val _ = savedWorldDiffersNotice.assertTextContains("Clubbing", substring = true)
+        savedAvatarDiffersNotice.assertDoesNotExist()
+
+        // Switching to ALL immediately updates active matching to ALL scope, deselecting Clubbing
+        // and hiding the partial-match notice.
+        val _ = scopeAll.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = scopeAll.assertIsSelected()
+        val _ = clubbingChip.performScrollTo().assertIsNotSelected()
         val _ = photographyChip.performScrollTo()
         val _ = photographyChip.assertIsNotSelected()
         savedAvatarDiffersNotice.assertDoesNotExist()
+        savedWorldDiffersNotice.assertDoesNotExist()
 
-        // Tapping Photography with preserve OFF applies both world and all 8 avatar settings,
-        // selects Photography on an exact ALL match, and keeps the notice absent.
+        // Tapping Photography under ALL applies both world and all 8 avatar settings,
+        // selects Photography on an exact ALL match, and keeps both diff notices absent.
         val _ = photographyChip.performScrollTo()
         val _ = photographyChip.performClick()
         composeRule.waitForIdle()
@@ -1258,6 +1311,7 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val _ = photographyChip.performScrollTo()
         val _ = photographyChip.assertIsSelected()
         savedAvatarDiffersNotice.assertDoesNotExist()
+        savedWorldDiffersNotice.assertDoesNotExist()
     }
 
     @Test

@@ -4335,6 +4335,103 @@ class WorldRenderOptimizationTest {
         assertFalse(clampedMsaa.taaEnabled)
         assertFalse(clampedMsaa.msaaEnabled)
         assertEquals(1, clampedMsaa.msaaSampleCount)
+        assertFalse(clampedMsaa.msaaCustomResolve)
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing enables msaaCustomResolve only on unthrottled HIGH_END HDR MSAA views`() {
+        val unthrottled = FilamentPowerLoadPolicy()
+        val msaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+
+        val highEndHdrMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+        )
+        assertTrue(highEndHdrMsaa.msaaEnabled)
+        assertEquals(4, highEndHdrMsaa.msaaSampleCount)
+        assertTrue(
+            "Unthrottled HIGH_END HDR MSAA view must enable customResolve",
+            highEndHdrMsaa.msaaCustomResolve,
+        )
+
+        // LDR / SwiftShader fallback (postProcessingSupported = false) must keep customResolve off.
+        val highEndNoPost = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = false,
+        )
+        assertTrue(highEndNoPost.msaaEnabled)
+        assertFalse(
+            "HDR post-processing inactive must keep customResolve disabled",
+            highEndNoPost.msaaCustomResolve,
+        )
+
+        // STANDARD and CONSTRAINED tiers must keep customResolve off (TBDR hardware resolve).
+        val standardMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertTrue(standardMsaa.msaaEnabled)
+        assertFalse("STANDARD tier must keep customResolve disabled", standardMsaa.msaaCustomResolve)
+
+        val constrainedMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        assertFalse(constrainedMsaa.msaaEnabled)
+        assertFalse("CONSTRAINED tier must keep customResolve disabled", constrainedMsaa.msaaCustomResolve)
+
+        // Power/thermal throttling on HIGH_END must disable MSAA and customResolve.
+        val throttledPolicies = listOf(
+            FilamentPowerLoadPolicy(batterySaverEnabled = true),
+            FilamentPowerLoadPolicy(thermalThrottling = true),
+            FilamentPowerLoadPolicy(gpuOverloaded = true),
+            FilamentPowerLoadPolicy(conserveMode = true),
+        )
+        for (policy in throttledPolicies) {
+            val throttledMsaa = resolveWorldViewAntiAliasing(
+                profile = msaaProfile,
+                powerPolicy = policy,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+            )
+            assertFalse("Throttled $policy must disable MSAA", throttledMsaa.msaaEnabled)
+            assertFalse("Throttled $policy must disable customResolve", throttledMsaa.msaaCustomResolve)
+        }
+
+        // Non-MSAA modes (FXAA, TAA, NONE) on HIGH_END keep msaaSampleCount == 1 and customResolve == false.
+        for (mode in listOf(AntiAliasingMode.FXAA, AntiAliasingMode.TAA, AntiAliasingMode.NONE)) {
+            val nonMsaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = mode,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val resolved = resolveWorldViewAntiAliasing(
+                profile = nonMsaaProfile,
+                powerPolicy = unthrottled,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+            )
+            assertEquals("$mode must keep msaaSampleCount == 1", 1, resolved.msaaSampleCount)
+            assertFalse("$mode must keep customResolve disabled", resolved.msaaCustomResolve)
+        }
     }
 
     @Test

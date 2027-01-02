@@ -216,8 +216,8 @@ object ColorContrast {
 
     /**
      * Picks the best legible foreground on a Frutiger Aero glossed container, ensuring [minRatio]
-     * against BOTH the unglossed [base] and the worst-case peak-glossed surface
-     * ([aeroGlossCompositedSurface]).
+     * against every surface in [aeroGlossCompositeEnvelope] (opaque base, AGSL sRGB peak, Oklab
+     * peak, and translucent black/white viewport compositing when `base.alpha < 1f`).
      */
     fun bestOnGlossedColor(
         base: Color,
@@ -226,19 +226,22 @@ object ColorContrast {
         alternate: Color? = null,
         minRatio: Double = WCAG_AA_TEXT,
     ): Color {
-        val opaqueBase = base.copy(alpha = 1f)
-        val glossed = aeroGlossCompositedSurface(opaqueBase, highlight)
+        val envelope = aeroGlossCompositeEnvelope(
+            base = base,
+            highlight = highlight,
+            alpha = base.alpha,
+        )
         val pref = preferred.copy(alpha = 1f)
-        if (contrastRatio(pref, opaqueBase) >= minRatio && contrastRatio(pref, glossed) >= minRatio) {
+        if (envelope.all { contrastRatio(pref, it) >= minRatio }) {
             return pref
         }
         if (alternate != null) {
             val alt = alternate.copy(alpha = 1f)
-            if (contrastRatio(alt, opaqueBase) >= minRatio && contrastRatio(alt, glossed) >= minRatio) {
+            if (envelope.all { contrastRatio(alt, it) >= minRatio }) {
                 return alt
             }
         }
-        return ensureMinContrastAgainstBoth(pref, opaqueBase, glossed, minRatio)
+        return ensureMinContrastAgainstAll(pref, envelope, minRatio)
     }
 
     /** Mac OS X Aqua porcelain upper crown highlight alpha on light backdrops (`macAquaPorcelainSurface`). */

@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.scene.SHADOW_FAR_HINT_DEFAULT
 import app.linkpoint.core.scene.SHADOW_RESOLUTION_SCALE_DEFAULT
 import app.linkpoint.core.scene.SHADOW_SPLIT_EXPONENT_DEFAULT
 import app.linkpoint.core.scene.SUN_CASCADES
@@ -7,8 +8,12 @@ import app.linkpoint.core.scene.SUN_SHADOW_CASTER_DISTANCE_DEFAULT
 import app.linkpoint.core.scene.SUN_SHADOW_FAR_APPLY_EPSILON
 import app.linkpoint.core.scene.SUN_SHADOW_FAR_MAX
 import app.linkpoint.core.scene.SUN_SHADOW_FAR_MIN
+import app.linkpoint.core.scene.SUN_SHADOW_MAP_SIZE_MAX
+import app.linkpoint.core.scene.SUN_SHADOW_MAP_SIZE_MEDIUM
+import app.linkpoint.core.scene.SUN_SHADOW_MAP_SIZE_MIN
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.core.scene.quantizeSunShadowMapSize
 import app.linkpoint.core.scene.resolveSunShadowFar
 import app.linkpoint.core.scene.resolveSunShadowOptions
 import app.linkpoint.core.scene.resolveSunShadowSplits
@@ -119,6 +124,39 @@ class SunShadowTest {
         assertEquals(976, blurHappySize(1920, 0.5f))
         assertEquals(16, blurHappySize(0, 1.0f))
         assertEquals(1936, blurHappySize(1920, SHADOW_RESOLUTION_SCALE_DEFAULT))
+    }
+
+    @Test fun quantizeSunShadowMapSizeSnapsToPowerOfTwoTiersAndClampsToMax() {
+        assertTrue(SHADOW_FAR_HINT_DEFAULT > 0f)
+
+        // Bucket boundaries with 2048 ceiling: <= 768 -> 512, <= 1536 -> 1024, > 1536 -> 2048.
+        assertEquals(SUN_SHADOW_MAP_SIZE_MIN, quantizeSunShadowMapSize(0, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MIN, quantizeSunShadowMapSize(416, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MIN, quantizeSunShadowMapSize(768, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(769, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(816, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(1088, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(1376, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(1536, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MAX, quantizeSunShadowMapSize(1537, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MAX, quantizeSunShadowMapSize(1936, 2048))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MAX, quantizeSunShadowMapSize(3840, 2048))
+
+        // Minor viewport resizes within a bucket keep the same POT tier.
+        assertEquals(
+            quantizeSunShadowMapSize(blurHappySize(1920, 1.0f), 2048),
+            quantizeSunShadowMapSize(blurHappySize(1840, 1.0f), 2048),
+        )
+        assertEquals(
+            quantizeSunShadowMapSize(blurHappySize(1280, 1.0f), 2048),
+            quantizeSunShadowMapSize(blurHappySize(1200, 1.0f), 2048),
+        )
+
+        // Clamping by maxMapSize never exceeds ceiling and always returns a POT value in {512, 1024, 2048}.
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(1936, 1024))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MIN, quantizeSunShadowMapSize(656, 1024))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MIN, quantizeSunShadowMapSize(1936, 512))
+        assertEquals(SUN_SHADOW_MAP_SIZE_MEDIUM, quantizeSunShadowMapSize(1936, 1536))
     }
 
     // ---- composed options ----

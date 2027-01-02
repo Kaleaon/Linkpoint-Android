@@ -70,7 +70,6 @@ NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
     WEAR_CONTRACT_MAIN_KOTLIN_REL_PATH,
 )
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
-UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
 GUARDRAIL_CONTRACTS_REL_PATH = Path("tools/ci/contracts/guardrail-contracts.v1.json")
 FORM_FACTOR_TOKENS_REL_PATH = Path("tools/ci/contracts/form-factor-tokens.v1.json")
 
@@ -171,22 +170,17 @@ class UiTokenExemptionManifest:
     self_tinted_semantic_fill_helper_exempt_files: frozenset[str]
     verified_container_alpha_exemption_files: frozenset[str]
     decorative_or_glass_gated_surface_fill_counts: Mapping[str, int]
-    tracked_live_regression_budgets: Mapping[str, int] = None  # type: ignore[assignment]
     window_container_size_breakpoint_exempt_files: frozenset[str] = frozenset()
     ui_kotlin_source_roots: tuple[str, ...] = DEFAULT_UI_KOTLIN_SOURCE_ROOTS
     circle_shape_exempt_files: frozenset[str] = frozenset()
-    motion_guardrail_exempt_files: frozenset[str] = frozenset()
     non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
     non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, BrutalistUiWashCanvasExemption] = None  # type: ignore[assignment]
-    legacy_unthemed_audio_interactive_files: frozenset[str] = frozenset()
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
     unshaped_modal_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
-        if self.tracked_live_regression_budgets is None:
-            object.__setattr__(self, "tracked_live_regression_budgets", {})
         if self.non_spacing_inline_exemption_allowlists is None:
             object.__setattr__(self, "non_spacing_inline_exemption_allowlists", {})
         if self.brutalist_ui_wash_exempt_canvas_overlays is None:
@@ -216,9 +210,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
     "circle_shape_exempt_files",
-    "motion_guardrail_exempt_files",
     "non_ui_module_lcars_contract_files",
-    "legacy_unthemed_audio_interactive_files",
     "non_ui_root_composable_allowlist",
 )
 
@@ -372,7 +364,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "WorldPhototoolsOverlay.kt": 1,
             "components/SkinNativeControlPalettes.kt": 3,
         },
-        tracked_live_regression_budgets={},
         window_container_size_breakpoint_exempt_files=frozenset(
             {
                 "GridSplashPanel.kt",
@@ -399,7 +390,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/SkinSwitchControl.kt",
             }
         ),
-        motion_guardrail_exempt_files=frozenset(),
         non_spacing_inline_exemption_allowlists={
             "guardrail-allow-hardcoded-color": frozenset(
                 {
@@ -479,7 +469,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 ),
             ),
         },
-        legacy_unthemed_audio_interactive_files=frozenset(),
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
@@ -579,19 +568,6 @@ def load_ui_token_exemption_manifest(
                 )
             else:
                 counts[k] = v
-
-    budgets_raw = raw.get("tracked_live_regression_budgets", {})
-    budgets: dict[str, int] = {}
-    if not isinstance(budgets_raw, dict):
-        errors.append(f"{rel}:1: 'tracked_live_regression_budgets' must be an object")
-    else:
-        for k, v in budgets_raw.items():
-            if not isinstance(k, str) or not k.strip() or not isinstance(v, int) or isinstance(v, bool) or v <= 0:
-                errors.append(
-                    f"{rel}:1: invalid tracked_live_regression_budgets entry {k!r}: {v!r}"
-                )
-            else:
-                budgets[k] = v
 
     non_spacing_raw = raw.get("non_spacing_inline_exemption_allowlists")
     non_spacing_allowlists: dict[str, frozenset[str]] = {}
@@ -725,122 +701,24 @@ def load_ui_token_exemption_manifest(
             parsed_lists["verified_container_alpha_exemption_files"]
         ),
         decorative_or_glass_gated_surface_fill_counts=counts,
-        tracked_live_regression_budgets=budgets,
         window_container_size_breakpoint_exempt_files=frozenset(
             parsed_lists["window_container_size_breakpoint_exempt_files"]
         ),
         ui_kotlin_source_roots=tuple(parsed_lists["ui_kotlin_source_roots"])
         or DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
-        motion_guardrail_exempt_files=frozenset(parsed_lists["motion_guardrail_exempt_files"]),
         non_spacing_inline_exemption_allowlists=non_spacing_allowlists,
         win95_chrome_bevel_guarded_files=frozenset(parsed_lists["win95_chrome_bevel_guarded_files"]),
         non_ui_module_lcars_contract_files=frozenset(
             parsed_lists["non_ui_module_lcars_contract_files"]
         ),
         brutalist_ui_wash_exempt_canvas_overlays=brutalist_wash_exempt,
-        legacy_unthemed_audio_interactive_files=frozenset(
-            parsed_lists["legacy_unthemed_audio_interactive_files"]
-        ),
         non_ui_root_composable_allowlist=frozenset(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
         unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
     )
     return manifest, errors
-
-
-@dataclass(frozen=True)
-class UiRatchetedTokenAllowlists:
-    schema_version: int
-    legacy_literal_padding_allowlist: Mapping[str, int]
-    legacy_literal_content_padding_allowlist: Mapping[str, int]
-    legacy_literal_spacer_allowlist: Mapping[str, int]
-    draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
-    inline_spacing_override_allowlist: Mapping[str, int]
-
-
-_RATCHETED_ALLOWLIST_MAP_KEYS = (
-    "legacy_literal_padding_allowlist",
-    "legacy_literal_content_padding_allowlist",
-    "legacy_literal_spacer_allowlist",
-    "draw_round_rect_non_chamfer_allowlist",
-    "inline_spacing_override_allowlist",
-)
-
-
-def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
-    """Return empty ratcheted allowlists (strict zero-allowlist mode for synthetic tests)."""
-    return UiRatchetedTokenAllowlists(
-        schema_version=1,
-        legacy_literal_padding_allowlist={},
-        legacy_literal_content_padding_allowlist={},
-        legacy_literal_spacer_allowlist={},
-        draw_round_rect_non_chamfer_allowlist={},
-        inline_spacing_override_allowlist={},
-    )
-
-
-def load_ui_ratcheted_token_allowlists(
-    allowlists_path: Path,
-) -> tuple[UiRatchetedTokenAllowlists, list[str]]:
-    """Parse and validate tools/ci/ui_ratcheted_token_allowlists.json."""
-    rel = UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()
-    errors: list[str] = []
-    if not allowlists_path.is_file():
-        return (
-            default_ui_ratcheted_token_allowlists(),
-            [f"{rel}:1: missing shared UI ratcheted token allowlists manifest"],
-        )
-    try:
-        raw = json.loads(allowlists_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return (
-            default_ui_ratcheted_token_allowlists(),
-            [f"{rel}:1: invalid JSON in UI ratcheted token allowlists manifest: {exc}"],
-        )
-
-    if not isinstance(raw, dict):
-        return (
-            default_ui_ratcheted_token_allowlists(),
-            [f"{rel}:1: ratcheted allowlists root must be a JSON object"],
-        )
-
-    schema_version = raw.get("schema_version")
-    if schema_version != 1:
-        errors.append(f"{rel}:1: expected schema_version == 1, got {schema_version!r}")
-
-    parsed_maps: dict[str, dict[str, int]] = {}
-    for key in _RATCHETED_ALLOWLIST_MAP_KEYS:
-        val = raw.get(key)
-        parsed: dict[str, int] = {}
-        if not isinstance(val, dict):
-            errors.append(f"{rel}:1: '{key}' must be a JSON object mapping relative paths to positive ints")
-        else:
-            for rel_path, count in val.items():
-                if (
-                    not isinstance(rel_path, str)
-                    or not rel_path.strip()
-                    or not isinstance(count, int)
-                    or isinstance(count, bool)
-                    or count <= 0
-                ):
-                    errors.append(f"{rel}:1: invalid '{key}' entry {rel_path!r}: {count!r}")
-                else:
-                    parsed[rel_path] = count
-        parsed_maps[key] = parsed
-
-    return (
-        UiRatchetedTokenAllowlists(
-            schema_version=schema_version if isinstance(schema_version, int) else 0,
-            legacy_literal_padding_allowlist=parsed_maps["legacy_literal_padding_allowlist"],
-            legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
-            legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
-            draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
-            inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
-        ),
-        errors,
-    )
 
 
 # --- Fast Comment / String Stripping & Offset Utilities ---
@@ -1173,6 +1051,12 @@ _INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
 _PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
 _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
+_LCARS_TOKENS_FOR_DECL_RE = re.compile(r"\bfun\s+(?:lcarsTokensFor|resolveLcarsTokens)\s*\(")
+_UNSCALED_LCARS_CHROME_TOKENS_RE = re.compile(r"\bLcarsChromeTokens(?:\s*\.\s*Default|\s*\(\s*\))")
+_VIEWER_THEME_LCARS_CONST_DP_RE = re.compile(
+    r"\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*\b[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*_DP\b\s*(?::\s*(?:Int|Float|Double|Long|Number))?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)[fFdDlL]?\b"
+)
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth"
@@ -1195,6 +1079,10 @@ _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE = re.compile(
     r"|\b[A-Za-z_][A-Za-z0-9_]*\s*:\s*Dp\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|^\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\s*,?\s*$"
+    r"|\b(?:const\s+)?(?:val|var)\s+[A-Z][A-Z0-9_]*_DP\b\s*(?::\s*(?:Int|Float|Double|Long|Number))?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)[fFdDlL]?\b"
+    r"|\b[A-Z][A-Z0-9_]*_DP\b\s*\.\s*dp\b"
+    r"|\([^)\n]*?\b[A-Z][A-Z0-9_]*_DP\b[^)\n]*?\)\s*\.\s*dp\b"
+    r"|[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
 )
 _HARDCODED_LCARS_ELBOW_PADDING_RE = re.compile(
     r"\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2605,6 +2493,52 @@ def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
         end_line = _line_index_for_offset(line_starts, end_idx) + 1
         exempt_lines.update(range(start_line, end_line + 1))
     return exempt_lines
+
+
+def _lcars_tokens_for_function_lines(source: str) -> set[int]:
+    """Return 1-based line numbers belonging to `fun lcarsTokensFor(...)` or `fun resolveLcarsTokens(...)`."""
+    if not source or ("lcarsTokensFor" not in source and "resolveLcarsTokens" not in source):
+        return set()
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    line_starts = _get_line_starts(source)
+    exempt_lines: set[int] = set()
+    for match in _LCARS_TOKENS_FOR_DECL_RE.finditer(masked):
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+        if close_idx <= open_idx:
+            continue
+        brace_open = masked.find("{", close_idx + 1)
+        if brace_open < 0:
+            continue
+        brace_close = _find_matching_delimiter(masked, brace_open, "{", "}")
+        if brace_close <= brace_open:
+            continue
+        start_line = _line_index_for_offset(line_starts, match.start()) + 1
+        end_line = _line_index_for_offset(line_starts, brace_close) + 1
+        exempt_lines.update(range(start_line, end_line + 1))
+    return exempt_lines
+
+
+def find_unscaled_lcars_chrome_tokens_violations(
+    source: str,
+    display: str,
+    *,
+    exempt_lines: set[int] | frozenset[int] = frozenset(),
+) -> list[str]:
+    """Flag unscaled `LcarsChromeTokens.Default` and `LcarsChromeTokens()` calls in production code."""
+    if not source or "LcarsChromeTokens" not in source:
+        return []
+    hits: list[str] = []
+    for line_no, raw_line, mline in collect_non_comment_lines(source):
+        if line_no in exempt_lines:
+            continue
+        if _UNSCALED_LCARS_CHROME_TOKENS_RE.search(mline) is not None:
+            hits.append(
+                f"{display}:{line_no}: unscaled LcarsChromeTokens.Default or LcarsChromeTokens() "
+                f"bypasses DensityProfile scaling (use LookResolver.lcarsTokensFor or "
+                f"LocalLinkpointLook.current.lcars): {raw_line.strip()}"
+            )
+    return hits
 
 
 def collect_lcars_branch_lines(
@@ -4297,77 +4231,6 @@ def find_non_spacing_inline_exemption_marker_violations(
     return violations, observed_markers
 
 
-def _evaluate_ratcheted_count_map(
-    observed_by_key: Mapping[str, list[str]],
-    allowlist: Mapping[str, int],
-    *,
-    allowlist_name: str,
-    label: str,
-    display_prefix_for_key,
-    strict_manifest_checks: bool,
-    enforce_count_ceiling: bool = False,
-    prune_stale_entries: bool = False,
-) -> list[str]:
-    """Evaluate a per-file allowlist map.
-
-    When ``enforce_count_ceiling`` is True, enforces exact-count zero-slack
-    ratcheting: unlisted files, growth above budget, stale zero-hit entries,
-    and over-sized budgets all fail.
-    Otherwise, rejects hits in unlisted files while exempting listed files
-    without a count ceiling (preserving commit a8f7389877 policy); when
-    ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
-    also fails on allowlisted entries that have reached 0 remaining hits so
-    cleaned-up files are pruned promptly.
-    """
-    violations: list[str] = []
-    if not enforce_count_ceiling:
-        for key, hits in sorted(observed_by_key.items()):
-            if hits and key not in allowlist:
-                violations.extend(hits)
-        if strict_manifest_checks and prune_stale_entries:
-            for key in sorted(allowlist):
-                if len(observed_by_key.get(key, ())) == 0:
-                    display = display_prefix_for_key(key)
-                    violations.append(
-                        f"{display}:1: stale {allowlist_name} entry "
-                        f"(0 remaining {label} sites; remove entry from "
-                        f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                    )
-        return violations
-
-    for key, hits in sorted(observed_by_key.items()):
-        if not hits:
-            continue
-        budget = allowlist.get(key)
-        if budget is None:
-            violations.extend(hits)
-        elif len(hits) > budget:
-            display = display_prefix_for_key(key)
-            violations.append(
-                f"{display}:1: {label} count exceeded {allowlist_name} budget "
-                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
-            )
-            violations.extend(hits)
-
-    if strict_manifest_checks:
-        for key, budget in sorted(allowlist.items()):
-            actual = len(observed_by_key.get(key, ()))
-            display = display_prefix_for_key(key)
-            if actual == 0:
-                violations.append(
-                    f"{display}:1: stale {allowlist_name} entry "
-                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-            elif actual < budget:
-                violations.append(
-                    f"{display}:1: over-sized {allowlist_name} budget "
-                    f"(actual {actual} < budget {budget}; ratchet down in "
-                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
-                )
-    return violations
-
-
 _COMPOSE_TEXT_CALL_RE = re.compile(r"\b(BasicText|Text)\s*\(")
 _COMPOSE_TEXT_QUALIFIER_RE = re.compile(
     r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*(?:material3|material)\s*\.\s*$"
@@ -4503,19 +4366,10 @@ def check_ui_semantic_token_invariants(
     manifest: UiTokenExemptionManifest,
     *,
     strict_manifest_checks: bool = True,
-    ratcheted_allowlists: UiRatchetedTokenAllowlists | None = None,
     ui_display_paths: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Run all promoted zero-allowlist and ratcheted semantic token invariants in a single pass."""
+    """Run all promoted semantic token invariants in a single pass."""
     violations: list[str] = []
-
-    if ratcheted_allowlists is None:
-        allowlists_path = repo_root / UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH
-        if strict_manifest_checks or allowlists_path.is_file():
-            ratcheted_allowlists, allowlist_errors = load_ui_ratcheted_token_allowlists(allowlists_path)
-            violations.extend(allowlist_errors)
-        else:
-            ratcheted_allowlists = default_ui_ratcheted_token_allowlists()
 
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
@@ -4523,21 +4377,12 @@ def check_ui_semantic_token_invariants(
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
-    matched_motion_guardrail: set[str] = set()
-    matched_unthemed_audio_interactive: set[str] = set()
-    seen_rel_ui: set[str] = set()
     active_container_alpha_exemptions: set[str] = set()
     observed_non_spacing_waivers: dict[str, set[str]] = {}
     non_spacing_allowlists_by_marker: dict[str, frozenset[str]] = {
         **manifest.non_spacing_inline_exemption_allowlists,
         "guardrail-allow-container-alpha": manifest.verified_container_alpha_exemption_files,
     }
-
-    observed_literal_padding: dict[str, list[str]] = {}
-    observed_literal_content_padding: dict[str, list[str]] = {}
-    observed_literal_spacer: dict[str, list[str]] = {}
-    observed_draw_round_rect: dict[str, list[str]] = {}
-    observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
         display = _resolve_ui_display_path(
@@ -4547,7 +4392,6 @@ def check_ui_semantic_token_invariants(
             ui_roots=manifest.ui_kotlin_source_roots,
         )
         rel_ui = _strip_ui_root_prefix(ui_key, manifest.ui_kotlin_source_roots)
-        seen_rel_ui.add(rel_ui)
 
         # 1. Raw Color.White / Color.Black / Color(0x...)
         if rel_ui in manifest.raw_black_white_exempt_files:
@@ -4714,7 +4558,8 @@ def check_ui_semantic_token_invariants(
         # 27b. Bounded maxLines Text/BasicText calls omitting explicit ellipsis overflow (zero allowlist)
         violations.extend(find_bounded_max_lines_text_without_ellipsis_violations(source, display))
 
-        # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
+        # 28-33. LCARS branch and unscaled token checks in UI files (including components/LcarsPrimitives.kt)
+        violations.extend(find_unscaled_lcars_chrome_tokens_violations(source, display))
         if rel_ui != "components/LcarsPrimitives.kt":
             dedicated_lcars_module = is_dedicated_lcars_ui_file(rel_ui)
             lcars_branch_lines = (
@@ -4769,14 +4614,23 @@ def check_ui_semantic_token_invariants(
             if dedicated_lcars_module:
                 violations.extend(find_lcars_isolation_import_violations(source, display))
         else:
-            # LcarsPrimitives.kt checks: letterSpacing, FontWeight > 700, import isolation
-            raw_lines = source.splitlines()
-            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
-            for idx, mline in enumerate(masked_lines):
+            # LcarsPrimitives.kt checks: hardcoded geometry .dp / *_DP, letterSpacing, FontWeight > 700, import isolation
+            primitives_code_lines = collect_non_comment_lines(source)
+            for line_no, raw_line, mline in primitives_code_lines:
+                trimmed = raw_line.strip()
+                if (
+                    _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                    or _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                ):
+                    violations.append(
+                        f"{display}:{line_no}: hardcoded LCARS geometry dp literal in LcarsPrimitives.kt: {trimmed}"
+                    )
                 if _HARDCODED_LCARS_LETTER_SPACING_SP_RE.search(mline) is not None:
                     violations.append(
-                        f"{display}:{idx + 1}: hardcoded LCARS letterSpacing .sp literal: {raw_lines[idx].strip()}"
+                        f"{display}:{line_no}: hardcoded LCARS letterSpacing .sp literal: {trimmed}"
                     )
+            raw_lines = source.splitlines()
+            masked_lines = mask_kotlin_strings_and_comments_fast(source).splitlines()
             numbered = [
                 (idx + 1, raw_lines[idx], masked_lines[idx])
                 for idx in range(min(len(raw_lines), len(masked_lines)))
@@ -4926,22 +4780,12 @@ def check_ui_semantic_token_invariants(
             )
         )
 
-        # Promoted ratcheted checks: spacing, drawRoundRect, inline overrides
-        pad_hits = find_literal_padding_violations(source, display)
-        if pad_hits:
-            observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
-        cpad_hits = find_literal_content_padding_violations(source, display)
-        if cpad_hits:
-            observed_literal_content_padding.setdefault(rel_ui, []).extend(cpad_hits)
-        spacer_hits = find_literal_spacer_violations(source, display)
-        if spacer_hits:
-            observed_literal_spacer.setdefault(rel_ui, []).extend(spacer_hits)
-        drr_hits = find_unguarded_draw_round_rect_violations(source, display)
-        if drr_hits:
-            observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
-        override_hits = find_inline_spacing_override_markers(source, display)
-        if override_hits:
-            observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
+        # Strict zero-allowlist checks: spacing, drawRoundRect, inline overrides
+        violations.extend(find_literal_padding_violations(source, display))
+        violations.extend(find_literal_content_padding_violations(source, display))
+        violations.extend(find_literal_spacer_violations(source, display))
+        violations.extend(find_unguarded_draw_round_rect_violations(source, display))
+        violations.extend(find_inline_spacing_override_markers(source, display))
 
         # Zero-exemption layout-pack shape, outlineVariant border, and .clip(MaterialTheme.shapes.*) bans
         violations.extend(find_themed_surface_material_shapes_violations(source, display))
@@ -4963,12 +4807,7 @@ def check_ui_semantic_token_invariants(
 
         # Multi-module motion token guardrail: AnimatedVisibility, animate*AsState,
         # rememberInfiniteTransition, and SkinSwitchControl toggleSlideSpec compliance.
-        motion_hits = find_motion_token_bypass_violations(source, display, rel_ui=rel_ui)
-        if rel_ui in manifest.motion_guardrail_exempt_files:
-            if motion_hits:
-                matched_motion_guardrail.add(rel_ui)
-        else:
-            violations.extend(motion_hits)
+        violations.extend(find_motion_token_bypass_violations(source, display, rel_ui=rel_ui))
 
         # Zero-count-ceiling structural guardrail: no hardcoded ColorContrast.WCAG_AA_TEXT /
         # ColorContrast.WCAG_AA_CHROME literals passed to contrast resolvers or ratio checks.
@@ -4983,13 +4822,8 @@ def check_ui_semantic_token_invariants(
 
         # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
         # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
-        # .themedInteractiveState (or use .themedAudio*) unless file-allowlisted.
-        unthemed_audio_hits = find_unthemed_audio_interactive_violations(source, display)
-        if rel_ui in manifest.legacy_unthemed_audio_interactive_files:
-            if unthemed_audio_hits:
-                matched_unthemed_audio_interactive.add(rel_ui)
-        else:
-            violations.extend(unthemed_audio_hits)
+        # .themedInteractiveState (or use .themedAudio*).
+        violations.extend(find_unthemed_audio_interactive_violations(source, display))
 
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
@@ -5002,97 +4836,10 @@ def check_ui_semantic_token_invariants(
             widget_source = kt_file.read_text(encoding="utf-8")
             violations.extend(find_hardcoded_color_violations(widget_source, display))
             if rel_widget == "PresenceGlanceWidget.kt":
-                widget_key = f"widgets/{rel_widget}"
-                w_pad = find_literal_padding_violations(widget_source, display)
-                if w_pad:
-                    observed_literal_padding[widget_key] = w_pad
-                w_cpad = find_literal_content_padding_violations(widget_source, display)
-                if w_cpad:
-                    observed_literal_content_padding[widget_key] = w_cpad
-                w_spacer = find_literal_spacer_violations(widget_source, display)
-                if w_spacer:
-                    observed_literal_spacer[widget_key] = w_spacer
-                w_overrides = find_inline_spacing_override_markers(widget_source, display)
-                if w_overrides:
-                    observed_inline_spacing_overrides[widget_key] = w_overrides
-
-    def _display_for_density_key(key: str) -> str:
-        if key.startswith("widgets/"):
-            return _WIDGETS_PREFIX + key[len("widgets/") :]
-        return _resolve_ui_display_path(
-            repo_root,
-            key,
-            ui_display_paths,
-            ui_roots=manifest.ui_kotlin_source_roots,
-        )
-
-    def _display_for_ui_key(key: str) -> str:
-        return _resolve_ui_display_path(
-            repo_root,
-            key,
-            ui_display_paths,
-            ui_roots=manifest.ui_kotlin_source_roots,
-        )
-
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_literal_padding,
-            ratcheted_allowlists.legacy_literal_padding_allowlist,
-            allowlist_name="legacy_literal_padding_allowlist",
-            label="literal >= 4.dp .padding(...)",
-            display_prefix_for_key=_display_for_density_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_literal_content_padding,
-            ratcheted_allowlists.legacy_literal_content_padding_allowlist,
-            allowlist_name="legacy_literal_content_padding_allowlist",
-            label="literal >= 4.dp contentPadding = PaddingValues(...)",
-            display_prefix_for_key=_display_for_density_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_literal_spacer,
-            ratcheted_allowlists.legacy_literal_spacer_allowlist,
-            allowlist_name="legacy_literal_spacer_allowlist",
-            label="literal >= 4.dp Spacer(...)",
-            display_prefix_for_key=_display_for_density_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_draw_round_rect,
-            ratcheted_allowlists.draw_round_rect_non_chamfer_allowlist,
-            allowlist_name="draw_round_rect_non_chamfer_allowlist",
-            label="unguarded drawRoundRect",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-            prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_inline_spacing_overrides,
-            ratcheted_allowlists.inline_spacing_override_allowlist,
-            allowlist_name="inline_spacing_override_allowlist",
-            label="inline spacing override marker",
-            display_prefix_for_key=_display_for_density_key,
-            strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=False,
-            prune_stale_entries=True,
-        )
-    )
+                violations.extend(find_literal_padding_violations(widget_source, display))
+                violations.extend(find_literal_content_padding_violations(widget_source, display))
+                violations.extend(find_literal_spacer_violations(widget_source, display))
+                violations.extend(find_inline_spacing_override_markers(widget_source, display))
 
     # --- Theme directories: LookResolver, LCARS branch checks, FontWeight > 700, isolation, NavChrome when ---
     for theme_rel_path in THEME_KOTLIN_REL_PATHS:
@@ -5117,6 +4864,23 @@ def check_ui_semantic_token_invariants(
                 rel_theme not in manifest.canonical_theme_registry_files
                 and not rel_theme.startswith("palettes/GeneratedCanonicalPalettes")
             ):
+                if rel_theme != "LookTokenModels.kt":
+                    unscaled_exempt_lines = (
+                        _lcars_tokens_for_function_lines(source)
+                        if rel_theme in ("LookResolver.kt", "LookLcarsTokenResolver.kt")
+                        else frozenset()
+                    )
+                    violations.extend(
+                        find_unscaled_lcars_chrome_tokens_violations(
+                            source, display, exempt_lines=unscaled_exempt_lines
+                        )
+                    )
+                    for line_no, raw_line, mline in collect_non_comment_lines(source):
+                        if _VIEWER_THEME_LCARS_CONST_DP_RE.search(mline) is not None:
+                            violations.append(
+                                f"{display}:{line_no}: hardcoded file-level LCARS geometry constant "
+                                f"in viewer-theme (move into LcarsChromeTokens): {raw_line.strip()}"
+                            )
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
                 lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 exempt_shape_lines = (
@@ -5248,38 +5012,6 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale circle_shape_exempt_files entry (0 remaining CircleShape references; remove exemption)"
             )
-        for rel in sorted(manifest.motion_guardrail_exempt_files):
-            if rel not in ui_sources:
-                violations.append(
-                    f"{_UI_PREFIX}{rel}:1: stale motion_guardrail_exempt_files entry (file not found)"
-                )
-            elif rel not in matched_motion_guardrail:
-                stale_display = _resolve_ui_display_path(
-                    repo_root,
-                    rel,
-                    ui_display_paths,
-                    ui_roots=manifest.ui_kotlin_source_roots,
-                )
-                violations.append(
-                    f"{stale_display}:1: stale motion_guardrail_exempt_files entry "
-                    f"(0 remaining motion guardrail violations; remove exemption)"
-                )
-        for rel in sorted(manifest.legacy_unthemed_audio_interactive_files):
-            if rel not in seen_rel_ui:
-                violations.append(
-                    f"{_UI_PREFIX}{rel}:1: stale legacy_unthemed_audio_interactive_files entry (file not found)"
-                )
-            elif rel not in matched_unthemed_audio_interactive:
-                stale_display = _resolve_ui_display_path(
-                    repo_root,
-                    rel,
-                    ui_display_paths,
-                    ui_roots=manifest.ui_kotlin_source_roots,
-                )
-                violations.append(
-                    f"{stale_display}:1: stale legacy_unthemed_audio_interactive_files entry "
-                    f"(0 remaining unthemed .audioClickable/.audioSelectable/.audioToggleable calls; remove exemption)"
-                )
         for rel in sorted(manifest.verified_container_alpha_exemption_files - active_container_alpha_exemptions):
             stale_display = _resolve_ui_display_path(
                 repo_root,
@@ -5381,14 +5113,6 @@ def check_ui_semantic_token_invariants(
                 )
         if not any((repo_root / p / "LookResolver.kt").is_file() for p in THEME_KOTLIN_REL_PATHS):
             violations.append(f"{_VIEWER_THEME_PREFIX}LookResolver.kt:1: missing expected LookResolver.kt")
-
-    # Tracked live-regression files are exempt regardless of violation count
-    # (no count ceiling); unlisted files remain strictly zero-allowlist.
-    if manifest.tracked_live_regression_budgets:
-        return [
-            item for item in violations
-            if item.split(":", 1)[0] not in manifest.tracked_live_regression_budgets
-        ]
 
     return violations
 

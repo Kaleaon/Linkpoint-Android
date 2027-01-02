@@ -44,7 +44,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -70,7 +69,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -96,7 +94,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -122,7 +119,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -226,7 +222,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -252,7 +247,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -278,7 +272,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -316,7 +309,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -347,7 +339,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -481,7 +472,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -508,7 +498,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -534,7 +523,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": True,
@@ -560,7 +548,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -586,7 +573,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -612,7 +598,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": True,
@@ -638,7 +623,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": True,
@@ -664,7 +648,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -690,7 +673,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -944,7 +926,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
-                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -970,7 +951,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": True,
@@ -1036,7 +1016,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": True,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1062,7 +1041,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         expected_flags = {
             "code": True,
             "ci_helpers": True,
-            "firestore_rules": False,
             "spotless": False,
             "spotless_full": False,
             "android_spotless": False,
@@ -1135,7 +1113,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1162,7 +1139,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1194,7 +1170,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "android_spotless": True,
@@ -1250,73 +1225,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     self.assertTrue(flags["filament_matc"])
                 else:
                     self.assertFalse(flags["filament_matc"])
-                if path in (
-                    ".github/workflows/ci.yml",
-                    ".github/workflows/reusable-verify.yml",
-                    "tools/ci/detect_ci_changes.py",
-                ):
-                    self.assertTrue(flags["firestore_rules"])
-                else:
-                    self.assertFalse(flags["firestore_rules"])
-
-    def test_firestore_rules_flag_matches_expected_paths_only(self) -> None:
-        firestore_paths = (
-            "firestore.rules",
-            "tools/firebase-rules-tests/rules.test.mjs",
-            "tools/firebase-rules-tests/run-local.sh",
-            "tools/firebase-rules-tests/package.json",
-            "tools/firebase-rules-tests/package-lock.json",
-            "firebase.json",
-            "firestore.indexes.json",
-            ".github/workflows/ci.yml",
-            ".github/workflows/reusable-verify.yml",
-            "tools/ci/detect_ci_changes.py",
-        )
-        for path in firestore_paths:
-            with self.subTest(firestore_path=path):
-                flags = detector.classify_changed_files([path])
-                self.assertTrue(flags["code"], flags)
-                self.assertTrue(flags["firestore_rules"], f"Expected firestore_rules=True for {path}")
-                if path in (
-                    "firestore.rules",
-                    "tools/firebase-rules-tests/rules.test.mjs",
-                    "tools/firebase-rules-tests/run-local.sh",
-                    "tools/firebase-rules-tests/package.json",
-                    "tools/firebase-rules-tests/package-lock.json",
-                    "firebase.json",
-                    "firestore.indexes.json",
-                ):
-                    self.assertFalse(flags["jvm_gradle"], flags)
-                    self.assertFalse(flags["app"], flags)
-                    self.assertFalse(flags["wear"], flags)
-                    self.assertFalse(flags["app_build"], flags)
-                    self.assertFalse(flags["app_instrumentation"], flags)
-                    self.assertFalse(flags["opensim"], flags)
-
-        non_firestore_paths = (
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
-            "core/src/main/kotlin/app/linkpoint/core/Protocol.kt",
-            "app/build.gradle.kts",
-            "gradle/libs.versions.toml",
-            "tools/ci/check_pinned_actions.sh",
-            "README.md",
-            "AGENTS.md",
-            "docs/AUTO-PUBLISH.md",
-            "tools/firebase-rules-tests/README.md",
-        )
-        for path in non_firestore_paths:
-            with self.subTest(non_firestore_path=path):
-                flags = detector.classify_changed_files([path])
-                self.assertFalse(flags["firestore_rules"], f"Expected firestore_rules=False for {path}")
-
-    def test_format_job_summary_for_firestore_rules_tests(self) -> None:
-        enabled_flags = detector.classify_changed_files(["firestore.rules"])
-        enabled_msg = detector.format_job_summary("firestore-rules-tests", enabled_flags, "Detected 1 changed file(s).")
-        self.assertIn("running local Firestore Emulator rules tests", enabled_msg)
-
-        skipped_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
-        skipped_msg = detector.format_job_summary("firestore-rules-tests", skipped_flags, "Detected 1 changed file(s).")
-        self.assertIn("skipping Firestore rules tests", skipped_msg)
 
     def test_spotless_full_flag_matches_formatter_config_only(self) -> None:
         for path in (
@@ -1490,7 +1398,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -1521,7 +1428,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "android_spotless": True,
@@ -1556,7 +1462,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": True,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -1583,7 +1488,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": True,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1681,7 +1585,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
-                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -1713,7 +1616,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": True,
-                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -1862,7 +1764,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1887,7 +1788,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             {
                 "code": True,
                 "ci_helpers": False,
-                "firestore_rules": False,
                 "spotless": False,
                 "spotless_full": False,
                 "android_spotless": False,
@@ -1918,7 +1818,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     {
                         "code": True,
                         "ci_helpers": False,
-                        "firestore_rules": False,
                         "spotless": False,
                         "spotless_full": False,
                         "android_spotless": False,
@@ -3134,7 +3033,6 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             for key in (
                 "code",
                 "ci_helpers",
-                "firestore_rules",
                 "spotless",
                 "spotless_full",
                 "android_spotless",

@@ -406,6 +406,21 @@ object PlanetRendererConfig {
         FilamentTaaQualityPlan.DISABLED
     }
 
+    /**
+     * Resolve Filament `View.MultiSampleAntiAliasingOptions.customResolve` for [PlanetRenderer],
+     * enabling tone-mapped HDR MSAA custom resolve only on unthrottled [DeviceTier.HIGH_END]
+     * devices when MSAA and HDR post-processing are active.
+     */
+    fun resolveMsaaCustomResolve(
+        msaaSampleCount: Int,
+        deviceTier: DeviceTier,
+        postProcessingEnabled: Boolean,
+        throttled: Boolean = false,
+    ): Boolean = msaaSampleCount > 1 &&
+        deviceTier == DeviceTier.HIGH_END &&
+        postProcessingEnabled &&
+        !throttled
+
     /** Resolve color grading output and temporal dithering profile consistent with [WorldRenderer]. */
     fun resolveColorGradingOutputProfile(
         settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
@@ -884,6 +899,14 @@ class PlanetRenderer(
         val effectiveMsaa = if (nextProfile.antiAliasingEnabled) qualityPost.msaaSampleCount else 1
         msaaOptions.enabled = effectiveMsaa > 1
         msaaOptions.sampleCount = effectiveMsaa
+        msaaOptions.customResolve = PlanetRendererConfig.resolveMsaaCustomResolve(
+            msaaSampleCount = effectiveMsaa,
+            deviceTier = deviceTier,
+            postProcessingEnabled = nextProfile.postProcessingEnabled,
+            throttled = powerState.isThermalProtectionActive ||
+                powerState.osPowerSaveMode ||
+                effectiveBatterySaver,
+        )
         view.multiSampleAntiAliasingOptions = msaaOptions
 
         dynResOptions.enabled = resProfile.enabled

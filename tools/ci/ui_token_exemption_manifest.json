@@ -235,7 +235,6 @@
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt"
   ],
-  "motion_guardrail_exempt_files": [],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
@@ -268,7 +267,5 @@
       ],
       "rationale": "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
     }
-  },
-  "legacy_unthemed_audio_interactive_files": [],
-  "tracked_live_regression_budgets": {}
+  }
 }

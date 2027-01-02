@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">オン — オブジェクトが視界に入る前に拡張視錐台で低解像度ミップマップ (32–128px) を先読みします%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">バックグラウンドのテクスチャ読み込みを抑えるため、バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">バックグラウンドのテクスチャ読み込みを予算内に収めるため、制約のあるデバイスでは無効です</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">バックグラウンドのテクスチャ読み込みを抑えるため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_predictive_preload_summary_off">オフ — オブジェクトが有効な視界に入ってからテクスチャを読み込みます</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">バックグラウンドのテクスチャ読み込みを抑えるため、熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_preserve_avatar_summary_off">プリセットスライダーとチップはワールドとアバターの全設定をまとめて適用します。</string>
@@ -919,6 +920,13 @@
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
     <string name="settings_graphics_preset_low_mid">低〜中</string>
     <string name="settings_graphics_preset_mid_high">中〜高</string>
+    <string name="settings_graphics_preset_scope_all">すべて</string>
+    <string name="settings_graphics_preset_scope_avatar_only">アバターのみ</string>
+    <string name="settings_graphics_preset_scope_summary_all">プリセットスライダーとチップでワールド、負荷優先度、アバターの設定をすべてまとめて適用します。</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">プリセットスライダーとチップでアバター設定のみを更新し、ワールド品質と負荷優先度は維持します。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">プリセットスライダーとチップでワールド品質と負荷優先度のみを更新し、カスタムアバター設定を保持します。</string>
+    <string name="settings_graphics_preset_scope_title">プリセット適用範囲</string>
+    <string name="settings_graphics_preset_scope_world_only">ワールドのみ</string>
     <string name="settings_graphics_preset_texture_cap_notice">このデバイスではテクスチャは %1$dpx に制限されたままになります。</string>
     <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
@@ -951,6 +959,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太陽 / 月 + プロジェクター</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">バッテリーセーバー有効中はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">フレームレートを保護するため、制約のあるデバイスではスポットプロジェクターの影は無効です</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">フレームガバナーが節約モードの間、スポットプロジェクターの影は一時停止されます</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">熱保護が有効な間はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx上限</string>
     <string name="settings_graphics_shadow_scale_label">シャドウマップ解像度倍率</string>
@@ -964,6 +973,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">フレームレートを保護するため、制約のあるデバイスでは OpenGL ES の太陽/月の影は無効です</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">フレームレート保護のため、制約デバイスでは太陽・月の影が 1 カスケードに制限されます</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">フレームガバナーが節約モードの間、太陽・月の影は一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温度保護の動作中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadows_title">影</string>
     <string name="settings_graphics_sky_aurora">夜間・薄明時のオーロラ</string>
@@ -985,6 +995,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">テレメトリの表示詳細</string>
     <string name="settings_graphics_vram_budget_label">GPUテクスチャメモリ (VRAM上限)</string>
     <string name="settings_graphics_vram_budget_summary">デコード済みGPUテクスチャをLRU方式で管理し、モバイル描画を滑らかに保ちます</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">ワールド設定が %1$s プリセットと異なります。</string>
+    <string name="settings_graphics_world_differs_from_tier">ワールド設定が %1$s ティアと異なります。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Androidの画面固定を使わずにLinkpointをゲストモードでロックします。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">ゲストモード開始時にAndroidの画面固定を開始し、認証解除時に終了します。</string>
     <string name="settings_guest_handoff_screen_pinning_title">ゲストモード中に画面を固定</string>
@@ -1241,7 +1253,6 @@
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_accessibility">表示 アクセシビリティ 密度 コンパクト 大きな文字 フローティング デスクトップ 視差効果 動きを減らす 文字サイズ</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore アカウント メール</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス アバター 複雑度 インポスター プリセット 熱 サーマル avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">オーバーレイ レイアウト 倍率 余白 セーフエリア</string>
     <string name="settings_search_keywords_keyword_alerts">キーワード 通知 チャット 強調 メンション 音 監視</string>
