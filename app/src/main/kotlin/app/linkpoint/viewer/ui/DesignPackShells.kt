@@ -364,11 +364,7 @@ internal fun LiquidGlassShell(
                         refractionStrength = 1.0f,
                     ) {
                         val railBaseGap = (panelGap * 0.4f).coerceIn(4.dp, 6.dp)
-                        val railBudget = resolveLiquidGlassRailChromeBudget(
-                            baseGap = railBaseGap,
-                            mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                            dividerThickness = chromeRuleWidth,
-                        )
+                        val railBudget = rememberLiquidGlassRailChromeBudget(state, railBaseGap, compactPolicy.mergeHeaderIntoRail, chromeRuleWidth)
                         val effectiveFontScale = currentEffectiveFontScale()
                         val railLabelLineHeight = currentRailLabelLineHeight()
                         ScrollableShellRail(
@@ -766,4 +762,28 @@ private fun LiquidGlassDockTabItem(
             overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun rememberLiquidGlassRailChromeBudget(
+    state: ShellChromeState,
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): LiquidGlassRailChromeBudget {
+    val activeSafetyPillCount = if (mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
+    return resolveLiquidGlassRailChromeBudget(
+        baseGap = baseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dividerThickness = dividerThickness,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
+    )
 }

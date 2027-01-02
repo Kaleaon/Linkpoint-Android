@@ -703,5 +703,7 @@ fun buildLinkpointExtraColors(
         mutedTabOnBackground = mutedTabOnBackground,
         mutedOnSurface = mutedOnSurface,
         metallic = palette.effects?.metallic?.takeIf { it.enabled },
+        shadows = palette.effects?.shadows?.takeIf { it.enabled },
+        shimmer = palette.effects?.shimmer?.takeIf { it.enabled },
     )
 }

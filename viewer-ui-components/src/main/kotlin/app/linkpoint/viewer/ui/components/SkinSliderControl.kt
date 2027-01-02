@@ -255,7 +255,7 @@ fun SkinSlider(
     val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
     val stateTokens = rememberThemedControlStateTokens()
     val useLcarsThumbPalette = profile.sliderThumbStyle == SliderThumbStyle.LCARS_PILL
-    val useLcarsTrackPalette = resolved.sliderTrackStyle == SliderTrackStyle.SEGMENTED_PILLS
+    val useLcarsTrackPalette = resolved.sliderTrackStyle == SliderTrackStyle.SEGMENTED_PILLS && useLcarsThumbPalette
     val lcarsSliderColors = if (useLcarsThumbPalette || useLcarsTrackPalette) {
         resolveLcarsSliderColors(
             look = resolved,
@@ -417,51 +417,76 @@ fun SkinSlider(
                         }
 
                         SliderTrackStyle.SEGMENTED_PILLS -> {
-                            // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
-                            val sliderColors = lcarsSliderColors ?: return@Canvas
-                            val geometry = resolveSegmentedPillTrackGeometry(
-                                trackWidthPx = size.width,
-                                trackHeightPx = size.height,
-                                segments = 10,
-                                nominalGapPx = resolved.lcars.sliderSegmentGap.toPx(),
-                                nominalHeightPx = resolved.lcars.sliderSegmentHeight.toPx(),
-                                fraction = frac,
-                                isRtl = isRtl,
-                            ) ?: return@Canvas
-                            val pillStrokePx = resolved.controlBorderWidth.toPx()
-                            val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
-                            val top = centerY - geometry.segmentHeightPx / 2f
-                            for (i in 0 until geometry.segments) {
-                                val x = geometry.leftPxFor(i)
-                                val isFilled = geometry.isFilled(i)
-                                drawRoundRect(
-                                    color = if (isFilled) {
-                                        sliderColors.filledSegmentFill
-                                    } else {
-                                        sliderColors.unfilledSegmentFill
-                                    },
-                                    topLeft = Offset(x, top),
-                                    size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
-                                    cornerRadius = r,
-                                )
-                                if (!isFilled) {
-                                    val insetStroke = pillStrokePx.coerceAtMost(
-                                        minOf(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                            // 10 discrete pill-shaped fader segments: LCARS uses LCARS palette/tokens;
+                            // non-LCARS packs (e.g. Orbital HUD) use WCAG-checked theme colors and neutral pill dimensions.
+                            val pillColors = if (useLcarsTrackPalette) {
+                                lcarsSliderColors?.let { lcarsColors ->
+                                    SegmentedPillSliderTrackColors(
+                                        filledSegmentFill = lcarsColors.filledSegmentFill,
+                                        unfilledSegmentFill = lcarsColors.unfilledSegmentFill,
+                                        unfilledSegmentOutline = lcarsColors.unfilledSegmentOutline,
                                     )
-                                    if (insetStroke > 0f) {
+                                }
+                            } else {
+                                resolveSegmentedPillSliderTrackColors(
+                                    look = resolved,
+                                    colorScheme = cs,
+                                    trackFill = lp.trackFill,
+                                    trackOutline = lp.trackOutline,
+                                    highContrast = highContrast,
+                                )
+                            }
+                            if (pillColors != null) {
+                                val pillDimensions = resolveSegmentedPillSliderDimensions(
+                                    look = resolved,
+                                    useLcarsDimensions = useLcarsTrackPalette,
+                                )
+                                val geometry = resolveSegmentedPillTrackGeometry(
+                                    trackWidthPx = size.width,
+                                    trackHeightPx = size.height,
+                                    segments = 10,
+                                    nominalGapPx = pillDimensions.segmentGap.toPx(),
+                                    nominalHeightPx = pillDimensions.segmentHeight.toPx(),
+                                    fraction = frac,
+                                    isRtl = isRtl,
+                                )
+                                if (geometry != null) {
+                                    val pillStrokePx = resolved.controlBorderWidth.toPx()
+                                    val r = CornerRadius(geometry.segmentHeightPx / 2f, geometry.segmentHeightPx / 2f)
+                                    val top = centerY - geometry.segmentHeightPx / 2f
+                                    for (i in 0 until geometry.segments) {
+                                        val x = geometry.leftPxFor(i)
+                                        val isFilled = geometry.isFilled(i)
                                         drawRoundRect(
-                                            color = sliderColors.unfilledSegmentOutline,
-                                            topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
-                                            size = Size(
-                                                (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
-                                                (geometry.segmentHeightPx - insetStroke).coerceAtLeast(0f),
-                                            ),
-                                            cornerRadius = CornerRadius(
-                                                (r.x - insetStroke / 2f).coerceAtLeast(0f),
-                                                (r.y - insetStroke / 2f).coerceAtLeast(0f),
-                                            ),
-                                            style = Stroke(width = insetStroke),
+                                            color = if (isFilled) {
+                                                pillColors.filledSegmentFill
+                                            } else {
+                                                pillColors.unfilledSegmentFill
+                                            },
+                                            topLeft = Offset(x, top),
+                                            size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                            cornerRadius = r,
                                         )
+                                        if (!isFilled) {
+                                            val insetStroke = pillStrokePx.coerceAtMost(
+                                                minOf(geometry.segmentWidthPx, geometry.segmentHeightPx),
+                                            )
+                                            if (insetStroke > 0f) {
+                                                drawRoundRect(
+                                                    color = pillColors.unfilledSegmentOutline,
+                                                    topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
+                                                    size = Size(
+                                                        (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
+                                                        (geometry.segmentHeightPx - insetStroke).coerceAtLeast(0f),
+                                                    ),
+                                                    cornerRadius = CornerRadius(
+                                                        (r.x - insetStroke / 2f).coerceAtLeast(0f),
+                                                        (r.y - insetStroke / 2f).coerceAtLeast(0f),
+                                                    ),
+                                                    style = Stroke(width = insetStroke),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -500,73 +525,20 @@ fun SkinSlider(
                         }
 
                         SliderTrackStyle.SHARP -> {
-                            val h = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
-                                8.dp.toPx()
-                            } else {
-                                6.dp.toPx()
-                            }
-                            val insetFill = profile.sliderThumbStyle == SliderThumbStyle.WINAMP_FADER ||
-                                profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
-                            val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
-                            val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
-                            val activeFillColor = resolveSharpSliderActiveFillColor(
+                            drawSharpSliderTrack(
+                                resolved = resolved,
                                 colorScheme = cs,
                                 trackFill = lp.trackFill,
-                                chromeFloor = resolved.chromeFloor,
+                                trackOutline = lp.trackOutline,
+                                isLight = lp.isLight,
+                                specularHighlight = lp.specularHighlight,
+                                highContrast = highContrast,
+                                centerY = centerY,
+                                frac = frac,
+                                isRtl = isRtl,
+                                bevelTopLeftPath = bevelTopLeftPath,
+                                bevelBottomRightPath = bevelBottomRightPath,
                             )
-                            drawRect(
-                                color = lp.trackFill,
-                                topLeft = Offset(0f, centerY - h / 2f),
-                                size = Size(size.width, h),
-                            )
-                            drawRect(
-                                color = activeFillColor,
-                                topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
-                                size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
-                            )
-                            if (insetFill) {
-                                val top = centerY - h / 2f
-                                val bevelStrokePx = resolveSharpInsetSliderGrooveBevelWidth(
-                                    resolved = resolved,
-                                    highContrast = highContrast,
-                                ).toPx()
-                                val clampedStroke = bevelStrokePx.coerceAtMost(minOf(size.width, h) / 2f)
-                                if (size.width > 0f && h > 0f && clampedStroke > 0f) {
-                                    val bevelColors = resolveBevel3DColors(
-                                        isLight = lp.isLight,
-                                        specularHighlight = lp.specularHighlight,
-                                        surfaceBright = cs.surfaceBright,
-                                        scrim = cs.scrim,
-                                        hostSurfaces = bevel3DHostSurfaceEnvelope(cs),
-                                        highContrast = highContrast,
-                                    )
-                                    // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
-                                    translate(top = top) {
-                                        drawMiteredBevelRing(
-                                            width = size.width,
-                                            height = h,
-                                            inset = 0f,
-                                            thickness = clampedStroke,
-                                            topLeftColor = bevelColors.outerDark,
-                                            bottomRightColor = bevelColors.outerLight,
-                                            topLeftPath = bevelTopLeftPath,
-                                            bottomRightPath = bevelBottomRightPath,
-                                        )
-                                    }
-                                }
-                            } else {
-                                val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()
-                                drawRect(
-                                    color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
-                                        resolved.controlBorder
-                                    } else {
-                                        lp.trackOutline
-                                    },
-                                    topLeft = Offset(sharpStrokePx / 2f, centerY - h / 2f + sharpStrokePx / 2f),
-                                    size = Size((size.width - sharpStrokePx).coerceAtLeast(1f), (h - sharpStrokePx).coerceAtLeast(1f)),
-                                    style = Stroke(width = sharpStrokePx),
-                                )
-                            }
                         }
 
                         SliderTrackStyle.TACTILE_GROOVE -> {
@@ -1369,6 +1341,90 @@ fun resolveSplitSliderTrackIndicators(
         stopIndicator = null,
         dotRadiusPx = dotRadiusPx,
     )
+}
+
+private fun DrawScope.drawSharpSliderTrack(
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    trackOutline: Color,
+    isLight: Boolean,
+    specularHighlight: Color,
+    highContrast: Boolean,
+    centerY: Float,
+    frac: Float,
+    isRtl: Boolean,
+    bevelTopLeftPath: Path,
+    bevelBottomRightPath: Path,
+) {
+    val profile = resolved.controlProfile
+    val h = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+        8.dp.toPx()
+    } else {
+        6.dp.toPx()
+    }
+    val insetFill = profile.sliderThumbStyle == SliderThumbStyle.WINAMP_FADER ||
+        profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
+    val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
+    val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+    val activeFillColor = resolveSharpSliderActiveFillColor(
+        colorScheme = colorScheme,
+        trackFill = trackFill,
+        chromeFloor = resolved.chromeFloor,
+    )
+    drawRect(
+        color = trackFill,
+        topLeft = Offset(0f, centerY - h / 2f),
+        size = Size(size.width, h),
+    )
+    drawRect(
+        color = activeFillColor,
+        topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
+        size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
+    )
+    if (insetFill) {
+        val top = centerY - h / 2f
+        val bevelStrokePx = resolveSharpInsetSliderGrooveBevelWidth(
+            resolved = resolved,
+            highContrast = highContrast,
+        ).toPx()
+        val clampedStroke = bevelStrokePx.coerceAtMost(minOf(size.width, h) / 2f)
+        if (size.width > 0f && h > 0f && clampedStroke > 0f) {
+            val bevelColors = resolveBevel3DColors(
+                isLight = isLight,
+                specularHighlight = specularHighlight,
+                surfaceBright = colorScheme.surfaceBright,
+                scrim = colorScheme.scrim,
+                hostSurfaces = bevel3DHostSurfaceEnvelope(colorScheme),
+                highContrast = highContrast,
+            )
+            // Sunken 3D beveled groove: dark top and left edges, light bottom and right edges
+            translate(top = top) {
+                drawMiteredBevelRing(
+                    width = size.width,
+                    height = h,
+                    inset = 0f,
+                    thickness = clampedStroke,
+                    topLeftColor = bevelColors.outerDark,
+                    bottomRightColor = bevelColors.outerLight,
+                    topLeftPath = bevelTopLeftPath,
+                    bottomRightPath = bevelBottomRightPath,
+                )
+            }
+        }
+    } else {
+        val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()
+        drawRect(
+            color = if (profile.sliderThumbStyle == SliderThumbStyle.BRUTALIST_BLOCK) {
+                resolved.controlBorder
+            } else {
+                trackOutline
+            },
+            topLeft = Offset(sharpStrokePx / 2f, centerY - h / 2f + sharpStrokePx / 2f),
+            size = Size((size.width - sharpStrokePx).coerceAtLeast(1f), (h - sharpStrokePx).coerceAtLeast(1f)),
+            style = Stroke(width = sharpStrokePx),
+        )
+    }
 }
 
 private fun DrawScope.drawM3ExpressiveSliderTrackIndicators(
