@@ -38,6 +38,7 @@ internal data class WorldHudBaseMetrics(
     val actionChipMinHeight: Dp,
     val actionSpacing: Dp,
     val chatBarMinHeight: Dp,
+    val chatBarScale: Float,
     val effectiveOneHandedMode: OneHandedHudMode,
     val bottomSlots: WorldHudBottomSlots,
     val pick: PickHit?,

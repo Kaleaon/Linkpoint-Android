@@ -100,6 +100,7 @@ internal fun HeaderAccountHubSlot(
         onClick = onOpenAccountHub,
         colors = retroActionColors,
         minSize = actionMinSize,
+        // ui-audio-quiet: opening account hub sheet emits modal transition audio
         playInteractionSound = false,
         modifier = Modifier
             .testTag("topbar_account_hub_button")

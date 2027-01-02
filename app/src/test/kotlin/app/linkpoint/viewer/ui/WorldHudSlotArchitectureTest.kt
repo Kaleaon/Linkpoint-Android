@@ -387,6 +387,104 @@ class WorldHudSlotArchitectureTest {
     }
 
     @Test
+    fun resolveActiveTopBannerSuppressesAllNonMcpBannersInZenModeIncludingWorldFrozen() {
+        // Every non-MCP banner flag active simultaneously in Zen mode must resolve to null
+        assertNull(
+            resolveActiveTopBannerKind(
+                zenMode = true,
+                hudAdjustActive = true,
+                hud2dLayoutEditActive = true,
+                diagnosticPickActive = true,
+                mcpApprovalPending = false,
+                lovenseConsentPending = true,
+                griefGuardBannerVisible = true,
+                safeArrivalActive = true,
+                regionBorderGuardVisible = true,
+                crowdDietActive = true,
+                friendsOnlyActive = true,
+                parcelObjectHighlightActive = true,
+                renderFallbackVisible = true,
+                landQuotaBannerVisible = true,
+                autopilotActive = true,
+                captureStatusVisible = true,
+                worldFrozen = true,
+                tryOnSandboxActive = true,
+                cameraDecoupled = true,
+            ),
+        )
+
+        // Each of the 17 non-MCP flags individually resolves to its banner outside Zen mode and null in Zen mode
+        val nonMcpCases: List<Pair<TopCenterBannerKind, (Boolean) -> TopCenterBannerKind?>> = listOf(
+            TopCenterBannerKind.HUD_ADJUST to { zen -> resolveActiveTopBannerKind(zenMode = zen, hudAdjustActive = true) },
+            TopCenterBannerKind.HUD_2D_LAYOUT_EDIT to { zen -> resolveActiveTopBannerKind(zenMode = zen, hud2dLayoutEditActive = true) },
+            TopCenterBannerKind.DIAGNOSTIC_PICK to { zen -> resolveActiveTopBannerKind(zenMode = zen, diagnosticPickActive = true) },
+            TopCenterBannerKind.LOVENSE_CONSENT to { zen -> resolveActiveTopBannerKind(zenMode = zen, lovenseConsentPending = true) },
+            TopCenterBannerKind.GRIEF_GUARD to { zen -> resolveActiveTopBannerKind(zenMode = zen, griefGuardBannerVisible = true) },
+            TopCenterBannerKind.SAFE_ARRIVAL to { zen -> resolveActiveTopBannerKind(zenMode = zen, safeArrivalActive = true) },
+            TopCenterBannerKind.REGION_BORDER_GUARD to { zen -> resolveActiveTopBannerKind(zenMode = zen, regionBorderGuardVisible = true) },
+            TopCenterBannerKind.CROWD_DIET to { zen -> resolveActiveTopBannerKind(zenMode = zen, crowdDietActive = true) },
+            TopCenterBannerKind.FRIENDS_ONLY to { zen -> resolveActiveTopBannerKind(zenMode = zen, friendsOnlyActive = true) },
+            TopCenterBannerKind.PARCEL_OBJECT_HIGHLIGHT to { zen -> resolveActiveTopBannerKind(zenMode = zen, parcelObjectHighlightActive = true) },
+            TopCenterBannerKind.RENDER_FALLBACK to { zen -> resolveActiveTopBannerKind(zenMode = zen, renderFallbackVisible = true) },
+            TopCenterBannerKind.LAND_WATCHDOG to { zen -> resolveActiveTopBannerKind(zenMode = zen, landQuotaBannerVisible = true) },
+            TopCenterBannerKind.AUTOPILOT to { zen -> resolveActiveTopBannerKind(zenMode = zen, autopilotActive = true) },
+            TopCenterBannerKind.CAPTURE_STATUS to { zen -> resolveActiveTopBannerKind(zenMode = zen, captureStatusVisible = true) },
+            TopCenterBannerKind.WORLD_FROZEN to { zen -> resolveActiveTopBannerKind(zenMode = zen, worldFrozen = true) },
+            TopCenterBannerKind.TRY_ON_SANDBOX to { zen -> resolveActiveTopBannerKind(zenMode = zen, tryOnSandboxActive = true) },
+            TopCenterBannerKind.CAMERA_RESET to { zen -> resolveActiveTopBannerKind(zenMode = zen, cameraDecoupled = true) },
+        )
+        assertEquals(TopCenterBannerKind.entries.size - 1, nonMcpCases.size)
+        for ((expectedKind, resolver) in nonMcpCases) {
+            assertEquals("Expected $expectedKind outside Zen mode", expectedKind, resolver(false))
+            assertNull("Expected $expectedKind to be suppressed in Zen mode", resolver(true))
+        }
+    }
+
+    @Test
+    fun resolveActiveTopBannerKeepsMcpApprovalInZenModeAndRestoresWorldFrozenOnExit() {
+        // MCP approval remains exempt in Zen mode, even alongside worldFrozen and all other non-MCP flags
+        assertEquals(
+            TopCenterBannerKind.MCP_APPROVAL,
+            resolveActiveTopBannerKind(
+                zenMode = true,
+                mcpApprovalPending = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.MCP_APPROVAL,
+            resolveActiveTopBannerKind(
+                zenMode = true,
+                hudAdjustActive = true,
+                mcpApprovalPending = true,
+                worldFrozen = true,
+                cameraDecoupled = true,
+            ),
+        )
+
+        // World Frozen is visible before Zen mode, suppressed in Zen mode, and restored when exiting Zen mode
+        assertEquals(
+            TopCenterBannerKind.WORLD_FROZEN,
+            resolveActiveTopBannerKind(
+                zenMode = false,
+                worldFrozen = true,
+            ),
+        )
+        assertNull(
+            resolveActiveTopBannerKind(
+                zenMode = true,
+                worldFrozen = true,
+            ),
+        )
+        assertEquals(
+            TopCenterBannerKind.WORLD_FROZEN,
+            resolveActiveTopBannerKind(
+                zenMode = false,
+                worldFrozen = true,
+            ),
+        )
+    }
+
+    @Test
     fun worldScreenAppliesSafeDrawingInsetsUnconditionallyAndRemovesDuplicateControls() {
         val src = loadPackage("app", "app.linkpoint.viewer.ui")
         assertTrue(
