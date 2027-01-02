@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -79,7 +82,29 @@ data class TranscriptMessage(
     val mirroredReplyTarget: MirroredReplyTarget? = null,
 )
 
+const val TRANSCRIPT_CHAT_TYPE_WHISPER: Int = 0
+const val TRANSCRIPT_CHAT_TYPE_SHOUT: Int = 2
 private const val TRANSCRIPT_CHAT_TYPE_OWNER_SAY: Int = 8
+
+/**
+ * Applies Second Life nearby chat range typography to a message body [TextStyle]:
+ * italic for local whispers ([TRANSCRIPT_CHAT_TYPE_WHISPER]) when dyslexia reading mode is off,
+ * and bold for local shouts ([TRANSCRIPT_CHAT_TYPE_SHOUT]). Leaves `fontFamily`, `fontSize`,
+ * `lineHeight`, and `color` untouched so theme typography and contrast floors remain intact.
+ */
+fun TextStyle.withChatRangeTypography(
+    chatType: Int,
+    channel: TranscriptChatChannel = TranscriptChatChannel.LOCAL,
+    isSystem: Boolean = false,
+    dyslexiaReadingModeEnabled: Boolean = false,
+): TextStyle {
+    if (isSystem || channel != TranscriptChatChannel.LOCAL) return this
+    return when (chatType) {
+        TRANSCRIPT_CHAT_TYPE_WHISPER -> if (dyslexiaReadingModeEnabled) this else copy(fontStyle = FontStyle.Italic)
+        TRANSCRIPT_CHAT_TYPE_SHOUT -> copy(fontWeight = FontWeight.Bold)
+        else -> this
+    }
+}
 
 fun isObjectSourceMessage(
     isObject: Boolean,

@@ -57,6 +57,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class ViewportVideoRecorderTest {
@@ -1601,7 +1602,7 @@ class ViewportVideoRecorderTest {
             errorMessage = "   ",
         )
         assertEquals(
-            context.getString(R.string.phototools_error_unknown),
+            context.getString(FeatureSocialR.string.phototools_error_unknown),
             resolveVideoRecordingErrorReason(context, unknownErrorSnapshot),
         )
     }
@@ -1731,8 +1732,7 @@ class ViewportVideoRecorderTest {
             assertTrue(
                 recorder.renderFrameIfDue(null, null, null, 60f, 1280, 720, 16.0 / 9.0, 0.1f, 500f, 5_000_000_000L),
             )
-            // writeOrQueueSample publishes replayBufferedBytes per sample
-            // (keyframe first, then delta), so wait for the full total the
+            // writeOrQueueSample publishes replayBufferedBytes per sample (keyframe first, then delta), so wait for the full total the
             // assertion below requires instead of the first nonzero update.
             val armedWithSamples = withTimeout(5_000L) {
                 recorder.state.first {

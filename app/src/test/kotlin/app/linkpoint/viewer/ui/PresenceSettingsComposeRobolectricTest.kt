@@ -49,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class PresenceSettingsComposeRobolectricTest {
@@ -103,13 +104,13 @@ class PresenceSettingsComposeRobolectricTest {
 
         val awayBusyToggle = composeRule.onNodeWithTag("presence_away_busy_messages_toggle").performScrollTo()
         assertEquals(
-            app.getString(R.string.a11y_state_collapsed),
+            app.getString(UiComponentsR.string.a11y_state_collapsed),
             awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val _ = awayBusyToggle.performClick()
         composeRule.waitForIdle()
         assertEquals(
-            app.getString(R.string.a11y_state_expanded),
+            app.getString(UiComponentsR.string.a11y_state_expanded),
             awayBusyToggle.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
         val awayInput = composeRule.onNodeWithTag("presence_away_message_input").performScrollTo()

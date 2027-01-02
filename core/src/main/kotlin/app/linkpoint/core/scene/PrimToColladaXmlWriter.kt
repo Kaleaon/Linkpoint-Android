@@ -125,7 +125,7 @@ internal fun streamColladaDocument(
     // <library_visual_scenes>
     out.write("  <library_visual_scenes>\n")
     out.write("    <visual_scene id=\"Scene\" name=\"Scene\">\n")
-    writeVisualSceneNodes(out, nodes, parts, worldTransforms, options)
+    writeVisualSceneNodes(out, nodes, parts, options)
     out.write("    </visual_scene>\n")
     out.write("  </library_visual_scenes>\n")
 
@@ -263,27 +263,32 @@ internal fun writeVisualSceneNodes(
     out: BufferedWriter,
     nodes: List<PrimToColladaExporter.PrimExportNode>,
     parts: List<PrimToColladaExporter.PreparedGeometryPartMeta>,
-    worldTransforms: List<Pair<Vec3, Quat>>,
     options: PrimToColladaExporter.ColladaExportOptions,
 ) {
-    val primaryRootIndex = parts.first().rootNodeIndex
-    val (primaryRootPos, primaryRootRot) = worldTransforms[primaryRootIndex]
+    val primaryRootFrame = parts.first().rootFrame
+    val primaryRootKey = primaryRootFrame.key
+    val primaryRootPos = primaryRootFrame.worldPos
+    val primaryRootRot = primaryRootFrame.worldRot
     val primaryInvRot = primaryRootRot.inverse()
 
     if (options.transformMode == PrimToColladaExporter.TransformMode.LOCAL_HIERARCHY) {
-        val partsByRoot = LinkedHashMap<Int, ArrayList<PrimToColladaExporter.PreparedGeometryPartMeta>>()
+        val partsByRoot = LinkedHashMap<ResolvedRootKey, ArrayList<PrimToColladaExporter.PreparedGeometryPartMeta>>()
         for (part in parts) {
-            val group = partsByRoot.getOrPut(part.rootNodeIndex) { ArrayList() }
+            val group = partsByRoot.getOrPut(part.rootFrame.key) { ArrayList() }
             val _ = group.add(part)
         }
-        val linksetGroupCount = partsByRoot.values.count { it.size > 1 }
-        for ((groupRootIdx, groupParts) in partsByRoot) {
-            if (groupParts.size > 1) {
-                val rootNode = nodes[groupRootIdx]
-                val (groupRootPos, groupRootRot) = worldTransforms[groupRootIdx]
+        val linksetGroupCount = partsByRoot.entries.count { (rootKey, groupParts) ->
+            groupParts.size > 1 || rootKey is ResolvedRootKey.OmittedAncestor
+        }
+        for ((groupRootKey, groupParts) in partsByRoot) {
+            val shouldWrapInRootFrame = groupParts.size > 1 || groupRootKey is ResolvedRootKey.OmittedAncestor
+            if (shouldWrapInRootFrame) {
+                val groupRootFrame = groupParts.first().rootFrame
+                val groupRootPos = groupRootFrame.worldPos
+                val groupRootRot = groupRootFrame.worldRot
                 val groupRootInvRot = groupRootRot.inverse()
                 val framePos = if (options.centerLinksetAtRoot) {
-                    if (groupRootIdx == primaryRootIndex) {
+                    if (groupRootKey == primaryRootKey) {
                         Vec3.ZERO
                     } else {
                         primaryInvRot.rotate(groupRootPos - primaryRootPos)
@@ -292,7 +297,7 @@ internal fun writeVisualSceneNodes(
                     groupRootPos
                 }
                 val frameRot = if (options.centerLinksetAtRoot) {
-                    if (groupRootIdx == primaryRootIndex) {
+                    if (groupRootKey == primaryRootKey) {
                         Quat.IDENTITY
                     } else {
                         (primaryInvRot * groupRootRot).normalized()
@@ -303,15 +308,30 @@ internal fun writeVisualSceneNodes(
                 val rawFrameId = if (linksetGroupCount == 1) {
                     "linkset_root"
                 } else {
-                    val baseRootId = sanitizeXmlId(rootNode.id.ifBlank { "prim_$groupRootIdx" })
-                    "linkset_root_${baseRootId}_$groupRootIdx"
+                    when (groupRootKey) {
+                        is ResolvedRootKey.ExportedNode -> {
+                            val groupRootIdx = groupRootKey.nodeIndex
+                            val rootNode = nodes[groupRootIdx]
+                            val baseRootId = sanitizeXmlId(rootNode.id.ifBlank { "prim_$groupRootIdx" })
+                            "linkset_root_${baseRootId}_$groupRootIdx"
+                        }
+
+                        is ResolvedRootKey.OmittedAncestor -> {
+                            "linkset_root_${sanitizeXmlId("ancestor_${groupRootKey.localId}")}"
+                        }
+                    }
+                }
+                val rawFrameName = when (groupRootKey) {
+                    is ResolvedRootKey.ExportedNode -> "${nodes[groupRootKey.nodeIndex].name}_LinksetRoot"
+                    is ResolvedRootKey.OmittedAncestor -> "LinksetRoot"
                 }
                 val frameId = XmlSupport.escapeXml(rawFrameId, escapeQuotes = true)
-                val frameName = XmlSupport.escapeXml("${rootNode.name}_LinksetRoot", escapeQuotes = true)
+                val frameName = XmlSupport.escapeXml(rawFrameName, escapeQuotes = true)
                 out.write("      <node id=\"$frameId\" name=\"$frameName\" type=\"NODE\">\n")
                 writeColladaMatrix(out, "        ", framePos, frameRot, Vec3(1f, 1f, 1f))
                 for (part in groupParts) {
-                    val isGroupRoot = part.sourceNodeIndex == groupRootIdx
+                    val isGroupRoot = groupRootKey is ResolvedRootKey.ExportedNode &&
+                        part.sourceNodeIndex == groupRootKey.nodeIndex
                     val localPos = if (isGroupRoot) Vec3.ZERO else groupRootInvRot.rotate(part.worldPos - groupRootPos)
                     val localRot = if (isGroupRoot) Quat.IDENTITY else (groupRootInvRot * part.worldRot).normalized()
                     writeGeometryNode(out, "        ", part, localPos, localRot, part.scale)
@@ -319,8 +339,10 @@ internal fun writeVisualSceneNodes(
                 out.write("      </node>\n")
             } else {
                 val part = groupParts[0]
+                val isPrimaryRoot = primaryRootKey is ResolvedRootKey.ExportedNode &&
+                    part.sourceNodeIndex == primaryRootKey.nodeIndex
                 val pos = if (options.centerLinksetAtRoot) {
-                    if (part.sourceNodeIndex == primaryRootIndex) {
+                    if (isPrimaryRoot) {
                         Vec3.ZERO
                     } else {
                         primaryInvRot.rotate(part.worldPos - primaryRootPos)
@@ -329,7 +351,7 @@ internal fun writeVisualSceneNodes(
                     part.worldPos
                 }
                 val rot = if (options.centerLinksetAtRoot) {
-                    if (part.sourceNodeIndex == primaryRootIndex) {
+                    if (isPrimaryRoot) {
                         Quat.IDENTITY
                     } else {
                         (primaryInvRot * part.worldRot).normalized()

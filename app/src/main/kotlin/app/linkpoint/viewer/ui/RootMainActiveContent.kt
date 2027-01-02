@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.CompanionWindowLauncher
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
@@ -103,6 +105,7 @@ internal fun RootMainActiveContent(
     onToggleSidePaneVisible: () -> Unit,
     onApplyProgrammaticNavigation: (NavDestination, Pair<Long, String?>?) -> Unit,
     onOpenSettingsDestination: (String?, Boolean) -> Unit,
+    onPopOutPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val session = host.session
     val showFavoritesBarPref by host.showFavoritesBar.collectAsStateWithLifecycle()
@@ -196,6 +199,12 @@ internal fun RootMainActiveContent(
                         },
                 ) {
                     val currentWindowClass = currentLinkpointWindowClass()
+                    val hostActivity = LocalActivity.current
+                    val canPopOutCompanionWindow = CompanionWindowLauncher.canPopOutCompanionWindow(
+                        windowClass = currentWindowClass,
+                        isInMultiWindowMode = CompanionWindowLauncher.isHostInMultiWindowMode(hostActivity),
+                    )
+                    val gatedPopOutPane = if (canPopOutCompanionWindow) onPopOutPane else null
                     val activeVisibleNavDestinations = resolveCurrentVisibleNavDestinations(currentNavLayoutState.value)
                     val currentPosture = currentWindowClass.posture
                     val layoutDirection = LocalLayoutDirection.current
@@ -316,6 +325,7 @@ internal fun RootMainActiveContent(
                             onReturnFocusToViewport = onReturnFocusToViewport,
                             destinationBadges = currentDestinationBadgesState.value,
                             hudScale = hudOverlayLayout.desktopCameraHudScale,
+                            onPopOutPane = gatedPopOutPane,
                         )
                     } else if (useSplitCockpit) {
                         RootSplitCockpitContent(
@@ -347,6 +357,7 @@ internal fun RootMainActiveContent(
                             },
                             toggleZen = toggleZen,
                             worldViewport = worldViewport,
+                            onPopOutToWindow = gatedPopOutPane,
                         )
                     } else {
                         val nonWorldSplitMode = if (currentDestination != NavDestination.WORLD) {

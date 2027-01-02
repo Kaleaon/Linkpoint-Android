@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2027-01-02T14:00:00Z",
+  "commit": {
+    "sha": "1ccbe86f4921812fcd1f87025dcd0976e0882f74",
+    "branch": "main"
+  },
+  "pendingCalibration": {
+    "targetInstrumentationSha256": "0033fd05faf681b94490292992e9a32589ab320670a2c56d80bf6af8df556370",
+    "createdAtUtc": "2027-01-02T00:00:00Z",
+    "expiresAtUtc": "2027-01-16T00:00:00Z",
+    "reason": "Pending initial multi-sample OpenSim Workload Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-workload or opensim-workload-latency) after isolating per-sample OpenSim workload latency reports."
+  },
+  "environment": {
+    "os": "Linux",
+    "opensimVersion": "0.9.3.0"
+  },
+  "defaults": {
+    "softThresholdPct": 50.0,
+    "hardThresholdPct": 150.0,
+    "minDeltaMs": 250.0,
+    "minDeltaRelCap": 0.15,
+    "minAbsNoiseFloorMs": 25.0,
+    "p50SoftThresholdPct": 50.0,
+    "p50HardThresholdPct": 150.0,
+    "p95SoftThresholdPct": 50.0,
+    "p95HardThresholdPct": 150.0,
+    "pingRttSoftThresholdPct": 50.0,
+    "pingRttHardThresholdPct": 150.0,
+    "pingRttMinDeltaMs": 25.0,
+    "packetLossWarnDelta": 0.005,
+    "packetLossFailDelta": 0.01,
+    "assetCompletionWarnDelta": 0.02,
+    "assetCompletionFailDelta": 0.1
+  },
+  "metrics": {
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::asset_fetch": {
+      "elapsedMs": 2353.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::bom_bake": {
+      "elapsedMs": 36.0,
+      "p50Ms": 6.0,
+      "p95Ms": 15.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::capabilities": {
+      "elapsedMs": 50.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::get_mesh2": {
+      "elapsedMs": 591.0,
+      "p50Ms": 38.0,
+      "p95Ms": 95.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::get_texture": {
+      "elapsedMs": 1762.0,
+      "p50Ms": 145.0,
+      "p95Ms": 290.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::login": {
+      "elapsedMs": 2806.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::object_streaming": {
+      "elapsedMs": 2500.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::prim_geometry": {
+      "elapsedMs": 24.0
+    },
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars::sculpt_fetch": {
+      "elapsedMs": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::asset_fetch": {
+      "elapsedMs": 2731.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::capabilities": {
+      "elapsedMs": 50.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::get_mesh2": {
+      "elapsedMs": 119.0,
+      "p50Ms": 18.0,
+      "p95Ms": 42.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::get_texture": {
+      "elapsedMs": 2375.0,
+      "p50Ms": 130.0,
+      "p95Ms": 260.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::login": {
+      "elapsedMs": 1488.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::object_streaming": {
+      "elapsedMs": 1003.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::prim_geometry": {
+      "elapsedMs": 96.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::sculpt_fetch": {
+      "elapsedMs": 117.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr::viewer_asset": {
+      "elapsedMs": 120.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::asset_fetch": {
+      "elapsedMs": 3850.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::bom_bake": {
+      "elapsedMs": 65.0,
+      "p50Ms": 6.0,
+      "p95Ms": 16.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::capabilities": {
+      "elapsedMs": 55.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::get_mesh2": {
+      "elapsedMs": 620.0,
+      "p50Ms": 40.0,
+      "p95Ms": 110.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::get_texture": {
+      "elapsedMs": 2950.0,
+      "p50Ms": 160.0,
+      "p95Ms": 360.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::login": {
+      "elapsedMs": 2950.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::object_streaming": {
+      "elapsedMs": 2800.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::prim_geometry": {
+      "elapsedMs": 110.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::sculpt_fetch": {
+      "elapsedMs": 120.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined::viewer_asset": {
+      "elapsedMs": 160.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::asset_fetch": {
+      "elapsedMs": 2485.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::border_crossing": {
+      "elapsedMs": 6500.0,
+      "p50Ms": 6500.0,
+      "p95Ms": 7800.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::capabilities": {
+      "elapsedMs": 50.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::get_mesh2": {
+      "elapsedMs": 85.0,
+      "p50Ms": 22.0,
+      "p95Ms": 48.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::get_texture": {
+      "elapsedMs": 2400.0,
+      "p50Ms": 110.0,
+      "p95Ms": 240.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::login": {
+      "elapsedMs": 1535.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::object_streaming": {
+      "elapsedMs": 520.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::prim_geometry": {
+      "elapsedMs": 34.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing::sculpt_fetch": {
+      "elapsedMs": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::asset_fetch": {
+      "elapsedMs": 1358.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::capabilities": {
+      "elapsedMs": 45.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::get_texture": {
+      "elapsedMs": 1358.0,
+      "p50Ms": 120.0,
+      "p95Ms": 240.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::login": {
+      "elapsedMs": 1476.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::object_streaming": {
+      "elapsedMs": 402.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::prim_geometry": {
+      "elapsedMs": 27.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline::sculpt_fetch": {
+      "elapsedMs": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::asset_fetch": {
+      "elapsedMs": 2485.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::capabilities": {
+      "elapsedMs": 50.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::event_queue_get": {
+      "elapsedMs": 1.0,
+      "p50Ms": 1.0,
+      "p95Ms": 2.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::get_mesh2": {
+      "elapsedMs": 85.0,
+      "p50Ms": 22.0,
+      "p95Ms": 48.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::get_texture": {
+      "elapsedMs": 2400.0,
+      "p50Ms": 110.0,
+      "p95Ms": 240.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::inter_region_teleport": {
+      "elapsedMs": 8514.0,
+      "p50Ms": 8514.0,
+      "p95Ms": 8568.2
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::login": {
+      "elapsedMs": 1535.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::object_streaming": {
+      "elapsedMs": 501.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::prim_geometry": {
+      "elapsedMs": 34.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn::sculpt_fetch": {
+      "elapsedMs": 1.0
+    }
+  },
+  "telemetry": {
+    "OpenSimWorkloadBenchmarkTest.crowded-avatars": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.dense-pbr": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.heavy-combined": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.region-crossing": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.sparse-baseline": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    },
+    "OpenSimWorkloadBenchmarkTest.teleport-churn": {
+      "lastPingRttMs": 5.0,
+      "packetLossRatio": 0.0,
+      "assetCompletionRatio": 1.0
+    }
+  }
+}
