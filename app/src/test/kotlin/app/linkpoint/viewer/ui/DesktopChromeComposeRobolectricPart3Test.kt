@@ -942,11 +942,28 @@ class DesktopChromeComposeRobolectricPart3Test : DesktopChromeComposeRobolectric
         )
 
         // Active window pill, active CAM HUD toggle, active dock button, and SAY button apply macAquaGel
+        val expectedAquaControlShape = RoundedCornerShape(LayoutPacks.MAC_AQUA.desktopAdaptation.taskbar.buttonRadius)
+        val expectedAquaChatShape = RoundedCornerShape(LayoutPacks.MAC_AQUA.desktopAdaptation.taskbar.quickChatBorderRadius)
+        val expectedAquaGelRadius = "cornerRadius=${LayoutPacks.MAC_AQUA.desktopAdaptation.taskbar.buttonRadius.value}.dp"
+
+        val chatFormNode = composeRule.onNodeWithTag("desktop_taskbar_chat_form")
+        val _ = chatFormNode.assertIsDisplayed()
+        assertTrue(
+            "Expected MAC_AQUA desktop_taskbar_chat_form to use $expectedAquaChatShape",
+            expectedAquaChatShape in extractModifierShapes(chatFormNode.fetchSemanticsNode()),
+        )
+
         val activePillNode = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
         val _ = activePillNode.performScrollTo().assertIsDisplayed()
+        val activePillSemanticNode = activePillNode.fetchSemanticsNode()
+        val activePillMods = collectModifierNamesAndStrings(activePillSemanticNode)
         assertTrue(
-            "Expected focused MAC_AQUA window pill to apply macAquaGel",
-            "ThemedMacAquaGelElement" in collectModifierNames(activePillNode.fetchSemanticsNode()),
+            "Expected focused MAC_AQUA window pill to use $expectedAquaControlShape",
+            expectedAquaControlShape in extractModifierShapes(activePillSemanticNode),
+        )
+        assertTrue(
+            "Expected focused MAC_AQUA window pill to apply macAquaGel with $expectedAquaGelRadius, got $activePillMods",
+            activePillMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains(expectedAquaGelRadius) },
         )
         val inactivePillNode = composeRule.onNodeWithTag("desktop_floater_pill_radar_unfocused")
         val _ = inactivePillNode.performScrollTo().assertIsDisplayed()
@@ -957,16 +974,28 @@ class DesktopChromeComposeRobolectricPart3Test : DesktopChromeComposeRobolectric
 
         val camHudNode = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
         val _ = camHudNode.assertIsDisplayed()
+        val camHudSemanticNode = camHudNode.fetchSemanticsNode()
+        val camHudMods = collectModifierNamesAndStrings(camHudSemanticNode)
         assertTrue(
-            "Expected active MAC_AQUA CAM HUD toggle to apply macAquaGel",
-            "ThemedMacAquaGelElement" in collectModifierNames(camHudNode.fetchSemanticsNode()),
+            "Expected active MAC_AQUA CAM HUD toggle to use $expectedAquaControlShape",
+            expectedAquaControlShape in extractModifierShapes(camHudSemanticNode),
+        )
+        assertTrue(
+            "Expected active MAC_AQUA CAM HUD toggle to apply macAquaGel with $expectedAquaGelRadius, got $camHudMods",
+            camHudMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains(expectedAquaGelRadius) },
         )
 
         val activeDockNode = composeRule.onNodeWithTag("desktop_dock_btn_inv")
         val _ = activeDockNode.performScrollTo().assertIsDisplayed()
+        val activeDockSemanticNode = activeDockNode.fetchSemanticsNode()
+        val activeDockMods = collectModifierNamesAndStrings(activeDockSemanticNode)
         assertTrue(
-            "Expected active MAC_AQUA dock button to apply macAquaGel",
-            "ThemedMacAquaGelElement" in collectModifierNames(activeDockNode.fetchSemanticsNode()),
+            "Expected active MAC_AQUA dock button to use $expectedAquaControlShape",
+            expectedAquaControlShape in extractModifierShapes(activeDockSemanticNode),
+        )
+        assertTrue(
+            "Expected active MAC_AQUA dock button to apply macAquaGel with $expectedAquaGelRadius, got $activeDockMods",
+            activeDockMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains(expectedAquaGelRadius) },
         )
 
         val sayNode = composeRule.onNodeWithTag("desktop_taskbar_chat_say")

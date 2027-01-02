@@ -257,9 +257,28 @@ class DesktopChromeComposeRobolectricPart6Test : DesktopChromeComposeRobolectric
         val orbitalCs = buildLinkpointColorScheme(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL)
         val orbitalExtra = buildLinkpointExtraColors(Palettes.byKey("orbital_dark"), LayoutPacks.ORBITAL, orbitalCs)
         val orbitalLook = LookResolver.resolve(LayoutPacks.ORBITAL, orbitalCs, orbitalExtra)
+        val expectedOrbitalControlShape = RoundedCornerShape(999.dp)
         assertEquals(
-            RoundedCornerShape(999.dp),
+            expectedOrbitalControlShape,
             resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
+        )
+        assertTrue(
+            "Expected ORBITAL desktop_taskbar_chat_form to preserve $expectedOrbitalControlShape",
+            expectedOrbitalControlShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_taskbar_chat_form").fetchSemanticsNode(),
+            ),
+        )
+        assertTrue(
+            "Expected ORBITAL desktop_floater_pill_inventory_active to preserve $expectedOrbitalControlShape",
+            expectedOrbitalControlShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").fetchSemanticsNode(),
+            ),
+        )
+        assertTrue(
+            "Expected ORBITAL desktop_taskbar_cam_hud_toggle to preserve $expectedOrbitalControlShape",
+            expectedOrbitalControlShape in extractModifierShapes(
+                composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").fetchSemanticsNode(),
+            ),
         )
 
         assertEquals(
