@@ -863,10 +863,24 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
+    maybeWarmUpDeferredShaders(
+        lib = lib,
+        capturingCubemap = activeFrameCubemapToken.pose != null,
+    )
+    val currentMaxBones = lib.maxBonesForRiggedMesh()
+    if (lastAppliedMaxBonesSupported >= 0 && currentMaxBones != lastAppliedMaxBonesSupported) {
+        forceSync = true
+    }
+}
+
+private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(
+    lib: GlesShaderLibrary,
+    capturingCubemap: Boolean,
+) {
     if (shouldRunGlesShaderWarmup(
             allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
             pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
-            capturingCubemap = activeFrameCubemapToken.pose != null,
+            capturingCubemap = capturingCubemap,
             gpuOverloaded = framePacing.isGpuOverloaded,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             batterySaverEnabled = effectiveBatterySaver,
@@ -878,10 +892,6 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         } else if (useEs3Pipeline && uniformBuffers.isInstanceReady && lib.hasPendingInstancedPrograms) {
             val _ = lib.warmUpInstancedNext(GlesShaderLibrary.DEFAULT_WARMUP_PER_FRAME)
         }
-    }
-    val currentMaxBones = lib.maxBonesForRiggedMesh()
-    if (lastAppliedMaxBonesSupported >= 0 && currentMaxBones != lastAppliedMaxBonesSupported) {
-        forceSync = true
     }
 }
 
@@ -1702,6 +1712,44 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     }
 
     // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
+    renderGodRaysPass(
+        vx = vx,
+        vy = vy,
+        vw = vw,
+        vh = vh,
+        vpAspect = vpAspect,
+        es3Pipeline = es3Pipeline,
+        lib = lib,
+        aurora = aurora,
+        post = post,
+        effectiveFilter = effectiveFilter,
+        studioOverride = studioOverride,
+        allowScreenSpaceOverlays = allowScreenSpaceOverlays,
+        offscreenPlan = offscreenPlan,
+        waterDepthCapturedInPass = waterDepthCapturedInPass,
+        linearSceneOutput = linearSceneOutput,
+        shaderTimeSeconds = shaderTimeSeconds,
+    )
+}
+
+private fun GlesWorldRenderer.renderGodRaysPass(
+    vx: Int,
+    vy: Int,
+    vw: Int,
+    vh: Int,
+    vpAspect: Float,
+    es3Pipeline: Boolean,
+    lib: GlesShaderLibrary,
+    aurora: AuroraAtmosphereFrame,
+    post: GlesPostBloomPass?,
+    effectiveFilter: RenderDebugFilter,
+    studioOverride: Boolean,
+    allowScreenSpaceOverlays: Boolean,
+    offscreenPlan: OffscreenPassFramePlan,
+    waterDepthCapturedInPass: Boolean,
+    linearSceneOutput: Boolean,
+    shaderTimeSeconds: Float,
+) {
     val godRaysEligible = softwareRendererCaps.allowOffscreenPostProcessing &&
         shouldDrawGlesGodRays(
             allowScreenSpaceOverlays = allowScreenSpaceOverlays,
