@@ -343,7 +343,7 @@ class PromotedFloaterChromeComposeRobolectricTest {
 
         val chrome = requireNotNull(capturedChrome)
         assertTrue(chrome.isWinampClassicChrome)
-        assertFalse(chrome.isBevelFrame)
+        assertTrue(chrome.isBevelFrame)
         assertEquals(2.dp, chrome.panelRadius)
         assertEquals(RoundedCornerShape(2.dp), chrome.shape)
         assertEquals(2.dp, chrome.borderWidth)
