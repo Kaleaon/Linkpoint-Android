@@ -298,6 +298,9 @@ class SceneRezBenchmark {
                         server.hasFetchedTextureDimension(1024),
                     )
                 }
+                // Allow in-flight HTTP asset payloads to finish client decode and GPU upload
+                // before Perfetto stops tracing this iteration.
+                Thread.sleep(COLD_REZ_DECODE_SETTLE_MS)
             }
         } finally {
             activeServer?.close()
@@ -430,6 +433,9 @@ class SceneRezBenchmark {
                     converged && snapshot.convergenceFraction >= 1.0 &&
                         (snapshot.expectedTotalAssets == 0 || snapshot.rez100DurationMs != null),
                 )
+                // Allow in-flight HTTP asset payloads to finish client decode and GPU upload
+                // before Perfetto stops tracing this iteration.
+                Thread.sleep(COLD_REZ_DECODE_SETTLE_MS)
             }
         } finally {
             server.close()
@@ -573,6 +579,9 @@ class SceneRezBenchmark {
                     converged && snapshot.convergenceFraction >= 1.0 &&
                         (snapshot.expectedTotalAssets == 0 || snapshot.rez100DurationMs != null),
                 )
+                // Allow in-flight HTTP asset payloads to finish client decode and GPU upload
+                // before Perfetto stops tracing this iteration.
+                Thread.sleep(COLD_REZ_DECODE_SETTLE_MS)
             }
         } finally {
             server.close()
@@ -1015,6 +1024,7 @@ class SceneRezBenchmark {
         private const val TAG = "SceneRezBenchmark"
         private const val MIN_REZ_ITERATIONS = 5
         private const val DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS = 20_000L
+        internal const val COLD_REZ_DECODE_SETTLE_MS = 1_500L
         private const val WARM_REZ_SETTLE_MS = 3_000L
         internal const val MAX_WARM_REPEAT_FETCH_FRACTION = 0.20
 

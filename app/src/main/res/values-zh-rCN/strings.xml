@@ -165,6 +165,8 @@
     <string name="desktop_camera_hud_close_cd">关闭相机控制 HUD</string>
     <string name="desktop_camera_hud_mode_look">视角</string>
     <string name="desktop_camera_hud_mode_orb">环绕</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">第一人称视角模式</string>
+    <string name="desktop_camera_hud_mode_state_orbit">环绕模式</string>
     <string name="desktop_camera_hud_mode_toggle_cd">切换环绕相机与第一人称视角模式</string>
     <string name="desktop_camera_hud_orbit_down_cd">向下环绕相机</string>
     <string name="desktop_camera_hud_orbit_left_cd">向左环绕相机</string>
@@ -544,7 +546,7 @@
     <string name="offline_grid_asset_type_sound">音频</string>
     <string name="offline_grid_asset_type_texture">贴图</string>
     <string name="offline_grid_asset_upload_btn">上传到 SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">当前区域未提供库存上传能力。</string>
+    <string name="offline_grid_asset_upload_cap_missing">此区域不支持上传。请前往其他区域并重试。</string>
     <string name="offline_grid_asset_upload_center_subtitle">暂存本地资源并上传至已连接的 Second Life 会话</string>
     <string name="offline_grid_asset_upload_center_title">本地资源与 SL 上传中心</string>
     <string name="offline_grid_asset_upload_failed">资源上传失败：%1$s</string>
@@ -894,6 +896,7 @@
     <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
+    <string name="simulator_alert_dont_show_again">不再显示此提示</string>
     <string name="snapshot_preview_animated_webp_failed">无法导出动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_label">动态 WebP 循环</string>
     <string name="snapshot_preview_animated_webp_summary">导出 15 fps 循环 WebP（最长 3 秒，最大 5 MB）用于 Discord 和聊天应用</string>
@@ -1108,7 +1111,7 @@
     <string name="thumbnail_error_unknown">操作失败，请重试。</string>
     <string name="thumbnail_status_cleared">已清除 %1$s 的缩略图。</string>
     <string name="thumbnail_status_update_failed">无法更新 %1$s 的缩略图：%2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">此区域不可用纹理上传功能。</string>
+    <string name="thumbnail_status_upload_cap_unavailable">此区域不支持上传贴图。请前往其他区域并重试。</string>
     <string name="thumbnail_upload_confirm_balance">余额：L$%1$d · 剩余：L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">支付 L$%1$d 上传</string>
     <string name="thumbnail_upload_confirm_btn_free">上传（免费）</string>

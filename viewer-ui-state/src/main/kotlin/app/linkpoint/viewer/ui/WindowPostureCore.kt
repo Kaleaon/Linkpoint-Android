@@ -216,6 +216,10 @@ const val GROUP_ROSTER_PANE_WIDTH_FRACTION = 0.36f
 val GROUP_ROSTER_PANE_MIN_WIDTH: Dp = 200.dp
 val GROUP_ROSTER_PANE_MAX_WIDTH: Dp = 280.dp
 val GROUP_TRANSCRIPT_MIN_PRIMARY_WIDTH: Dp = 370.dp
+const val MAP_INSPECTOR_PANE_WIDTH_FRACTION = 0.425f
+val MAP_INSPECTOR_PANE_MIN_WIDTH: Dp = 240.dp
+val MAP_INSPECTOR_PANE_MAX_WIDTH: Dp = ADAPTIVE_SPLIT_MAX_PANE_WIDTH
+val MAP_CANVAS_MIN_PRIMARY_WIDTH: Dp = 360.dp
 
 /**
  * Computes a bounded proportional width for a secondary side pane inside a two-pane container

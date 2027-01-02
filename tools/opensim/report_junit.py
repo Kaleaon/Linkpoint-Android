@@ -36,6 +36,9 @@ escape_annotation_value = _shared.escape_annotation_value
 escape_annotation_property = _shared.escape_annotation_property
 parse_junit_reports = _shared.parse_junit_reports
 parse_latency_reports = _shared.parse_latency_reports
+filter_latency_reports = _shared.filter_latency_reports
+aggregate_latency_reports = _shared.aggregate_latency_reports
+validate_min_latency_samples = _shared.validate_min_latency_samples
 load_latency_baseline = _shared.load_latency_baseline
 resolve_latency_noise_floor = _shared.resolve_latency_noise_floor
 is_valid_sha256_hex = _shared.is_valid_sha256_hex
@@ -72,6 +75,8 @@ def main(argv=None):
     ap.add_argument("--latency-baseline", default="")
     ap.add_argument("--fail-on-latency-regression", action="store_true")
     ap.add_argument("--fail-on-new", action="store_true")
+    ap.add_argument("--test-name", dest="test_names", action="append", default=[])
+    ap.add_argument("--min-latency-samples", type=int, default=0)
     ap.add_argument("--opensim-log", default="/tmp/linkpoint-opensim/opensim.log")
     ap.add_argument("--step-outcome", default="")
     ap.add_argument("--summary-file", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))
@@ -93,6 +98,10 @@ def main(argv=None):
         shared_argv.append("--fail-on-latency-regression")
     if args.fail_on_new:
         shared_argv.append("--fail-on-new")
+    for test_name in args.test_names:
+        shared_argv.extend(["--test-name", test_name])
+    if args.min_latency_samples:
+        shared_argv.extend(["--min-latency-samples", str(args.min_latency_samples)])
     return _shared.main(shared_argv)
 
 

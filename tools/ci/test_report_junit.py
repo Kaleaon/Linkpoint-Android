@@ -4326,6 +4326,216 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(rc, 1, msg=f"stdout={out!r} stderr={err!r}")
             self.assertIn("expired", err.lower())
 
+    def test_aggregate_latency_reports_computes_medians_and_preserves_missing_telemetry(self):
+        samples = []
+        for idx, (login_ms, tex_ms, p50_ms, p95_ms, rtt_ms, loss, comp) in enumerate(
+            [
+                (100.0, 200.0, 10.0, 40.0, 8.0, 0.0, 1.0),
+                (120.0, 240.0, 14.0, 50.0, 12.0, 0.002, 0.99),
+                (300.0, 900.0, 90.0, 200.0, 80.0, 0.05, 0.85),  # high outlier
+                (110.0, 220.0, 12.0, 45.0, 10.0, 0.001, 0.995),
+                (115.0, 230.0, 13.0, 47.0, 11.0, 0.0, 1.0),
+            ]
+        ):
+            samples.append({
+                "suite": "OpenSimWorkloadBenchmarkTest",
+                "testName": "sparse-baseline",
+                "status": "PASS",
+                "totalElapsedMs": login_ms + tex_ms,
+                "lastPingRttMs": rtt_ms,
+                "packetLossRatio": loss,
+                "assets": {"completionRatio": comp},
+                "operations": [
+                    {"name": "login", "elapsedMs": login_ms},
+                    {"name": "get_texture", "elapsedMs": tex_ms, "p50Ms": p50_ms, "p95Ms": p95_ms},
+                    {"name": "optional_cap", "elapsedMs": 0.0, "status": "UNSUPPORTED"},
+                ],
+                "budgetViolations": [],
+            })
+
+        aggregated = report_junit.aggregate_latency_reports(samples)
+        self.assertEqual(len(aggregated), 1)
+        agg = aggregated[0]
+        self.assertEqual(agg["sampleCount"], 5)
+        self.assertEqual(agg["lastPingRttMs"], 11.0)
+        self.assertEqual(agg["packetLossRatio"], 0.001)
+        self.assertEqual(agg["assets"]["completionRatio"], 0.995)
+        ops = {op["name"]: op for op in agg["operations"]}
+        self.assertEqual(ops["login"]["elapsedMs"], 115.0)
+        self.assertEqual(ops["get_texture"]["elapsedMs"], 230.0)
+        self.assertEqual(ops["get_texture"]["p50Ms"], 13.0)
+        self.assertEqual(ops["get_texture"]["p95Ms"], 47.0)
+        self.assertEqual(ops["optional_cap"]["status"], "UNSUPPORTED")
+
+        # Missing telemetry across all samples is NOT replaced with synthetic zero.
+        no_poll_samples = [
+            {
+                "suite": "OpenSimWorkloadBenchmarkTest",
+                "testName": "sparse-baseline",
+                "status": "PASS",
+                "operations": [{"name": "login", "elapsedMs": 100.0 + i}],
+            }
+            for i in range(3)
+        ]
+        agg_no_poll = report_junit.aggregate_latency_reports(no_poll_samples)[0]
+        self.assertIsNone(agg_no_poll.get("lastPingRttMs"))
+        self.assertIsNone(agg_no_poll.get("packetLossRatio"))
+
+    def test_compare_latency_with_test_name_and_min_latency_samples_cli(self):
+        import contextlib
+
+        baseline = {
+            "schemaVersion": 1,
+            "defaults": {
+                "softThresholdPct": 50.0,
+                "hardThresholdPct": 150.0,
+                "minDeltaMs": 250.0,
+                "minDeltaRelCap": 0.15,
+                "minAbsNoiseFloorMs": 1.0,
+            },
+            "metrics": {
+                "OpenSimWorkloadBenchmarkTest.sparse-baseline::login": {"elapsedMs": 115.0},
+                "OpenSimWorkloadBenchmarkTest.sparse-baseline::capabilities": {"elapsedMs": 10.0},
+                "OpenSimWorkloadBenchmarkTest.dense-pbr::login": {"elapsedMs": 200.0},
+                "OpenSimWorkloadBenchmarkTest.dense-pbr::viewer_asset": {"elapsedMs": 450.0},
+            },
+            "telemetry": {
+                "OpenSimWorkloadBenchmarkTest.sparse-baseline": {
+                    "lastPingRttMs": 11.0,
+                    "packetLossRatio": 0.0,
+                    "assetCompletionRatio": 1.0,
+                },
+                "OpenSimWorkloadBenchmarkTest.dense-pbr": {
+                    "lastPingRttMs": 14.0,
+                    "packetLossRatio": 0.0,
+                    "assetCompletionRatio": 1.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            junit_dir = os.path.join(tmp, "junit")
+            os.makedirs(junit_dir)
+            with open(os.path.join(junit_dir, "TEST-wl.xml"), "w", encoding="utf-8") as fh:
+                fh.write('<testsuite name="OpenSimWorkloadBenchmarkTest" tests="1" failures="0" errors="0" skipped="0"><testcase classname="OpenSimWorkloadBenchmarkTest" name="sparse-baseline" time="1.0"/></testsuite>\n')
+
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as fh:
+                json.dump(baseline, fh)
+
+            lat_dir = os.path.join(tmp, "latency")
+            for idx, login_ms in enumerate((105.0, 110.0, 115.0, 120.0, 400.0), start=1):
+                sdir = os.path.join(lat_dir, f"sample-{idx}")
+                os.makedirs(sdir)
+                with open(os.path.join(sdir, "OpenSimWorkloadBenchmarkTest-sparse-baseline.json"), "w", encoding="utf-8") as fh:
+                    json.dump({
+                        "suite": "OpenSimWorkloadBenchmarkTest",
+                        "testName": "sparse-baseline",
+                        "status": "PASS",
+                        "lastPingRttMs": 11.0,
+                        "packetLossRatio": 0.0,
+                        "assets": {"completionRatio": 1.0},
+                        "operations": [
+                            {"name": "login", "elapsedMs": login_ms},
+                            {"name": "capabilities", "elapsedMs": 10.0},
+                        ],
+                    }, fh)
+
+            # Median of (105, 110, 115, 120, 400) is 115.0 -> PASS; dense-pbr is scoped out so no MISSING rows.
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "5",
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                ])
+            self.assertEqual(rc, 0, msg=buf.getvalue())
+            self.assertNotIn("dense-pbr", buf.getvalue())
+
+            # Requiring more samples than available fails closed with ::error.
+            buf_low = io.StringIO()
+            with contextlib.redirect_stdout(buf_low):
+                rc_low = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "6",
+                    "--fail-on-latency-regression",
+                ])
+            self.assertEqual(rc_low, 1)
+            self.assertIn("::error", buf_low.getvalue())
+
+            # Zero matching samples for a requested --test-name also fails closed.
+            buf_zero = io.StringIO()
+            with contextlib.redirect_stdout(buf_zero):
+                rc_zero = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "dense-pbr",
+                    "--min-latency-samples", "1",
+                    "--fail-on-latency-regression",
+                ])
+            self.assertEqual(rc_zero, 1)
+            self.assertIn("::error", buf_zero.getvalue())
+
+            # Missing an operation WITHIN the scoped --test-name still emits MISSING and fails.
+            rows = report_junit.compare_latency_against_baseline(
+                [
+                    {
+                        "suite": "OpenSimWorkloadBenchmarkTest",
+                        "testName": "sparse-baseline",
+                        "operations": [{"name": "login", "elapsedMs": 115.0}],
+                    }
+                ],
+                baseline,
+                test_names={"sparse-baseline"},
+            )
+            by_key = {row["key"]: row for row in rows}
+            self.assertEqual(
+                by_key["OpenSimWorkloadBenchmarkTest.sparse-baseline::capabilities"]["status"],
+                "MISSING",
+            )
+            self.assertNotIn("OpenSimWorkloadBenchmarkTest.dense-pbr::login", by_key)
+
+    def test_committed_opensim_workload_latency_baseline_valid_and_aligned(self):
+        import contextlib
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        committed_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_latency_baseline.json")
+        refresh_wf = os.path.join(repo_root, ".github", "workflows", "opensim-workload-baseline-refresh.yml")
+        baseline = report_junit.load_json_strict(committed_path)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = report_junit.main([
+                "--validate-latency-baseline", committed_path,
+                "--check-refresh-workflow", refresh_wf,
+                "--check-instrumentation-root", repo_root,
+                "--allow-pending-calibration",
+            ])
+        self.assertEqual(rc, 0, msg=buf.getvalue())
+
+        expected_profiles = (
+            "sparse-baseline",
+            "dense-pbr",
+            "crowded-avatars",
+            "teleport-churn",
+            "heavy-combined",
+            "region-crossing",
+        )
+        metrics = baseline.get("metrics", {})
+        telemetry = baseline.get("telemetry", {})
+        for profile in expected_profiles:
+            prefix = f"OpenSimWorkloadBenchmarkTest.{profile}"
+            with self.subTest(profile=profile):
+                self.assertIn(f"{prefix}::login", metrics)
+                self.assertIn(prefix, telemetry)
+                self.assertIn("lastPingRttMs", telemetry[prefix])
+
 
 if __name__ == "__main__":
     unittest.main()

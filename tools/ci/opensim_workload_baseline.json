@@ -20,6 +20,8 @@
         "heavy-combined": "8b21dd0d5581e13d717bf130c279fe7cf71bddffe7037ac207d2b83d0f523919",
         "region-crossing": "5c9f8c0f3a99259738a9886c250bc6499a18cc08f3de2935affa34210c46d5af"
       },
+      "createdAtUtc": "2026-12-30T18:03:18Z",
+      "expiresAtUtc": "2027-01-13T18:03:18Z",
       "reason": "Pending measured baseline recalibration after enabling particle emitters (commit d7b18d6bc4), adding textureDimensions, heavy-combined, and region-crossing tiers in tools/ci/canonical_workloads.json."
     }
   },
