@@ -75,6 +75,8 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.shouldSuppressTonalSurfaceBorder
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun resolveSplitCockpitToolsTriggerBorder(
     look: ResolvedLook,
@@ -464,7 +466,7 @@ fun AdaptiveSplitCockpitPane(
         headerActions = {
             val headerContentTint = LocalContentColor.current
             val toolsCd = stringResource(R.string.shell_root_split_cockpit_tools_cd)
-            val toolsLabel = stringResource(R.string.shell_root_split_cockpit_tools)
+            val toolsLabel = stringResource(FeatureWorldToolsR.string.shell_root_split_cockpit_tools)
             Box {
                 ThemedSurface(
                     onClick = {
@@ -490,8 +492,8 @@ fun AdaptiveSplitCockpitPane(
                         }
                         .linkpointExpandableState(
                             expanded = toolsMenuExpanded,
-                            expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                            collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                            expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                            collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
                         )
                         .testTag("split_cockpit_tools_menu_trigger"),
                 ) {
