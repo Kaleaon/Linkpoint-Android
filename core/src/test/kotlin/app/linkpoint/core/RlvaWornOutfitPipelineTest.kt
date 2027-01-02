@@ -826,7 +826,11 @@ class RlvaWornOutfitPipelineTest {
                 val detachedBeforeCollar = grid.detachedObjectsReceived.size
                 grid.sendOwnerSay(collarFullId, "Collar", "@detachme=force,getattach:neck=4010")
                 assertEquals("0", awaitReply(4010))
-                assertEquals(listOf(collarLocalId), grid.detachedObjectsReceived.drop(detachedBeforeCollar))
+                val detachedAfterCollar = grid.awaitState(timeoutMs = 5_000L, what = "collar detach packet received") { g ->
+                    val newlyDetached = g.detachedObjectsReceived.drop(detachedBeforeCollar)
+                    newlyDetached.takeIf { it.isNotEmpty() }
+                }
+                assertEquals(listOf(collarLocalId), detachedAfterCollar)
                 val cofTargetsAfterCollar = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
                 assertFalse("Collar COF link must be removed after @detachme=force", collarItemId in cofTargetsAfterCollar)
                 assertFalse("Collar self-lock must be released after @detachme=force", session.rlva.isObjectDetachLocked(collarFullId))

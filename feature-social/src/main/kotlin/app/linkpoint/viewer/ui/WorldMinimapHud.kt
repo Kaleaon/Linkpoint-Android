@@ -115,9 +115,10 @@ fun BoxScope.WorldMinimapHud(
     }
     val activeInspectedOwnerId = activeInspectedParcel?.ownerId
     val activeInspectedIsGroupOwned = activeInspectedParcel?.isGroupOwned == true
-    LaunchedEffect(activeInspectedOwnerId, activeInspectedIsGroupOwned, knownNames) {
+    LaunchedEffect(activeInspectedOwnerId, activeInspectedIsGroupOwned, knownNames, rlvaCanShowNames) {
         val ownerId = activeInspectedOwnerId
-        if (!activeInspectedIsGroupOwned &&
+        if (rlvaCanShowNames &&
+            !activeInspectedIsGroupOwned &&
             ownerId != null &&
             ownerId != Messages.NULL_UUID &&
             knownNames[ownerId].isNullOrBlank()

@@ -851,6 +851,10 @@ fun MinimapParcelInspectionCallout(
     val titleText = when {
         inspectedParcelLoading -> stringResource(FeatureSocialR.string.world_minimap_parcel_loading)
 
+        !rlvaCanShowLocation -> stringResource(
+            ViewerResourceBridge.stringResByName("shell_root_location_hidden", "Location Hidden"),
+        )
+
         inspectedParcel != null -> inspectedParcel.name.takeIf { it.isNotBlank() }
             ?: stringResource(FeatureSocialR.string.world_minimap_parcel_unnamed)
 
@@ -868,16 +872,20 @@ fun MinimapParcelInspectionCallout(
         inspectedParcelLoading -> coordsLabel.orEmpty()
 
         inspectedParcel != null -> {
-            val areaDisplay = stringResource(
-                FeatureSocialR.string.world_minimap_parcel_area_sqm,
-                LocaleFormatters.formatInteger(inspectedParcel.areaSqm),
-            )
+            val areaDisplay = if (rlvaCanShowLocation) {
+                stringResource(
+                    FeatureSocialR.string.world_minimap_parcel_area_sqm,
+                    LocaleFormatters.formatInteger(inspectedParcel.areaSqm),
+                )
+            } else {
+                null
+            }
             listOfNotNull(ownerDisplay, areaDisplay, coordsLabel).joinToString(" · ")
         }
 
         else -> coordsLabel.orEmpty()
     }
-    val showSaleBadge = !inspectedParcelLoading && inspectedParcel != null && inspectedParcel.salePrice > 0
+    val showSaleBadge = rlvaCanShowLocation && !inspectedParcelLoading && inspectedParcel != null && inspectedParcel.salePrice > 0
 
     ThemedHudSurface(
         modifier = modifier
@@ -994,13 +1002,19 @@ fun WaypointAutopilotStrip(
     autoPilotState: AutoPilotState,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    rlvaCanShowLocation: Boolean = !LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
+    val hiddenLocationLabel = stringResource(
+        ViewerResourceBridge.stringResByName("shell_root_location_hidden", "Location Hidden"),
+    )
     val tracker = remember { AutoPilotAnnouncementTracker() }
     var liveAnnouncement by remember { mutableStateOf("") }
     val snapshot = AutoPilotAnnouncementHelper.snapshotForWaypoint(
-        waypoint,
-        autoPilotState,
-        autoPilotAnnouncementLabels(),
+        waypoint = waypoint,
+        autoPilotState = autoPilotState,
+        labels = autoPilotAnnouncementLabels(),
+        hideLocation = !rlvaCanShowLocation,
+        hiddenLocationLabel = hiddenLocationLabel,
     )
     LaunchedEffect(snapshot.key) {
         tracker.onTransition(snapshot)?.let { liveAnnouncement = it }
@@ -1012,8 +1026,18 @@ fun WaypointAutopilotStrip(
     if (autoPilotState is AutoPilotState.Idle && waypoint == null) return
     val cs = MaterialTheme.colorScheme
     val step = waypoint?.let { MiniMapNavigation.solveAutopilotStep(selfPos, it) }
+    val destinationLabel = waypoint?.let { target ->
+        target.label?.takeIf { it.isNotBlank() }
+            ?: if (rlvaCanShowLocation) {
+                "(${target.x.roundToInt()}, ${target.y.roundToInt()})"
+            } else {
+                hiddenLocationLabel
+            }
+    }
     val statusText = when {
-        step != null -> "${step.distanceMeters.roundToInt()}m ${step.cardinal} · ${waypoint.label ?: "(${waypoint.x.roundToInt()}, ${waypoint.y.roundToInt()})"}"
+        step != null && destinationLabel != null ->
+            "${step.distanceMeters.roundToInt()}m ${step.cardinal} · $destinationLabel"
+
         else -> stringResource(FeatureSocialR.string.world_minimap_autopilot_active)
     }
 

@@ -19,12 +19,14 @@ import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.TestLinkpointApp
@@ -946,5 +948,116 @@ class WearCompanionPrivacyRobolectricTest {
             ),
         )
         assertEquals(1, sentReplies.size)
+    }
+
+    @Test
+    fun rlvaShownamesAndShowlocRedactPushedAndPulledLocalChatSnapshots() {
+        val host = app.host
+        val publishedLocalChat = MutableStateFlow<List<WearLocalChatSnapshot>>(emptyList())
+        var now = 3_000_000L
+
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.resetForTesting()
+        host.registerWearCompanionSnapshotProviders()
+        WearPresencePublisher.clockMs = {
+            now += 60_000L
+            now
+        }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            val rawJson = map.getString(WearCompanionKeys.PAYLOAD_JSON)
+            if (path == WearDataLayerPaths.LOCAL_CHAT_DATA_PATH) {
+                publishedLocalChat.value = publishedLocalChat.value + WearLocalChatSnapshot.fromJsonString(rawJson)
+            }
+        }
+
+        val senderId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val rlvObjectId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(name = "SecretRegion", access = 13, handle = 123456L),
+        )
+        setSessionFlow(
+            host.session,
+            "_parcel",
+            ParcelInfo(
+                localId = 7,
+                name = "HiddenGarden",
+                description = "",
+                areaSqm = 512,
+                ownerId = null,
+                maxPrims = 100,
+                totalPrims = 10,
+                musicUrl = "",
+                mediaUrl = "",
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 201L,
+                    kind = ChatKind.LOCAL,
+                    fromId = senderId,
+                    fromName = "Alice",
+                    text = "Meet at SecretRegion / HiddenGarden secondlife://SecretRegion/128/128/25 http://maps.secondlife.com/secondlife/SecretRegion/64/64/22",
+                    outgoing = false,
+                    timestampMs = 9_500L,
+                    chatType = 1,
+                ),
+            ),
+        )
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n,showloc=n")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+
+        runBlocking {
+            publishedLocalChat.awaitState(timeoutMs = 2_000L, what = "RLVa redacted local chat snapshot") { list ->
+                val msg = list.lastOrNull()?.messages?.singleOrNull()
+                msg != null &&
+                    msg.senderName == WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL &&
+                    msg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION) &&
+                    !msg.text.contains("SecretRegion", ignoreCase = true) &&
+                    !msg.text.contains("HiddenGarden", ignoreCase = true) &&
+                    !msg.text.contains("secondlife://", ignoreCase = true) &&
+                    !msg.text.contains("maps.secondlife.com", ignoreCase = true)
+            }
+        }
+
+        val pushedLocalMsg = publishedLocalChat.value.last().messages.single()
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, pushedLocalMsg.senderName)
+        assertTrue(pushedLocalMsg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        assertFalse(pushedLocalMsg.text.contains("SecretRegion", ignoreCase = true))
+        assertFalse(pushedLocalMsg.text.contains("HiddenGarden", ignoreCase = true))
+        assertFalse(pushedLocalMsg.text.contains("secondlife://", ignoreCase = true))
+        assertFalse(pushedLocalMsg.text.contains("maps.secondlife.com", ignoreCase = true))
+
+        // Pull-on-demand localChatProvider and publishAllLatest must also redact sender names and location details.
+        val pulledLocalChat = WearCompanionPublisher.localChatProvider?.invoke(app)
+        assertTrue(pulledLocalChat != null && pulledLocalChat.connected)
+        val pulledLocalMsg = pulledLocalChat!!.messages.single()
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, pulledLocalMsg.senderName)
+        assertTrue(pulledLocalMsg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        assertFalse(pulledLocalMsg.text.contains("SecretRegion", ignoreCase = true))
+        assertFalse(pulledLocalMsg.text.contains("HiddenGarden", ignoreCase = true))
+        assertFalse(pulledLocalMsg.text.contains("secondlife://", ignoreCase = true))
+        assertFalse(pulledLocalMsg.text.contains("maps.secondlife.com", ignoreCase = true))
+
+        val countBeforeReplay = publishedLocalChat.value.size
+        WearCompanionPublisher.publishAllLatest(app, forceImmediate = true)
+        assertEquals(countBeforeReplay + 1, publishedLocalChat.value.size)
+        val replayedLocalMsg = publishedLocalChat.value.last().messages.single()
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, replayedLocalMsg.senderName)
+        assertTrue(replayedLocalMsg.text.contains(RlvaPrivacyRedactor.REDACTED_LOCATION))
+        assertFalse(replayedLocalMsg.text.contains("SecretRegion", ignoreCase = true))
+        assertFalse(replayedLocalMsg.text.contains("HiddenGarden", ignoreCase = true))
+        assertFalse(replayedLocalMsg.text.contains("secondlife://", ignoreCase = true))
+        assertFalse(replayedLocalMsg.text.contains("maps.secondlife.com", ignoreCase = true))
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -844,6 +845,135 @@ class ThemedScreenHeaderComposeRobolectricTest {
             assertTrue(
                 "High-contrast PSP_XMB tool panel title contrast failed for ${palette.key}: $hcTitleContrast",
                 hcTitleContrast >= ColorContrast.textFloor(true) - 0.05,
+            )
+        }
+    }
+
+    private fun collectRoundedTactileBevels(node: SemanticsNode): List<RoundedTactileBevelElement> {
+        val out = mutableListOf<RoundedTactileBevelElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is RoundedTactileBevelElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    private fun collectSharpRetroBevels(node: SemanticsNode): List<Bevel3DFrameElement> {
+        val out = mutableListOf<Bevel3DFrameElement>()
+        node.layoutInfo.getModifierInfo().forEach { info ->
+            info.modifier.foldIn(Unit) { _, element ->
+                if (element is Bevel3DFrameElement) {
+                    out += element
+                }
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun skeuomorphHeaderAppliesRoundedTactileBevelWhenContainerChromeEnabled() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SKEUOMORPH) {
+                ThemedScreenHeader(
+                    title = "Group Details",
+                    subtitle = "Builders Guild",
+                    modifier = Modifier.testTag("skeuo_header_container"),
+                    titleTestTag = "skeuo_header_title",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("skeuo_header_title", useUnmergedTree = true).assertIsDisplayed()
+        val containerNode = composeRule.onNodeWithTag("skeuo_header_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val roundedBevels = collectRoundedTactileBevels(containerNode)
+        assertEquals(1, roundedBevels.size)
+        val bevel = roundedBevels.single()
+        assertEquals(0.dp, bevel.cornerRadius)
+        assertEquals(0.dp, bevel.bottomCornerRadius)
+        assertTrue("Skeuomorph header tactile bevel must be raised", bevel.raised)
+        assertFalse("Skeuomorph full-width header must not draw a competing rim", bevel.drawRim)
+        assertTrue("Skeuomorph flat-bottom header must omit bottom edge", bevel.omitBottomEdgeWhenFlat)
+        assertTrue(
+            "Skeuomorph header must not attach sharp retro Bevel3DFrameElement",
+            collectSharpRetroBevels(containerNode).isEmpty(),
+        )
+    }
+
+    @Test
+    fun skeuomorphHeaderOmitsRoundedTactileBevelWhenHiddenOrHighContrast() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SKEUOMORPH) {
+                ThemedScreenHeader(
+                    title = "Shell Slot",
+                    modifier = Modifier.testTag("skeuo_header_no_bg"),
+                    showContainerBackground = false,
+                    showDivider = false,
+                )
+                ThemedScreenHeader(
+                    title = "No Decorators",
+                    modifier = Modifier.testTag("skeuo_header_no_decorators"),
+                    showHeadDecorators = false,
+                )
+            }
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SKEUOMORPH,
+                highContrastOverride = true,
+            ) {
+                ThemedScreenHeader(
+                    title = "High Contrast",
+                    modifier = Modifier.testTag("skeuo_header_hc"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("skeuo_header_no_bg", "skeuo_header_no_decorators", "skeuo_header_hc")) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected zero RoundedTactileBevelElements on $tag",
+                collectRoundedTactileBevels(node).isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun sharpRetroHeadersPreserveRetroBevelWithoutRoundedTactileBevel() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WIN95) {
+                ThemedScreenHeader(
+                    title = "Win95 Header",
+                    modifier = Modifier.testTag("win95_header_container"),
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.WINAMP) {
+                ThemedScreenHeader(
+                    title = "Winamp Header",
+                    modifier = Modifier.testTag("winamp_header_container"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("win95_header_container", "winamp_header_container")) {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected sharp retro Bevel3DFrameElement on $tag",
+                collectSharpRetroBevels(node).isNotEmpty(),
+            )
+            assertTrue(
+                "Expected zero RoundedTactileBevelElements on $tag",
+                collectRoundedTactileBevels(node).isEmpty(),
             )
         }
     }

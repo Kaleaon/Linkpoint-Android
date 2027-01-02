@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,16 +29,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.BrokenLinkEntry
@@ -54,7 +50,6 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -64,10 +59,6 @@ import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -356,8 +347,11 @@ fun InventoryLinkManagerSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureInventoryR.string.link_manager_title),
+        closeTestTag = "link_manager_close",
+        closeContentDescription = stringResource(FeatureInventoryR.string.link_manager_close_cd),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureInventoryR.string.link_manager_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = 160.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         modifier = modifier.testTag("inventory_link_manager_sheet"),
@@ -720,43 +714,7 @@ fun InventoryLinkManagerSheetContent(
             .fillMaxWidth()
             .testTag("link_manager_content"),
     ) {
-        // 1. Header Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(FeatureInventoryR.string.link_manager_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointHeading(),
-            )
-            ThemedIconButton(
-                onClick = {
-                    activeJob?.cancel()
-                    onDismiss()
-                },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("link_manager_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(FeatureInventoryR.string.link_manager_close_cd),
-                    tint = cs.onSurfaceVariant,
-                )
-            }
-        }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-        // 2. Three-option Segmented Tab Bar
+        // 1. Three-option Segmented Tab Bar
         LinkManagerSegmentedTabs(
             activeTab = activeTab,
             findCount = if (source != null && scannedFindSourceId == source?.targetId) linkMatches.size else null,
