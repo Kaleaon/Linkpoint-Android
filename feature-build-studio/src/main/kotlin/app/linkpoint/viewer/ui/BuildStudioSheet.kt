@@ -26,12 +26,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.audio.LocalSoundAudition
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SoundRadiusPreviewOverride
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -95,6 +97,8 @@ fun BuildStudioSheet(
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
+    onUpdateSoundAudition: (LocalSoundAudition?) -> Unit = {},
+    onUpdateSoundRadiusPreview: (SoundRadiusPreviewOverride?) -> Unit = {},
     includePanelChrome: Boolean = true,
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
@@ -174,6 +178,8 @@ fun BuildStudioSheet(
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
                 onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
                 onUpdateParticlePreview = onUpdateParticlePreview,
+                onUpdateSoundAudition = onUpdateSoundAudition,
+                onUpdateSoundRadiusPreview = onUpdateSoundRadiusPreview,
                 selectedReferenceLocalId = selectedReferenceLocalId,
                 onSelectReferenceLocalId = onSelectReferenceLocalId,
             )
@@ -277,6 +283,7 @@ private fun BuildStudioTabHeaderRow(
                             BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                             BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
                             BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
+                            BuildStudioTab.SOUND -> stringResource(BuildStudioR.string.world_build_studio_tab_sound)
                             BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                             BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                             BuildStudioTab.SIT_TARGET -> stringResource(BuildStudioR.string.world_build_studio_tab_sit_target)
@@ -494,6 +501,8 @@ private fun BuildStudioActiveTabContent(
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
     onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
+    onUpdateSoundAudition: (LocalSoundAudition?) -> Unit = {},
+    onUpdateSoundRadiusPreview: (SoundRadiusPreviewOverride?) -> Unit = {},
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
@@ -737,6 +746,27 @@ private fun BuildStudioActiveTabContent(
                         onStatus = { msg, isError -> state.setStatus(msg, isError) },
                         host = host,
                     ),
+                )
+            }
+        }
+
+        BuildStudioTab.SOUND -> {
+            if (selectedObject != null) {
+                BuildStudioSoundTabHost(
+                    backend = state.backend,
+                    selectedObject = state.liveSelectedObject ?: selectedObject,
+                    inspectInfo = state.inspectInfo,
+                    assetDisplayNameCache = state.assetDisplayNameCache,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    onOpenAssetPicker = { assetType, title, onPicked ->
+                        state.activeAssetPicker = AssetPickerRequest(assetType, title) { assetId, _ ->
+                            onPicked(assetId)
+                        }
+                    },
+                    onUpdateSoundAudition = onUpdateSoundAudition,
+                    onUpdateSoundRadiusPreview = onUpdateSoundRadiusPreview,
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                    host = host,
                 )
             }
         }

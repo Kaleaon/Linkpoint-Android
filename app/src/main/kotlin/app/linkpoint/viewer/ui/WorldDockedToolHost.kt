@@ -542,6 +542,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
                                     onUpdateSitTargetGhostPreview = { renderer.sitTargetGhostPreview = it },
                                     onUpdateParticlePreview = { renderer.particlePreviewOverride = it },
+                                    onUpdateSoundAudition = { host.soundController.setBuildSoundAudition(it) },
+                                    onUpdateSoundRadiusPreview = { buildSoundRadiusPreview = it },
                                     selectedReferenceLocalId = buildReferenceLocalId,
                                     onSelectReferenceLocalId = { buildReferenceLocalId = it },
                                     modifier = Modifier.fillMaxWidth(),
@@ -570,6 +572,8 @@ private fun WorldScreenState.closeBuildStudioTool() {
     renderer.arrayGhostPreview = null
     renderer.sitTargetGhostPreview = null
     renderer.particlePreviewOverride = null
+    host.soundController.clearBuildSoundAudition()
+    buildSoundRadiusPreview = null
     activeTool = ActiveWorldTool.NONE
     buildStudioTarget = null
     buildMultiSelectMode = false

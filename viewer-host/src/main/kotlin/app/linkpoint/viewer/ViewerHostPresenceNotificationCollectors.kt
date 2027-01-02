@@ -284,6 +284,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             performanceDeckController.onSessionPaymentNoticesChanged(persistenceScope.accountKey, notices)
         }
     }
+    collectBalanceForEconomyWidget()
     scope.launch(persistenceIoDispatcher) {
         val lastRecordedGroupIds = HashMap<UUID, Long>()
         session.groupChat.collect { byGroup ->
@@ -686,16 +687,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
             val _ = pruneExpiredOutboundChat()
         }
     }
-    // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
-    scope.launch {
-        session.teleportSession.collect { tp ->
-            if (ViewerService.isRunning) {
-                withContext(Dispatchers.Main) {
-                    val _ = ViewerService.syncTeleportState(app, tp)
-                }
-            }
-        }
-    }
+    collectTeleportLiveUpdateState()
     // Keep ViewerService Live Updates region restart countdown synchronized with simulator alerts.
     scope.launch {
         session.regionRestartState.collect { restartState ->
@@ -722,6 +714,37 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         }
     }
     teleportRallyController.startObservers()
+}
+
+private fun ViewerHost.collectTeleportLiveUpdateState() {
+    // Keep ViewerService Live Updates teleport progress chip synchronized with cross-region teleports.
+    scope.launch {
+        session.teleportSession.collect { tp ->
+            if (ViewerService.isRunning) {
+                withContext(Dispatchers.Main) {
+                    val _ = ViewerService.syncTeleportState(app, tp)
+                }
+            }
+        }
+    }
+}
+
+private fun ViewerHost.collectBalanceForEconomyWidget() {
+    scope.launch {
+        session.balance.collect { liveBalance ->
+            if (liveBalance == null) return@collect
+            val persistenceScope = connectedPersistenceScope() ?: return@collect
+            if (!isPersistenceScopeActive(persistenceScope)) return@collect
+            val snapshot = buildEconomyWidgetSnapshot(
+                accountKey = persistenceScope.accountKey,
+                accountLabel = persistenceScope.residentName,
+                balanceLinden = liveBalance,
+                notices = lindenLedger.ledgerEntries.value,
+                guardrails = lindenLedger.spendGuardrails.value,
+            )
+            val _ = EconomyWidgetStore.publish(app, snapshot)
+        }
+    }
 }
 
 private fun ViewerHost.scheduleFriendPresenceHistoryRecording(

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -615,6 +616,7 @@ private fun EepEditorPinnedFooter(
             fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = 280.dp,
         )
+        val labelMaxLines = currentScaledControlLabelMaxLines()
         if (!isCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -639,7 +641,8 @@ private fun EepEditorPinnedFooter(
                     Spacer(Modifier.width(spacing))
                     Text(
                         text = stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")),
-                        maxLines = 1,
+                        maxLines = labelMaxLines,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -657,7 +660,8 @@ private fun EepEditorPinnedFooter(
                     Spacer(Modifier.width(spacing))
                     Text(
                         text = stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")),
-                        maxLines = 1,
+                        maxLines = labelMaxLines,
+                        softWrap = true,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

@@ -396,6 +396,7 @@ fun BuildStudioGridOptionsDialog(
     var selectBySurrounding by remember(settings) { mutableStateOf(settings.selectBySurrounding) }
     var limitSelectDistance by remember(settings) { mutableStateOf(settings.limitSelectDistance) }
     var showLightRadius by remember(settings) { mutableStateOf(settings.showLightRadius) }
+    var showSoundRadius by remember(settings) { mutableStateOf(settings.showSoundRadius) }
     var showHiddenSelection by remember(settings) { mutableStateOf(settings.showHiddenSelection) }
     var maxSelectDistanceText by remember(settings) {
         mutableStateOf(
@@ -470,6 +471,7 @@ fun BuildStudioGridOptionsDialog(
                                 limitSelectDistance = limitSelectDistance,
                                 maxSelectDistanceMeters = nextMaxDist,
                                 showLightRadius = showLightRadius,
+                                showSoundRadius = showSoundRadius,
                                 showHiddenSelection = showHiddenSelection,
                             ).sanitized(),
                         )
@@ -662,6 +664,14 @@ fun BuildStudioGridOptionsDialog(
                 checked = showLightRadius,
                 onCheckedChange = { showLightRadius = it },
                 modifier = Modifier.testTag("build_grid_opt_show_light_radius"),
+            )
+
+            ThemedSwitchRow(
+                title = stringResource(BuildStudioR.string.world_build_studio_show_sound_radius_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_show_sound_radius_summary),
+                checked = showSoundRadius,
+                onCheckedChange = { showSoundRadius = it },
+                modifier = Modifier.testTag("build_grid_opt_show_sound_radius"),
             )
 
             ThemedSwitchRow(

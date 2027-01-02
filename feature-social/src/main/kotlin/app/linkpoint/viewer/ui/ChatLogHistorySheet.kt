@@ -67,13 +67,12 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
@@ -435,7 +434,7 @@ fun ChatLogHistorySheet(
                                 modifier = Modifier.testTag("chat_logs_ic_only_switch"),
                             )
 
-                            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                            ThemedRadioChipGroup(horizontalSpacing = 6.dp) {
                                 for (option in ChatLogTimeWindow.entries) {
                                     val labelRes = when (option) {
                                         ChatLogTimeWindow.ALL -> FeatureSocialR.string.social_logs_range_all
@@ -443,7 +442,7 @@ fun ChatLogHistorySheet(
                                         ChatLogTimeWindow.LAST_3_HOURS -> FeatureSocialR.string.social_logs_range_3h
                                         ChatLogTimeWindow.LAST_24_HOURS -> FeatureSocialR.string.social_logs_range_24h
                                     }
-                                    ThemedChip(
+                                    RadioChip(
                                         label = stringResource(labelRes),
                                         selected = timeWindow == option,
                                         onClick = {

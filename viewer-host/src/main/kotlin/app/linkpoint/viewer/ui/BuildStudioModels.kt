@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.ObjectSound
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -43,6 +44,7 @@ enum class BuildStudioTab(
     CONTENTS("Contents", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
     FEATURES("Features", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES)),
     PARTICLES("Particles", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES)),
+    SOUND("Sound", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SOUND)),
     ALIGN("Align", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN)),
     ARRAY("Array", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY)),
     SIT_TARGET("Sit Target", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SIT_TARGET)),
@@ -67,6 +69,7 @@ data class BuildFeaturesSnapshot(
     val reflectionProbe: ReflectionProbeParams? = null,
     val isAnimesh: Boolean = false,
     val physicalMaterial: Int = PhysicalMaterial.WOOD,
+    val sound: ObjectSound? = null,
 ) {
     companion object {
         fun from(obj: SimObject): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
@@ -77,6 +80,7 @@ data class BuildFeaturesSnapshot(
             reflectionProbe = obj.reflectionProbe,
             isAnimesh = obj.isAnimesh,
             physicalMaterial = obj.physicalMaterial,
+            sound = obj.sound,
         )
     }
 }

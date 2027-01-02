@@ -91,95 +91,17 @@ internal fun WearOverviewScreen(
         }
 
         item {
-            val statusLabel = when {
-                !norm.connected -> stringResource(R.string.wear_presence_offline)
-                norm.presenceStatus == PresenceStatus.AWAY -> stringResource(R.string.wear_presence_away)
-                norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
-                else -> stringResource(R.string.wear_presence_online)
-            }
-            val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
-            val regionTitle = when {
-                norm.connected ->
-                    norm.regionName?.let { isolateWearDynamicName(it) }
-                        ?: stringResource(R.string.wear_region_unknown)
-
-                isEmptySnapshot -> stringResource(R.string.wear_overview_empty_headline)
-
-                else -> stringResource(R.string.wear_presence_offline)
-            }
-
-            WearAudioTitleCard(
-                onClick = { onCommand(WearCommand.RequestSync) },
-                enabled = !isSending,
-                colors = CardDefaults.cardColors(
-                    containerColor = palette.cardSurface,
-                    contentColor = palette.textSecondary,
-                    titleColor = palette.textPrimary,
-                    timeColor = statusColor,
-                ),
+            WearOverviewRegionCard(
+                norm = norm,
+                isEmptySnapshot = isEmptySnapshot,
+                isSending = isSending,
                 transformation = SurfaceTransformation(transformationSpec),
-                title = {
-                    Text(
-                        text = regionTitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                time = {
-                    Text(
-                        text = statusLabel,
-                        color = statusColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
-                    )
-                },
+                onCommand = onCommand,
                 modifier = Modifier
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.REGION_CARD),
-            ) {
-                when {
-                    norm.connected -> {
-                        val friendsText = pluralStringResource(
-                            R.plurals.wear_friends_count,
-                            norm.onlineFriendsCount,
-                            norm.onlineFriendsCount,
-                        )
-                        val summary = if (norm.unreadImCount > 0) {
-                            val imText = pluralStringResource(
-                                R.plurals.wear_unread_im_count,
-                                norm.unreadImCount,
-                                norm.unreadImCount,
-                            )
-                            "$friendsText · $imText"
-                        } else {
-                            friendsText
-                        }
-                        Text(
-                            text = summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    isEmptySnapshot -> {
-                        Text(
-                            text = stringResource(R.string.wear_overview_empty_body),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            text = stringResource(R.string.wear_status_disconnected_hint),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            )
         }
 
         if (freshness.tier != WearSnapshotFreshnessTier.EMPTY) {
@@ -924,5 +846,117 @@ private fun TransformingLazyColumnScope.wearSafetyAndWatchSection(
                 .transformedHeight(this, transformationSpec)
                 .testTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP),
         )
+    }
+}
+
+@Composable
+private fun WearOverviewRegionCard(
+    norm: WearPresenceSnapshot,
+    isEmptySnapshot: Boolean,
+    isSending: Boolean,
+    transformation: SurfaceTransformation,
+    onCommand: (WearCommand) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalWearStatusColors.current
+    val statusLabel = when {
+        !norm.connected -> stringResource(R.string.wear_presence_offline)
+        norm.presenceStatus == PresenceStatus.AWAY -> stringResource(R.string.wear_presence_away)
+        norm.presenceStatus == PresenceStatus.BUSY -> stringResource(R.string.wear_presence_busy)
+        else -> stringResource(R.string.wear_presence_online)
+    }
+    val statusColor = palette.statusColor(norm.connected, norm.presenceStatus)
+    val regionTitle = when {
+        norm.connected ->
+            norm.regionName?.let { isolateWearDynamicName(it) }
+                ?: stringResource(R.string.wear_region_unknown)
+
+        isEmptySnapshot -> stringResource(R.string.wear_overview_empty_headline)
+
+        else -> stringResource(R.string.wear_presence_offline)
+    }
+
+    val largeFontScale = currentWearEffectiveFontScale() >= 1.8f
+    WearAudioTitleCard(
+        onClick = { onCommand(WearCommand.RequestSync) },
+        enabled = !isSending,
+        colors = CardDefaults.cardColors(
+            containerColor = palette.cardSurface,
+            contentColor = palette.textSecondary,
+            titleColor = palette.textPrimary,
+            timeColor = statusColor,
+        ),
+        transformation = transformation,
+        title = {
+            Text(
+                text = regionTitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        time = if (largeFontScale) {
+            null
+        } else {
+            {
+                Text(
+                    text = statusLabel,
+                    color = statusColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
+                )
+            }
+        },
+        modifier = modifier,
+    ) {
+        if (largeFontScale) {
+            Text(
+                text = statusLabel,
+                color = statusColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(WearCompanionTestTags.STATUS_BADGE),
+            )
+        }
+        when {
+            norm.connected -> {
+                val friendsText = pluralStringResource(
+                    R.plurals.wear_friends_count,
+                    norm.onlineFriendsCount,
+                    norm.onlineFriendsCount,
+                )
+                val summary = if (norm.unreadImCount > 0) {
+                    val imText = pluralStringResource(
+                        R.plurals.wear_unread_im_count,
+                        norm.unreadImCount,
+                        norm.unreadImCount,
+                    )
+                    "$friendsText · $imText"
+                } else {
+                    friendsText
+                }
+                Text(
+                    text = summary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            isEmptySnapshot -> {
+                Text(
+                    text = stringResource(R.string.wear_overview_empty_body),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            else -> {
+                Text(
+                    text = stringResource(R.string.wear_status_disconnected_hint),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

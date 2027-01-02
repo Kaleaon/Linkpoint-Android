@@ -130,6 +130,7 @@ fun OfflineBuildStudioInspectorPane(
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     onUpdateSitTargetGhostPreview: (app.linkpoint.core.scene.SitTargetGhostPreview?) -> Unit = {},
     onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
+    onUpdateSoundRadiusPreview: (app.linkpoint.core.scene.SoundRadiusPreviewOverride?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
@@ -251,6 +252,7 @@ fun OfflineBuildStudioInspectorPane(
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
             onUpdateSitTargetGhostPreview = onUpdateSitTargetGhostPreview,
             onUpdateParticlePreview = onUpdateParticlePreview,
+            onUpdateSoundRadiusPreview = onUpdateSoundRadiusPreview,
             onEditScript = onEditScript,
             onViewNotecard = onViewNotecard,
             resolveSubObjectMeshForPrim = resolveSubObjectMeshForPrim,
@@ -471,6 +473,7 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                 BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
                 BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
+                BuildStudioTab.SOUND -> stringResource(BuildStudioR.string.world_build_studio_tab_sound)
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                 BuildStudioTab.SIT_TARGET -> stringResource(BuildStudioR.string.world_build_studio_tab_sit_target)
