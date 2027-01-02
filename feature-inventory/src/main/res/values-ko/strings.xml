@@ -146,6 +146,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">결제 시 지출 한도 강력 차단이 활성화되어 있습니다.</string>
     <string name="commerce_wishlist_buy_tour_started">%1$d개 경유지로 구매 투어를 시작했습니다</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">데모 정리 (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">데모 정리</string>
     <string name="commerce_wishlist_close_cd">쇼핑 위시리스트 닫기</string>
     <string name="commerce_wishlist_compare_heading">%1$s — 데모 비교</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">결제 시 일일 지출 한도 강력 차단이 활성화되어 있습니다.</string>
@@ -161,6 +163,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">데모 연결 해제</string>
     <string name="commerce_wishlist_empty_body">월드나 영역 검색에서 벤더를 고정해 데모를 비교하고 예정 지출을 확인하며 구매 투어를 시작하세요.</string>
     <string name="commerce_wishlist_empty_title">고정된 벤더가 아직 없습니다</string>
+    <string name="commerce_wishlist_expiring_soon_title">곧 마감</string>
     <string name="commerce_wishlist_launch_buy_tour">구매 투어 시작 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">데모 연결</string>
     <string name="commerce_wishlist_mark_purchased_body">\"%1$s\"을(를) 구매했습니다. 쇼핑 위시리스트에서 구매 완료로 표시할까요?</string>
@@ -173,6 +176,9 @@
     <string name="commerce_wishlist_planned_total">예정 %1$s</string>
     <string name="commerce_wishlist_price_less">%1$s 저렴</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">알림</string>
+    <string name="commerce_wishlist_reminder_permission_needed">세일 알림을 예약하려면 알림 권한을 허용하세요.</string>
+    <string name="commerce_wishlist_reminder_scheduled">%1$s 세일 알림이 설정되었습니다</string>
     <string name="commerce_wishlist_remove_item_cd">위시리스트에서 %1$s 제거</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="other">예상 잔액 유지 기간: %1$d일</item>
@@ -180,6 +186,9 @@
     <plurals name="commerce_wishlist_runway_impact">
         <item quantity="other">잔액 유지 기간 %1$d일 감소 (%2$d일 남음)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">세일 종료</string>
+    <string name="commerce_wishlist_sale_ends_in">%1$s 남음</string>
+    <string name="commerce_wishlist_sort_sale_deadline">마감순</string>
     <string name="commerce_wishlist_teleport_cd">%1$s(으)로 텔레포트</string>
     <string name="commerce_wishlist_title">쇼핑 위시리스트</string>
     <string name="commerce_wishlist_today_spent">오늘: %1$s</string>
@@ -1013,6 +1022,8 @@
     <string name="outfits_worn_attachment_edit">빌드 스튜디오에서 편집</string>
     <string name="outfits_worn_attachment_edit_desc">3D 월드 화면에서 위치와 크기를 조정합니다</string>
     <string name="outfits_worn_attachment_find_original_desc">인벤토리에서 원본 항목 보기</string>
+    <string name="outfits_worn_attachment_fit">부착물 피팅</string>
+    <string name="outfits_worn_attachment_fit_desc">터치 피팅 및 대칭 미러 스튜디오 열기</string>
     <string name="outfits_worn_attachment_scene_unavailable">부착물이 아직 현재 장면에 로드되지 않았습니다.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">%1$s에 착용 중</string>
     <string name="outfits_worn_attachment_take_off_desc">아바타에서 분리합니다</string>

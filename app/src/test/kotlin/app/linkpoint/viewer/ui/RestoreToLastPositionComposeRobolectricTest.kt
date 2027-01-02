@@ -114,57 +114,69 @@ class RestoreToLastPositionComposeRobolectricTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
     fun actionBottomSheetShowsRestoreToLastPositionRowWith48dpTouchTarget() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.session.setActiveGrid(Grid.AGNI)
-        val inv = lostAndFoundState()
-        setSessionInventory(host.session, inv)
+        val session = host.session
+        val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        val state = stateField.get(session) as MutableStateFlow<ConnectionState>
+        val oldState = state.value
+        val oldInventory = session.inventory.value
+        try {
+            state.value = ConnectionState.CONNECTED
+            session.setActiveGrid(Grid.AGNI)
+            val inv = lostAndFoundState()
+            setSessionInventory(session, inv)
 
-        var restoredItem: InventoryItem? = null
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                InventoryActionBottomSheet(
-                    target = InventoryTarget.Item(gazeboItem),
-                    inv = inv,
-                    host = host,
-                    onDismiss = {},
-                    onPrimaryLandmarkTeleport = {},
-                    onPrimaryReadNotecard = {},
-                    onPreviewTexture = {},
-                    onEditNotecard = {},
-                    onNewNotecard = {},
-                    onWearFolderOutfit = { _, _ -> },
-                    onOpenAttachmentPicker = {},
-                    onOutfitNotice = {},
-                    onOutfitError = {},
-                    onUnpackBox = {},
-                    onRezItem = {},
-                    onRestoreToLastPosition = { restoredItem = it },
-                    onAddAnimationToAo = {},
-                    onCreateSubfolder = {},
-                    onRename = {},
-                    onMove = {},
-                    onCopy = {},
-                    onShare = {},
-                    onProperties = {},
-                    onCreateLink = {},
-                    onRestoreFromTrash = {},
-                    onMoveToTrash = {},
-                    onDeletePermanentlyRequest = {},
-                    onEmptyTrashRequest = {},
-                )
+            var restoredItem: InventoryItem? = null
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(gazeboItem),
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onRestoreToLastPosition = { restoredItem = it },
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
             }
-        }
-        composeRule.waitForIdle()
+            composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("inventory_sheet_rez_item").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_sheet_restore_to_last_position")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        assertTrue("Expected onRestoreToLastPosition callback to fire", restoredItem == gazeboItem)
+            composeRule.onNodeWithTag("inventory_sheet_rez_item").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_sheet_restore_to_last_position")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            assertTrue("Expected onRestoreToLastPosition callback to fire", restoredItem == gazeboItem)
+        } finally {
+            state.value = oldState
+            setSessionInventory(session, oldInventory)
+        }
     }
 
     @Test

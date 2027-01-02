@@ -60,6 +60,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
@@ -531,6 +532,7 @@ class HudChipScaleTokensComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
     fun worldTouchCockpitContextualBannerScalesChipsAcrossRange() {
         var hudScale by mutableFloatStateOf(0.75f)
         composeRule.setContent {
@@ -586,6 +588,7 @@ class HudChipScaleTokensComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun viewportGizmoOverlayScalesModeBarChipsAcrossRange() {
         var hudScale by mutableFloatStateOf(0.75f)
         val gizmoState = MutableStateFlow(ProjectedGizmoState(active = true))

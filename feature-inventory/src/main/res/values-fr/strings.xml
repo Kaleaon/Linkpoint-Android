@@ -156,6 +156,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">Le blocage strict du plafond de dépenses est actif au paiement.</string>
     <string name="commerce_wishlist_buy_tour_started">Tournée d\'achat lancée avec %1$d étapes</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Nettoyer les démos (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Nettoyer les démos</string>
     <string name="commerce_wishlist_close_cd">Fermer la liste d\'achats</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Comparer les démos</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">Le blocage strict du plafond quotidien est actif au paiement.</string>
@@ -171,6 +173,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Dissocier la démo</string>
     <string name="commerce_wishlist_empty_body">Épinglez des vendeurs depuis le monde ou la Recherche de zone pour comparer des démos, suivre le budget prévu et lancer une tournée d\'achat.</string>
     <string name="commerce_wishlist_empty_title">Aucun vendeur épinglé</string>
+    <string name="commerce_wishlist_expiring_soon_title">Expire bientôt</string>
     <string name="commerce_wishlist_launch_buy_tour">Lancer la tournée (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Lier une démo</string>
     <string name="commerce_wishlist_mark_purchased_body">Vous venez d\'acheter \"%1$s\". Le marquer comme Acheté dans votre liste d\'achats ?</string>
@@ -183,6 +186,9 @@
     <string name="commerce_wishlist_planned_total">%1$s prévus</string>
     <string name="commerce_wishlist_price_less">%1$s de moins</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Rappeler</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Activez les notifications pour programmer des rappels de vente.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Rappel de vente programmé pour %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Retirer %1$s de la liste</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Autonomie est. du solde : %1$d jour</item>
@@ -194,6 +200,9 @@
         <item quantity="many">Réduit l\'autonomie du solde de %1$d jours (%2$d restants)</item>
         <item quantity="other">Réduit l\'autonomie du solde de %1$d jours (%2$d restants)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Vente terminée</string>
+    <string name="commerce_wishlist_sale_ends_in">Fin dans %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Fin de vente</string>
     <string name="commerce_wishlist_teleport_cd">Se téléporter vers %1$s</string>
     <string name="commerce_wishlist_title">Liste d\'achats</string>
     <string name="commerce_wishlist_today_spent">Aujourd\'hui : %1$s</string>
@@ -1103,6 +1112,8 @@
     <string name="outfits_worn_attachment_edit">Modifier dans Build Studio</string>
     <string name="outfits_worn_attachment_edit_desc">Ouvrir dans la vue 3D pour ajuster la position et la taille</string>
     <string name="outfits_worn_attachment_find_original_desc">Afficher l\'objet source dans l\'inventaire</string>
+    <string name="outfits_worn_attachment_fit">Ajuster l\'attachement</string>
+    <string name="outfits_worn_attachment_fit_desc">Ouvrir le studio tactile d\'ajustement et de miroir symétrique</string>
     <string name="outfits_worn_attachment_scene_unavailable">L\'accessoire n\'est pas encore chargé dans la scène actuelle.</string>
     <string name="outfits_worn_attachment_sheet_subtitle">Porté sur %1$s</string>
     <string name="outfits_worn_attachment_take_off_desc">Détacher de l\'avatar</string>

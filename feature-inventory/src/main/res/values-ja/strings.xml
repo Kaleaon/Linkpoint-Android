@@ -146,6 +146,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">チェックアウトで支出上限のハードブロックが有効です。</string>
     <string name="commerce_wishlist_buy_tour_started">%1$dか所の購入ツアーを開始しました</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">デモ整理 (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">デモ整理</string>
     <string name="commerce_wishlist_close_cd">ショッピングほしい物リストを閉じる</string>
     <string name="commerce_wishlist_compare_heading">%1$s — デモ比較</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">チェックアウト時に1日の上限による完全ブロックが有効です。</string>
@@ -161,6 +163,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">デモのリンク解除</string>
     <string name="commerce_wishlist_empty_body">ワールドやエリア検索からベンダーをピン留めして、デモを比較し、予定予算を確認して購入ツアーを開始できます。</string>
     <string name="commerce_wishlist_empty_title">ピン留めされたベンダーはまだありません</string>
+    <string name="commerce_wishlist_expiring_soon_title">まもなく終了</string>
     <string name="commerce_wishlist_launch_buy_tour">購入ツアー開始 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">デモをリンク</string>
     <string name="commerce_wishlist_mark_purchased_body">「%1$s」を購入しました。ほしい物リストで購入済みにしますか？</string>
@@ -173,6 +176,9 @@
     <string name="commerce_wishlist_planned_total">予定 %1$s</string>
     <string name="commerce_wishlist_price_less">%1$s お得</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">通知設定</string>
+    <string name="commerce_wishlist_reminder_permission_needed">セール通知を設定するには通知権限を有効にしてください。</string>
+    <string name="commerce_wishlist_reminder_scheduled">%1$s のセール通知を設定しました</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s をリストから削除</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="other">残高ランウェイ予測：%1$d 日</item>
@@ -180,6 +186,9 @@
     <plurals name="commerce_wishlist_runway_impact">
         <item quantity="other">残高ランウェイが %1$d 日短縮（残り %2$d 日）</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">セール終了</string>
+    <string name="commerce_wishlist_sale_ends_in">残り %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">終了順</string>
     <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
     <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
     <string name="commerce_wishlist_today_spent">本日: %1$s</string>
@@ -1013,6 +1022,8 @@
     <string name="outfits_worn_attachment_edit">ビルドスタジオで編集</string>
     <string name="outfits_worn_attachment_edit_desc">3Dワールドビューで位置とサイズを調整します</string>
     <string name="outfits_worn_attachment_find_original_desc">インベントリで元のアイテムを表示します</string>
+    <string name="outfits_worn_attachment_fit">アタッチメントを調整</string>
+    <string name="outfits_worn_attachment_fit_desc">タッチ微調整・対称ミラースタジオを開く</string>
     <string name="outfits_worn_attachment_scene_unavailable">このアタッチメントはまだ現在のシーンに読み込まれていません。</string>
     <string name="outfits_worn_attachment_sheet_subtitle">%1$s に装着中</string>
     <string name="outfits_worn_attachment_take_off_desc">アバターから外します</string>
