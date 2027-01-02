@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
@@ -64,8 +65,6 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPa
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -303,7 +302,7 @@ fun WardrobeLayerPickerSheet(
                                 )
                             }
                             if (fetchingFolders) {
-                                CrystalLoader(modifier = Modifier.size(20.dp), variant = CrystalLoaderVariant.Inline)
+                                ThemedCircularProgressIndicator(modifier = Modifier.size(20.dp))
                             } else {
                                 ThemedButton(
                                     variant = ThemedButtonVariant.OUTLINED,

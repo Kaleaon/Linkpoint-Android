@@ -441,7 +441,7 @@
     <string name="automation_outbound_scope_local_lan">شبكة محلية</string>
     <string name="automation_outbound_send_test_button">إرسال حدث تجريبي</string>
     <string name="automation_outbound_sending_test">جارٍ إرسال الاختبار…</string>
-    <string name="automation_outbound_sign_hmac_label">التوقيع باستخدام Keystore HMAC</string>
+    <string name="automation_outbound_sign_hmac_label">التوقيع باستخدام HMAC</string>
     <string name="automation_outbound_test_delivered_broadcast">تم إرسال البث التجريبي (%1$d مللي ثانية)</string>
     <string name="automation_outbound_test_delivered_http">تم تسليم الاختبار · HTTP %1$d (%2$d مللي ثانية)</string>
     <string name="automation_outbound_test_failed">فشل الاختبار: %1$s</string>

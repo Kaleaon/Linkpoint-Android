@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -71,8 +72,6 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberGuardedThemedBottomSheetState
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -625,9 +624,8 @@ fun InventoryHygieneSheetContent(
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CrystalLoader(
+                        ThemedCircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            variant = CrystalLoaderVariant.Inline,
                             contentDescription = null,
                         )
                         Text(

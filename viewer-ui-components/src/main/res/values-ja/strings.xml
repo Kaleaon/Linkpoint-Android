@@ -421,7 +421,7 @@
     <string name="automation_outbound_scope_local_lan">ローカル LAN</string>
     <string name="automation_outbound_send_test_button">テストイベントを送信</string>
     <string name="automation_outbound_sending_test">テスト送信中…</string>
-    <string name="automation_outbound_sign_hmac_label">Keystore HMAC で署名</string>
+    <string name="automation_outbound_sign_hmac_label">HMAC で署名</string>
     <string name="automation_outbound_test_delivered_broadcast">テストブロードキャスト送信済み (%1$d ms)</string>
     <string name="automation_outbound_test_delivered_http">テスト送信完了 · HTTP %1$d (%2$d ms)</string>
     <string name="automation_outbound_test_failed">テスト失敗: %1$s</string>
