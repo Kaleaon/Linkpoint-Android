@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -154,6 +155,80 @@ class ChatComposerAssistComposeRobolectricTest {
 
         val _ = input.assertTextContains("Hey @Aria Vance ")
         composeRule.onNodeWithTag("chat_mention_strip").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldChatBarAcceptsTopMentionOnEnterWithoutSendingOrDismissing() {
+        assertWorldChatBarAcceptsTopMentionOnKey(Key.Enter)
+    }
+
+    @Test
+    fun worldChatBarAcceptsTopMentionOnNumPadEnterWithoutSendingOrDismissing() {
+        assertWorldChatBarAcceptsTopMentionOnKey(Key.NumPadEnter)
+    }
+
+    @Test
+    fun worldChatBarAcceptsTopMentionOnTabWithoutDismissingOrLosingFocus() {
+        assertWorldChatBarAcceptsTopMentionOnKey(Key.Tab)
+    }
+
+    private fun assertWorldChatBarAcceptsTopMentionOnKey(key: Key) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.chatSentHistory.clearAll()
+        app.host.chatDrafts.clear(ChatDraftKey.Local)
+        val ariaId = UUID.randomUUID()
+        val arikId = UUID.randomUUID()
+        seedNearbyAvatars(
+            app.host.session,
+            listOf(
+                NearbyAvatar(id = arikId, name = "Arik Solis", x = 128, y = 128, z = 24, distance = 14.0),
+                NearbyAvatar(id = ariaId, name = "Aria Vance", x = 128, y = 128, z = 24, distance = 6.0),
+            ),
+        )
+
+        try {
+            var dismissed = false
+            composeRule.setContent {
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                    onDismissed = { dismissed = true },
+                )
+            }
+            composeRule.waitForIdle()
+
+            val input = composeRule.onNodeWithTag("world_chat_input")
+            val _ = input.requestFocus()
+            composeRule.waitForIdle()
+            val _ = input.assertIsFocused()
+
+            input.performTextInput("Hey @ari")
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("chat_mention_strip").assertIsDisplayed()
+
+            input.performKeyInput {
+                pressKey(key)
+            }
+            composeRule.waitForIdle()
+
+            val _ = input.assertTextContains("Hey @Aria Vance ")
+            composeRule.onNodeWithTag("chat_mention_strip").assertDoesNotExist()
+            assertTrue(
+                "Unmodified $key while @mention suggestions are open must not send local chat",
+                app.host.chatSentHistory.historyFor(ChatDraftKey.Local).isEmpty(),
+            )
+            assertFalse(
+                "Unmodified $key while @mention suggestions are open must not dismiss WorldChatBar",
+                dismissed,
+            )
+            val _ = input.assertIsFocused()
+        } finally {
+            app.host.chatDrafts.clear(ChatDraftKey.Local)
+            app.host.chatSentHistory.clearAll()
+            seedNearbyAvatars(app.host.session, emptyList())
+        }
     }
 
     @Test
