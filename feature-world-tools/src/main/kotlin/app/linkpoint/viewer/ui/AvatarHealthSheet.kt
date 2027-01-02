@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -1083,10 +1084,11 @@ fun AvatarHealthCrowdDietCard(
                 color = cs.onSurfaceVariant,
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+            val labelMaxLines = currentScaledControlLabelMaxLines()
+            ThemedFlowActionRow(
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
@@ -1095,12 +1097,12 @@ fun AvatarHealthCrowdDietCard(
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_arc),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_arc"),
                 )
@@ -1111,12 +1113,12 @@ fun AvatarHealthCrowdDietCard(
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_scripts),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_scripts"),
                 )

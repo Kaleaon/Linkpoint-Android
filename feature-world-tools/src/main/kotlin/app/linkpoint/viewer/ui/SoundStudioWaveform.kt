@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -399,6 +400,7 @@ internal fun SoundStudioDspChipsRow(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
+    val labelMaxLines = currentScaledControlLabelMaxLines()
     ThemedFlowActionRow(
         modifier = modifier,
         horizontalSpacing = density.compactSpacing,
@@ -417,7 +419,8 @@ internal fun SoundStudioDspChipsRow(
             label = {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_fade_in),
-                    maxLines = 1,
+                    maxLines = labelMaxLines,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
@@ -435,7 +438,8 @@ internal fun SoundStudioDspChipsRow(
             label = {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_fade_out),
-                    maxLines = 1,
+                    maxLines = labelMaxLines,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
@@ -453,7 +457,8 @@ internal fun SoundStudioDspChipsRow(
             label = {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_normalize),
-                    maxLines = 1,
+                    maxLines = labelMaxLines,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis,
                 )
             },

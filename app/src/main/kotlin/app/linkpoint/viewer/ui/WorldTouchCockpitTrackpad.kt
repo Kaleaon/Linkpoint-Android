@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -944,6 +945,7 @@ private fun CameraTrackpadPresetButtons(
     resetCameraLabel: String,
 ) {
     val look = LocalLinkpointLook.current
+    val labelMaxLines = currentScaledControlLabelMaxLines()
     ThemedButton(
         onClick = {
             performHaptic(HapticEffect.CHIP_TAP)
@@ -958,7 +960,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(orbitLeftLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -974,7 +976,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(orbitRightLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -990,7 +992,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(orbitUpLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1006,7 +1008,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(orbitDownLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1022,7 +1024,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(zoomInLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1038,7 +1040,7 @@ private fun CameraTrackpadPresetButtons(
     ) {
         Icon(LinkpointIcons.Action.Decrease, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
-        Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(zoomOutLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1052,7 +1054,7 @@ private fun CameraTrackpadPresetButtons(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_touch_cockpit_preset_behind"),
     ) {
-        Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1066,7 +1068,7 @@ private fun CameraTrackpadPresetButtons(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_touch_cockpit_preset_front"),
     ) {
-        Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1080,7 +1082,7 @@ private fun CameraTrackpadPresetButtons(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_touch_cockpit_preset_overhead"),
     ) {
-        Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
     ThemedButton(
         onClick = {
@@ -1094,6 +1096,6 @@ private fun CameraTrackpadPresetButtons(
             .defaultMinSize(minHeight = 48.dp)
             .testTag("world_touch_cockpit_preset_reset"),
     ) {
-        Text(resetCameraLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(resetCameraLabel, maxLines = labelMaxLines, softWrap = true, overflow = TextOverflow.Ellipsis)
     }
 }

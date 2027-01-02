@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import java.util.UUID
@@ -701,9 +702,11 @@ fun MaterialUvTransformsCard(
 
                 val isFlippedH = (LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale) ?: currentTransform.scaleU) < 0f
                 val isFlippedV = (LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale) ?: currentTransform.scaleV) < 0f
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                val labelMaxLines = currentScaledControlLabelMaxLines()
+                ThemedFlowActionRow(
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.compactSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedChip(
                         selected = isFlippedH,
@@ -728,12 +731,12 @@ fun MaterialUvTransformsCard(
                         label = {
                             Text(
                                 text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_h", "Flip H")),
-                                maxLines = 1,
+                                maxLines = labelMaxLines,
+                                softWrap = true,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("material_editor_uv_flip_h"),
                     )
@@ -758,12 +761,12 @@ fun MaterialUvTransformsCard(
                         label = {
                             Text(
                                 text = stringResource(ViewerResourceBridge.stringResByName("world_build_studio_flip_v", "Flip V")),
-                                maxLines = 1,
+                                maxLines = labelMaxLines,
+                                softWrap = true,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("material_editor_uv_flip_v"),
                     )
