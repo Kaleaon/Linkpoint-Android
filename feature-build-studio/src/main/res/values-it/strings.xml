@@ -256,6 +256,11 @@
     <string name="world_build_floorplan_auto_partition">Dividi automaticamente la planimetria grande in più linkset</string>
     <string name="world_build_floorplan_budget_summary">Prim: %1$d · Impatto terreno: ~%2$d · Linkset: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">Area di disegno planimetria 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Strumento %1$s, %2$d parete, griglia %3$sm</item>
+        <item quantity="many">Strumento %1$s, %2$d pareti, griglia %3$sm</item>
+        <item quantity="other">Strumento %1$s, %2$d pareti, griglia %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Includi solaio del soffitto</string>
     <string name="world_build_floorplan_clear">Cancella</string>
     <string name="world_build_floorplan_dimensions_summary">Ingombro: %1$sm × %2$sm · Estensione max: %3$sm (limite %4$dm)</string>
@@ -305,7 +310,13 @@
     <string name="world_build_floorplan_tool_window">Finestra</string>
     <string name="world_build_floorplan_undo">Annulla</string>
     <string name="world_build_floorplan_wall_height">Altezza %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Diminuisci altezza parete</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Aumenta altezza parete</string>
     <string name="world_build_floorplan_wall_thickness">Spessore %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Diminuisci spessore parete</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Aumenta spessore parete</string>
+    <string name="world_build_floorplan_zoom_in_cd">Ingrandisci planimetria</string>
+    <string name="world_build_floorplan_zoom_out_cd">Riduci planimetria</string>
     <string name="world_build_foliage_grass">Erba</string>
     <string name="world_build_foliage_grass_catalog_hint">6 specie di erba o Casuale</string>
     <string name="world_build_foliage_rez_grass">Crea erba (%1$s)</string>
@@ -579,6 +590,7 @@
     <string name="world_build_studio_features_section_physics">Fisica</string>
     <string name="world_build_studio_features_section_projector">Proiettore luce</string>
     <string name="world_build_studio_features_section_reflection_probe">Sonda di riflessione</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">Per inclusione</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">Distanza max</string>
     <string name="world_build_studio_filter_movable_chip">Spostabili</string>
     <string name="world_build_studio_filter_my_objects_chip">Miei oggetti</string>
@@ -747,6 +759,10 @@
     <string name="world_build_studio_particles_burst_rate">Frequenza Raffica</string>
     <string name="world_build_studio_particles_clear_texture">Cancella</string>
     <string name="world_build_studio_particles_copy_lsl">Copia LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Compilazione dello script sul simulatore non riuscita.</string>
+    <string name="world_build_studio_particles_deploy_failed">Impossibile distribuire lo script delle particelle.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script creato, ma il contenuto del prim non si è aggiornato in tempo.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Il prim selezionato non è più disponibile.</string>
     <string name="world_build_studio_particles_deploy_script">Distribuisci script su prim</string>
     <string name="world_build_studio_particles_deploy_success">Script particelle distribuito sul prim.</string>
     <string name="world_build_studio_particles_deploying">Distribuzione…</string>
@@ -959,6 +975,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">Cilindro</string>
     <string name="world_build_studio_sculpt_stitching_plane">Piano</string>
     <string name="world_build_studio_sculpt_stitching_sphere">Sfera</string>
+    <string name="world_build_studio_select_by_surrounding_label">Seleziona per inclusione</string>
+    <string name="world_build_studio_select_by_surrounding_summary">Seleziona solo gli oggetti interamente dentro il rettangolo di trascinamento</string>
     <string name="world_build_studio_select_movable_only_label">Seleziona solo oggetti spostabili</string>
     <string name="world_build_studio_select_movable_only_summary">Salta gli oggetti bloccati o non spostabili</string>
     <string name="world_build_studio_select_owned_only_label">Seleziona solo i miei oggetti</string>
@@ -1110,6 +1128,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">Campioni materiale</string>
     <string name="world_build_studio_swatch_unpin_cd">Rimuovi fissaggio campione</string>
+    <string name="world_build_studio_sync_materials">Sincronizza materiali</string>
+    <string name="world_build_studio_sync_materials_summary">Blocca UV diffuso, normale e speculare</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizza con UV diffuso</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_array">Serie</string>

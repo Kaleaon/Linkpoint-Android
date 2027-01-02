@@ -1391,6 +1391,7 @@ private fun OfflineBuildStudioViewportPane(
                     }
                 },
                 boxSelectEnabled = state.boxSelectEnabled,
+                selectBySurrounding = state.gridSettings.selectBySurrounding,
                 copySelectionEnabled = state.copySelectionEnabled,
                 selectedCount = state.selectedLocalIds.size,
                 onMarqueeSelect = { ids ->

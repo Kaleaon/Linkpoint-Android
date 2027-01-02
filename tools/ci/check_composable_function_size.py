@@ -16,6 +16,7 @@ shrink and stale or tightenable entries fail CI to lock in progress.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -34,6 +35,12 @@ from kotlin_lexing_helpers import (  # noqa: E402
 from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
 
 DEFAULT_MAX_LINES = 500
+# Monotonic wave ceilings on ratcheted allowlist caps. Step these down as each
+# burn-down wave completes so legacy caps can never regress back upward.
+DEFAULT_MAX_ALLOWLIST_CAP = 970
+DEFAULT_MODULE_WAVE_CEILINGS: dict[str, int] = {
+    "app": 799,
+}
 DEFAULT_ALLOWLIST_REL = Path("tools/ci/composable_function_size_allowlist.txt")
 
 ALLOWLIST_HEADER = """# Downward-only ratcheted baseline allowlist for legacy @Composable functions
@@ -368,11 +375,45 @@ def scan_repo_composables(repo_root: Path) -> tuple[list[ComposableFunctionSpan]
     return all_spans, len(files)
 
 
+def _module_name_from_key(key: str) -> str:
+    rel_path = key.split("::", 1)[0]
+    return rel_path.split("/", 1)[0]
+
+
+def _parse_module_wave_ceilings(raw_items: list[str] | None) -> dict[str, int]:
+    if raw_items is None:
+        return dict(DEFAULT_MODULE_WAVE_CEILINGS)
+    ceilings: dict[str, int] = {}
+    for item in raw_items:
+        if "=" not in item:
+            raise ValueError(
+                f"Invalid --module-wave-ceiling value {item!r} (expected '<module>=<max_lines>')."
+            )
+        module, raw_cap = item.split("=", 1)
+        module = module.strip()
+        if not module:
+            raise ValueError(f"Empty module name in --module-wave-ceiling {item!r}.")
+        try:
+            cap = int(raw_cap.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid integer cap {raw_cap!r} in --module-wave-ceiling {item!r}."
+            ) from exc
+        if cap <= 0:
+            raise ValueError(
+                f"Module wave ceiling for {module!r} must be positive (got {cap})."
+            )
+        ceilings[module] = cap
+    return ceilings
+
+
 def check_composable_function_sizes(
     repo_root: Path,
     *,
     max_lines: int = DEFAULT_MAX_LINES,
     allowlist_path: Path | None = None,
+    max_allowlist_cap: int | None = DEFAULT_MAX_ALLOWLIST_CAP,
+    module_wave_ceilings: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int, int, dict[str, int]]:
     """Validate all production ``@Composable`` functions against ``max_lines`` and the ratchet allowlist.
 
@@ -380,6 +421,9 @@ def check_composable_function_sizes(
     """
     resolved_allowlist = (
         allowlist_path if allowlist_path is not None else (repo_root / DEFAULT_ALLOWLIST_REL)
+    )
+    resolved_module_ceilings: Mapping[str, int] = (
+        DEFAULT_MODULE_WAVE_CEILINGS if module_wave_ceilings is None else module_wave_ceilings
     )
     allowlist, parse_errors = parse_allowlist(resolved_allowlist)
     violations: list[str] = list(parse_errors)
@@ -422,6 +466,20 @@ def check_composable_function_sizes(
                 f"Allowlist entry `{key}` can be tightened from {allowed_cap} to {actual} lines. "
                 f"Update {DEFAULT_ALLOWLIST_REL.as_posix()} (or run `--write-allowlist`) to lock in progress."
             )
+        module_name = _module_name_from_key(key)
+        module_ceiling = resolved_module_ceilings.get(module_name)
+        if module_ceiling is not None and allowed_cap > module_ceiling:
+            violations.append(
+                f"Allowlist entry `{key}` has cap {allowed_cap} lines, exceeding the wave ceiling "
+                f"of {module_ceiling} lines for module `{module_name}`. Decompose it below "
+                f"{max_lines} lines so the module wave ceiling does not regress."
+            )
+        elif max_allowlist_cap is not None and allowed_cap > max_allowlist_cap:
+            violations.append(
+                f"Allowlist entry `{key}` has cap {allowed_cap} lines, exceeding the global wave "
+                f"ceiling of {max_allowlist_cap} lines. Decompose it below {max_lines} lines so "
+                f"the global wave ceiling does not regress."
+            )
 
     return violations, total_files, len(all_spans), current_oversized_by_key
 
@@ -449,11 +507,36 @@ def main(argv: list[str] | None = None) -> int:
         help=f"Path to the ratchet allowlist (default: <repo-root>/{DEFAULT_ALLOWLIST_REL.as_posix()}).",
     )
     parser.add_argument(
+        "--max-allowlist-cap",
+        type=int,
+        default=DEFAULT_MAX_ALLOWLIST_CAP,
+        help=(
+            f"Global monotonic wave ceiling on any allowlist entry cap "
+            f"(default: {DEFAULT_MAX_ALLOWLIST_CAP}; pass 0 to disable)."
+        ),
+    )
+    parser.add_argument(
+        "--module-wave-ceiling",
+        action="append",
+        default=None,
+        metavar="MODULE=CAP",
+        help=(
+            "Per-module monotonic wave ceiling on allowlist entry caps "
+            "(repeatable; defaults to built-in wave ceilings)."
+        ),
+    )
+    parser.add_argument(
         "--write-allowlist",
         action="store_true",
         help="Write/refresh the ratchet allowlist from the current scan and exit 0.",
     )
     args = parser.parse_args(argv)
+    try:
+        module_wave_ceilings = _parse_module_wave_ceilings(args.module_wave_ceiling)
+    except ValueError as exc:
+        sys.stderr.write(f"check_composable_function_size error: {exc}\n")
+        return 2
+    max_allowlist_cap = None if args.max_allowlist_cap <= 0 else args.max_allowlist_cap
     repo_root = args.repo_root.resolve()
     allowlist_path = (
         args.allowlist.resolve()
@@ -480,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
         repo_root=repo_root,
         max_lines=args.max_lines,
         allowlist_path=allowlist_path,
+        max_allowlist_cap=max_allowlist_cap,
+        module_wave_ceilings=module_wave_ceilings,
     )
     if violations:
         for violation in violations:

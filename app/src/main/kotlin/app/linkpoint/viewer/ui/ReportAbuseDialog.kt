@@ -222,6 +222,7 @@ fun ReportAbuseDialog(
         },
         accentColor = cs.error,
         maxWidth = 540.dp,
+        applyReadingMeasure = false,
         maxHeight = 680.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("report_abuse_dialog"),

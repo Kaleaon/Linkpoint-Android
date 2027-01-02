@@ -303,6 +303,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setAvatarMarkColor(avatarId: UUID, color: MiniMapMarkColor)
     fun clearAvatarMarkColor(avatarId: UUID)
     fun clearAllAvatarMarkColors()
+    fun restoreAvatarMarkColors(snapshot: Map<UUID, MiniMapMarkColor>)
     fun reloadRecentPeople()
     fun ensureRecentPeopleHydrated()
     fun onRecentPeoplePanelOpened()
@@ -1517,6 +1518,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun clearAllAvatarMarkColors() = with(host) {
         clearAllAvatarMarkColorsImpl()
+    }
+
+    override fun restoreAvatarMarkColors(snapshot: Map<UUID, MiniMapMarkColor>) = with(host) {
+        restoreAvatarMarkColorsImpl(snapshot)
     }
 
     override fun reloadRecentPeople() = with(host) {

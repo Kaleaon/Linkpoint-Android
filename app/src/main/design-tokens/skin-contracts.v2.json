@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "dc8bca2d6880ae250f1188d5e10c800d77798cfb",
-  "contentHash": "sha256:92f07d1a3ddb776c64f5855baa4a7ec761b8413cf5167d780d1c38509b13b53f",
-  "sourceContentHash": "sha256:92f07d1a3ddb776c64f5855baa4a7ec761b8413cf5167d780d1c38509b13b53f",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
+  "contentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
+  "sourceContentHash": "sha256:ff34135d082daf0c104f31f773469763e293c306389b65a6667407ca267bb633",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
@@ -1391,6 +1391,12 @@
       "standardTextFloor": 4.5,
       "highContrastTextFloor": 7,
       "standardChromeFloor": 3,
+      "highContrastChromeFloor": 4.5
+    },
+    "winampClassic": {
+      "standardTextFloor": 4.5,
+      "standardChromeFloor": 3,
+      "highContrastTextFloor": 7,
       "highContrastChromeFloor": 4.5
     }
   },
