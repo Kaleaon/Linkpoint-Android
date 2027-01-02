@@ -129,7 +129,8 @@ class GlesRenderPassPolicyTest {
             )
 
             for (thermalTier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
-                val thermalThrottling = thermalTier != ThermalHeadroomTier.NORMAL
+                val thermalThrottling = thermalTier == ThermalHeadroomTier.THROTTLED
+                val thermalPreThrottle = thermalTier == ThermalHeadroomTier.PRE_THROTTLE
                 assertFalse(
                     "isGlesOptionalPostAllowed must shed on $deviceTier under $thermalTier",
                     isGlesOptionalPostAllowed(
@@ -138,6 +139,7 @@ class GlesRenderPassPolicyTest {
                         allowOptionalPostFx = balanced.allowOptionalPostFx,
                         gpuOverloaded = false,
                         thermalThrottling = thermalThrottling,
+                        thermalPreThrottle = thermalPreThrottle,
                     ),
                 )
                 assertFalse(
@@ -154,6 +156,7 @@ class GlesRenderPassPolicyTest {
                         allowOptionalPostFx = balanced.allowOptionalPostFx,
                         gpuOverloaded = false,
                         thermalThrottling = thermalThrottling,
+                        thermalPreThrottle = thermalPreThrottle,
                     ),
                 )
             }

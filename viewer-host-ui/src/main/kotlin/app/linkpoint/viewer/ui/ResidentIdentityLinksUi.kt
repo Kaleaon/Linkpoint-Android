@@ -232,7 +232,7 @@ fun ResidentIdentityContextSummary(
     }
 }
 
-/** IM header title with optional subtle linked-alt chip and private note preview. */
+/** IM header title with optional subtle linked-alt chip, offline presence status, and private note preview. */
 @Composable
 fun ImHeaderTitleWithContactContext(
     peerId: UUID,
@@ -240,6 +240,7 @@ fun ImHeaderTitleWithContactContext(
     contactSetState: ContactSetState,
     knownNames: Map<UUID, String>,
     blocked: Boolean,
+    peerOnline: Boolean? = null,
 ) {
     val resolved = ContactSets.resolve(contactSetState, peerId, isBlocked = blocked)
     val cs = MaterialTheme.colorScheme
@@ -277,15 +278,26 @@ fun ImHeaderTitleWithContactContext(
                 )
             }
         }
+        val offlineLabel = if (peerOnline == false && !blocked) {
+            stringResource(ViewerResourceBridge.stringResByName("presence_status_offline", "Offline"))
+        } else {
+            null
+        }
         val notePreview = resolved.privateNote?.trim()?.replace('\n', ' ')?.takeIf { it.isNotEmpty() }
-        if (notePreview != null) {
+        val subtitleText = listOfNotNull(offlineLabel, notePreview).joinToString(" · ").takeIf { it.isNotEmpty() }
+        if (subtitleText != null) {
+            val subtitleModifier = if (notePreview != null) {
+                Modifier.testTagForPersonId("im_header_note_preview", peerId)
+            } else {
+                Modifier.testTagForPersonId("im_header_presence_status", peerId)
+            }
             Text(
-                text = notePreview,
+                text = subtitleText,
                 style = headerStyle.subtitleStyle,
                 color = headerStyle.subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTagForPersonId("im_header_note_preview", peerId),
+                modifier = subtitleModifier,
             )
         }
     }

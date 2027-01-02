@@ -26,6 +26,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,9 +53,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -575,6 +578,9 @@ class NarrowPhoneResponsiveHelpersComposeRobolectricTest {
 
                 for (tag in listOf("script_debug_history_prev", "script_debug_history_next", "script_debug_send_button")) {
                     val node = composeRule.onNodeWithTag(tag)
+                    if (scale >= 1.5f) {
+                        val _ = node.performScrollTo()
+                    }
                     val _ = node.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
                     assertPositiveUnclippedWidth(node, w, "$tag ($w ${scale}x)")
                 }

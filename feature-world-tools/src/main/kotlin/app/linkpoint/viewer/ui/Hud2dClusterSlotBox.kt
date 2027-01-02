@@ -680,6 +680,23 @@ private fun rememberHud2dClusterSafeArea(
     }
 }
 
+internal fun resolveHud2dEditOutlineSpec(
+    look: ResolvedLook,
+    colorScheme: androidx.compose.material3.ColorScheme,
+    isDragging: Boolean,
+): ThemedDashedBorderSpec {
+    val outlineColor = if (isDragging) colorScheme.tertiary else colorScheme.primary.copy(alpha = 0.72f)
+    return resolveThemedDashedBorderSpec(
+        look = look,
+        colorScheme = colorScheme,
+        color = outlineColor,
+        width = resolveThemedCanvasStrokeWidth(look, if (isDragging) 2.dp else 1.25.dp),
+        dashLength = 5.dp,
+        gapLength = 3.dp,
+        enforceContrast = false,
+    )
+}
+
 @Composable
 private fun rememberHud2dEditOutline(
     look: ResolvedLook,
@@ -687,15 +704,10 @@ private fun rememberHud2dEditOutline(
     density: Density,
     isDragging: Boolean,
 ): Pair<ThemedDashedBorderSpec, Stroke> {
-    val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
-    val spec = resolveThemedDashedBorderSpec(
+    val spec = resolveHud2dEditOutlineSpec(
         look = look,
         colorScheme = cs,
-        color = outlineColor,
-        width = resolveThemedCanvasStrokeWidth(look, if (isDragging) 2.dp else 1.25.dp),
-        dashLength = 5.dp,
-        gapLength = 3.dp,
-        enforceContrast = false,
+        isDragging = isDragging,
     )
     val stroke = remember(density, spec) {
         with(density) {

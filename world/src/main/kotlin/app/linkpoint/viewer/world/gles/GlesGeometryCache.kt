@@ -669,8 +669,10 @@ object GlesGeometryBuilder {
 
     /**
      * Allocation-free variant of [updateStaticVertices] that packs deformed vertex arrays directly
-     * into a pooled staging slab and writes `[minX, minY, minZ, maxX, maxY, maxZ]` into
-     * [outBoundsMinMax] without allocating `MeshFace` or `Pair`.
+     * into a pooled staging slab, writes `[minX, minY, minZ, maxX, maxY, maxZ]` into
+     * [outBoundsMinMax] without allocating `MeshFace` or `Pair`, and refreshes
+     * [GlesMeshBuffer.boundsCenter] and [GlesMeshBuffer.boundsHalfExtents] on successful upload
+     * (skipping `Vec3` allocation when the bounds are unchanged).
      */
     fun updateStaticVertices(
         buffer: GlesMeshBuffer,
@@ -703,7 +705,30 @@ object GlesGeometryBuilder {
                 glOps.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
                 glOps.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, byteCount, vertBuf)
             }
-            uploadError == GLES20.GL_NO_ERROR
+            if (uploadError != GLES20.GL_NO_ERROR) {
+                return@withScratch false
+            }
+            val minX = outBoundsMinMax[0]
+            val minY = outBoundsMinMax[1]
+            val minZ = outBoundsMinMax[2]
+            val maxX = outBoundsMinMax[3]
+            val maxY = outBoundsMinMax[4]
+            val maxZ = outBoundsMinMax[5]
+            val centerX = (minX + maxX) * 0.5f
+            val centerY = (minY + maxY) * 0.5f
+            val centerZ = (minZ + maxZ) * 0.5f
+            val halfX = ((maxX - minX) * 0.5f).coerceAtLeast(1e-4f)
+            val halfY = ((maxY - minY) * 0.5f).coerceAtLeast(1e-4f)
+            val halfZ = ((maxZ - minZ) * 0.5f).coerceAtLeast(1e-4f)
+            val prevCenter = buffer.boundsCenter
+            if (prevCenter.x != centerX || prevCenter.y != centerY || prevCenter.z != centerZ) {
+                buffer.boundsCenter = Vec3(centerX, centerY, centerZ)
+            }
+            val prevHalf = buffer.boundsHalfExtents
+            if (prevHalf.x != halfX || prevHalf.y != halfY || prevHalf.z != halfZ) {
+                buffer.boundsHalfExtents = Vec3(halfX, halfY, halfZ)
+            }
+            true
         }
     }
 

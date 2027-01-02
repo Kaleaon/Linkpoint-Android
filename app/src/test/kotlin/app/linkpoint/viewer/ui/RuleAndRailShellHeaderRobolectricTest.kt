@@ -70,6 +70,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class RuleAndRailShellHeaderRobolectricTest {
     @get:Rule
@@ -785,7 +786,6 @@ class RuleAndRailShellHeaderRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun bottomHeaderDivider_resolvesLookHeaderDividerColorAcrossTerminalCrtAndChamferLooks() {
         val decoPalette = Palettes.byKey("deco")
         val terminalLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_TERMINAL }

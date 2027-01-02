@@ -140,6 +140,14 @@ val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 val LocalHighContrastEnabled = staticCompositionLocalOf { false }
 
 /**
+ * Combines the ambient [LocalHighContrastEnabled] state with [look]'s high-contrast flag.
+ */
+fun resolveEffectiveHighContrast(
+    localHighContrast: Boolean,
+    look: ResolvedLook,
+): Boolean = localHighContrast || look.highContrast
+
+/**
  * Whether the current composition subtree is already hosted inside an active frosted glass
  * container (`ThemedDockedSheetSurface`, frosted `ThemedSurface`/`ThemedCard`, or an explicit
  * `themedLiquidGlass` card). Descendant surfaces read this to skip nested `liquidGlassSurface`
