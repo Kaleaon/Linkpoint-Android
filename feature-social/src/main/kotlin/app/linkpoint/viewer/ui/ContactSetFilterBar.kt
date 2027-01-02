@@ -195,6 +195,7 @@ fun ContactSetFilterBar(
                         onSelectSet(if (selected) null else set.id)
                     },
                     shape = look.badgeShape,
+                    selected = selected,
                     containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
                     border = chipColors?.borderColor?.let {
                         look.borderStroke(

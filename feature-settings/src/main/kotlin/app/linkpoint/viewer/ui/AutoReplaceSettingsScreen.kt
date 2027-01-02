@@ -558,6 +558,7 @@ private fun AutoReplaceListCard(
     val densityTokens = look.densityTokens
     ThemedSurface(
         onClick = onSelect,
+        selected = isSelected,
         role = ThemedSurfaceRole.CARD,
         border = if (isSelected) {
             look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
