@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -100,6 +101,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     active2dDragGuide: Hud2dActiveDragGuide? = null,
     topBannerBoundsDp: HudRect? = null,
     dockedTrailingDrawerActive: Boolean = false,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
@@ -397,6 +399,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         DecoupledCameraResetPill(
                             camMode = camMode,
                             focusTarget = camFocusTarget,
+                            hudScale = hudScale,
                             onReset = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)
