@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveViewportOverlayAccentBorder
 import app.linkpoint.viewer.ui.formatLocalized
 import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.ui.safeTopBarPadding
@@ -389,16 +390,12 @@ fun TeleportModalSheetContent(
             shape = LocalLinkpointLook.current.cardShape,
             containerColor = bannerContainerColor,
             contentColor = if (isFailed) cs.onErrorContainer else cs.onSurface,
-            border = look.borderStroke(
+            border = resolveViewportOverlayAccentBorder(
+                look = look,
                 color = if (isFailed) {
                     errColor
                 } else {
-                    cs.hudOverlayBorderColor(
-                        look = look,
-                        baseColor = cs.primary,
-                        minAlpha = look.hudBannerBorderAlpha,
-                        surfaceBackground = bannerContainerColor,
-                    )
+                    cs.hudOverlayBorderColor(look, cs.primary, look.hudBannerBorderAlpha, bannerContainerColor)
                 },
             ),
         ) {
@@ -431,7 +428,8 @@ fun TeleportModalSheetContent(
                             role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = heroBadgeContainerColor,
-                            border = look.borderStroke(
+                            border = resolveViewportOverlayAccentBorder(
+                                look = look,
                                 color = contentCs.hudOverlayBorderColor(
                                     look = look,
                                     baseColor = if (isFailed) errColor else contentCs.primary,

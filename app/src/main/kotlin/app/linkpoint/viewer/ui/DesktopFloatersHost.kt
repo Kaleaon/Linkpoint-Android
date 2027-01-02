@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -243,6 +244,7 @@ internal fun DesktopFloatersHost(
     floaterFocusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
     destinationBadges: Map<NavDestination, Int>? = null,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
@@ -575,6 +577,8 @@ internal fun DesktopFloatersHost(
                         val minimisedFloaters = openEntries.filter { (_, panelState) -> panelState.minimised }
                         if (showMinimisedTray && minimisedFloaters.isNotEmpty()) {
                             val listSpacing = LocalLinkpointLook.current.listSpacing
+                            val clampedHudScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+                            val restoreChipMinSize = computeScaledTouchTargetDp(scale = clampedHudScale)
                             LinkpointHorizontalScrollStrip(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -597,9 +601,10 @@ internal fun DesktopFloatersHost(
                                             host.unminimiseLayoutPanel(panelDef.id)
                                         },
                                         playInteractionSound = false,
+                                        scale = clampedHudScale,
                                         accessibilityLabel = stringResource(R.string.desktop_floater_restore_cd, panelTitle),
                                         modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .defaultMinSize(minWidth = restoreChipMinSize, minHeight = restoreChipMinSize)
                                             .testTag("desktop_restore_${panelDef.id}"),
                                     )
                                 }

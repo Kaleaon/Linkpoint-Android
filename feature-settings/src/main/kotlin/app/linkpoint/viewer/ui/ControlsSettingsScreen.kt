@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
@@ -1104,7 +1105,13 @@ private fun BindingRow(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.rowVerticalPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             val actionText = stringResource(action.labelRes)
