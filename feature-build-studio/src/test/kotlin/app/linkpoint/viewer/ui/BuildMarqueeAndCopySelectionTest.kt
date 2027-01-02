@@ -159,5 +159,27 @@ class BuildMarqueeAndCopySelectionTest {
             "Non-Brutalist marquee fillColor must remain translucent (got alpha=${standardFill.alpha})",
             standardFill.alpha > 0f && standardFill.alpha < 1f,
         )
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val lp = app.linkpoint.viewer.theme.buildLinkpointExtraColors(palette, pack)
+            val look = app.linkpoint.viewer.theme.LookResolver.resolve(pack, cs, lp)
+            assertEquals(
+                "Pack ${pack.key} marquee fillColor must be Color.Transparent",
+                Color.Transparent,
+                resolveBuildMarqueeFillColor(colorScheme = cs, look = look),
+            )
+            val outlinerColors = resolveBuildStudioOutlinerRowColors(
+                isSelected = true,
+                colorScheme = cs,
+                look = look,
+            )
+            assertEquals(
+                "Pack ${pack.key} selected outliner row fill must be opaque",
+                1f,
+                outlinerColors.background.alpha,
+                1e-4f,
+            )
+        }
     }
 }
