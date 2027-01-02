@@ -1743,10 +1743,9 @@ class LocalUiSoundsTest {
         // Spread effects across every cooldown bucket. There are more effects
         // than buckets, so a few bucket-mates are unavoidable; the advancing
         // clock above keeps a delayed worker from being cooldown-rejected by a
-        // bucket-mate that synthesized, loaded, and played first, which would
-        // stop it staging its own synthesis so its sample never loads. That
-        // coupling is not what this test measures (cache pruning versus temp
-        // file writes), and cooldown behaviour is covered by its own tests.
+        // bucket-mate that synthesized, loaded, and played first, stopping it
+        // staging its own synthesis. That coupling is not what this test
+        // measures (cache pruning vs temp writes); cooldown has its own tests.
         val isolatedBuckets = mapOf(
             UiSoundEffect.IM_RECEIVED to UiSoundCooldownBucket.PRIVATE_IM,
             UiSoundEffect.VIP_FRIEND_IM to UiSoundCooldownBucket.VIP_FRIEND_IM,

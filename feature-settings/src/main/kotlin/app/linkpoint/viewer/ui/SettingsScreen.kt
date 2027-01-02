@@ -105,7 +105,6 @@ fun SettingsScreen(
         host.bugReporter.ensureReportsHydratedAsync()
     }
     val state = rememberSettingsScreenState(lovenseConfig)
-
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
     val maxAllowedTextureDimension = remember(deviceTier, graphicsSnapshot.maxTextureDimension) {
