@@ -3217,6 +3217,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(verify_full["needs"], ["check-changes"])
         self.assertEqual(
             verify_full["if"],
+            "github.event_name == 'workflow_dispatch' && "
             "needs.check-changes.outputs.should_publish == 'true' && "
             "needs.check-changes.outputs.verification_mode == 'reusable-verify'",
         )

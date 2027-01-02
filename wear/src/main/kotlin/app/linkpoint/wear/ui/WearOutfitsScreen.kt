@@ -265,7 +265,7 @@ internal fun WearOutfitsScreen(
                     label = {
                         Text(
                             text = isolateWearDynamicName(outfit.name),
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },

@@ -1802,6 +1802,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">تم تقسيم قطعة الأرض (بتأكيد المحاكي).</string>
     <string name="settings_parcel_bounds_subdividing">جارٍ إرسال طلب التقسيم…</string>
     <string name="settings_parcel_bounds_subtitle">اسحب على خريطة المنطقة 256م لتحديد مستطيل بمحاذاة 4م للتقسيم أو الدمج.</string>
+    <string name="settings_parcel_bounds_terrain_applied">تم تطبيق %1$s على المساحة المحددة (%2$s م²).</string>
+    <string name="settings_parcel_bounds_terrain_apply">تطبيق %1$s على التحديد</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">هل تريد تطبيق %1$s على المساحة المحددة %2$s م² (غرب %3$dم، جنوب %4$dم، شرق %5$dم، شمال %6$dم)؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">تطبيق %1$s على التحديد؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">هل تريد إعادة التضاريس في المساحة المحددة %1$s م² (غرب %2$dم، جنوب %3$dم، شرق %4$dم، شمال %5$dم) إلى خريطة الارتفاع الأصلية للمنطقة؟</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">إعادة التضاريس المحددة؟</string>
+    <string name="settings_parcel_bounds_terrain_strength">القوة</string>
+    <string name="settings_parcel_bounds_terrain_title">التضاريس على التحديد</string>
     <string name="settings_parcel_bounds_timeout">تم إرسال طلب الحدود، لكن لم يصل رد من المحاكي بعد.</string>
     <string name="settings_parcel_bounds_title">محدد حدود قطعة الأرض (شبكة 4م)</string>
     <string name="settings_parcel_bounds_unauthorized">يمكن فقط لمالك القطعة أو مالك العقار أو مسؤول المجموعة الذي يملك صلاحية تقسيم/دمج الأراضي تقسيم قطع الأرض أو دمجها.</string>

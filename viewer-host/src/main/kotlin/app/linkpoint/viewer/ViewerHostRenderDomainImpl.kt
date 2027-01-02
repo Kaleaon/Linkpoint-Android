@@ -556,6 +556,7 @@ internal class ViewerHostRenderDomainImpl(
                 showLandOwners = prefs.showLandOwners,
                 banLineMode = prefs.banLineMode,
                 showLightRadius = buildGrid.showLightRadius,
+                showSoundRadius = buildGrid.showSoundRadius,
                 showHiddenSelection = buildGrid.showHiddenSelection,
             )
         },

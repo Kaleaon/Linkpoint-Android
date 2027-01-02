@@ -30,8 +30,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -182,12 +182,12 @@ fun BuildStudioClickActionSection(
     )
     val clickActionUpdatedTemplate =
         stringResource(BuildStudioR.string.world_build_studio_click_action_updated, "%1\$s")
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ThemedRadioChipGroup(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
     ) {
         clickActionOptions.forEach { (actionCode, actionLabel, tag) ->
-            ThemedChip(
+            RadioChip(
                 selected = currentClickAction == actionCode,
                 enabled = isConnected,
                 onClick = {

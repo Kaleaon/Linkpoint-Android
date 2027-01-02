@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.currentScaledControlLabelMaxLines
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
@@ -1084,17 +1086,23 @@ fun AvatarHealthCrowdDietCard(
                 color = cs.onSurfaceVariant,
             )
 
+            val labelMaxLines = currentScaledControlLabelMaxLines()
             AdaptiveActionButtonGroup(
+                modifier = Modifier
+                    .selectableGroup()
+                    .testTag("avatar_health_crowd_diet_preset_row"),
                 horizontalSpacing = densityTokens.listSpacing,
             ) { itemModifier ->
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.UNDER_80K_ARC) },
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_arc),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -1105,11 +1113,13 @@ fun AvatarHealthCrowdDietCard(
                 ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.TRIM_HEAVY_SCRIPTS) },
                     label = {
                         Text(
                             text = stringResource(FeatureWorldToolsR.string.crowd_diet_preset_scripts),
-                            maxLines = 1,
+                            maxLines = labelMaxLines,
+                            softWrap = true,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },

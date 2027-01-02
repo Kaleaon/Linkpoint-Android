@@ -76,11 +76,11 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
@@ -207,18 +207,18 @@ fun OfflineTravelJournalTab(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            ThemedFlowActionRow(
+            ThemedRadioChipGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("offline_hub_journal_section_filter"),
             ) {
-                ThemedChip(
+                RadioChip(
                     label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_snapshots)) },
                     selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
                     onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
                     modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
                 )
-                ThemedChip(
+                RadioChip(
                     label = { Text(stringResource(FeatureWorldToolsR.string.offline_hub_journal_filter_field_notes)) },
                     selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
                     onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
