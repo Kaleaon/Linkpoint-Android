@@ -3579,7 +3579,7 @@ WORLD_STEREO_PURE_POLICY_PARAM_FILES: frozenset[str] = frozenset(
         "world/src/main/kotlin/app/linkpoint/viewer/world/OffscreenHiResSnapshotCapture.kt",
         "world/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt",
         "world/src/main/kotlin/app/linkpoint/viewer/world/WorldLookCompareDelegate.kt",
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererHelpers.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererViewQualityHelpers.kt",
         "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesLocalProbeCapturePass.kt",
         "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanarMirrorPass.kt",
         "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt",

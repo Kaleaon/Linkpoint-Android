@@ -8,7 +8,6 @@ import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
-import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
@@ -22,7 +21,6 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AnimFetcher
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -35,7 +33,6 @@ import app.linkpoint.core.scene.CategoryBeaconCollector
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FlexibleParams
-import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FovLodSyncDebouncer
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
@@ -54,7 +51,6 @@ import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
@@ -74,7 +70,6 @@ import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderSettingBounds
-import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
@@ -84,19 +79,16 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
-import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
-import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
@@ -113,7 +105,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
-import kotlin.math.roundToInt
 
 /**
  * Clean-room Lumiya-inspired OpenGL ES 3.0 (with automatic ES 2.0 fallback) 3D renderer for
@@ -482,8 +473,6 @@ class GlesWorldRenderer(
             }
         }
 
-    internal fun effectivePbrMaterialsEnabled(): Boolean = pbrMaterialsEnabled && deviceTier != DeviceTier.CONSTRAINED
-
     @Volatile override var renderAttachedLights: Boolean = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_RENDER_ATTACHED_LIGHTS
         set(value) {
             if (field != value) {
@@ -500,34 +489,6 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
-
-    internal fun resolveAvatarQualityPolicy(
-        budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
-    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
-        tierPolicy = RenderTierPolicy.forTier(deviceTier),
-        budget = budget,
-        worldLodFactor = lodFactor,
-        userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
-        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = drawDistanceMeters,
-        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
-        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
-        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-        batterySaverEnabled = effectiveBatterySaver,
-        thermalProtectionActive = appliedThermalTier == app.linkpoint.viewer.world.ThermalHeadroomTier.THROTTLED,
-        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
-    )
-
-    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
-        if (deviceTier == DeviceTier.CONSTRAINED) return false
-        val attachRoot = session.scene.attachmentRoot(o)
-        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
-            resolveAvatarQualityPolicy().avatarPbrEnabled
-        } else {
-            effectivePbrMaterialsEnabled()
-        }
-    }
 
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
@@ -831,13 +792,6 @@ class GlesWorldRenderer(
         get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
-    internal fun isEffectiveStereoPreviewActive(width: Int = viewportWidth): Boolean = evaluateEffectiveStereoPreviewActive(
-        viewportWidth = width,
-        effectiveBatterySaver = effectiveBatterySaver,
-        appliedThermalTier = appliedThermalTier,
-        powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
-        budgetTier = currentBudget.tier,
-    )
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
     internal val presentationPacing = GlesPresentationPacingPolicy()
 
@@ -860,19 +814,6 @@ class GlesWorldRenderer(
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
     internal var rlvaVisualEpoch: Long = 0L
 
-    internal fun reflectionCacheVersion(): Long = combineGlesReflectionCacheVersion(
-        structuralVersion = session.scene.structuralVersion,
-        rlvaVisualEpoch = rlvaVisualEpoch,
-    )
-
-    internal fun invalidateReflectionCachesForRlvaEpochChange() {
-        localProbeCapturePass?.invalidateCachedProbes()
-        activeLocalProbeTexId = 0
-        activeLocalProbeUniforms = null
-        localProbeCrossFade.reset()
-        planarMirrorPass?.invalidateCachedReflection()
-        waterReflectionPass?.invalidateCachedReflection()
-    }
     internal var lastSyncNanos = 0L
     internal var lastEnvSyncNanos = 0L
     internal var lastInteriorSyncNanos = 0L
@@ -951,49 +892,7 @@ class GlesWorldRenderer(
 
     @Volatile internal var appliedDynamicResolutionActive = false
 
-    internal fun effectiveDrawDistanceMeters(): Float = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-        userDrawDistanceMeters = drawDistanceMeters,
-        drawDistanceScale = currentBudget.drawDistanceScale,
-        deviceTier = deviceTier,
-    )
-
     override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
-
-    internal fun resolveAvatarSkinDistances(
-        maxAvatarDistanceMeters: Float? = null,
-        avatarDrawDistanceMeters: Float? = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
-        degradationPriority: GovernorDegradationPriority = currentBudget.degradationPriority,
-    ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
-        deviceTier = deviceTier,
-        budgetTier = currentBudget.tier,
-        batterySaverEnabled = effectiveBatterySaver,
-        drawDistanceMeters = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
-            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
-            effectiveAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
-        ),
-        degradationPriority = degradationPriority,
-    ).clampedToMaxDistance(maxAvatarDistanceMeters)
-
-    internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-        userMaxDrawnObjects = maxDrawnObjects,
-        drawnObjectsScale = currentBudget.drawnObjectsScale,
-        deviceTier = deviceTier,
-    )
-
-    internal fun effectiveMaxAvatarComplexity(): Int = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-        userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-        avatarComplexityScale = currentBudget.avatarComplexityScale,
-        deviceTier = deviceTier,
-    )
-
-    internal fun effectiveTerrainMaxTextureDimension(
-        caps: GlesSoftwareRendererCapabilities = softwareRendererCaps,
-    ): Int = minOf(
-        caps.maxTerrainArrayDimension.coerceAtLeast(1),
-        textureFetcher.maxDimension.coerceAtLeast(1),
-    )
-
-    internal fun appliedRenderScalePercent(): Int = (appliedRenderScale * 100f).roundToInt().coerceIn(50, 100)
 
     internal val bgPrepWorker = BackgroundFramePrepWorker(
         threadName = "linkpoint-gles-frame-prep",
@@ -1170,51 +1069,9 @@ class GlesWorldRenderer(
 
     protected override fun isDrawnRiggedAttachment(localId: Long): Boolean = drawn[localId]?.isRiggedAttachment == true
 
-    override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
-        val prevHighlight = renderDebugFilter.highlightTransparent
-        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
-        val prevWireframe = renderDebugFilter.showWireframe
-        val next = transform(renderDebugFilter)
-        renderDebugFilter = next
-        if (prevHighlight != next.highlightTransparent ||
-            prevMouselookVis != next.mouselookSelfVisibility ||
-            prevWireframe != next.showWireframe
-        ) {
-            retainedDrawCache.invalidate()
-        }
-        if (!prevWireframe && next.showWireframe) {
-            pendingWireframeBufferEvict = false
-            pendingWireframeCacheRefresh = true
-        } else if (prevWireframe && !next.showWireframe) {
-            pendingWireframeCacheRefresh = false
-            pendingWireframeBufferEvict = true
-        }
-        forceSync = true
-    }
+    override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = updateRenderDebugFilterImpl(transform)
 
-    override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) {
-        val prevHighlight = renderDebugFilter.highlightTransparent
-        val prevMouselookVis = renderDebugFilter.mouselookSelfVisibility
-        val prevWireframe = renderDebugFilter.showWireframe
-        val keepMouselook = if (preserveMouselookPref) {
-            renderDebugFilter.mouselookSelfVisibility
-        } else {
-            MouselookSelfVisibility.HIDE_ALL
-        }
-        val keepFriendsOnly = if (preserveMouselookPref) renderDebugFilter.renderFriendsOnly else false
-        renderDebugFilter = RenderDebugFilter(
-            mouselookSelfVisibility = keepMouselook,
-            renderFriendsOnly = keepFriendsOnly,
-        )
-        if (prevHighlight || prevMouselookVis != keepMouselook || prevWireframe) {
-            retainedDrawCache.invalidate()
-        }
-        if (prevWireframe) {
-            pendingWireframeCacheRefresh = false
-            pendingWireframeBufferEvict = true
-        }
-        forceSync = true
-    }
+    override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = resetRenderDebugFilterImpl(preserveMouselookPref)
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
@@ -1227,71 +1084,7 @@ class GlesWorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
-        mainHandler = mainHandler,
-        operationName = "GlesWorldRenderer.captureSceneDiagnostics",
-    ) {
-        val env = envPasses
-        val pacingSnapshot = frameTelemetry.snapshot()
-        GlesSceneDiagnostics.captureSnapshot(
-            session = session,
-            drawn = drawn,
-            avatarTracker = avatarTracker,
-            pose = lastCameraPose,
-            cameraModeLabel = cameraRig.mode.label,
-            fov = fovDegrees,
-            drawDist = drawDistanceMeters,
-            filter = renderDebugFilter,
-            culler = frustumCuller,
-            selfLocalId = ownLocalId,
-            lodFactor = lodFactor,
-            textures = textures,
-            textureFetcher = textureFetcher,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            meshes = meshes,
-            sculpts = sculpts,
-            particlesCount = stats.particles,
-            lightsCount = activeLights.size,
-            skyEnabled = renderDebugFilter.showSky,
-            cloudsActive = env?.isCloudsActive == true,
-            starsActive = env?.isStarsActive == true,
-            terrainActive = renderDebugFilter.showTerrain && env?.isTerrainReady == true,
-            waterActive = renderDebugFilter.showWater,
-            materialStatuses = shaders?.compileRecords().orEmpty(),
-            includeMeshIntegrityCheck = includeMeshIntegrityCheck,
-            includeAllRegionObjects = includeAllRegionObjects,
-            pipelineTelemetry = lastPostPassTelemetry.toRenderPipelineTelemetry(
-                isEs3 = glContext.isEs3,
-                dynamicResolutionEnabled = appliedDynamicResolutionActive,
-                maxRenderScalePercent = appliedRenderScalePercent(),
-                auroraSkyActive =
-                renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
-                shaderVariantsWarmed = shaders?.warmedVariantCount ?: 0,
-                shaderVariantsScheduled = shaders?.scheduledWarmupCount ?: 0,
-                skipFrameIdleCount = skipFrameStats.idleCount,
-                skipFrameSpuriousCount = skipFrameStats.spuriousCount,
-                skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
-                skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
-                pboStagingBytes = textures?.pboRingBytes ?: 0L,
-                pboUploadCount = textures?.pboUploadCount ?: 0L,
-                pboCpuFallbackCount = textures?.pboCpuFallbackCount ?: 0L,
-            ),
-            frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
-                fps = stats.fps,
-                targetFps = stats.targetFps,
-                meanFrameMs = stats.frameTimeMs,
-                snapshot = pacingSnapshot,
-            ),
-            uiFrameTelemetry = frameTelemetry.toUiDiagnosticsTelemetry(
-                snapshot = pacingSnapshot,
-            ),
-            materialFetcher = materialFetcher,
-            sharedPool = sharedPool,
-            thermalGovernor = framePacing.buildThermalGovernorTelemetry(
-                displayPowerMonitor.telemetry.value.powerState,
-            ),
-        )
-    }
+    ): SceneDiagnosticsSnapshot = captureSceneDiagnosticsImpl(includeMeshIntegrityCheck, includeAllRegionObjects)
 
     @androidx.annotation.VisibleForTesting
     fun setThermalOverrideForTesting(override: DevicePowerDisplayMonitor.ThermalSensorOverride?) {
@@ -1299,132 +1092,22 @@ class GlesWorldRenderer(
         vsyncDirty = true
     }
 
-    override fun attach(sv: WorldSurfaceView) {
-        SurfaceCallbackPolicy.attach(
-            previousSurface = attachedSurface,
-            newSurface = sv,
-            holderOf = { it.holder },
-            removeCallback = { it.removeCallback(this) },
-            addCallback = { it.addCallback(this) },
-            onReplaceSurface = {
-                frameMetricsBridge.detach()
-                surfaceFrameRateApplier.reset()
-                surfaceScaleState.reset()
-                val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
-                glContext.detachWindowSurface()
-            },
-            onAttachSurface = { surfaceView ->
-                attachedSurface = surfaceView
-                displayPowerMonitor.updateDisplay(surfaceView.display)
-                if (started) {
-                    frameMetricsBridge.attach(surfaceView)
-                }
-                vsyncDirty = true
-            },
-        )
-        attachViewportSurfaceListeners(sv, context)
-    }
+    override fun attach(sv: WorldSurfaceView) = attachImpl(sv)
 
-    override fun stop() {
-        cubemapCapture.onLifecycleStoppedOrDestroyed()
-        activeTouchController?.dispatchCancel()
-        hudControls.cancelActiveHudGrab()
-        worldTouchGrab.cancelActiveGrab()
-        started = false
-        lastFrameNanos = 0L
-        clearRetainedDrawCacheAndScratch()
-        gpuTimerRing.releaseQueries(
-            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
-        )
-        val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
-        presentationPacing.reset()
-        projectedLabels.reset()
-        gizmoController.reset()
-        frameMetricsBridge.detach()
-        pssSampler.stop()
-        displayPowerMonitor.stop()
-        Choreographer.getInstance().removeFrameCallback(this)
-        trimDispatcher.onStopped()
-    }
+    override fun stop() = stopImpl()
 
-    internal fun shouldAllowEs2WindowMsaa(): Boolean = GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
-        requestedMode = antiAliasingMode,
-        deviceTier = deviceTier,
-        batterySaverEnabled = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-            batterySaverEnabled = batterySaverEnabled,
-            telemetry = displayPowerMonitor.telemetry.value,
-        ),
-        thermalThrottling = effectiveThermalThrottling,
-        conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-    )
-
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        if (reconcileEs2WindowMsaaIfNeeded(recoverySurface = holder.surface, forceCheck = true)) {
-            return
-        }
-        when (glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = shouldAllowEs2WindowMsaa())) {
-            GlesEglStatus.OK -> {
-                ensureGlInitialized()
-                surfaceFrameRateApplier.reset()
-                presentationPacing.reset()
-                vsyncDirty = true
-            }
-
-            GlesEglStatus.CONTEXT_LOST -> {
-                handleContextLost(holder.surface)
-            }
-
-            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> return
-        }
-    }
+    override fun surfaceCreated(holder: SurfaceHolder) = surfaceCreatedImpl(holder)
 
     override fun surfaceChanged(
         holder: SurfaceHolder,
         format: Int,
         width: Int,
         height: Int,
-    ) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        surfaceScaleState.onSurfaceChanged(
-            width = width,
-            height = height,
-            layoutWidth = attachedSurface?.width ?: 0,
-            layoutHeight = attachedSurface?.height ?: 0,
-        )
-        applySurfaceScaleIfNeeded(holder)
-        viewportWidth = width.coerceAtLeast(1)
-        viewportHeight = height.coerceAtLeast(1)
-        aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
-        hudPass?.setViewport(viewportWidth, viewportHeight)
-        displayPowerMonitor.updateDisplay(attachedSurface?.display)
-        vsyncDirty = true
-    }
+    ) = surfaceChangedImpl(holder, format, width, height)
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        activeTouchController?.dispatchCancel()
-        worldTouchGrab.cancelActiveGrab()
-        surfaceScaleState.reset()
-        surfaceFrameRateApplier.reset()
-        presentationPacing.reset()
-        val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = false, resetLoadState = true)
-        gpuTimerRing.releaseQueries(
-            contextValid = glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow()),
-        )
-        // Keep EGLContext + shaders + VBOs + GL textures alive on the 1x1 pbuffer so
-        // switching tabs (background retention) resumes instantaneously without rebuilding.
-        glContext.detachWindowSurface()
-    }
+    override fun surfaceDestroyed(holder: SurfaceHolder) = surfaceDestroyedImpl(holder)
 
-    /**
-     * Recover from `EGL_CONTEXT_LOST`: drop all stale GL object handles without issuing `glDelete*`
-     * calls against the invalidated context, tear down and recreate the EGL context, re-attach the
-     * live [Surface] if valid, and re-initialize GL resources.
-     */
-    internal fun handleContextLost() {
-        handleContextLost(attachedSurface?.holder?.surface)
-    }
+    internal fun handleContextLost() = handleContextLostImpl()
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
@@ -1438,47 +1121,6 @@ class GlesWorldRenderer(
                 Choreographer.getInstance().postFrameCallback(this)
             }
         }
-    }
-
-    internal fun publishFrameTelemetryStats(
-        frameCount: Int,
-        avgFrameMs: Float,
-        nowNanos: Long,
-        effectiveBatterySaver: Boolean = batterySaverEnabled,
-        vsyncStatus: String = currentVSyncDecision.statusBadge,
-        targetFps: Int = currentVSyncDecision.targetFps.roundToInt(),
-        tex: GlesTextureCache? = textures,
-    ) {
-        val memBreakdown = computeGpuMemoryBreakdown()
-        stats = buildGles1HzWorldStats(
-            currentStats = stats,
-            frameCount = frameCount,
-            avgFrameMs = avgFrameMs,
-            nowNanos = nowNanos,
-            engineLabel = glContext.engineLabel,
-            effectiveBatterySaver = effectiveBatterySaver,
-            maxRenderScalePercent = appliedRenderScalePercent(),
-            vsyncStatus = vsyncStatus,
-            targetFps = targetFps,
-            frameTelemetry = frameTelemetry,
-            framePacing = framePacing,
-            powerState = displayPowerMonitor.telemetry.value.powerState,
-            session = session,
-            textureFetcher = textureFetcher,
-            previewMipCount = tex?.previewMipCount ?: 0,
-            upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed = memBreakdown.textureBytes,
-            gpuMemoryBreakdown = memBreakdown,
-            gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
-            gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
-            skipFrameIdleCount = skipFrameStats.idleCount,
-            skipFrameSpuriousCount = skipFrameStats.spuriousCount,
-            skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
-            skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
-            pboStagingBytes = tex?.pboRingBytes ?: 0L,
-            pboUploadCount = tex?.pboUploadCount ?: 0L,
-            pboCpuFallbackCount = tex?.pboCpuFallbackCount ?: 0L,
-        )
     }
 
     /**
@@ -1604,25 +1246,6 @@ class GlesWorldRenderer(
         decision: VSyncDecision,
     ) = surfaceFrameRateApplier.apply(surface, decision)
 
-    internal fun objectSignature(
-        o: SimObject,
-        lod: String?,
-        ownerKey: Long,
-        maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
-        attachmentPoint: Int = 0,
-        isJellyDolled: Boolean = false,
-    ): Int = computeGlesObjectSignature(
-        o = o,
-        lod = lod,
-        ownerKey = ownerKey,
-        gpuSkinningEnabled = gpuSkinningEnabled,
-        maxBonesSupported = maxBonesSupported,
-        attachmentPoint = attachmentPoint,
-        animeshRootLocalId = session.scene.animeshRoot(o)?.localId ?: 0L,
-        foliageTerrainKey = if (o.isGrass) FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap) else 0L,
-        isJellyDolled = isJellyDolled,
-    )
-
     override fun onStartResetBackendPacer() {
         presentationPacing.reset()
     }
@@ -1657,156 +1280,14 @@ class GlesWorldRenderer(
 
     override fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) = applyResolvedBudgetOnGlThread(budget)
 
-    internal fun drainPendingDeviceTier() {
-        val nextTier = pendingDeviceTier.consume() ?: return
-        if (nextTier == deviceTier) return
-        val _ = runGlesDeviceTierSwitch(
-            nextTier = nextTier,
-            glInitialized = glInitialized,
-            makeCurrentStatus = {
-                if (glContext.hasWindowSurface) {
-                    glContext.makeCurrentWindowStatus()
-                } else {
-                    glContext.makeCurrentOffscreenStatus()
-                }
-            },
-            applyNonGlState = { tier ->
-                val previousEffectiveArc = effectiveMaxAvatarComplexity()
-                val previousEffectiveDrawDist = effectiveDrawDistanceMeters()
-                val previousEffectiveMaxObjects = effectiveMaxDrawnObjects()
-                val previousEffectivePbr = effectivePbrMaterialsEnabled()
-                deviceTier = tier
-                if (glInitialized) {
-                    softwareRendererCaps = resolveGlesSoftwareRendererCapabilities(
-                        isSoftwareRenderer = softwareRendererCaps.isSoftwareRenderer,
-                        maxTextureSize = glContext.maxTextureSize,
-                        deviceTier = tier,
-                    )
-                    _gpuSkinningSupportedState.value = useEs3Pipeline && glContext.supportsHardwareSkinning
-                }
-                val tierResult = framePacing.updateDeviceTier(tier)
-                SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
-                    dirty = tierResult.workerConcurrencyDirty,
-                    maxBackgroundWorkers = tierResult.maxBackgroundWorkers,
-                    powerConstrained = tierResult.workerConcurrencyConstrained,
-                    sharedPool = sharedPool,
-                    textureFetcher = textureFetcher,
-                    thermalTier = tierResult.thermalTier,
-                    effectiveBatterySaver = tierResult.effectiveBatterySaver,
-                )
-                var effectiveArcChanged = false
-                lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
-                    previousEffectiveCeiling = previousEffectiveArc,
-                    userMaxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-                    avatarComplexityScale = currentBudget.avatarComplexityScale,
-                    deviceTier = tier,
-                ) {
-                    effectiveArcChanged = true
-                }
-                if (!currentBudget.predictivePreloadsAllowed) {
-                    predictivePreloadCoordinator.clearAll()
-                }
-                lastResolvedBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, tier)
-                vsyncDirty = true
-                es2WindowMsaaReconcileDirty = true
-                if (tierResult.renderScaleDirty) {
-                    renderScaleDirty = true
-                }
-                if ((surfaceScaleState.nativeWidth <= 0 || surfaceScaleState.nativeHeight <= 0) &&
-                    viewportWidth > 0 &&
-                    viewportHeight > 0
-                ) {
-                    surfaceScaleState.onSurfaceChanged(viewportWidth, viewportHeight)
-                }
-                applySurfaceScaleIfNeeded(attachedSurface?.holder)
-                val effectiveCapsChanged =
-                    effectiveDrawDistanceMeters() != previousEffectiveDrawDist ||
-                        effectiveMaxDrawnObjects() != previousEffectiveMaxObjects ||
-                        effectivePbrMaterialsEnabled() != previousEffectivePbr
-                if (tierResult.shadowsDirty || tierResult.postProcessingDirty || tierResult.budgetTierChanged || effectiveArcChanged || effectiveCapsChanged) {
-                    forceSync = true
-                }
-                if (tier == DeviceTier.CONSTRAINED) {
-                    retainedDrawCache.clear()
-                    pendingTextureIndex.clear()
-                } else {
-                    retainedDrawCache.invalidate()
-                }
-            },
-            applyGlCleanup = { tier ->
-                val hadAllocatedConstrainedTargets = tier == DeviceTier.CONSTRAINED && hasAllocatedOffscreenPostTargets()
-                envPasses?.updateDeviceTier(
-                    tier = tier,
-                    maxTextureDimension = effectiveTerrainMaxTextureDimension(),
-                )
-                shaders?.updateWarmupPolicy(deviceTier = tier, shadowDetail = shadowDetail)
-                textures?.updateDeviceTier(tier)
-                skyIblManager?.updateDeviceTier(tier)
-                applyResolvedBudgetOnGlThread(lastResolvedBudget)
-                if (tier == DeviceTier.CONSTRAINED) {
-                    val hadPackedPbrCaches =
-                        splitSpecularGpuCache.size > 0 ||
-                            splitTransmissionThicknessGpuCache.size > 0 ||
-                            splitClearcoatGpuCache.size > 0 ||
-                            splitSheenGpuCache.size > 0 ||
-                            diffuseTransmissionGpuCache.size > 0
-                    flushGlesDisabledPbrCachesForTier(tier) {
-                        splitSpecularPackCache.clear()
-                        splitSpecularGpuCache.clear()
-                        splitTransmissionThicknessPackCache.clear()
-                        splitTransmissionThicknessGpuCache.clear()
-                        splitClearcoatPackCache.clear()
-                        splitClearcoatGpuCache.clear()
-                        splitSheenPackCache.clear()
-                        splitSheenGpuCache.clear()
-                        diffuseTransmissionPackCache.clear()
-                        diffuseTransmissionGpuCache.clear()
-                    }
-                    lastGlesRefractionMapsAllowed = false
-                    resetLocalProbeBindingState()
-                    if (hadAllocatedConstrainedTargets || hasAllocatedOffscreenPostTargets()) {
-                        postBloomPass?.releaseTargets()
-                        waterReflectionPass?.releaseTargets()
-                        localProbeCapturePass?.releaseTargets()
-                        planarMirrorPass?.releaseTargets()
-                        envPasses?.releaseShadowTargets()
-                        envPasses?.releaseTerrainPbrArrays()
-                        envPasses?.releaseWaterRippleField()
-                    }
-                    if (hadPackedPbrCaches || hadAllocatedConstrainedTargets || hasAllocatedOffscreenPostTargets()) {
-                        refreshGpuMemoryStatsAfterTrim()
-                        refreshStatsAfterTrim()
-                    }
-                }
-                if (shaders?.updateShaderProfile(tier) == true) {
-                    drawShadowState.reset()
-                }
-            },
-            onContextLost = ::handleContextLost,
-            requeueTier = { tier ->
-                val _ = pendingDeviceTier.requestIfAbsent(tier)
-            },
-        )
-    }
-
-    internal fun hasAllocatedOffscreenPostTargets(): Boolean = postBloomPass?.hasAllocatedTargets == true ||
-        waterReflectionPass?.hasAllocatedTargets == true ||
-        localProbeCapturePass?.hasAllocatedTargets == true ||
-        planarMirrorPass?.hasAllocatedTargets == true ||
-        envPasses?.hasAllocatedShadowTargets == true ||
-        envPasses?.hasAllocatedTerrainPbrArrays == true ||
-        envPasses?.hasAllocatedWaterRippleField == true
-
-    internal fun resetLocalProbeBindingState() {
-        activeLocalProbeTexId = 0
-        activeLocalProbeUniforms = null
-        localProbeCrossFade.reset()
-    }
-
     internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
     internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
     internal val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    internal fun drainPendingDeviceTier() = drainPendingDeviceTierImpl()
+
+    internal fun hasAllocatedOffscreenPostTargets(): Boolean = hasAllocatedOffscreenPostTargetsImpl()
 
     override fun evictTextures(ids: Collection<UUID>) {
         if (destroyed || ids.isEmpty()) return
@@ -1833,18 +1314,4 @@ class GlesWorldRenderer(
     }
 
     override fun destroy() = destroyImpl()
-}
-
-/**
- * Combine `SceneStore.structuralVersion` with the monotonic `rlvaVisualEpoch` into a single
- * 64-bit cache key for local reflection probes and stationary planar mirrors. Returns
- * [structuralVersion] unchanged when [rlvaVisualEpoch] is `0L`.
- */
-internal fun combineGlesReflectionCacheVersion(
-    structuralVersion: Long,
-    rlvaVisualEpoch: Long,
-): Long = if (rlvaVisualEpoch == 0L) {
-    structuralVersion
-} else {
-    structuralVersion xor (rlvaVisualEpoch * -7046029254386353131L)
 }
