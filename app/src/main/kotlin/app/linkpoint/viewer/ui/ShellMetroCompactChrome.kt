@@ -428,7 +428,6 @@ internal fun metroFoldedHeaderOverflowActions(
                     icon = LinkpointIcons.System.Locked,
                     onClick = onUnlockGuestHandoff,
                     testTag = "metro_appbar_action_guest_handoff",
-                    playInteractionSound = false,
                 ),
             )
         }

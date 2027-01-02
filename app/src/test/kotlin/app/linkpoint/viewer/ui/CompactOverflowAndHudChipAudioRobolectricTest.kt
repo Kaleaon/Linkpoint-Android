@@ -169,11 +169,18 @@ class CompactOverflowAndHudChipAudioRobolectricTest {
         host.setPocketModeEnabled(true)
         host.setPrivacyShieldManualEnabled(true)
         val capturedSounds = mutableListOf<UiInteractionSound>()
+        val biometricDispatcher = GuestHandoffBiometricDispatcher(
+            capability = { BiometricCapability.AVAILABLE },
+            authenticate = { _, _, _, onResult -> onResult(BiometricAuthResult.Cancelled) },
+        )
 
         composeRule.setContent {
             val snack = remember { SnackbarHostState() }
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                CompositionLocalProvider(
+                    LocalUiAudioFeedback provides { sound -> capturedSounds += sound },
+                    LocalGuestHandoffBiometricDispatcher provides biometricDispatcher,
+                ) {
                     val state = ShellChromeState(
                         title = "Welcome Island",
                         subtitle = "Welcome Island · 128,128",
@@ -197,6 +204,7 @@ class CompactOverflowAndHudChipAudioRobolectricTest {
                             remainingStatusWidthDp = 0.dp,
                             preferBalanceOnlyStatus = true,
                             slotVisibility = HeaderActionSlotVisibility.MODAL_HOST_ONLY,
+                            foldedGuestHandoff = true,
                             foldedPocketMode = true,
                             foldedPrivacyShield = true,
                             foldedSound = false,
@@ -219,6 +227,14 @@ class CompactOverflowAndHudChipAudioRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+
+        // Guest Handoff unlock action emits BUTTON_TAP.
+        val _ = composeRule.onNodeWithTag("metro_folded_test_trigger").performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("metro_appbar_action_guest_handoff").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
 
         // Pocket mode action emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("metro_folded_test_trigger").performClick()
