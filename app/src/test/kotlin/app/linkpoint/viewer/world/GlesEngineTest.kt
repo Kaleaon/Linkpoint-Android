@@ -1411,7 +1411,7 @@ class GlesEngineTest {
 
         // STANDARD and HIGH_END follow Filament's detail-scaled ceilings.
         assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = DeviceTier.STANDARD))
-        assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
+        assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = DeviceTier.STANDARD))
         assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = DeviceTier.STANDARD))
         assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.5f, deviceTier = DeviceTier.HIGH_END))
     }

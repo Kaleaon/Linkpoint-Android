@@ -914,6 +914,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Приостановлено в режиме экономии заряда для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Ползунок и кнопки профилей применяют все настройки мира и аватаров вместе.</string>
@@ -961,6 +962,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Солнце / Луна + проекторы</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Тени от прожекторов приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Лимит %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
@@ -974,6 +976,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Тени от Солнца/Луны приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени от Солнца/Луны приостановлены при активной термозащите</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>

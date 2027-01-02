@@ -1717,7 +1717,8 @@ class LcarsPrimitivesComposeRobolectricTest {
         val headerBounds = composeRule.onNodeWithTag("locked_elbow_header_2x", useUnmergedTree = true).getBoundsInRoot()
         val labelBounds = composeRule.onNodeWithTag("locked_elbow_label_2x", useUnmergedTree = true).getBoundsInRoot()
         val contentBounds = composeRule.onNodeWithTag("locked_elbow_content_2x", useUnmergedTree = true).getBoundsInRoot()
-        val effectiveSpineWidthDp = labelBounds.width.value + (LCARS_ELBOW_LABEL_HORIZONTAL_PADDING_DP * 2)
+        val lcarsHorizontalPad = LookResolver.lcarsTokensFor(LayoutPacks.LCARS).elbowLabelHorizontalPadding.value
+        val effectiveSpineWidthDp = labelBounds.width.value + (lcarsHorizontalPad * 2f)
         assertEquals(
             "Locked LcarsElbowHeader spine width must exactly match caller spineWidth at 2.0x",
             lockedWidth.value,

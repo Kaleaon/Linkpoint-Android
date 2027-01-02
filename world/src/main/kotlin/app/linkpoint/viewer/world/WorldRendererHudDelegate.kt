@@ -1004,11 +1004,18 @@ internal class WorldRendererHudDelegate(
             opts.sharpness = profile.upscalingSharpness
             view.dynamicResolutionOptions = opts
             environmentDelegate.syncActiveSecondaryViews()
-            val fsrActive = profile.enabled && profile.upscalingQuality == FilamentQualityLevel.ULTRA
-            if (appliedDynamicResolutionEnabled != profile.enabled || appliedDynamicResolutionFsrActive != fsrActive) {
+            val spatialUpscalingActive = profile.spatialUpscalingActive
+            val minScaleChanged = appliedDynamicResolutionMinScale != profile.minScale
+            if (
+                appliedDynamicResolutionEnabled != profile.enabled ||
+                appliedDynamicResolutionFsrActive != spatialUpscalingActive ||
+                minScaleChanged
+            ) {
                 appliedDynamicResolutionEnabled = profile.enabled
-                appliedDynamicResolutionFsrActive = fsrActive
+                appliedDynamicResolutionFsrActive = spatialUpscalingActive
+                appliedDynamicResolutionMinScale = profile.minScale
                 qualityPostDirty = true
+                syncGlow()
             }
             stats = stats.copy(
                 batterySaverActive = effectiveBatterySaver,

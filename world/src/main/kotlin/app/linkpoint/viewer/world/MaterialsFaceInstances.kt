@@ -1286,11 +1286,10 @@ internal fun Materials.applyLitParams(
     mi.setParameter("uKhrRotation", khr.rotation)
     mi.setParameter("uTexture", texture ?: white, sampler)
     trackTextureBinding(texture, mi, cacheKind, cacheKey, "uTexture", "uUseTexture")
-    val normalModeFlag = when {
-        normalTexture == null -> 0f
-        normalMapIsRg8 -> 2f
-        else -> 1f
-    }
+    val normalModeFlag = TextureRebindLogic.resolveNormalMapUseFlag(
+        hasTexture = normalTexture != null,
+        isTwoChannelNormal = normalMapIsRg8,
+    )
     mi.setParameter("uUseNormalMap", normalModeFlag)
     mi.setParameter("uNormalScale", resolved.normalScale)
     mi.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
@@ -1416,11 +1415,10 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uKhrIridescenceRotation", kir.rotation)
 
         val boundClearcoatNormal = if (legacySpec != null) null else clearcoatNormalTexture
-        val ccNormalModeFlag = when {
-            boundClearcoatNormal == null -> 0f
-            clearcoatNormalMapIsRg8 -> 2f
-            else -> 1f
-        }
+        val ccNormalModeFlag = TextureRebindLogic.resolveNormalMapUseFlag(
+            hasTexture = boundClearcoatNormal != null,
+            isTwoChannelNormal = clearcoatNormalMapIsRg8,
+        )
         mi.setParameter("uUseClearcoatNormalMap", ccNormalModeFlag)
         mi.setParameter("uClearcoatNormalScale", resolved.clearcoatNormalScale)
         mi.setParameter("uKhrClearcoatNormalXform", kccn.offsetU, kccn.offsetV, kccn.scaleU, kccn.scaleV)
@@ -1609,11 +1607,10 @@ internal fun Materials.faceMirrorImpl(
             created.setParameter("uTexture", validTex ?: white, sampler)
             trackTextureBinding(validTex, created, CacheKind.MIRROR, key, "uTexture", "uUseTexture")
 
-            val normalModeFlag = when {
-                validNormal == null -> 0f
-                isRg8Normal -> 2f
-                else -> 1f
-            }
+            val normalModeFlag = TextureRebindLogic.resolveNormalMapUseFlag(
+                hasTexture = validNormal != null,
+                isTwoChannelNormal = isRg8Normal,
+            )
             created.setParameter("uUseNormalMap", normalModeFlag)
             created.setParameter("uNormalScale", resolved.normalScale)
             created.setParameter("uLegacyNormalUv", if (legacyNormalUv) 1f else 0f)
