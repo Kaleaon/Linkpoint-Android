@@ -62,7 +62,6 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -645,16 +644,9 @@ private fun BlockedTypeBadge(
     val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
         tone = tone,
         surface = look.cardSurface,
-        surfaceVariant = cs.surfaceVariant,
-        onSurface = cs.onSurface,
-        onSurfaceVariant = cs.onSurfaceVariant,
-        primary = cs.primary,
-        error = cs.error,
-        ok = lp.ok,
-        warn = lp.warn,
-        outlineVariant = cs.outlineVariant,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-        highContrast = look.highContrast,
+        colorScheme = cs,
+        linkpointColors = lp,
+        look = look,
     )
     ThemedSurface(
         modifier = modifier

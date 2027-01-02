@@ -65,7 +65,6 @@ import app.linkpoint.viewer.media.ParcelVideoPolicy
 import app.linkpoint.viewer.media.ParcelVideoStatus
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -1373,7 +1372,7 @@ private fun ParcelAudioMuteToggleButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = false,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+        brutalist = look.usesWireframeChromePolicy,
         highContrast = LocalHighContrastEnabled.current || look.highContrast,
     )
     ParcelAudioToggleButton(
