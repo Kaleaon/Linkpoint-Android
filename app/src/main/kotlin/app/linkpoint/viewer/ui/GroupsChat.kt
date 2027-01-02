@@ -859,6 +859,7 @@ private fun GroupActiveSessionPane(
                         horizontal = density.screenPadding,
                         vertical = density.menuItemVerticalPadding,
                     ),
+                    sheetScrollableBody = false,
                     primaryContent = transcriptPane,
                     detailContent = { detailMod ->
                         LiveGroupRosterPanel(

@@ -183,7 +183,7 @@ fun ThemedBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
-    scrollableBody: Boolean = false,
+    scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
     compactBodyHeaderReserve: Dp = COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP,

@@ -528,6 +528,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onDismissRequest = {},
                     paneTitleText = "Maya Linden",
                     sheetState = sheetState,
+                    scrollableBody = false,
                     delegateHeaderFocus = true,
                     compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -1268,6 +1269,7 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 ThemedBottomSheet(
                     onDismissRequest = {},
                     paneTitleText = "Crowded Region",
+                    scrollableBody = false,
                     compactHeightScrollAdaptive = false,
                     archetype = AdaptiveSheetArchetype.CONTENT_READER,
                     modifier = Modifier.testTag("pre_teleport_readiness_sheet"),

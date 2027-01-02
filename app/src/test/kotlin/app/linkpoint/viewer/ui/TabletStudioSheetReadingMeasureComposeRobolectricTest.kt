@@ -241,6 +241,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 ThemedBottomSheet(
                     onDismissRequest = {},
                     paneTitleText = "Build Studio",
+                    scrollableBody = false,
                     delegateHeaderFocus = true,
                     playTransitionSound = false,
                     archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,

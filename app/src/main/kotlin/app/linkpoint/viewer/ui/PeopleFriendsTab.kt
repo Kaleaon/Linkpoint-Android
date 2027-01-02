@@ -644,6 +644,7 @@ fun FriendsScreen(
                     ),
                     wrapExpandedEmptyListInResponsiveContainer = true,
                     expandedEmptyListContentModifier = Modifier.testTag("friends_screen_content"),
+                    sheetScrollableBody = false,
                     primaryContent = friendListColumn,
                     detailContent = { detailMod ->
                         selectedFriend?.let { friend ->
