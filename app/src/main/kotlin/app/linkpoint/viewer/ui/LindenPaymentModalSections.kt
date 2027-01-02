@@ -84,6 +84,8 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import kotlinx.coroutines.CancellationException
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal class LindenPaymentModalState(
     val host: ViewerHost,
@@ -302,7 +304,7 @@ internal fun LindenPaymentStepContent(state: LindenPaymentModalState) {
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("payment_retry_pay_price"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.action_retry)) }
+                    ) { Text(stringResource(UiComponentsR.string.action_retry)) }
                 }
             }
 
@@ -522,7 +524,7 @@ private fun LindenPaymentEntryFooterSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_entry_buy_l_button"),
             ) {
-                Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                Text(stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l))
             }
         }
 
@@ -686,7 +688,7 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("payment_confirm_buy_l_button"),
             ) {
-                Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                Text(stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l))
             }
         }
 
@@ -1031,15 +1033,15 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                     onRetryRecipientLookup = { retryToken++ },
                 )
                 CommerceLedgerBreakdownCard(
-                    amountLabel = stringResource(R.string.commerce_ledger_amount),
+                    amountLabel = stringResource(FeatureWorldToolsR.string.commerce_ledger_amount),
                     amountValue = formattedAmount,
                     amountTestTag = "payment_ledger_amount",
                     amountIsError = insufficientFunds,
-                    currentBalanceLabel = stringResource(R.string.commerce_linden_payment_modal_current_balance),
+                    currentBalanceLabel = stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_current_balance),
                     currentBalanceValue = formattedBalance,
                     currentBalanceTestTag = "payment_current_balance",
                     currentBalanceIsError = insufficientFunds,
-                    projectedBalanceLabel = stringResource(R.string.commerce_ledger_projected_balance),
+                    projectedBalanceLabel = stringResource(FeatureWorldToolsR.string.commerce_ledger_projected_balance),
                     projectedBalanceValue = formattedProjectedBalance,
                     projectedBalanceTestTag = "payment_projected_balance",
                     projectedBalanceIsError = projectedBalance != null && projectedBalance < 0,
