@@ -884,6 +884,7 @@
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Экономный режим</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>

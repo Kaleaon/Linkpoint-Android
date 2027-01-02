@@ -2822,6 +2822,7 @@
     <string name="phototools_backend_filament_full">Filament · 전체 Parity</string>
     <string name="phototools_backend_gles2_direct">%1$s · 직접 모드</string>
     <string name="phototools_backend_gles_full">%1$s · 전체 Parity</string>
+    <string name="phototools_backend_governor_conserve">%1$s · 절약 모드</string>
     <string name="phototools_backend_thermal_limit">%1$s · 발열 제한</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · 발열 사전 제한</string>
     <string name="phototools_camera_rail_clear">지우기</string>
@@ -2891,6 +2892,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">배터리 절약 모드가 켜져 있는 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_constrained">저사양 기기에서는 색 보정, 피사계 심도, 비네팅이 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_es2">색상 등급 및 bokeh는 OpenGL ES 3.0 +를 요구합니다. 스튜디오 백드롭, 아바타 고립 및 동적 날씨가 활성화됩니다.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">프레임 거버너가 절약 모드인 동안 피사계 심도와 비네팅이 일시 중지됩니다. 색 보정, 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">프레임 거버너가 절약 모드인 동안 색 보정, 피사계 심도, 비네팅이 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_thermal">발열 보호가 활성화된 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">발열 사전 제한 중에는 색 보정, 피사계 심도, 비네팅이 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다.</string>
     <string name="phototools_pin_reference_a">A 고정</string>
@@ -6589,6 +6592,7 @@
     <string name="voice_error_missing_voice_capability">이 지역에서는 음성이 지원되지 않습니다. 음성이 지원되는 지역으로 이동해 다시 시도해 주세요.</string>
     <string name="voice_error_no_active_call">활성 음성 통화가 없습니다. 통화를 시작하거나 수락한 뒤 다시 시도해 주세요.</string>
     <string name="voice_error_no_active_session">연결된 활성 음성 채널이 없습니다. 먼저 음성 채널에 참여한 뒤 다시 시도해 주세요.</string>
+    <string name="voice_error_rlva_restricted">활성화된 RLVa 제한으로 인해 음성 통화가 차단되었습니다.</string>
     <string name="voice_error_signaling_http">음성 시그널링에 실패했습니다(HTTP %1$d). 잠시 후 다시 시도해 주세요.</string>
     <string name="voice_error_signaling_network">음성 시그널링에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="voice_incoming_call_title">수신 음성 통화</string>

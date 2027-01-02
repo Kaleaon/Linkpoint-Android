@@ -3058,6 +3058,7 @@
     <string name="phototools_backend_filament_full">Filament · Parité totale</string>
     <string name="phototools_backend_gles2_direct">%1$s · Mode direct</string>
     <string name="phototools_backend_gles_full">%1$s · Parité totale</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Mode Économie</string>
     <string name="phototools_backend_thermal_limit">%1$s · Limite thermique</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Pré-limitation thermique</string>
     <string name="phototools_camera_rail_clear">Effacer</string>
@@ -3127,6 +3128,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Le classement des couleurs et le bokeh sont interrompus pendant que l\'option Batterie Saver est activée. Les fonds de studio, l\'isolement avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_constrained">L\'étalonnage des couleurs, la profondeur de champ et le vignettage sont en pause sur les appareils limités. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_es2">Le classement des couleurs et le bokeh nécessitent OpenGL ES 3.0+. Les fonds de studio, l\'isolation avatar et le temps dynamique restent actifs.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">La profondeur de champ et le vignettage sont en pause lorsque le régulateur d\'images est en mode Économie. L\'étalonnage des couleurs, les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">L\'étalonnage des couleurs, la profondeur de champ et le vignettage sont en pause lorsque le régulateur d\'images est en mode Économie. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_thermal">L\'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">L\'étalonnage des couleurs, la profondeur de champ et le vignettage sont en pause pendant la pré-limitation thermique. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_pin_reference_a">Épingler A</string>
@@ -7121,6 +7124,7 @@
     <string name="voice_error_missing_voice_capability">La voix n’est pas prise en charge dans cette région. Déplacez-vous vers une région compatible avec la voix et réessayez.</string>
     <string name="voice_error_no_active_call">Aucun appel vocal actif n’est disponible. Lancez ou acceptez un appel et réessayez.</string>
     <string name="voice_error_no_active_session">Aucun canal vocal actif n’est connecté. Rejoignez d’abord un canal vocal et réessayez.</string>
+    <string name="voice_error_rlva_restricted">Les appels vocaux sont bloqués par une restriction RLVa active.</string>
     <string name="voice_error_signaling_http">Échec de la signalisation vocale (HTTP %1$d). Patientez un instant et réessayez.</string>
     <string name="voice_error_signaling_network">Échec de la signalisation vocale. Vérifiez votre connexion et réessayez.</string>
     <string name="voice_incoming_call_title">Appel vocal entrant</string>

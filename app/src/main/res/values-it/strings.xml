@@ -3058,6 +3058,7 @@
     <string name="phototools_backend_filament_full">Filament · Parità completa</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modalità diretta</string>
     <string name="phototools_backend_gles_full">%1$s · Parità completa</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Modalità Risparmio</string>
     <string name="phototools_backend_thermal_limit">%1$s · Limite termico</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Pre-limitazione termica</string>
     <string name="phototools_camera_rail_clear">Cancella</string>
@@ -3127,6 +3128,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Color grading e bokeh sono in pausa con il Risparmio energetico attivo. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_constrained">Color grading, profondità di campo e vignettatura sono in pausa sui dispositivi limitati. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading e bokeh richiedono OpenGL ES 3.0+. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Profondità di campo e vignettatura sono in pausa mentre il regolatore di frame è in modalità Risparmio. Color grading, sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Color grading, profondità di campo e vignettatura sono in pausa mentre il regolatore di frame è in modalità Risparmio. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading e bokeh sono in pausa mentre la protezione termica è attiva. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Color grading, profondità di campo e vignettatura sono in pausa durante la pre-limitazione termica. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_pin_reference_a">Fissa A</string>
@@ -7121,6 +7124,7 @@
     <string name="voice_error_missing_voice_capability">La voce non è supportata in questa regione. Spostati in una regione con voce abilitata e riprova.</string>
     <string name="voice_error_no_active_call">Nessuna chiamata vocale attiva disponibile. Avvia o accetta una chiamata e riprova.</string>
     <string name="voice_error_no_active_session">Nessun canale vocale attivo connesso. Unisciti prima a un canale vocale e riprova.</string>
+    <string name="voice_error_rlva_restricted">Le chiamate vocali sono bloccate da una restrizione RLVa attiva.</string>
     <string name="voice_error_signaling_http">Segnalazione vocale non riuscita (HTTP %1$d). Attendi un momento e riprova.</string>
     <string name="voice_error_signaling_network">Segnalazione vocale non riuscita. Controlla la connessione e riprova.</string>
     <string name="voice_incoming_call_title">Chiamata vocale in arrivo</string>
