@@ -6838,6 +6838,14 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertNotIn("duplicate-pr", verify_if)
         self.assertNotIn("label", verify_if)
         ci_group_expr = str((ci_jobs["verify"].get("concurrency") or {}).get("group") or "")
+        cancel_closed_job = ci_jobs.get("cancel-closed-pr") or {}
+        cancel_closed_if = str(cancel_closed_job.get("if") or "")
+        cancel_closed_conc = cancel_closed_job.get("concurrency") or {}
+        cancel_closed_group_expr = str(cancel_closed_conc.get("group") or "")
+        self.assertEqual(
+            cancel_closed_conc.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
         guardrails_conc = ci_jobs["main-static-guardrails"].get("concurrency") or {}
         guardrails_group = str(guardrails_conc.get("group") or "").strip()
         self.assertIn("github.ref", guardrails_group)
@@ -6873,6 +6881,46 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                 self.assertIn(action, ci_event_types)
                 self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-pull_request-42")
                 self.assertEqual(eval_group("${{ " + verify_if + " }}", ctx), "True")
+                self.assertEqual(eval_group("${{ " + cancel_closed_if + " }}", ctx), "False")
+        # Closed and merged pull requests skip verify and run cancel-closed-pr in
+        # the exact same PR concurrency group so active verify runs cancel immediately.
+        for close_case, pr_merged in (("closed", False), ("merged", True)):
+            with self.subTest(close_case=close_case):
+                closed_ctx = {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "pull_request",
+                        "ref": "refs/pull/42/merge",
+                        "event": {
+                            "action": "closed",
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "state": "closed",
+                                "merged": pr_merged,
+                                "labels": [],
+                            },
+                        },
+                    },
+                }
+                self.assertEqual(eval_group(cancel_closed_group_expr, closed_ctx), "ci-CI-pull_request-42")
+                self.assertEqual(
+                    eval_group(cancel_closed_group_expr, closed_ctx),
+                    eval_group(ci_group_expr, closed_ctx),
+                )
+                self.assertEqual(eval_group("${{ " + cancel_closed_if + " }}", closed_ctx), "True")
+                self.assertEqual(eval_group("${{ " + verify_if + " }}", closed_ctx), "False")
+        for non_pr_event in ("push", "merge_group", "schedule", "workflow_dispatch"):
+            with self.subTest(non_pr_event=non_pr_event):
+                non_pr_ctx = {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": non_pr_event,
+                        "ref": "refs/heads/main",
+                        "event": {},
+                    },
+                }
+                self.assertEqual(eval_group("${{ " + cancel_closed_if + " }}", non_pr_ctx), "False")
         self.assertEqual(
             eval_group(
                 ci_group_expr,

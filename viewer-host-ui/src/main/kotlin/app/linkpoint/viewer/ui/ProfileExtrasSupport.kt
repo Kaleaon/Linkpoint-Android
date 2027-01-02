@@ -366,6 +366,7 @@ fun <T> ProfileSelectableEntryList(
             for (item in loadedItems) {
                 ThemedSurface(
                     onClick = { onSelect(item) },
+                    selected = isSelected(item),
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (isSelected(item)) {
                         cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
