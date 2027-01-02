@@ -29,9 +29,9 @@
     "skin-contracts.v2.json": {
       "file": "skin-contracts.v2.json",
       "schemaVersion": 2,
-      "contentHash": "sha256:e072701fbb25d30a7e331e4569d55e75388311ddbd6ea88011afd5cd64dcea3e",
-      "sha256": "f03571522e7cb85fabfc78351622eb2dc179fd61267d90e4865924ea4ff8bfbf",
-      "bytes": 47309
+      "contentHash": "sha256:a342f8ae5f5e6d7b83ffdd540173c29215c578ebd9ebb1be82a7396f70e2cce4",
+      "sha256": "49094e6f5800537a35f0f7cb2eb2cf0d3e0770408ae38a0c5c8af41ad81a3850",
+      "bytes": 47317
     },
     "navigation-taxonomy.v1.json": {
       "file": "navigation-taxonomy.v1.json",
