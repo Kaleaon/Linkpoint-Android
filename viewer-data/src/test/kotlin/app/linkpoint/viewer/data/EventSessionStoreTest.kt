@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,6 +12,9 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 class EventSessionStoreTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

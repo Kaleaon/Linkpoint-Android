@@ -52,7 +52,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.LCARS_PANEL_SPINE_TAG
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.THEMED_SHEET_LCARS_DRAG_HANDLE_TAG
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -656,6 +658,184 @@ class MapPortraitFullBleedComposeRobolectricTest {
             searchInput.performTextInput("/64")
             composeRule.waitForIdle()
             val _ = searchInput.assertTextContains("Ahern/128/64")
+        } finally {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, prevSubView)
+            setSessionFlow(host.session, "_state", prevState)
+            setSessionFlow(host.session, "_region", prevRegion)
+        }
+    }
+
+    @Test
+    fun lcarsCompactPortraitInspectorRendersDualCapsuleHandleAndLeadingPanelSpine() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevState = host.session.state.value
+        val prevRegion = host.session.region.value
+        val prevSubView = host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_MAP)
+        try {
+            host.session.cancelTeleportSession()
+            host.setRlvaEnabled(false)
+            val handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000)
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(
+                host.session,
+                "_region",
+                RegionInfo(name = "Ahern", access = 13, handle = handle),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+
+            var observedLook: ResolvedLook? = null
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.LCARS,
+                    ) {
+                        observedLook = LocalLinkpointLook.current
+                        Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
+                            MapScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val lcars = requireNotNull(observedLook).lcars
+            val expectedHandleWidth = lcars.dragHandlePrimaryWidth + lcars.dragHandleGap + lcars.dragHandleSecondaryWidth
+
+            val peekHandleBounds = composeRule.onNodeWithTag("map_inspector_handle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "LCARS compact peek handle height (${peekHandleBounds.height}) must be >= 48.dp",
+                peekHandleBounds.height >= 48.dp,
+            )
+
+            val collapsedDragHandleBounds = composeRule
+                .onNodeWithTag(THEMED_SHEET_LCARS_DRAG_HANDLE_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "LCARS peek handle must render LcarsDualCapsuleHandle width",
+                expectedHandleWidth.value,
+                collapsedDragHandleBounds.width.value,
+                1f,
+            )
+
+            // Expand compact portrait inspector and verify LcarsPanelSpine leading offset.
+            val _ = composeRule.onNodeWithTag("map_inspector_handle").performClick()
+            composeRule.waitForIdle()
+
+            val spineBounds = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val scrollBounds = composeRule.onNodeWithTag("map_inspector_scroll")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "LCARS panel spine width must match panelSpineTotalWidth",
+                lcars.panelSpineTotalWidth.value,
+                spineBounds.width.value,
+                1f,
+            )
+            assertTrue(
+                "LCARS panel spine height (${spineBounds.height}) must be > 0.dp",
+                spineBounds.height > 0.dp,
+            )
+            assertTrue(
+                "Expanded inspector content left (${scrollBounds.left}) must sit right of LCARS spine right (${spineBounds.right})",
+                scrollBounds.left >= spineBounds.right - 0.5.dp,
+            )
+            val _ = composeRule
+                .onNodeWithTag(THEMED_SHEET_LCARS_DRAG_HANDLE_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+        } finally {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, prevSubView)
+            setSessionFlow(host.session, "_state", prevState)
+            setSessionFlow(host.session, "_region", prevRegion)
+        }
+    }
+
+    @Test
+    fun lcarsTwoPaneInspectorRendersDualCapsuleHandleAndLeadingPanelSpine() {
+        RuntimeEnvironment.setQualifiers("+w1000dp-h720dp-xhdpi")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevState = host.session.state.value
+        val prevRegion = host.session.region.value
+        val prevSubView = host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_MAP)
+        try {
+            host.session.cancelTeleportSession()
+            host.setRlvaEnabled(false)
+            val handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000)
+            setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setSessionFlow(
+                host.session,
+                "_region",
+                RegionInfo(name = "Ahern", access = 13, handle = handle),
+            )
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "world")
+
+            val expandedLayoutClass = WindowLayoutClass(
+                widthDp = 1000f,
+                heightDp = 720f,
+            )
+            var observedLook: ResolvedLook? = null
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalReduceMotionPreference provides true,
+                    LocalWindowLayoutClass provides expandedLayoutClass,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.LCARS,
+                    ) {
+                        observedLook = LocalLinkpointLook.current
+                        Box(modifier = Modifier.size(width = 1000.dp, height = 720.dp)) {
+                            MapScreen(host = host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val lcars = requireNotNull(observedLook).lcars
+            val expectedHandleWidth = lcars.dragHandlePrimaryWidth + lcars.dragHandleGap + lcars.dragHandleSecondaryWidth
+
+            composeRule.onNodeWithTag("map_inspector_handle").assertDoesNotExist()
+            val dragHandleBounds = composeRule
+                .onNodeWithTag(THEMED_SHEET_LCARS_DRAG_HANDLE_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(
+                "Two-pane LCARS inspector must render LcarsDualCapsuleHandle via ThemedDockedSheetSurface",
+                expectedHandleWidth.value,
+                dragHandleBounds.width.value,
+                1f,
+            )
+
+            val spineBounds = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val scrollBounds = composeRule.onNodeWithTag("map_inspector_scroll")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "Two-pane LCARS panel spine width must match panelSpineTotalWidth",
+                lcars.panelSpineTotalWidth.value,
+                spineBounds.width.value,
+                1f,
+            )
+            assertTrue(
+                "Two-pane LCARS panel spine height (${spineBounds.height}) must be > 0.dp",
+                spineBounds.height > 0.dp,
+            )
+            assertTrue(
+                "Two-pane inspector content left (${scrollBounds.left}) must sit right of LCARS spine right (${spineBounds.right})",
+                scrollBounds.left >= spineBounds.right - 0.5.dp,
+            )
         } finally {
             host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, prevSubView)
             setSessionFlow(host.session, "_state", prevState)

@@ -53,7 +53,7 @@ import java.io.File
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+@Config(qualifiers = "w412dp-h915dp-port")
 class EventHostDeckSheetTest {
 
     @get:Rule

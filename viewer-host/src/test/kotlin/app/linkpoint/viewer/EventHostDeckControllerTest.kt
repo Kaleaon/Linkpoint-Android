@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.SharedPreferences
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PaymentDirection
@@ -40,6 +41,9 @@ import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventHostDeckControllerTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

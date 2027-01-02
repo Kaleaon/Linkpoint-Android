@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,10 +43,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.ui.JoystickContrastColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -118,6 +120,82 @@ fun resolvePipBoyTacticalAccentColor(
 )
 
 /**
+ * Composable wrapper over [resolvePipBoyTacticalAccentColor] that merges
+ * [LocalHighContrastEnabled] and [look]'s `highContrast` flag by default via
+ * [rememberEffectiveHighContrast] and memoizes the resolved color.
+ */
+@Composable
+fun rememberPipBoyTacticalAccentColor(
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.background,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    highContrast: Boolean = rememberEffectiveHighContrast(look),
+): Color = remember(accentColor, surfaceBackground, highContrast) {
+    resolvePipBoyTacticalAccentColor(
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
+}
+
+/**
+ * Composable wrapper over [resolvePipBoyRuntimeContrastTokens] that merges
+ * [LocalHighContrastEnabled] and [look]'s `highContrast` flag by default via
+ * [rememberEffectiveHighContrast] and memoizes the resolved tokens.
+ */
+@Composable
+fun rememberPipBoyRuntimeContrastTokens(
+    colorScheme: ColorScheme = MaterialTheme.colorScheme,
+    isLight: Boolean = LocalLinkpoint.current.isLight,
+    trackOutline: Color = LocalLinkpoint.current.trackOutline,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    highContrast: Boolean = rememberEffectiveHighContrast(look),
+): PipBoyRuntimeContrastTokens = remember(colorScheme, isLight, trackOutline, highContrast) {
+    resolvePipBoyRuntimeContrastTokens(
+        colorScheme = colorScheme,
+        isLight = isLight,
+        trackOutline = trackOutline,
+        highContrast = highContrast,
+    )
+}
+
+/**
+ * Composable wrapper over [pipBoyTelemetryColors] that merges [LocalHighContrastEnabled] and
+ * [look]'s `highContrast` flag by default via [rememberEffectiveHighContrast] and memoizes the
+ * resolved telemetry palette.
+ */
+@Composable
+fun rememberPipBoyTelemetryColors(
+    colorScheme: ColorScheme = MaterialTheme.colorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    highContrast: Boolean = rememberEffectiveHighContrast(look),
+): PipBoyTelemetryColors = remember(colorScheme, accentColor, surfaceBackground, highContrast) {
+    pipBoyTelemetryColors(
+        colorScheme = colorScheme,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
+    )
+}
+
+/**
+ * Resolves the Pip-Boy corner bracket stroke width for [look], preserving [baseWidth] in standard
+ * contrast and enforcing at least `2.dp` whenever [highContrast] (defaulting to
+ * [rememberEffectiveHighContrast]) is active.
+ */
+@Composable
+fun rememberPipBoyBracketStrokeWidth(
+    baseWidth: Dp = 1.5.dp,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    highContrast: Boolean = rememberEffectiveHighContrast(look),
+): Dp = look.cornerTickStrokeWidth(
+    baseWidth = baseWidth,
+    highContrast = highContrast,
+)
+
+/**
  * Conditionally applies Vault-Tec Pip-Boy tactical corner L-bracket framing around a panel,
  * header, or trackpad surface without altering layout bounds.
  */
@@ -170,15 +248,15 @@ fun PipBoyHeaderTelemetryRule(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val highContrast = LocalHighContrastEnabled.current
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, highContrast) {
-        resolvePipBoyRuntimeContrastTokens(
-            colorScheme = cs,
-            isLight = lp.isLight,
-            trackOutline = lp.trackOutline,
-            highContrast = highContrast,
-        )
-    }
+    val look = LocalLinkpointLook.current
+    val highContrast = rememberEffectiveHighContrast(look)
+    val contrastTokens = rememberPipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+        look = look,
+        highContrast = highContrast,
+    )
     val opaqueSurface = surfaceBackground.copy(alpha = 1f)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val resolvedAccent = resolvePipBoyTacticalAccentColor(
@@ -570,14 +648,14 @@ fun PipBoyTerminalLogRow(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
-        resolvePipBoyRuntimeContrastTokens(
-            colorScheme = cs,
-            isLight = lp.isLight,
-            trackOutline = lp.trackOutline,
-            highContrast = look.highContrast,
-        )
-    }
+    val effectiveHighContrast = rememberEffectiveHighContrast(look)
+    val contrastTokens = rememberPipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+        look = look,
+        highContrast = effectiveHighContrast,
+    )
     val effectiveContainerColor = when {
         isKeywordMatch -> containerColor
         isOutgoing && isHistorical -> contrastTokens.outgoingHistoricalRowFill
@@ -597,7 +675,7 @@ fun PipBoyTerminalLogRow(
     } else {
         look.controlBorderWidth.coerceAtLeast(1.dp)
     }
-    val effectiveBorder = border ?: if (!isActiveSearchMessage && !look.highContrast) {
+    val effectiveBorder = border ?: if (!isActiveSearchMessage && !effectiveHighContrast) {
         look.borderStroke(
             color = effectiveBorderColor,
             width = borderWidth,
@@ -607,8 +685,8 @@ fun PipBoyTerminalLogRow(
         look.borderStroke(
             color = effectiveBorderColor,
             width = borderWidth,
-            containerColor = if (look.highContrast) effectiveContainerColor else null,
-            extraBackgrounds = if (look.highContrast) listOf(cs.background) else emptyList(),
+            containerColor = if (effectiveHighContrast) effectiveContainerColor else null,
+            extraBackgrounds = if (effectiveHighContrast) listOf(cs.background) else emptyList(),
         )
     }
 

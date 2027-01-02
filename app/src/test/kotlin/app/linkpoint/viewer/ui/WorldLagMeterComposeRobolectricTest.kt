@@ -70,6 +70,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests for [WorldLagMeterOverlay] on compact 360dp phone
@@ -77,6 +78,7 @@ import org.robolectric.annotation.Config
  * (`computeTopStartAvailableWidth`), C.17 stale telemetry handling, and >= 48dp touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h800dp")
 class WorldLagMeterComposeRobolectricTest {
     @get:Rule
