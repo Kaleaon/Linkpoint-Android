@@ -615,11 +615,49 @@ class PlanetRendererOptimizationTest {
             deviceTier = DeviceTier.STANDARD,
         )
         assertFalse("PlanetRenderer must suppress FXAA when spatial upscaling is active", qualityPost.fxaaEnabled)
+        assertEquals("PlanetRenderer must stay single-sample (1x MSAA) when spatial upscaling suppresses FXAA", 1, qualityPost.msaaSampleCount)
+
+        val preThrottlePower = DevicePowerState(thermalHeadroom = 0.80f)
+        assertEquals(ThermalHeadroomTier.PRE_THROTTLE, preThrottlePower.thermalTier)
+        assertFalse(preThrottlePower.isThermalProtectionActive)
+        assertTrue(
+            "PlanetRenderer must treat PRE_THROTTLE as thermally throttled to match WorldRenderer",
+            PlanetRendererConfig.isThermalThrottlingActive(preThrottlePower),
+        )
+        val preThrottleRes = PlanetRendererConfig.resolveDynamicResolutionProfile(
+            settings = midSettings,
+            thermalTier = preThrottlePower.thermalTier,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertTrue(preThrottleRes.spatialUpscalingActive)
+        val preThrottlePost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = midSettings,
+            thermalThrottling = PlanetRendererConfig.isThermalThrottlingActive(preThrottlePower),
+            dynamicResolutionActive = preThrottleRes.enabled,
+            fsrUpscalingActive = preThrottleRes.spatialUpscalingActive,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertFalse("PlanetRenderer PRE_THROTTLE must suppress FXAA during spatial upscaling", preThrottlePost.fxaaEnabled)
+        assertEquals("PlanetRenderer PRE_THROTTLE must keep single-sample MSAA", 1, preThrottlePost.msaaSampleCount)
+
+        val msaaSettings = midSettings.copy(antiAliasingMode = AntiAliasingMode.MSAA_4X)
+        val preThrottleMsaaPost = PlanetRendererConfig.resolveQualityPostOptions(
+            settings = msaaSettings,
+            thermalThrottling = PlanetRendererConfig.isThermalThrottlingActive(preThrottlePower),
+            dynamicResolutionActive = preThrottleRes.enabled,
+            fsrUpscalingActive = preThrottleRes.spatialUpscalingActive,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals("PlanetRenderer PRE_THROTTLE must shed explicit MSAA_4X to 1x", 1, preThrottleMsaaPost.msaaSampleCount)
 
         val source = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/PlanetRenderer.kt")
         assertTrue(
             "PlanetRenderer must propagate resProfile.spatialUpscalingActive",
             source.contains("val spatialUpscalingActive = resProfile.spatialUpscalingActive"),
+        )
+        assertTrue(
+            "PlanetRenderer must use PlanetRendererConfig.isThermalThrottlingActive(powerState)",
+            source.contains("val thermalThrottling = PlanetRendererConfig.isThermalThrottlingActive(powerState)"),
         )
         assertFalse(
             "PlanetRenderer must not hardcode fsrUpscalingActive = false in syncViewQuality",

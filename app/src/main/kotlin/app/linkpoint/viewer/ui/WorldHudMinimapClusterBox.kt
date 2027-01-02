@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 
 @Composable
 internal fun WorldScreenState.WorldHudMinimapClusterBox(
@@ -16,6 +17,7 @@ internal fun WorldScreenState.WorldHudMinimapClusterBox(
     collapsedToPill: Boolean,
     maxHeightDp: Dp,
     showHintLine: Boolean,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     Box {
         WorldMinimapHud(
@@ -33,6 +35,7 @@ internal fun WorldScreenState.WorldHudMinimapClusterBox(
             collapsedToPill = collapsedToPill,
             maxHeightDp = maxHeightDp,
             showHintLine = showHintLine,
+            minimapScale = minimapScale,
             minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
             onOpenAboutLand = {
                 host.setAboutLandTargetParcel(null)

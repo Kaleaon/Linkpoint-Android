@@ -77,7 +77,6 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
@@ -731,10 +730,6 @@ fun <T> ThemedSegmentedSelector(
                                     .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
-                                    .linkpointFocusRingIndicator(
-                                        segmentInteractionSource,
-                                        shape = segShape,
-                                    )
                                     .retroBevelChrome(
                                         look = look,
                                         polarity = segmentBevelPolarity,
