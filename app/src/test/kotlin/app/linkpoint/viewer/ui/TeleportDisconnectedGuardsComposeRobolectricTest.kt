@@ -22,7 +22,6 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -38,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class TeleportDisconnectedGuardsComposeRobolectricTest {
@@ -290,7 +290,7 @@ class TeleportDisconnectedGuardsComposeRobolectricTest {
         kotlinx.coroutines.yield()
         collector.cancel()
 
-        val expectedMsg = host.cacheOperationMessage(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = host.cacheOperationMessage(UiComponentsR.string.shell_reconnecting_action_unavailable)
         val errorNotices = collectedNotices.filterIsInstance<ViewerNotice.Error>()
         assertTrue("Expected a disconnected ViewerNotice.Error", errorNotices.isNotEmpty())
         assertEquals(expectedMsg, errorNotices.last().text)

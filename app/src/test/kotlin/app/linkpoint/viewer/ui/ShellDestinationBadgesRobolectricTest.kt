@@ -83,6 +83,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
@@ -501,15 +502,16 @@ class ShellDestinationBadgesRobolectricTest {
         composeRule.waitForIdle()
 
         val startLabel = app.getString(R.string.shell_classic_start)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
 
-        // Classic shell at 0: no badge and no extra ContentDescription or StateDescription.
+        // Classic shell at 0: no badge, no extra ContentDescription, and collapsed StateDescription.
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
         val zeroClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
         assertEquals(listOf(startLabel), zeroClassicNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(zeroClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
-        assertNull(zeroClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(collapsedLabel, zeroClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Classic shell at 6: badge rendered and localized TalkBack unread semantics exposed via StateDescription.
+        // Classic shell at 6: badge rendered and collapsed + localized unread semantics exposed via StateDescription.
         composeRule.runOnUiThread { moreBadge = 6 }
         composeRule.waitForIdle()
         val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 6, 6)
@@ -517,25 +519,25 @@ class ShellDestinationBadgesRobolectricTest {
         val badgedClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
         assertEquals(listOf(startLabel), badgedClassicNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(badgedClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
-        assertEquals(expectedUnread, badgedClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("$collapsedLabel, $expectedUnread", badgedClassicNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Desktop taskbar at 6: badge rendered and localized TalkBack unread semantics exposed via StateDescription.
+        // Desktop taskbar at 6: badge rendered and collapsed + localized unread semantics exposed via StateDescription.
         composeRule.runOnUiThread { renderDesktopTaskbar = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
         val badgedDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
         assertEquals(listOf(startLabel), badgedDesktopNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(badgedDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
-        assertEquals(expectedUnread, badgedDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals("$collapsedLabel, $expectedUnread", badgedDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
 
-        // Desktop taskbar at 0: badge omitted and no extra ContentDescription or StateDescription.
+        // Desktop taskbar at 0: badge omitted, no extra ContentDescription, and collapsed StateDescription.
         composeRule.runOnUiThread { moreBadge = 0 }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
         val zeroDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
         assertEquals(listOf(startLabel), zeroDesktopNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(zeroDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
-        assertNull(zeroDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(collapsedLabel, zeroDesktopNode.config.getOrNull(SemanticsProperties.StateDescription))
     }
 
     @Test
@@ -694,7 +696,7 @@ class ShellDestinationBadgesRobolectricTest {
         // 3. Active overflow destination + unread MORE count combines both in stateDescription.
         composeRule.runOnUiThread { selected = NavDestination.GROUPS }
         composeRule.waitForIdle()
-        val groupsLabel = app.getString(R.string.tab_groups)
+        val groupsLabel = app.getString(FeatureSocialR.string.tab_groups)
         val activeAndUnreadNode = composeRule.onNodeWithTag("metro_appbar_more_button").fetchSemanticsNode()
         assertEquals(
             "$groupsLabel, $expectedMoreUnread",
