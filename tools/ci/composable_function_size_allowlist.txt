@@ -36,8 +36,8 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarAva
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarObjectListSection 547
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 655
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 765
-app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt::PhototoolsDrawer 698
-app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLookTabContent 596
+app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt::PhototoolsDrawer 690
+app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsLookTab.kt::PhototoolsLookTabContent 574
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsoleShell 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt::PipBoyInventoryInspectorPane 595
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyInventoryTerminalBody 731

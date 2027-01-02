@@ -1249,6 +1249,7 @@
     <string name="phototools_backend_filament_full">Filament · Paridad completa</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modo directo</string>
     <string name="phototools_backend_gles_full">%1$s · Paridad completa</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Modo Ahorro</string>
     <string name="phototools_backend_thermal_limit">%1$s · Límite térmico</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Pre-limitación térmica</string>
     <string name="phototools_camera_rail_clear">Limpiar</string>
@@ -1304,6 +1305,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">La clasificación de colores y el bokeh se detienen mientras se permite el guardabos de batería. Los backdrops de estudio, el aislamiento avatar y el tiempo dinámico siguen activos.</string>
     <string name="phototools_offscreen_disabled_constrained">La gradación de color, la profundidad de campo y el viñeteado están en pausa en dispositivos limitados. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
     <string name="phototools_offscreen_disabled_es2">Los valores de color y bokeh requieren OpenGL ES 3.0+. Los backdrops de estudio, aislamiento avatar y clima dinámico siguen activos.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">La profundidad de campo y el viñeteado están en pausa mientras el regulador de fotogramas está en modo Ahorro. La gradación de color, los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">La gradación de color, la profundidad de campo y el viñeteado están en pausa mientras el regulador de fotogramas está en modo Ahorro. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
     <string name="phototools_offscreen_disabled_thermal">La gradación de color y el bokeh están en pausa mientras la protección térmica está activa. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">La gradación de color, la profundidad de campo y el viñeteado están en pausa durante la pre-limitación térmica. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos.</string>
     <string name="phototools_show_hud_label">Mostrar HUDs</string>

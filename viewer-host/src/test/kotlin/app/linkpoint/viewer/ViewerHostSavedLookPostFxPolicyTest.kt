@@ -14,6 +14,8 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -128,8 +130,15 @@ class ViewerHostSavedLookPostFxPolicyTest {
         assertEquals(baseline, host.cinematicLook.value)
         assertEquals(baseline, host.prefs.loadCinematicLook())
 
-        // 6. Normal Filament on STANDARD tier with normal thermal headroom applies and persists cleanly.
+        // 6. AdaptiveFrameGovernor CONSERVE blocks Saved Look preset application on Filament/STANDARD.
         host.renderBackendStatus.value = filamentStatus
+        host.latestWorldStats.value = WorldStats(budgetTier = BudgetTier.CONSERVE.name)
+        host.auroraWeather.applySavedLookPreset(targetPreset)
+        assertEquals(baseline, host.cinematicLook.value)
+        assertEquals(baseline, host.prefs.loadCinematicLook())
+
+        // 7. Normal Filament on STANDARD tier with normal thermal headroom & BALANCED governor applies and persists cleanly.
+        host.latestWorldStats.value = WorldStats(budgetTier = BudgetTier.BALANCED.name)
         host.auroraWeather.applySavedLookPreset(targetPreset)
         assertEquals(targetPreset.settings.sanitized(), host.cinematicLook.value)
         assertEquals(targetPreset.settings.sanitized(), host.prefs.loadCinematicLook())
