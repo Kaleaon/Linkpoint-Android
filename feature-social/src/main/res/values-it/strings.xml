@@ -182,7 +182,7 @@
         <item quantity="other">%1$d fotogrammi salvati in Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Provino salvato: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Connettiti a una grid con supporto al caricamento per caricare nell\'album foto SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connettiti a una regione che supporta i caricamenti per caricare nell’album foto di SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Provino fotografico caricato nell\'album foto SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Scambia</string>

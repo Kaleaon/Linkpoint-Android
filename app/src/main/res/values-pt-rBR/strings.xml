@@ -522,6 +522,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Nenhuma demo pulada não vestida disponível para a Lixeira.</string>
     <string name="commerce_wishlist_wear_demo_started">Vestindo demo: %1$s</string>
+    <string name="companion_window_close_cd">Fechar janela %1$s</string>
+    <string name="companion_window_disconnected">Sessão desconectada.</string>
+    <string name="companion_window_dock_back_cd">Reacoplar %1$s na janela principal</string>
+    <string name="companion_window_open_in_app">Abrir Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Destacar %1$s para uma janela</string>
+    <string name="companion_window_unavailable">Conecte-se no Linkpoint para usar esta janela auxiliar.</string>
     <string name="contact_sheet_status_trimmed_memory">Estúdio de folha de contato fechado para liberar memória.</string>
     <string name="contact_sheet_swap_source_state">Selecionado para trocar</string>
     <string name="contact_sheet_switch_angle_labels">Rótulos de ângulo</string>
@@ -668,6 +674,8 @@
     <string name="desktop_camera_hud_close_cd">Fechar HUD de controles da câmera</string>
     <string name="desktop_camera_hud_mode_look">OLHAR</string>
     <string name="desktop_camera_hud_mode_orb">ÓRBITA</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Modo primeira pessoa</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Modo orbital</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Alternar entre modo de câmera orbital e primeira pessoa</string>
     <string name="desktop_camera_hud_orbit_down_cd">Orbitar câmera para baixo</string>
     <string name="desktop_camera_hud_orbit_left_cd">Orbitar câmera para a esquerda</string>
@@ -1777,7 +1785,7 @@
     <string name="offline_grid_asset_type_sound">Som</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">ENVIAR AO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio de inventário.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Envios não são suportados nesta região. Vá para outra região e tente novamente.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepare recursos locais e envie para uma sessão ativa do Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Central de recursos locais e envio ao SL</string>
     <string name="offline_grid_asset_upload_failed">Falha ao enviar recurso: %1$s</string>
@@ -1965,7 +1973,7 @@
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_empty">Nenhuma ação na fila para esta conta. Escreva uma nota, enfileire uma resposta IM nos registros de chat ou escolha uma roupa para vestir no próximo login.</string>
     <string name="offline_outbox_empty_content">Digite conteúdo antes de salvar.</string>
-    <string name="offline_outbox_encryption_unavailable">A criptografia segura do Keystore não está disponível neste dispositivo. Itens offline não podem ser salvos em texto simples.</string>
+    <string name="offline_outbox_encryption_unavailable">A criptografia segura do dispositivo não está disponível neste aparelho. Itens off-line não podem ser salvos sem criptografia.</string>
     <string name="offline_outbox_im_queued_status">Resposta IM para %1$s colocada na fila.</string>
     <string name="offline_outbox_item_build_any_region">Região atual</string>
     <string name="offline_outbox_item_im_title">IM para %1$s</string>
@@ -2004,6 +2012,33 @@
         <item quantity="many">%1$d itens na fila sincronizados.</item>
         <item quantity="other">%1$d itens na fila sincronizados.</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">Adicionar pacote</string>
+    <string name="outbound_bridge_add_webhook_button">Salvar webhook</string>
+    <string name="outbound_bridge_card_summary">Envie broadcasts explícitos do Android (Tasker, MacroDroid) e webhooks locais/HTTPS assinados a partir de rotinas e regras. Desativado por padrão.</string>
+    <string name="outbound_bridge_card_title">Ponte de eventos de saída</string>
+    <string name="outbound_bridge_copy_secret">Copiar segredo</string>
+    <string name="outbound_bridge_deliveries_clear">Limpar</string>
+    <string name="outbound_bridge_deliveries_title">Entregas recentes</string>
+    <string name="outbound_bridge_delivery_test_tag">TESTE</string>
+    <string name="outbound_bridge_hmac_secret_label">Segredo de assinatura HMAC do Keystore</string>
+    <string name="outbound_bridge_kill_switch_blocked">O interruptor de emergência está ativo. Broadcasts e webhooks de saída ficam bloqueados até ser redefinido.</string>
+    <string name="outbound_bridge_package_label_input">Rótulo de exibição (opcional)</string>
+    <string name="outbound_bridge_package_name_label">Nome do pacote Android</string>
+    <string name="outbound_bridge_packages_empty">Nenhum pacote permitido ainda. Broadcasts sempre miram pacotes explícitos.</string>
+    <string name="outbound_bridge_packages_title">Pacotes Android permitidos</string>
+    <string name="outbound_bridge_remove_cd">Remover destino</string>
+    <string name="outbound_bridge_rotate_secret">Rotacionar segredo</string>
+    <string name="outbound_bridge_test_button">Testar evento</string>
+    <string name="outbound_bridge_toggle_label">Ativar ponte de eventos de saída</string>
+    <string name="outbound_bridge_webhook_allow_private_http">Permitir HTTP em texto simples em LAN local / loopback</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Token Bearer</string>
+    <string name="outbound_bridge_webhook_auth_label">Autenticação</string>
+    <string name="outbound_bridge_webhook_auth_none">Nenhuma</string>
+    <string name="outbound_bridge_webhook_label_input">Rótulo do endpoint</string>
+    <string name="outbound_bridge_webhook_secret_input">Segredo Keystore / token Bearer (opcional)</string>
+    <string name="outbound_bridge_webhook_url_input">URL do webhook (HTTPS ou LAN local)</string>
+    <string name="outbound_bridge_webhooks_empty">Nenhum endpoint de webhook salvo ainda.</string>
+    <string name="outbound_bridge_webhooks_title">Endpoints de webhook salvos</string>
     <string name="outfits_action_blocked_by_rlva">Ação restrita por RLVa.</string>
     <string name="outfits_action_edit_tags">Editar etiquetas</string>
     <string name="outfits_action_failed">Falha na ação de visual.</string>
@@ -2657,9 +2692,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Exclui todos os arquivos em cache em %1$s. Os recursos serão baixados novamente conforme necessário.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Limpar o Cache %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d senha de conta criptografada salva no Android Keystore.</item>
-        <item quantity="many">%1$d senhas de conta criptografadas salvas no Android Keystore.</item>
-        <item quantity="other">%1$d senhas de conta criptografadas salvas no Android Keystore.</item>
+        <item quantity="one">%1$d senha de conta criptografada salva neste dispositivo.</item>
+        <item quantity="many">%1$d senhas de conta criptografadas salvas neste dispositivo.</item>
+        <item quantity="other">%1$d senhas de conta criptografadas salvas neste dispositivo.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d arquivo em cache mais antigo purgado (%2$s).</item>
@@ -3061,6 +3096,8 @@
     <string name="settings_mcp_appfunctions_title">Agentes de IA no dispositivo (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">Interrupção de emergência</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">Rearmar MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">Evento de saída bloqueado</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">Evento de saída</string>
     <string name="settings_mcp_audit_action_permission_profile">Perfil de permissões</string>
     <string name="settings_mcp_audit_action_resource_read">Ler %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">Rotina bloqueada</string>
@@ -3087,6 +3124,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">Intent externo de rotina rejeitado por token de gatilho ausente ou inválido</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">Ações de agentes e movimento do avatar interrompidos</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">Interrupção de emergência redefinida</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s bloqueado: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">Perfil de permissões aplicado: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s bloqueada pela interrupção de emergência</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s cancelada na etapa %2$d/%3$d</string>
@@ -4892,7 +4930,7 @@
     <string name="thumbnail_error_unknown">Algo deu errado. Tente novamente.</string>
     <string name="thumbnail_status_cleared">Miniatura limpa para %1$s.</string>
     <string name="thumbnail_status_update_failed">Não foi possível atualizar a miniatura de %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">O recurso de envio de texturas não está disponível nesta região.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Envios de textura não são suportados nesta região. Vá para outra região e tente novamente.</string>
     <string name="thumbnail_upload_confirm_balance">Saldo: L$%1$d · Restante: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Enviar por L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Enviar (Grátis)</string>

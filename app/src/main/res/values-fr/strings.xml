@@ -522,6 +522,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Aucune démo ignorée non portée à placer dans la Corbeille.</string>
     <string name="commerce_wishlist_wear_demo_started">Essai de la démo : %1$s</string>
+    <string name="companion_window_close_cd">Fermer la fenêtre %1$s</string>
+    <string name="companion_window_disconnected">Session déconnectée.</string>
+    <string name="companion_window_dock_back_cd">Réancrer %1$s dans la fenêtre principale</string>
+    <string name="companion_window_open_in_app">Ouvrir Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Détacher %1$s dans une fenêtre</string>
+    <string name="companion_window_unavailable">Connectez-vous dans Linkpoint pour utiliser cette fenêtre compagnon.</string>
     <string name="contact_sheet_status_trimmed_memory">Studio de planche contact fermé pour libérer de la mémoire.</string>
     <string name="contact_sheet_swap_source_state">Sélectionné pour permuter</string>
     <string name="contact_sheet_switch_angle_labels">Étiquettes d\'angle</string>
@@ -668,6 +674,8 @@
     <string name="desktop_camera_hud_close_cd">Fermer le HUD des contrôles caméra</string>
     <string name="desktop_camera_hud_mode_look">VUE</string>
     <string name="desktop_camera_hud_mode_orb">ORBITE</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mode vue subjective</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Mode orbite</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Basculer entre le mode caméra orbite et vue subjective</string>
     <string name="desktop_camera_hud_orbit_down_cd">Pivoter la caméra vers le bas</string>
     <string name="desktop_camera_hud_orbit_left_cd">Pivoter la caméra vers la gauche</string>
@@ -1777,7 +1785,7 @@
     <string name="offline_grid_asset_type_sound">Son</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">TÉLÉVERSER VERS SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement d\'inventaire.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Les envois ne sont pas pris en charge dans cette région. Déplacez-vous vers une autre région et réessayez.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Préparez des ressources locales et téléversez-les vers une session Second Life active</string>
     <string name="offline_grid_asset_upload_center_title">Centre de ressources locales et téléversement SL</string>
     <string name="offline_grid_asset_upload_failed">Échec du téléversement de la ressource : %1$s</string>
@@ -1965,7 +1973,7 @@
     <string name="offline_outbox_build_upload_assets_label">Envoyer les textures et matériaux PBR inclus</string>
     <string name="offline_outbox_empty">Aucune action en attente pour ce compte. Rédigez une note, mettez une réponse MI en file depuis l\'historique ou choisissez une tenue pour la prochaine connexion.</string>
     <string name="offline_outbox_empty_content">Saisissez du contenu avant d\'enregistrer.</string>
-    <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé Keystore est indisponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés en clair.</string>
+    <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé n’est pas disponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés sans chiffrement.</string>
     <string name="offline_outbox_im_queued_status">Réponse MI à %1$s mise en file.</string>
     <string name="offline_outbox_item_build_any_region">Région actuelle</string>
     <string name="offline_outbox_item_im_title">MI vers %1$s</string>
@@ -2004,6 +2012,33 @@
         <item quantity="many">%1$d éléments en file synchronisés.</item>
         <item quantity="other">%1$d éléments en file synchronisés.</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">Ajouter le paquet</string>
+    <string name="outbound_bridge_add_webhook_button">Enregistrer le webhook</string>
+    <string name="outbound_bridge_card_summary">Envoyez des diffusions Android explicites (Tasker, MacroDroid) et des webhooks locaux/HTTPS signés depuis vos routines et règles. Désactivé par défaut.</string>
+    <string name="outbound_bridge_card_title">Pont d\'événements sortants</string>
+    <string name="outbound_bridge_copy_secret">Copier le secret</string>
+    <string name="outbound_bridge_deliveries_clear">Effacer</string>
+    <string name="outbound_bridge_deliveries_title">Livraisons récentes</string>
+    <string name="outbound_bridge_delivery_test_tag">ESSAI</string>
+    <string name="outbound_bridge_hmac_secret_label">Secret de signature HMAC Keystore</string>
+    <string name="outbound_bridge_kill_switch_blocked">Le coupe-circuit est activé. Les diffusions et webhooks sortants sont bloqués jusqu\'à sa réinitialisation.</string>
+    <string name="outbound_bridge_package_label_input">Libellé d\'affichage (facultatif)</string>
+    <string name="outbound_bridge_package_name_label">Nom du paquet Android</string>
+    <string name="outbound_bridge_packages_empty">Aucun paquet autorisé pour le moment. Les diffusions ciblent toujours des paquets explicites.</string>
+    <string name="outbound_bridge_packages_title">Paquets Android autorisés</string>
+    <string name="outbound_bridge_remove_cd">Supprimer la cible</string>
+    <string name="outbound_bridge_rotate_secret">Renouveler le secret</string>
+    <string name="outbound_bridge_test_button">Tester l\'événement</string>
+    <string name="outbound_bridge_toggle_label">Activer le pont d\'événements sortants</string>
+    <string name="outbound_bridge_webhook_allow_private_http">Autoriser HTTP en clair sur LAN local / loopback</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Jeton Bearer</string>
+    <string name="outbound_bridge_webhook_auth_label">Authentification</string>
+    <string name="outbound_bridge_webhook_auth_none">Aucune</string>
+    <string name="outbound_bridge_webhook_label_input">Libellé du point de terminaison</string>
+    <string name="outbound_bridge_webhook_secret_input">Secret Keystore / jeton Bearer (facultatif)</string>
+    <string name="outbound_bridge_webhook_url_input">URL du webhook (HTTPS ou LAN local)</string>
+    <string name="outbound_bridge_webhooks_empty">Aucun point de terminaison webhook enregistré.</string>
+    <string name="outbound_bridge_webhooks_title">Points de terminaison webhook enregistrés</string>
     <string name="outfits_action_blocked_by_rlva">Action restreinte par RLVa.</string>
     <string name="outfits_action_edit_tags">Modifier les étiquettes</string>
     <string name="outfits_action_failed">Échec de l\'action de tenue.</string>
@@ -2657,9 +2692,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Supprime tous les fichiers mis en cache dans %1$s. Les actifs seront téléchargés à nouveau au besoin.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Effacer le cache %1$s ?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d mot de passe chiffré enregistré dans Android Keystore.</item>
-        <item quantity="many">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
-        <item quantity="other">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
+        <item quantity="one">%1$d mot de passe de compte chiffré enregistré sur cet appareil.</item>
+        <item quantity="many">%1$d mots de passe de compte chiffrés enregistrés sur cet appareil.</item>
+        <item quantity="other">%1$d mots de passe de compte chiffrés enregistrés sur cet appareil.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d ancien fichier en cache purgé (%2$s).</item>
@@ -3061,6 +3096,8 @@
     <string name="settings_mcp_appfunctions_title">Agents IA sur l\'appareil (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">Arrêt d\'urgence</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">Réarmer MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">Événement sortant bloqué</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">Événement sortant</string>
     <string name="settings_mcp_audit_action_permission_profile">Profil d\'autorisations</string>
     <string name="settings_mcp_audit_action_resource_read">Lire %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">Routine bloquée</string>
@@ -3087,6 +3124,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">Intent externe de routine rejeté : jeton de déclenchement manquant ou invalide</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">Actions des agents et déplacements de l\'avatar arrêtés</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">Arrêt d\'urgence réinitialisé</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s bloqué : %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">Profil d\'autorisations appliqué : %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s bloquée par l\'arrêt d\'urgence</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s annulée à l\'étape %2$d/%3$d</string>
@@ -4892,7 +4930,7 @@
     <string name="thumbnail_error_unknown">Une erreur est survenue. Veuillez réessayer.</string>
     <string name="thumbnail_status_cleared">Miniature effacée pour %1$s.</string>
     <string name="thumbnail_status_update_failed">Impossible de mettre à jour la miniature de %1$s : %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">La capacité d\'import de textures est indisponible dans cette région.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">L’envoi de textures n’est pas pris en charge dans cette région. Déplacez-vous vers une autre région et réessayez.</string>
     <string name="thumbnail_upload_confirm_balance">Solde : L$%1$d · Restant : L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Importer pour L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Importer (Gratuit)</string>

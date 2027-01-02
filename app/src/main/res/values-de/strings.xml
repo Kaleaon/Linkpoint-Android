@@ -502,6 +502,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Keine ungetragenen übersprungenen Demos zum Löschen vorhanden.</string>
     <string name="commerce_wishlist_wear_demo_started">Demo wird getragen: %1$s</string>
+    <string name="companion_window_close_cd">%1$s-Fenster schließen</string>
+    <string name="companion_window_disconnected">Sitzung getrennt.</string>
+    <string name="companion_window_dock_back_cd">%1$s wieder im Hauptfenster andocken</string>
+    <string name="companion_window_open_in_app">Linkpoint öffnen</string>
+    <string name="companion_window_pop_out_cd">%1$s in eigenem Fenster öffnen</string>
+    <string name="companion_window_unavailable">Verbinde dich in Linkpoint, um dieses Begleitfenster zu nutzen.</string>
     <string name="contact_sheet_status_trimmed_memory">Kontaktbogen-Studio geschlossen, um Speicher freizugeben.</string>
     <string name="contact_sheet_swap_source_state">Zum Tauschen ausgewählt</string>
     <string name="contact_sheet_switch_angle_labels">Winkelbeschriftungen</string>
@@ -639,6 +645,8 @@
     <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
     <string name="desktop_camera_hud_mode_look">BLICK</string>
     <string name="desktop_camera_hud_mode_orb">ORBIT</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mouselook-Modus</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Orbit-Modus</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Zwischen Orbit- und Mouselook-Kameramodus wechseln</string>
     <string name="desktop_camera_hud_orbit_down_cd">Kamera nach unten schwenken</string>
     <string name="desktop_camera_hud_orbit_left_cd">Kamera nach links schwenken</string>
@@ -1715,7 +1723,7 @@
     <string name="offline_grid_asset_type_sound">Ton</string>
     <string name="offline_grid_asset_type_texture">Textur</string>
     <string name="offline_grid_asset_upload_btn">ZU SL HOCHLADEN</string>
-    <string name="offline_grid_asset_upload_cap_missing">Die aktuelle Region bietet die Inventar-Upload-Funktion nicht an.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Lokale Assets vormerken und in eine aktive Second-Life-Sitzung hochladen</string>
     <string name="offline_grid_asset_upload_center_title">Lokale Assets &amp; SL-Upload-Center</string>
     <string name="offline_grid_asset_upload_failed">Asset-Upload fehlgeschlagen: %1$s</string>
@@ -1895,7 +1903,7 @@
     <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_empty">Keine vorgemerkten Aktionen für dieses Konto. Erstelle eine Notizkarte, reihe eine IM-Antwort aus dem Chatverlauf ein oder wähle ein Outfit für die nächste Anmeldung.</string>
     <string name="offline_outbox_empty_content">Bitte gib vor dem Speichern Inhalt ein.</string>
-    <string name="offline_outbox_encryption_unavailable">Sichere Keystore-Verschlüsselung ist auf diesem Gerät nicht verfügbar. Offline-Elemente können nicht im Klartext gespeichert werden.</string>
+    <string name="offline_outbox_encryption_unavailable">Sichere Geräteverschlüsselung ist auf diesem Gerät nicht verfügbar. Offline-Elemente können nicht unverschlüsselt gespeichert werden.</string>
     <string name="offline_outbox_im_queued_status">IM-Antwort an %1$s vorgemerkt.</string>
     <string name="offline_outbox_item_build_any_region">Aktuelle Region</string>
     <string name="offline_outbox_item_im_title">IM an %1$s</string>
@@ -1929,6 +1937,33 @@
         <item quantity="one">%1$d vorgemerktes Element synchronisiert.</item>
         <item quantity="other">%1$d vorgemerkte Elemente synchronisiert.</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">Paket hinzufügen</string>
+    <string name="outbound_bridge_add_webhook_button">Webhook speichern</string>
+    <string name="outbound_bridge_card_summary">Sende explizite Android-Broadcasts (Tasker, MacroDroid) und signierte lokale/HTTPS-Webhooks aus Routinen und Regeln. Standardmäßig deaktiviert.</string>
+    <string name="outbound_bridge_card_title">Brücke für ausgehende Ereignisse</string>
+    <string name="outbound_bridge_copy_secret">Schlüssel kopieren</string>
+    <string name="outbound_bridge_deliveries_clear">Leeren</string>
+    <string name="outbound_bridge_deliveries_title">Letzte Zustellungen</string>
+    <string name="outbound_bridge_delivery_test_tag">PROBELAUF</string>
+    <string name="outbound_bridge_hmac_secret_label">Keystore-HMAC-Signaturschlüssel</string>
+    <string name="outbound_bridge_kill_switch_blocked">Kill Switch ist aktiv. Ausgehende Broadcasts und Webhooks sind bis zum Zurücksetzen blockiert.</string>
+    <string name="outbound_bridge_package_label_input">Anzeigename (optional)</string>
+    <string name="outbound_bridge_package_name_label">Android-Paketname</string>
+    <string name="outbound_bridge_packages_empty">Noch keine Pakete zugelassen. Broadcasts richten sich immer an explizite Pakete.</string>
+    <string name="outbound_bridge_packages_title">Zugelassene Android-Pakete</string>
+    <string name="outbound_bridge_remove_cd">Ziel entfernen</string>
+    <string name="outbound_bridge_rotate_secret">Schlüssel rotieren</string>
+    <string name="outbound_bridge_test_button">Testereignis</string>
+    <string name="outbound_bridge_toggle_label">Outbound Event Bridge aktivieren</string>
+    <string name="outbound_bridge_webhook_allow_private_http">Unverschlüsseltes HTTP im lokalen LAN / Loopback erlauben</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer-Token</string>
+    <string name="outbound_bridge_webhook_auth_label">Authentifizierung</string>
+    <string name="outbound_bridge_webhook_auth_none">Keine</string>
+    <string name="outbound_bridge_webhook_label_input">Endpunkt-Bezeichnung</string>
+    <string name="outbound_bridge_webhook_secret_input">Keystore-Schlüssel / Bearer-Token (optional)</string>
+    <string name="outbound_bridge_webhook_url_input">Webhook-URL (HTTPS oder lokales LAN)</string>
+    <string name="outbound_bridge_webhooks_empty">Noch keine Webhook-Endpunkte gespeichert.</string>
+    <string name="outbound_bridge_webhooks_title">Gespeicherte Webhook-Endpunkte</string>
     <string name="outfits_action_blocked_by_rlva">Aktion ist durch RLVa eingeschränkt.</string>
     <string name="outfits_action_edit_tags">Tags bearbeiten</string>
     <string name="outfits_action_failed">Outfit-Aktion fehlgeschlagen.</string>
@@ -2555,8 +2590,8 @@
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d verschlüsseltes Kontopasswort im Android Keystore gespeichert.</item>
-        <item quantity="other">%1$d verschlüsselte Kontopasswörter im Android Keystore gespeichert.</item>
+        <item quantity="one">%1$d verschlüsseltes Kontopasswort auf diesem Gerät gespeichert.</item>
+        <item quantity="other">%1$d verschlüsselte Kontopasswörter auf diesem Gerät gespeichert.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d ältere Cache-Datei bereinigt (%2$s).</item>
@@ -2934,6 +2969,8 @@
     <string name="settings_mcp_appfunctions_title">KI-Agenten auf dem Gerät (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">Not-Aus-Schalter</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">MCP wieder aktivieren</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">Ausgehend blockiert</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">Ausgehendes Ereignis</string>
     <string name="settings_mcp_audit_action_permission_profile">Berechtigungsprofil</string>
     <string name="settings_mcp_audit_action_resource_read">Lesen: %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">Routine blockiert</string>
@@ -2960,6 +2997,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">Externen Routine-Intent wegen fehlendem oder ungültigem Auslöser-Token abgelehnt</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">Agentenaktionen und Avatar-Bewegung gestoppt</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">Not-Aus-Schalter zurückgesetzt</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s blockiert: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">Berechtigungsprofil angewendet: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s durch Not-Aus-Schalter blockiert</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s abgebrochen bei Schritt %2$d/%3$d</string>
@@ -4699,7 +4737,7 @@
     <string name="thumbnail_error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="thumbnail_status_cleared">Vorschaubild für %1$s gelöscht.</string>
     <string name="thumbnail_status_update_failed">Vorschaubild für %1$s konnte nicht aktualisiert werden: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Die Textur-Upload-Funktion ist in dieser Region nicht verfügbar.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Textur-Uploads werden in dieser Region nicht unterstützt. Wechsle in eine andere Region und versuche es erneut.</string>
     <string name="thumbnail_upload_confirm_balance">Guthaben: L$%1$d · Verbleibend: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Für L$%1$d hochladen</string>
     <string name="thumbnail_upload_confirm_btn_free">Hochladen (Kostenlos)</string>

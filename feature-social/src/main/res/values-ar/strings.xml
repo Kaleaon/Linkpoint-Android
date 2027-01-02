@@ -203,7 +203,7 @@
         <item quantity="other">تم حفظ %1$d إطار في Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">تم حفظ لوحة الصور المصغّرة: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">اتصل بشبكة تدعم الرفع لإرسال اللوحة إلى ألبوم صور SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">اتصل بمنطقة تدعم الرفع للرفع إلى ألبوم صور SL.</string>
     <string name="contact_sheet_status_uploaded_sl">تم رفع لوحة الصور المصغّرة إلى ألبوم صور SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">تبديل</string>

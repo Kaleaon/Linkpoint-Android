@@ -482,6 +482,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">ゴミ箱へ移動できる未装着のスキップ済みデモはありません。</string>
     <string name="commerce_wishlist_wear_demo_started">デモを着用中: %1$s</string>
+    <string name="companion_window_close_cd">%1$sウィンドウを閉じる</string>
+    <string name="companion_window_disconnected">セッションが切断されました。</string>
+    <string name="companion_window_dock_back_cd">%1$sをメインウィンドウに戻す</string>
+    <string name="companion_window_open_in_app">Linkpointを開く</string>
+    <string name="companion_window_pop_out_cd">%1$sを別ウィンドウで開く</string>
+    <string name="companion_window_unavailable">このコンパニオンウィンドウを使用するにはLinkpointで接続してください。</string>
     <string name="contact_sheet_status_trimmed_memory">メモリを解放するためコンタクトシートスタジオを閉じました。</string>
     <string name="contact_sheet_swap_source_state">入れ替え対象に選択中</string>
     <string name="contact_sheet_switch_angle_labels">アングルラベル</string>
@@ -610,6 +616,8 @@
     <string name="desktop_camera_hud_close_cd">カメラ操作HUDを閉じる</string>
     <string name="desktop_camera_hud_mode_look">視点</string>
     <string name="desktop_camera_hud_mode_orb">軌道</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">マウスルックモード</string>
+    <string name="desktop_camera_hud_mode_state_orbit">オービットモード</string>
     <string name="desktop_camera_hud_mode_toggle_cd">オービットカメラとマウスルックを切り替える</string>
     <string name="desktop_camera_hud_orbit_down_cd">カメラを下に回転</string>
     <string name="desktop_camera_hud_orbit_left_cd">カメラを左に回転</string>
@@ -1653,7 +1661,7 @@
     <string name="offline_grid_asset_type_sound">サウンド</string>
     <string name="offline_grid_asset_type_texture">テクスチャ</string>
     <string name="offline_grid_asset_upload_btn">SL にアップロード</string>
-    <string name="offline_grid_asset_upload_cap_missing">現在のリージョンではインベントリのアップロード機能が提供されていません。</string>
+    <string name="offline_grid_asset_upload_cap_missing">このリージョンではアップロードに対応していません。別のリージョンへ移動して再試行してください。</string>
     <string name="offline_grid_asset_upload_center_subtitle">ローカルアセットを準備してアクティブな Second Life セッションへアップロード</string>
     <string name="offline_grid_asset_upload_center_title">ローカルアセットと SL アップロードセンター</string>
     <string name="offline_grid_asset_upload_failed">アセットのアップロードに失敗しました: %1$s</string>
@@ -1825,7 +1833,7 @@
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_empty">このアカウントの予約アクションはありません。ノートカードを作成するか、チャットログからIM返信を予約するか、次回ログイン時に着用する衣装を選んでください。</string>
     <string name="offline_outbox_empty_content">保存する前に内容を入力してください。</string>
-    <string name="offline_outbox_encryption_unavailable">この端末では安全なKeystore暗号化を利用できません。オフライン項目を平文で保存することはできません。</string>
+    <string name="offline_outbox_encryption_unavailable">このデバイスでは安全な暗号化を利用できません。オフライン項目を暗号化せずに保存することはできません。</string>
     <string name="offline_outbox_im_queued_status">%1$s へのIM返信を予約しました。</string>
     <string name="offline_outbox_item_build_any_region">現在のリージョン</string>
     <string name="offline_outbox_item_im_title">%1$s へのIM</string>
@@ -1854,6 +1862,33 @@
     <plurals name="offline_outbox_sync_notice_succeeded">
         <item quantity="other">予約項目 %1$d 件を同期しました。</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">パッケージを追加</string>
+    <string name="outbound_bridge_add_webhook_button">Webhook を保存</string>
+    <string name="outbound_bridge_card_summary">ルーティンやルールから明示的な Android ブロードキャスト（Tasker、MacroDroid）および署名付きローカル/HTTPS Webhook を送信します。既定では無効です。</string>
+    <string name="outbound_bridge_card_title">アウトバウンドイベントブリッジ</string>
+    <string name="outbound_bridge_copy_secret">シークレットをコピー</string>
+    <string name="outbound_bridge_deliveries_clear">クリア</string>
+    <string name="outbound_bridge_deliveries_title">最近の配信</string>
+    <string name="outbound_bridge_delivery_test_tag">テスト</string>
+    <string name="outbound_bridge_hmac_secret_label">Keystore HMAC 署名シークレット</string>
+    <string name="outbound_bridge_kill_switch_blocked">キルスイッチが作動中です。リセットされるまで外部ブロードキャストと Webhook はブロックされます。</string>
+    <string name="outbound_bridge_package_label_input">表示ラベル（任意）</string>
+    <string name="outbound_bridge_package_name_label">Android パッケージ名</string>
+    <string name="outbound_bridge_packages_empty">許可済みパッケージはまだありません。ブロードキャストは常に明示的なパッケージ宛てに送信されます。</string>
+    <string name="outbound_bridge_packages_title">許可済み Android パッケージ</string>
+    <string name="outbound_bridge_remove_cd">ターゲットを削除</string>
+    <string name="outbound_bridge_rotate_secret">シークレットを更新</string>
+    <string name="outbound_bridge_test_button">テストイベント</string>
+    <string name="outbound_bridge_toggle_label">アウトバウンドイベントブリッジを有効にする</string>
+    <string name="outbound_bridge_webhook_allow_private_http">ローカル LAN / ループバックで平文 HTTP を許可</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Bearer トークン</string>
+    <string name="outbound_bridge_webhook_auth_label">認証</string>
+    <string name="outbound_bridge_webhook_auth_none">なし</string>
+    <string name="outbound_bridge_webhook_label_input">エンドポイント名</string>
+    <string name="outbound_bridge_webhook_secret_input">Keystore シークレット / Bearer トークン（任意）</string>
+    <string name="outbound_bridge_webhook_url_input">Webhook URL（HTTPS またはローカル LAN）</string>
+    <string name="outbound_bridge_webhooks_empty">保存済みの Webhook エンドポイントはまだありません。</string>
+    <string name="outbound_bridge_webhooks_title">保存済み Webhook エンドポイント</string>
     <string name="outfits_action_blocked_by_rlva">操作は RLVa により制限されています。</string>
     <string name="outfits_action_edit_tags">タグを編集</string>
     <string name="outfits_action_failed">アウトフィット操作に失敗しました。</string>
@@ -2453,7 +2488,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s ですべてのキャッシュされたファイルを削除します。必要に応じてアセットを再ダウンロードします。</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$sキャッシュをクリア?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Androidキーストアに%1$d件の暗号化済みアカウントパスワードを保存中。</item>
+        <item quantity="other">このデバイスに暗号化されたアカウントパスワードが %1$d 件保存されています。</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">古いキャッシュファイル %1$d 件を削除しました（%2$s）。</item>
@@ -2807,6 +2842,8 @@
     <string name="settings_mcp_appfunctions_title">デバイス内AIエージェント（AppFunctions）</string>
     <string name="settings_mcp_audit_action_kill_switch">緊急停止スイッチ</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">MCPを再有効化</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">アウトバウンドがブロックされました</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">アウトバウンドイベント</string>
     <string name="settings_mcp_audit_action_permission_profile">権限プロファイル</string>
     <string name="settings_mcp_audit_action_resource_read">読み込み: %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">ルーチンブロック</string>
@@ -2833,6 +2870,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">トリガートークンが未指定または無効な外部ルーチンインテントを拒否しました</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">エージェント操作とアバター移動を停止しました</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">緊急停止スイッチを解除しました</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s ブロック: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">権限プロファイルを適用しました: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">%1$s は緊急停止スイッチによりブロックされました</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">%1$s はステップ %2$d/%3$d でキャンセルされました</string>
@@ -4506,7 +4544,7 @@
     <string name="thumbnail_error_unknown">エラーが発生しました。もう一度お試しください。</string>
     <string name="thumbnail_status_cleared">%1$s のサムネイルを消去しました。</string>
     <string name="thumbnail_status_update_failed">%1$s のサムネイルを更新できませんでした: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">このリージョンではテクスチャアップロード機能を利用できません。</string>
+    <string name="thumbnail_status_upload_cap_unavailable">このリージョンではテクスチャのアップロードに対応していません。別のリージョンへ移動して再試行してください。</string>
     <string name="thumbnail_upload_confirm_balance">残高: L$%1$d · 残り: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">L$%1$d でアップロード</string>
     <string name="thumbnail_upload_confirm_btn_free">アップロード（無料）</string>

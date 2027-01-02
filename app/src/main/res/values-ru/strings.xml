@@ -542,6 +542,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">Нет не надетых пропущенных демо для переноса в Корзину.</string>
     <string name="commerce_wishlist_wear_demo_started">Надевание демо: %1$s</string>
+    <string name="companion_window_close_cd">Закрыть окно «%1$s»</string>
+    <string name="companion_window_disconnected">Сессия отключена.</string>
+    <string name="companion_window_dock_back_cd">Вернуть «%1$s» в главное окно</string>
+    <string name="companion_window_open_in_app">Открыть Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Вынести «%1$s» в отдельное окно</string>
+    <string name="companion_window_unavailable">Подключитесь в Linkpoint, чтобы использовать это вспомогательное окно.</string>
     <string name="contact_sheet_status_trimmed_memory">Студия контрольного листа закрыта для освобождения памяти.</string>
     <string name="contact_sheet_swap_source_state">Выбрано для замены</string>
     <string name="contact_sheet_switch_angle_labels">Подписи ракурсов</string>
@@ -697,6 +703,8 @@
     <string name="desktop_camera_hud_close_cd">Закрыть панель управления камерой</string>
     <string name="desktop_camera_hud_mode_look">ОБЗОР</string>
     <string name="desktop_camera_hud_mode_orb">ОРБИТА</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Режим вида от первого лица</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Режим орбиты</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Переключить режим камеры между орбитой и видом от первого лица</string>
     <string name="desktop_camera_hud_orbit_down_cd">Повернуть камеру вниз</string>
     <string name="desktop_camera_hud_orbit_left_cd">Повернуть камеру влево</string>
@@ -1839,7 +1847,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Загрузка не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>
@@ -2035,7 +2043,7 @@
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_empty">Нет отложенных действий для этого аккаунта. Создайте заметку, поставьте ответ ЛС в очередь из журнала чата или выберите наряд для следующего входа.</string>
     <string name="offline_outbox_empty_content">Введите текст перед сохранением.</string>
-    <string name="offline_outbox_encryption_unavailable">Безопасное шифрование Keystore недоступно на этом устройстве. Автономные элементы нельзя сохранять в открытом виде.</string>
+    <string name="offline_outbox_encryption_unavailable">Надёжное шифрование недоступно на этом устройстве. Офлайн-элементы нельзя сохранять в незашифрованном виде.</string>
     <string name="offline_outbox_im_queued_status">Ответ ЛС для %1$s добавлен в очередь.</string>
     <string name="offline_outbox_item_build_any_region">Текущий регион</string>
     <string name="offline_outbox_item_im_title">ЛС для %1$s</string>
@@ -2079,6 +2087,33 @@
         <item quantity="many">Синхронизировано %1$d отложенных элементов.</item>
         <item quantity="other">Синхронизировано %1$d отложенных элементов.</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">Добавить пакет</string>
+    <string name="outbound_bridge_add_webhook_button">Сохранить вебхук</string>
+    <string name="outbound_bridge_card_summary">Отправляйте явные Android-рассылки (Tasker, MacroDroid) и подписанные локальные/HTTPS-вебхуки из рутин и правил. По умолчанию отключено.</string>
+    <string name="outbound_bridge_card_title">Мост исходящих событий</string>
+    <string name="outbound_bridge_copy_secret">Копировать секрет</string>
+    <string name="outbound_bridge_deliveries_clear">Очистить</string>
+    <string name="outbound_bridge_deliveries_title">Недавние доставки</string>
+    <string name="outbound_bridge_delivery_test_tag">ТЕСТ</string>
+    <string name="outbound_bridge_hmac_secret_label">Секрет подписи Keystore HMAC</string>
+    <string name="outbound_bridge_kill_switch_blocked">Аварийный выключатель активен. Исходящие рассылки и вебхуки заблокированы до сброса.</string>
+    <string name="outbound_bridge_package_label_input">Отображаемое имя (необязательно)</string>
+    <string name="outbound_bridge_package_name_label">Имя пакета Android</string>
+    <string name="outbound_bridge_packages_empty">Пока нет разрешённых пакетов. Рассылки всегда отправляются явным пакетам.</string>
+    <string name="outbound_bridge_packages_title">Разрешённые пакеты Android</string>
+    <string name="outbound_bridge_remove_cd">Удалить цель</string>
+    <string name="outbound_bridge_rotate_secret">Сменить секрет</string>
+    <string name="outbound_bridge_test_button">Тестовое событие</string>
+    <string name="outbound_bridge_toggle_label">Включить мост исходящих событий</string>
+    <string name="outbound_bridge_webhook_allow_private_http">Разрешить открытый HTTP в локальной сети / loopback</string>
+    <string name="outbound_bridge_webhook_auth_bearer">Токен Bearer</string>
+    <string name="outbound_bridge_webhook_auth_label">Аутентификация</string>
+    <string name="outbound_bridge_webhook_auth_none">Нет</string>
+    <string name="outbound_bridge_webhook_label_input">Название конечной точки</string>
+    <string name="outbound_bridge_webhook_secret_input">Секрет Keystore / токен Bearer (необязательно)</string>
+    <string name="outbound_bridge_webhook_url_input">URL вебхука (HTTPS или локальная сеть)</string>
+    <string name="outbound_bridge_webhooks_empty">Пока нет сохранённых конечных точек вебхуков.</string>
+    <string name="outbound_bridge_webhooks_title">Сохранённые конечные точки вебхуков</string>
     <string name="outfits_action_blocked_by_rlva">Действие ограничено RLVa.</string>
     <string name="outfits_action_edit_tags">Изменить теги</string>
     <string name="outfits_action_failed">Не удалось выполнить действие с нарядом.</string>
@@ -2759,10 +2794,10 @@
     <string name="settings_cache_confirm_clear_bucket_message">Удаляет все кэшированные файлы в %1$s. Ресурсы будут загружены снова при необходимости.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Очистить кэш %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">В хранилище ключей Android сохранён зашифрованный пароль: %1$d.</item>
-        <item quantity="few">В хранилище ключей Android сохранено зашифрованных пароля: %1$d.</item>
-        <item quantity="many">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
-        <item quantity="other">В хранилище ключей Android сохранено зашифрованных паролей: %1$d.</item>
+        <item quantity="one">На этом устройстве сохранён %1$d зашифрованный пароль учётной записи.</item>
+        <item quantity="few">На этом устройстве сохранены %1$d зашифрованных пароля учётных записей.</item>
+        <item quantity="many">На этом устройстве сохранено %1$d зашифрованных паролей учётных записей.</item>
+        <item quantity="other">На этом устройстве сохранено %1$d зашифрованных паролей учётных записей.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Удалён %1$d старый файл кэша (%2$s).</item>
@@ -3188,6 +3223,8 @@
     <string name="settings_mcp_appfunctions_title">Локальные ИИ-агенты (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">Аварийный стоп</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">Снова включить MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">Исходящее событие заблокировано</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">Исходящее событие</string>
     <string name="settings_mcp_audit_action_permission_profile">Профиль разрешений</string>
     <string name="settings_mcp_audit_action_resource_read">Чтение %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">Сценарий заблокирован</string>
@@ -3214,6 +3251,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">Внешний интент сценария отклонён из-за отсутствующего или неверного токена</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">Действия агентов и движение аватара остановлены</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">Аварийный стоп сброшен</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s → %2$s заблокировано: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">Применён профиль разрешений: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">Сценарий %1$s заблокирован аварийным стопом</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">Сценарий %1$s отменён на шаге %2$d/%3$d</string>
@@ -5085,7 +5123,7 @@
     <string name="thumbnail_error_unknown">Произошла ошибка. Повторите попытку.</string>
     <string name="thumbnail_status_cleared">Миниатюра для %1$s очищена.</string>
     <string name="thumbnail_status_update_failed">Не удалось обновить миниатюру для %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Функция загрузки текстур недоступна в этом регионе.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Загрузка текстур не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="thumbnail_upload_confirm_balance">Баланс: L$%1$d · Остаток: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Загрузить за L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>

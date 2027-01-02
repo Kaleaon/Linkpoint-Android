@@ -582,6 +582,12 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">لا توجد نسخ تجريبية متخطاة غير مرتداة لنقلها إلى المهملات.</string>
     <string name="commerce_wishlist_wear_demo_started">جارٍ ارتداء النسخة التجريبية: %1$s</string>
+    <string name="companion_window_close_cd">إغلاق نافذة %1$s</string>
+    <string name="companion_window_disconnected">تم قطع اتصال الجلسة.</string>
+    <string name="companion_window_dock_back_cd">إعادة إرساء %1$s في النافذة الرئيسية</string>
+    <string name="companion_window_open_in_app">فتح Linkpoint</string>
+    <string name="companion_window_pop_out_cd">فصل %1$s في نافذة مستقلة</string>
+    <string name="companion_window_unavailable">اتصل في Linkpoint لاستخدام هذه النافذة المرافقة.</string>
     <string name="contact_sheet_status_trimmed_memory">تم إغلاق استوديو ورقة الاتصال لتحرير الذاكرة.</string>
     <string name="contact_sheet_swap_source_state">محدد للتبديل</string>
     <string name="contact_sheet_switch_angle_labels">تسميات الزوايا</string>
@@ -755,6 +761,8 @@
     <string name="desktop_camera_hud_close_cd">إغلاق لوحة تحكم الكاميرا</string>
     <string name="desktop_camera_hud_mode_look">نظر</string>
     <string name="desktop_camera_hud_mode_orb">مدار</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">وضع المنظور الأول</string>
+    <string name="desktop_camera_hud_mode_state_orbit">الوضع المداري</string>
     <string name="desktop_camera_hud_mode_toggle_cd">التبديل بين وضع الكاميرا المداري والمنظور الأول</string>
     <string name="desktop_camera_hud_orbit_down_cd">تدوير الكاميرا لأسفل</string>
     <string name="desktop_camera_hud_orbit_left_cd">تدوير الكاميرا لليسار</string>
@@ -1963,7 +1971,7 @@
     <string name="offline_grid_asset_type_sound">صوت</string>
     <string name="offline_grid_asset_type_texture">نسيج</string>
     <string name="offline_grid_asset_upload_btn">رفع إلى SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">المنطقة الحالية لا توفر إمكانية رفع المخزون.</string>
+    <string name="offline_grid_asset_upload_cap_missing">الرفع غير مدعوم في هذه المنطقة. انتقل إلى منطقة أخرى وحاول مرة أخرى.</string>
     <string name="offline_grid_asset_upload_center_subtitle">جهّز الأصول المحلية وارفعها إلى جلسة Second Life نشطة</string>
     <string name="offline_grid_asset_upload_center_title">مركز الأصول المحلية والرفع إلى SL</string>
     <string name="offline_grid_asset_upload_failed">فشل رفع الأصل: %1$s</string>
@@ -2175,7 +2183,7 @@
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>
     <string name="offline_outbox_empty_content">أدخل محتوى قبل الحفظ.</string>
-    <string name="offline_outbox_encryption_unavailable">تشفير Keystore الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر غير المتصلة كنص عادي.</string>
+    <string name="offline_outbox_encryption_unavailable">التشفير الآمن غير متاح على هذا الجهاز. لا يمكن حفظ العناصر دون اتصال بدون تشفير.</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
@@ -2229,6 +2237,33 @@
         <item quantity="many">تمت مزامنة %1$d عنصراً مدرجاً.</item>
         <item quantity="other">تمت مزامنة %1$d عنصر مدرج.</item>
     </plurals>
+    <string name="outbound_bridge_add_package_button">إضافة حزمة</string>
+    <string name="outbound_bridge_add_webhook_button">حفظ الويب هوك</string>
+    <string name="outbound_bridge_card_summary">أرسل بثوث أندرويد صريحة (Tasker وMacroDroid) وويب هوك محلية أو HTTPS موقعة من الروتينات والقواعد. معطل افتراضياً.</string>
+    <string name="outbound_bridge_card_title">جسر الأحداث الصادرة</string>
+    <string name="outbound_bridge_copy_secret">نسخ السر</string>
+    <string name="outbound_bridge_deliveries_clear">مسح</string>
+    <string name="outbound_bridge_deliveries_title">عمليات التسليم الأخيرة</string>
+    <string name="outbound_bridge_delivery_test_tag">اختبار</string>
+    <string name="outbound_bridge_hmac_secret_label">سر توقيع Keystore HMAC</string>
+    <string name="outbound_bridge_kill_switch_blocked">مفتاح الإيقاف الفوري مفعّل. يتم حظر البثوث والويب هوك الصادرة حتى إعادة الضبط.</string>
+    <string name="outbound_bridge_package_label_input">تسمية العرض (اختياري)</string>
+    <string name="outbound_bridge_package_name_label">اسم حزمة أندرويد</string>
+    <string name="outbound_bridge_packages_empty">لا توجد حزم مسموح بها بعد. تستهدف البثوث دائماً حزماً صريحة.</string>
+    <string name="outbound_bridge_packages_title">حزم أندرويد المسموح بها</string>
+    <string name="outbound_bridge_remove_cd">إزالة الهدف</string>
+    <string name="outbound_bridge_rotate_secret">تدوير السر</string>
+    <string name="outbound_bridge_test_button">اختبار الحدث</string>
+    <string name="outbound_bridge_toggle_label">تفعيل جسر الأحداث الصادرة</string>
+    <string name="outbound_bridge_webhook_allow_private_http">السماح بـ HTTP غير المشفر على الشبكة المحلية / loopback</string>
+    <string name="outbound_bridge_webhook_auth_bearer">رمز Bearer</string>
+    <string name="outbound_bridge_webhook_auth_label">المصادقة</string>
+    <string name="outbound_bridge_webhook_auth_none">بلا</string>
+    <string name="outbound_bridge_webhook_label_input">تسمية نقطة النهاية</string>
+    <string name="outbound_bridge_webhook_secret_input">سر Keystore / رمز Bearer (اختياري)</string>
+    <string name="outbound_bridge_webhook_url_input">رابط ويب هوك (HTTPS أو شبكة محلية)</string>
+    <string name="outbound_bridge_webhooks_empty">لم يتم حفظ أي نقاط نهاية ويب هوك بعد.</string>
+    <string name="outbound_bridge_webhooks_title">نقاط نهاية ويب هوك المحفوظة</string>
     <string name="outfits_action_blocked_by_rlva">الإجراء مقيد بواسطة RLVa.</string>
     <string name="outfits_action_edit_tags">تعديل الوسوم</string>
     <string name="outfits_action_failed">فشل إجراء الزي.</string>
@@ -2963,12 +2998,12 @@
     <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتاً في %1$s. سيتم إعادة تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) في مخزن مفاتيح Android.</item>
-        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
-        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة في مخزن مفاتيح Android.</item>
+        <item quantity="zero">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="one">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="two">تم حفظ كلمتي مرور مشفرتين (%1$d) على هذا الجهاز.</item>
+        <item quantity="few">تم حفظ %1$d كلمات مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="many">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
+        <item quantity="other">تم حفظ %1$d كلمة مرور مشفرة على هذا الجهاز.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="zero">تم حذف %1$d من الملفات المخزنة مؤقتًا الأقدم (%2$s).</item>
@@ -3442,6 +3477,8 @@
     <string name="settings_mcp_appfunctions_title">وكلاء الذكاء الاصطناعي على الجهاز (AppFunctions)</string>
     <string name="settings_mcp_audit_action_kill_switch">مفتاح الإيقاف الطارئ</string>
     <string name="settings_mcp_audit_action_kill_switch_reset">إعادة تفعيل MCP</string>
+    <string name="settings_mcp_audit_action_outbound_blocked">تم حظر الحدث الصادر</string>
+    <string name="settings_mcp_audit_action_outbound_dispatched">حدث صادر</string>
     <string name="settings_mcp_audit_action_permission_profile">ملف الأذونات</string>
     <string name="settings_mcp_audit_action_resource_read">قراءة %1$s</string>
     <string name="settings_mcp_audit_action_routine_blocked">تم حظر الروتين</string>
@@ -3468,6 +3505,7 @@
     <string name="settings_mcp_audit_summary_external_intent_invalid_token">تم رفض نية الروتين الخارجية بسبب رمز مشغّل مفقود أو غير صالح</string>
     <string name="settings_mcp_audit_summary_kill_switch_engaged">تم إيقاف إجراءات الوكيل وحركة الأفاتار</string>
     <string name="settings_mcp_audit_summary_kill_switch_reset">تمت إعادة ضبط مفتاح الإيقاف الطارئ</string>
+    <string name="settings_mcp_audit_summary_outbound_blocked">%1$s ← %2$s محظور: %3$s</string>
     <string name="settings_mcp_audit_summary_permission_profile_applied">تم تطبيق ملف الأذونات: %1$s</string>
     <string name="settings_mcp_audit_summary_routine_blocked">تم حظر %1$s بواسطة مفتاح الإيقاف الطارئ</string>
     <string name="settings_mcp_audit_summary_routine_cancelled">تم إلغاء %1$s عند الخطوة %2$d/%3$d</string>
@@ -5471,7 +5509,7 @@
     <string name="thumbnail_error_unknown">حدث خطأ غير متوقع. يُرجى المحاولة مرة أخرى.</string>
     <string name="thumbnail_status_cleared">تم مسح الصورة المصغّرة لـ %1$s.</string>
     <string name="thumbnail_status_update_failed">تعذّر تحديث الصورة المصغّرة لـ %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">إمكانية رفع الخامات غير متوفرة في هذه المنطقة.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">رفع الخامات غير مدعوم في هذه المنطقة. انتقل إلى منطقة أخرى وحاول مرة أخرى.</string>
     <string name="thumbnail_upload_confirm_balance">الرصيد: ⁦L$%1$d⁩ · المتبقي: ⁦L$%2$d⁩</string>
     <string name="thumbnail_upload_confirm_btn_fee">رفع مقابل ⁦L$%1$d⁩</string>
     <string name="thumbnail_upload_confirm_btn_free">رفع (مجاني)</string>
