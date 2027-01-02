@@ -612,6 +612,7 @@ fun ObjectBuySheet(
                                 .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("object_buy_buy_l_button"),
+                            playInteractionSound = false,
                         ) {
                             Text(stringResource(FeatureWorldToolsR.string.commerce_linden_payment_modal_buy_l))
                         }

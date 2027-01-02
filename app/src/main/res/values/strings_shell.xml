@@ -16,6 +16,12 @@
     <string name="calendar_tab_events">Events</string>
     <string name="calendar_tab_land_watchdog">Land Watchdog</string>
     <string name="calendar_tab_land_watchdog_short">Watchdog</string>
+    <string name="companion_window_close_cd">Close %1$s window</string>
+    <string name="companion_window_disconnected">Session disconnected.</string>
+    <string name="companion_window_dock_back_cd">Dock %1$s back into main window</string>
+    <string name="companion_window_open_in_app">Open Linkpoint</string>
+    <string name="companion_window_pop_out_cd">Pop out %1$s to window</string>
+    <string name="companion_window_unavailable">Connect in Linkpoint to use this companion window.</string>
     <string name="custom_grid_accounts_intact_note">Saved accounts and caches stay intact.</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim grids commonly serve login and capability URLs over plain http://. Enable only for a grid you trust; Second Life always stays HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Allow cleartext http:// for this grid</string>
@@ -465,7 +471,7 @@
     <string name="offline_outbox_build_upload_assets_label">Upload bundled textures and PBR materials</string>
     <string name="offline_outbox_empty">No queued actions for this account. Draft a notecard, queue an IM reply from Chat Logs, or pick an outfit to wear on next login.</string>
     <string name="offline_outbox_empty_content">Enter content before saving.</string>
-    <string name="offline_outbox_encryption_unavailable">Secure Keystore encryption is unavailable on this device. Offline items cannot be saved in plaintext.</string>
+    <string name="offline_outbox_encryption_unavailable">Secure device encryption is unavailable on this device. Offline items cannot be saved unencrypted.</string>
     <string name="offline_outbox_im_queued_status">Queued IM reply to %1$s.</string>
     <string name="offline_outbox_item_build_any_region">Current region</string>
     <string name="offline_outbox_item_im_title">IM to %1$s</string>
