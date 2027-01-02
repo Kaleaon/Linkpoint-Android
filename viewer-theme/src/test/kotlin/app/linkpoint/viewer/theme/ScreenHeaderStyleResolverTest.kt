@@ -256,4 +256,102 @@ class ScreenHeaderStyleResolverTest {
         assertEquals(ScreenHeaderCasing.TERMINAL_BRACKET, terminal.titleCasing)
         assertEquals("[ SETTINGS ]", terminal.formatTitle("Settings"))
     }
+
+    @Test
+    fun resolveHeadStyleSubtitleTypographyMatchesScreenHeaderAndPanelRules() {
+        val ruleStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.RULE_RAIL,
+            typography = defaultTypography,
+        )
+        assertEquals(0.16.em, ruleStyle.letterSpacing)
+        assertEquals(defaultTypography.labelSmall.fontSize, ruleStyle.fontSize)
+
+        val rulePanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.RULE_RAIL,
+            typography = defaultTypography,
+            useEditorialMastheadStyle = true,
+            lcarsSubtitleLetterSpacing = 1.4.sp,
+        )
+        assertEquals(0.16.em, rulePanelStyle.letterSpacing)
+
+        val editorialHeaderStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.PRESS,
+            typography = defaultTypography,
+        )
+        assertEquals(
+            defaultTypography.bodySmall.copy(fontFamily = LayoutPacks.PRESS.bodyFontFamily),
+            editorialHeaderStyle,
+        )
+
+        val pressTypography = LayoutPacks.typographyFor(LayoutPacks.PRESS)
+        val editorialPanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.PRESS,
+            typography = pressTypography,
+            useEditorialMastheadStyle = true,
+        )
+        assertEquals(
+            LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressTypography),
+            editorialPanelStyle,
+        )
+
+        val lcarsHeaderStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.LCARS,
+            typography = defaultTypography,
+        )
+        assertEquals(defaultTypography.labelSmall, lcarsHeaderStyle)
+
+        val lcarsTokens = LookResolver.lcarsTokensFor(LayoutPacks.LCARS)
+        val lcarsPanelStyle = LookResolver.resolveHeadStyleSubtitleTypography(
+            layout = LayoutPacks.LCARS,
+            typography = defaultTypography,
+            lcarsSubtitleLetterSpacing = lcarsTokens.headerTitleLetterSpacing,
+        )
+        assertEquals(lcarsTokens.headerTitleLetterSpacing, lcarsPanelStyle.letterSpacing)
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.POLISHED, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)) {
+            assertEquals(
+                "Expected default labelSmall subtitle typography for ${pack.key}",
+                defaultTypography.labelSmall,
+                LookResolver.resolveHeadStyleSubtitleTypography(pack, defaultTypography),
+            )
+        }
+    }
+
+    @Test
+    fun resolvedLookChipLabelLetterSpacingMatchesSharedTrackingPolicy() {
+        val palette = Palettes.ALL.first()
+        fun resolveFor(pack: LayoutPack): ResolvedLook {
+            val cs = buildLinkpointColorScheme(palette, layout = pack)
+            val extra = buildLinkpointExtraColors(palette, layout = pack)
+            return LookResolver.resolve(
+                layout = pack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+            )
+        }
+
+        val artDeco = resolveFor(LayoutPacks.RULE_RAIL)
+        assertEquals(0.9.sp, artDeco.chipLabelLetterSpacing)
+        assertEquals(artDeco.hudChipLabelLetterSpacing, artDeco.chipLabelLetterSpacing)
+
+        val lcars = resolveFor(LayoutPacks.LCARS)
+        assertEquals(0.9.sp, lcars.chipLabelLetterSpacing)
+        assertEquals(lcars.hudChipLabelLetterSpacing, lcars.chipLabelLetterSpacing)
+
+        val brutalist = resolveFor(LayoutPacks.BRUTALIST)
+        assertEquals(LayoutPacks.BRUTALIST.headerLetterSpacing.em, brutalist.chipLabelLetterSpacing)
+        assertEquals(brutalist.hudChipLabelLetterSpacing, brutalist.chipLabelLetterSpacing)
+
+        for (mixedCasePack in listOf(LayoutPacks.PRESS, LayoutPacks.POLISHED, LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)) {
+            val resolved = resolveFor(mixedCasePack)
+            assertEquals(
+                "Expected 0.sp chipLabelLetterSpacing for mixed-case pack ${mixedCasePack.key}",
+                0.sp,
+                resolved.chipLabelLetterSpacing,
+            )
+            assertEquals(resolved.hudChipLabelLetterSpacing, resolved.chipLabelLetterSpacing)
+        }
+    }
 }
