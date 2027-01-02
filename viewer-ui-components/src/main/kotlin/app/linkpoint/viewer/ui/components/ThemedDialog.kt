@@ -7,11 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,6 +93,7 @@ import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
+import app.linkpoint.viewer.ui.safeSnackbarInsets
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -127,6 +130,7 @@ fun ThemedModalDialog(
     showSoftKeyBar: Boolean = true,
     applySafeAreaInsets: Boolean = false,
     applyImePadding: Boolean = false,
+    provideModalSnackbarHost: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -182,13 +186,20 @@ fun ThemedModalDialog(
         }
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
-        CompositionLocalProvider(
+        val modalSnackbarHostState = if (provideModalSnackbarHost) {
+            rememberModalSnackbarHostState()
+        } else {
+            null
+        }
+        val providedLocals = listOfNotNull(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalHostImeVisible provides hostImeVisible,
             LocalInsideModalWindow provides true,
+            modalSnackbarHostState?.let { LocalSnackbarHostState provides it },
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
-        ) {
+        ).toTypedArray()
+        CompositionLocalProvider(*providedLocals) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
                 val imeVisible = rememberEffectiveImeVisible()
@@ -247,6 +258,26 @@ fun ThemedModalDialog(
                 val insetModifier = safeAreaModifier.then(
                     if (applyImePadding) Modifier.imePadding() else Modifier,
                 )
+                val modalSnackbarOverlay: (@Composable BoxScope.() -> Unit)? = modalSnackbarHostState?.let { hostState ->
+                    {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .then(if (applyImePadding) Modifier.imePadding() else Modifier),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            LinkpointSnackbarHost(
+                                hostState = hostState,
+                                windowInsets = if (applySafeAreaInsets || renderSoftKeyBar) {
+                                    WindowInsets(0, 0, 0, 0)
+                                } else {
+                                    safeSnackbarInsets()
+                                },
+                                modifier = Modifier.testTag("modal_snackbar_host"),
+                            )
+                        }
+                    }
+                }
                 if (hingeSafe) {
                     HingeSafeModalFrame(
                         modifier = rootModifier,
@@ -294,6 +325,7 @@ fun ThemedModalDialog(
                                 ) {
                                     content(handleDismiss)
                                 }
+                                modalSnackbarOverlay?.invoke(this)
                             }
                             if (renderSoftKeyBar) {
                                 ModalSoftKeyBar(
@@ -316,6 +348,7 @@ fun ThemedModalDialog(
                             } else {
                                 content(handleDismiss)
                             }
+                            modalSnackbarOverlay?.invoke(this)
                         }
                         if (renderSoftKeyBar) {
                             ModalSoftKeyBar(
@@ -581,10 +614,12 @@ fun ThemedDialog(
             priority = SoftKeyPriority.MODAL,
         )
         SyncDialogWindowSystemBars()
+        val modalSnackbarHostState = rememberModalSnackbarHostState()
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
             LocalHostImeVisible provides hostImeVisible,
             LocalInsideModalWindow provides true,
+            LocalSnackbarHostState provides modalSnackbarHostState,
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
             LocalFrostedBackdropHost provides false,
@@ -798,67 +833,12 @@ fun ThemedDialog(
                                         chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
-                                        when (resolvedLook.dialogFooterChrome.dividerKind) {
-                                            DialogFooterDividerKind.EDITORIAL -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.ART_DECO_RULE -> {
-                                                ArtDecoRuleHeaderDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    metallic = lp.metallic,
-                                                    fallbackAccent = accentColor,
-                                                    showSteppedTicks = true,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.CYBERPUNK_RULE -> {
-                                                CyberpunkTelemetryHeaderRule(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(4.dp)
-                                                        .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.STARGATE_RULE -> {
-                                                StargateTacticalFooterRule(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                            }
-
-                                            else -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.SINGLE,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                )
-                                            }
-                                        }
+                                        ThemedDialogFooterDivider(
+                                            resolvedLook = resolvedLook,
+                                            dividerTestTag = footerChrome.dividerTestTag,
+                                            opaqueSurfaceRef = tokens.opaqueSurfaceRef,
+                                            accentColor = accentColor,
+                                        )
                                     }
                                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                                     ThemedFlowActionRow(
@@ -925,57 +905,64 @@ fun ThemedDialog(
                                 if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
                             ),
                         ) {
-                            BoxWithConstraints(
+                            ModalSnackbarContainer(
+                                hostState = modalSnackbarHostState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = fillMaxHeight),
                             ) {
-                                val baseMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
-                                    compactMinBodyHeight = compactMinBodyHeight,
-                                    compactBodyHeaderReserve = compactBodyHeaderReserve,
-                                )
-                                val effectiveMinBodyHeight = if (scrollableBody) {
-                                    baseMinBodyHeight
-                                } else {
-                                    baseMinBodyHeight * currentEffectiveFontScale().coerceAtLeast(1f)
-                                }
-                                val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
-                                val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
-                                val hasBoundedHeight = constraints.hasBoundedHeight
-                                val rawShouldUnpinChrome = compactHeightScrollAdaptive &&
-                                    content != null &&
-                                    hasBoundedHeight &&
-                                    (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
-                                    (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
-                                val shouldUnpinChrome = rememberLatchedCompactScroll(
-                                    rawEnabled = rawShouldUnpinChrome,
-                                    canLatch = compactHeightScrollAdaptive && content != null && hasBoundedHeight,
-                                )
-                                val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-                                val isUnifiedScroll = inheritedUnifiedScroll || shouldUnpinChrome
-                                val effectiveAdaptiveDialogSpec = if (isUnifiedScroll && adaptiveDialogSpec.twoColumn) {
-                                    adaptiveDialogSpec.copy(twoColumn = false)
-                                } else {
-                                    adaptiveDialogSpec
-                                }
-                                CompositionLocalProvider(
-                                    LocalCompactChromeUnifiedScroll provides isUnifiedScroll,
-                                    LocalAdaptiveDialogSpec provides effectiveAdaptiveDialogSpec,
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
                                 ) {
-                                    // Keep a single stable Column slot so IME-induced height changes
-                                    // crossing shouldUnpinChrome never detach dialog text fields.
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                            .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
+                                    val baseMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
+                                        compactMinBodyHeight = compactMinBodyHeight,
+                                        compactBodyHeaderReserve = compactBodyHeaderReserve,
+                                    )
+                                    val effectiveMinBodyHeight = if (scrollableBody) {
+                                        baseMinBodyHeight
+                                    } else {
+                                        baseMinBodyHeight * currentEffectiveFontScale().coerceAtLeast(1f)
+                                    }
+                                    val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
+                                    val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
+                                    val hasBoundedHeight = constraints.hasBoundedHeight
+                                    val rawShouldUnpinChrome = compactHeightScrollAdaptive &&
+                                        content != null &&
+                                        hasBoundedHeight &&
+                                        (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
+                                        (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
+                                    val shouldUnpinChrome = rememberLatchedCompactScroll(
+                                        rawEnabled = rawShouldUnpinChrome,
+                                        canLatch = compactHeightScrollAdaptive && content != null && hasBoundedHeight,
+                                    )
+                                    val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                                    val isUnifiedScroll = inheritedUnifiedScroll || shouldUnpinChrome
+                                    val effectiveAdaptiveDialogSpec = if (isUnifiedScroll && adaptiveDialogSpec.twoColumn) {
+                                        adaptiveDialogSpec.copy(twoColumn = false)
+                                    } else {
+                                        adaptiveDialogSpec
+                                    }
+                                    CompositionLocalProvider(
+                                        LocalCompactChromeUnifiedScroll provides isUnifiedScroll,
+                                        LocalAdaptiveDialogSpec provides effectiveAdaptiveDialogSpec,
                                     ) {
-                                        measuredHeaderSlot()
-                                        bodySlot(
-                                            !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
-                                            !shouldUnpinChrome,
-                                        )
-                                        measuredFooterSlot?.invoke()
+                                        // Keep a single stable Column slot so IME-induced height changes
+                                        // crossing shouldUnpinChrome never detach dialog text fields.
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                                .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
+                                        ) {
+                                            measuredHeaderSlot()
+                                            bodySlot(
+                                                !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                                                !shouldUnpinChrome,
+                                            )
+                                            measuredFooterSlot?.invoke()
+                                        }
                                     }
                                 }
                             }
@@ -1012,6 +999,77 @@ fun ThemedDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDialogFooterDivider(
+    resolvedLook: app.linkpoint.viewer.theme.ResolvedLook,
+    dividerTestTag: String?,
+    opaqueSurfaceRef: Color,
+    accentColor: Color,
+) {
+    val lp = LocalLinkpoint.current
+    when (resolvedLook.dialogFooterChrome.dividerKind) {
+        DialogFooterDividerKind.EDITORIAL -> {
+            val footerRule = resolveThemedDividerStyle(
+                look = resolvedLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+            ThemedHorizontalDivider(
+                modifier = dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                thickness = footerRule.thickness,
+                color = footerRule.color,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.ART_DECO_RULE -> {
+            ArtDecoRuleHeaderDivider(
+                modifier = dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                metallic = lp.metallic,
+                fallbackAccent = accentColor,
+                showSteppedTicks = true,
+                surfaceBackground = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.CYBERPUNK_RULE -> {
+            CyberpunkTelemetryHeaderRule(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .then(dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                accentColor = accentColor,
+                surfaceBackground = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.STARGATE_RULE -> {
+            StargateTacticalFooterRule(
+                modifier = dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                accentColor = accentColor,
+                surfaceBackground = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+        }
+
+        else -> {
+            val footerRule = resolveThemedDividerStyle(
+                look = resolvedLook,
+                style = ThemedDividerStyle.SINGLE,
+                surfaceColor = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+            ThemedHorizontalDivider(
+                modifier = dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                thickness = footerRule.thickness,
+                color = footerRule.color,
+            )
         }
     }
 }
