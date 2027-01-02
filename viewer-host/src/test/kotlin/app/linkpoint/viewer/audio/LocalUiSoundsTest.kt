@@ -1256,7 +1256,6 @@ class LocalUiSoundsTest : LocalUiSoundsTestBase() {
 }
 
 @RunWith(RobolectricTestRunner::class)
-
 class LocalUiSoundsViewerHostWiringTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()

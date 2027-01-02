@@ -307,7 +307,7 @@ abstract class GlesHudPassTestBase {
         }
     }
 
-    protected class HudPassHarness(
+    protected class HudPassHarness internal constructor(
         val scope: CoroutineScope,
         val pool: SharedRenderResourcePool,
         val session: ViewerSession,
