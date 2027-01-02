@@ -1048,6 +1048,21 @@
     <string name="settings_guest_handoff_unlock_failed">Verification failed. Guest Mode remains active.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Verify your identity to restore full account access</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Unlock Guest Mode</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d alert muted with Don\'t show again</item>
+        <item quantity="other">%1$d alerts muted with Don\'t show again</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">No alerts are currently muted with Don\'t show again.</string>
+    <string name="settings_ignored_alerts_muted_relative">Muted %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Muted today</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Muted yesterday</string>
+    <string name="settings_ignored_alerts_restore">Restore</string>
+    <string name="settings_ignored_alerts_restore_all">Restore All</string>
+    <string name="settings_ignored_alerts_restore_cd">Restore %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Region restart warnings and safety prompts can never be muted.</string>
+    <string name="settings_ignored_alerts_source_object">Object Alert</string>
+    <string name="settings_ignored_alerts_source_simulator">Simulator Alert</string>
+    <string name="settings_ignored_alerts_title">Ignored Alerts</string>
     <string name="settings_keyword_alerts_enable_summary">Alert when custom words appear in chat</string>
     <string name="settings_keyword_alerts_enable_title">Enable keyword alerts</string>
     <string name="settings_keyword_alerts_highlight_style_label">Highlight accent</string>

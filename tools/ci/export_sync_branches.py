@@ -133,6 +133,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-ui-state/src/testFixtures/",
     "macrobenchmark/",
     "mockgrid/",
+    "test-support/",
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
