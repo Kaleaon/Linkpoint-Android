@@ -119,6 +119,8 @@ internal object GlesLitExtShaders {
             uniform vec3 uSpecColor;
             uniform float uSpecExp;
             uniform float uEnvIntensity;
+            uniform highp vec4 uUvTransform;
+            uniform highp vec2 uUvRot;
             uniform vec4 uKhrBaseXform;
             uniform vec2 uKhrBaseRot;
             uniform vec4 uKhrNormalXform;
@@ -518,6 +520,7 @@ internal object GlesLitExtShaders {
                 vec3 n = geomN;
                 vec3 ccN = geomN;
                 float normalAlpha = 1.0;
+                highp mat2 faceUvJ = teUvJacobian(uUvTransform.xy, uUvRot);
                 if (uPbrMapFlags.x > 0.5) {
                     vec2 normUv = (uLegacyNormalUv > 0.5)
                         ? teUv(vRawUv, uKhrNormalXform.zw, uKhrNormalXform.xy, uKhrNormalRot)
@@ -528,10 +531,10 @@ internal object GlesLitExtShaders {
                     vec2 mapXY = normalSample.xy * 2.0 - 1.0;
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
-                    vec2 normTbnRot = (uLegacyNormalUv > 0.5)
-                        ? vec2(uKhrNormalRot.x, -uKhrNormalRot.y)
-                        : uKhrNormalRot;
-                    mat3 tbn = tangentFrame(geomN, geomT, normTbnRot);
+                    highp mat2 normUvJ = (uLegacyNormalUv > 0.5)
+                        ? teUvJacobian(uKhrNormalXform.zw, uKhrNormalRot)
+                        : (khrUvJacobian(uKhrNormalXform.zw, uKhrNormalRot) * faceUvJ);
+                    mat3 tbn = tangentFrame(geomN, geomT, normUvJ);
                     n = normalize(tbn * mapN);
                 }
                 if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uExtMapFlags.y > 0.5) {
@@ -539,7 +542,8 @@ internal object GlesLitExtShaders {
                     vec2 ccNormSampleUv = vec2(ccNormUv.x, mix(ccNormUv.y, 1.0 - ccNormUv.y, uExtMapFlipY.y));
                     vec2 ccMapXY = ${d.texFn}(uClearcoatNormalMap, ccNormSampleUv).xy * 2.0 - 1.0;
                     vec3 ccMapN = vec3(ccMapXY * uExtChannelParams.z, sqrt(max(0.0, 1.0 - dot(ccMapXY, ccMapXY))));
-                    mat3 ccTbn = tangentFrame(geomN, geomT, uKhrClearcoatNormalRot);
+                    highp mat2 ccNormUvJ = khrUvJacobian(uKhrClearcoatNormalXform.zw, uKhrClearcoatNormalRot) * faceUvJ;
+                    mat3 ccTbn = tangentFrame(geomN, geomT, ccNormUvJ);
                     ccN = normalize(ccTbn * ccMapN);
                 }
 
@@ -726,7 +730,8 @@ internal object GlesLitExtShaders {
                     vec3 anisoT = vec3(1.0, 0.0, 0.0);
                     vec3 anisoB = vec3(0.0, 1.0, 0.0);
                     if (anisoStrength > 0.001) {
-                        mat3 baseTbn = tangentFrame(n, geomT, uKhrBaseRot);
+                        highp mat2 baseUvJ = khrUvJacobian(uKhrBaseXform.zw, uKhrBaseRot) * faceUvJ;
+                        mat3 baseTbn = tangentFrame(n, geomT, baseUvJ);
                         anisoT = normalize(baseTbn[0] * anisoDir.x + baseTbn[1] * anisoDir.y);
                         anisoB = normalize(cross(n, anisoT));
                     }

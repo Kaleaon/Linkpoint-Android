@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,6 +54,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -160,6 +163,7 @@ fun ThemedModalDialog(
     }
 
     val hostImeVisible = rememberEffectiveImeVisible()
+    val hostInputMode = LocalInputModeManager.current.inputMode
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
@@ -172,6 +176,12 @@ fun ThemedModalDialog(
         },
         properties = properties,
     ) {
+        val dialogInputModeManager = LocalInputModeManager.current
+        LaunchedEffect(hostInputMode) {
+            if (hostInputMode == InputMode.Keyboard) {
+                dialogInputModeManager.requestInputMode(InputMode.Keyboard)
+            }
+        }
         if (registerSoftKeys) {
             RegisterSoftKeys(
                 left = softKeyLeft,
@@ -362,7 +372,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    heightFraction: Float = 0.85f,
+    heightFraction: Float? = null,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -492,7 +502,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
-    heightFraction: Float = 0.85f,
+    heightFraction: Float? = null,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -551,10 +561,9 @@ fun ThemedDialog(
     val resolvedSurfaceColor = if (containerColor != Color.Unspecified) containerColor else tokens.surfaceColor
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else tokens.contentColor
     val softKeyRegistry = app.linkpoint.viewer.ui.LocalSoftKeyRegistry.current
-    val defaultDialogCloseLabel = viewerStringResource("shell_soft_key_close", "Close")
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         app.linkpoint.viewer.ui.SoftKeyAction(
-            label = defaultDialogCloseLabel,
+            label = viewerStringResource("shell_soft_key_close", "Close"),
             sound = null, // ui-audio-primitive: handleDismiss emits dialog close transition audio
             allowDuringTextInput = true,
             onInvoke = handleDismiss,
@@ -562,7 +571,7 @@ fun ThemedDialog(
     } else {
         null
     }
-
+    val hostInputModeManager = LocalInputModeManager.current
     val hostImeVisible = rememberEffectiveImeVisible()
     RegisterBackdropBlurOverlay()
     // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
@@ -597,6 +606,7 @@ fun ThemedDialog(
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
                     panelHasFocus = { panelHasFocus },
+                    restoreInputModeManager = hostInputModeManager,
                 )
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,

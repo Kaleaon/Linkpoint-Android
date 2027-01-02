@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.ParcelAccessEntry
@@ -69,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -360,7 +357,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_music_url_input"),
             )
         }
@@ -422,15 +418,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
                     }
                 if (safeUrl != null) {
-                    val _ =
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    safeUrl.toUri(),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
+                    val _ = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host)
                 }
             },
         )
@@ -896,7 +884,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
                         .linkpointFieldError(passPriceErrorText)
                         .testTag("parcel_pass_price_input"),
                 )
@@ -916,7 +903,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
                         .linkpointFieldError(passHoursErrorText)
                         .testTag("parcel_pass_hours_input"),
                 )
@@ -1020,7 +1006,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .worldTextInputFocus(host.worldInput)
                 .linkpointFieldError(residentSearchError)
                 .testTag("parcel_resident_search_input"),
         )
@@ -1118,7 +1103,6 @@ internal fun ParcelAdminScreenState.AccessTabContent(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .linkpointFieldError(addUuidError)
                     .testTag("parcel_resident_uuid_input"),
             )

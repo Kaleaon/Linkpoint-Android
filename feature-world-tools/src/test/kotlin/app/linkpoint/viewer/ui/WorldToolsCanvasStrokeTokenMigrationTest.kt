@@ -99,6 +99,47 @@ class WorldToolsCanvasStrokeTokenMigrationTest {
     }
 
     @Test
+    fun hud2dEditOutlineSpecUsesOpaqueSolidWireframeInBrutalistAndTerminalAndPreservesDefaultDashed() {
+        val ink = Palettes.byKey("ink")
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.TERMINAL)) {
+            val stdCs = buildLinkpointColorScheme(ink, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(ink, pack, highContrast = false)
+            val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, highContrast = false)
+
+            val idleSpec = resolveHud2dEditOutlineSpec(stdLook, stdCs, isDragging = false)
+            assertEquals("${pack.key} idle edit outline must be opaque", 1f, idleSpec.color.alpha, 0.001f)
+            assertFalse("${pack.key} idle edit outline must be solid", idleSpec.dashed)
+            assertEquals("${pack.key} idle edit outline must be 1.dp", 1.dp, idleSpec.strokeWidth)
+
+            val draggingSpec = resolveHud2dEditOutlineSpec(stdLook, stdCs, isDragging = true)
+            assertEquals("${pack.key} dragging edit outline must be opaque", 1f, draggingSpec.color.alpha, 0.001f)
+            assertFalse("${pack.key} dragging edit outline must be solid", draggingSpec.dashed)
+            assertEquals("${pack.key} dragging edit outline must be 1.dp", 1.dp, draggingSpec.strokeWidth)
+
+            val hcCs = buildLinkpointColorScheme(ink, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(ink, pack, highContrast = true)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+
+            val hcIdleSpec = resolveHud2dEditOutlineSpec(hcLook, hcCs, isDragging = false)
+            assertEquals("${pack.key} HC idle edit outline must be opaque", 1f, hcIdleSpec.color.alpha, 0.001f)
+            assertFalse("${pack.key} HC idle edit outline must be solid", hcIdleSpec.dashed)
+            assertTrue("${pack.key} HC idle edit outline must be >= 2.dp", hcIdleSpec.strokeWidth >= 2.dp)
+        }
+
+        val defaultCs = buildLinkpointColorScheme(ink, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultExtra = buildLinkpointExtraColors(ink, LayoutPacks.DEFAULT, highContrast = false)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = false)
+        val defaultIdleSpec = resolveHud2dEditOutlineSpec(defaultLook, defaultCs, isDragging = false)
+        assertEquals(
+            "Default idle edit outline preserves 0.72f alpha",
+            defaultCs.primary.copy(alpha = 0.72f),
+            defaultIdleSpec.color,
+        )
+        assertTrue("Default idle edit outline stays dashed", defaultIdleSpec.dashed)
+        assertEquals(1.25.dp, defaultIdleSpec.strokeWidth)
+    }
+
+    @Test
     fun soundStudioWaveformComposesInTerminalHighContrastMode() {
         val peaks = FloatArray(32) { i -> ((i % 8) + 1) / 8f }
         val chunks = listOf(
