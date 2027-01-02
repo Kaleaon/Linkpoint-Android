@@ -35,7 +35,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
@@ -58,6 +57,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -504,7 +504,7 @@ class MetroAdaptiveGridsAndChromeComposeTest {
         )
         setConnectionState(host.session, ConnectionState.CONNECTED)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
-        val teleportLabel = app.getString(R.string.world_map_landmarks_teleport)
+        val teleportLabel = app.getString(FeatureWorldToolsR.string.world_map_landmarks_teleport)
 
         try {
             composeRule.setContent {
@@ -607,7 +607,7 @@ class MetroAdaptiveGridsAndChromeComposeTest {
         )
         setConnectionState(host.session, ConnectionState.CONNECTED)
         host.openPlacesDrawer(PlacesTab.FAVORITES)
-        val teleportLabel = app.getString(R.string.world_map_landmarks_teleport)
+        val teleportLabel = app.getString(FeatureWorldToolsR.string.world_map_landmarks_teleport)
         val layout = computeDockedToolHostLayout(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
