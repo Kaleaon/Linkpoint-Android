@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import kotlin.math.roundToInt
@@ -62,7 +63,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
 
     drainPendingDeviceTier()
     syncVSyncAndDisplayInfo()
-    if (reconcileEs2WindowMsaaIfNeeded() && (!glInitialized || !glContext.hasWindowSurface)) {
+    if (reconcileEs2WindowMsaaIfNeeded(nowNanos = frameTimeNanos) && (!glInitialized || !glContext.hasWindowSurface)) {
         return
     }
     applySurfaceScaleIfNeeded(attachedSurface?.holder)
@@ -326,6 +327,11 @@ internal fun GlesWorldRenderer.applyPostFrameGovernorResult(
     }
     if (frameResult.budgetTierChanged) {
         forceSync = true
+        val conserveBudgetNow = frameResult.budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+        if (conserveBudgetNow != lastObservedEs2MsaaConserveBudget) {
+            lastObservedEs2MsaaConserveBudget = conserveBudgetNow
+            es2WindowMsaaReconcileDirty = true
+        }
     }
     lastEffectiveMaxAvatarComplexity = WorldRenderOptimization.reconcileEffectiveMaxAvatarComplexity(
         previousEffectiveCeiling = lastEffectiveMaxAvatarComplexity,
@@ -497,7 +503,14 @@ internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
         batterySaverEnabled = batterySaverEnabled,
         forceSync = force,
     )
-    if (effectiveBatterySaver != previousEffectiveBatterySaver) {
+    val thermalThrottlingNow = effectiveThermalThrottling
+    val conserveBudgetNow = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    if (effectiveBatterySaver != previousEffectiveBatterySaver ||
+        thermalThrottlingNow != lastObservedEs2MsaaThermalThrottling ||
+        conserveBudgetNow != lastObservedEs2MsaaConserveBudget
+    ) {
+        lastObservedEs2MsaaThermalThrottling = thermalThrottlingNow
+        lastObservedEs2MsaaConserveBudget = conserveBudgetNow
         es2WindowMsaaReconcileDirty = true
     }
     if (syncResult.renderScaleDirty) {

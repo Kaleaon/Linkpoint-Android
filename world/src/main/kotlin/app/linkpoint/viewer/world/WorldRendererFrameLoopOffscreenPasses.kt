@@ -36,6 +36,7 @@ internal class PreparedOffscreenFrame(
     val runWaterPlanarReflection: Boolean = false,
     val redrawWaterPlanarReflection: Boolean = false,
     val redrawSceneDepth: Boolean = false,
+    val executeGodRays: Boolean = false,
 )
 
 /**
@@ -196,6 +197,7 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
     var waterPlanarReflectionMissingTarget = false
     var sceneDepthEligible = false
     var sceneDepthMissingTarget = false
+    var godRaysEligible = false
 
     if (includeMonoPasses) {
         val camForward = (Vec3(targetX, targetY, targetZ + 1f) - Vec3(camPos[0], camPos[1], camPos[2])).normalized()
@@ -423,6 +425,13 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
             currentPose = lastCameraPose,
             moderateLoad = moderateLoad,
         )
+        godRaysEligible = shouldRunFilamentHalfResGodRays(
+            hasActiveGodRays = environmentRenderer.isGodRaysActive,
+            godRaysStrength = environmentRenderer.activeGodRaysStrength,
+            deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
+            hasViewportSize = godRaysPass.hasViewportSize,
+        )
     }
 
     val plan = offscreenPassCoordinator.planFrame(
@@ -450,6 +459,7 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
             localProbeEligible = localProbeEligible,
             localProbePrefiltering = localProbePendingWork == LocalProbeCaptureScheduler.PendingWork.PREFILTER_MIP,
             localProbeMissingTarget = localProbeMissingTarget,
+            godRaysEligible = godRaysEligible,
         ),
     )
 
@@ -465,6 +475,7 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
     val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
         plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
     val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
+    val executeGodRays = godRaysEligible && plan.shouldExecute(OffscreenPassKind.GOD_RAYS)
 
     lastFrameOffscreenProjectorShadowSlots = if (executeProjectorShadow) {
         boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS)
@@ -506,6 +517,7 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
         runWaterPlanarReflection = runWaterPlanarReflection,
         redrawWaterPlanarReflection = redrawWaterPlanarReflection,
         redrawSceneDepth = redrawSceneDepth,
+        executeGodRays = executeGodRays,
     )
 }
 
@@ -952,19 +964,33 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     postProcessingSupported = postProcessingSupported,
                     hasViewportSize = godRaysPass.hasViewportSize,
                 )
-                if (runHalfResGodRays) {
-                    val halfResActive = godRaysPass.renderAndBindComposite(
-                        renderer = renderer,
-                        depthTexture = nextParticleDepth,
-                        cameraNear = CAMERA_NEAR,
-                        cameraFar = CAMERA_FAR,
+                when (
+                    resolveFilamentGodRaysFrameAction(
+                        runHalfResGodRays = runHalfResGodRays,
+                        executeGodRaysInPlan = prepared.executeGodRays,
                     )
-                    environmentRenderer.setGodRaysDirectFallbackSuppressed(halfResActive)
-                } else {
-                    if (godRaysPass.isReady || godRaysPass.isCompositeActive) {
-                        godRaysPass.releaseTarget()
+                ) {
+                    FilamentGodRaysFrameAction.EXECUTE_HALF_RES -> {
+                        val halfResActive = godRaysPass.renderAndBindComposite(
+                            renderer = renderer,
+                            depthTexture = nextParticleDepth,
+                            cameraNear = CAMERA_NEAR,
+                            cameraFar = CAMERA_FAR,
+                        )
+                        environmentRenderer.setGodRaysDirectFallbackSuppressed(halfResActive)
                     }
-                    environmentRenderer.setGodRaysDirectFallbackSuppressed(false)
+
+                    FilamentGodRaysFrameAction.DEFER_SUPPRESS_DIRECT_FALLBACK -> {
+                        godRaysPass.suspendCompositeForDeferral()
+                        environmentRenderer.setGodRaysDirectFallbackSuppressed(true)
+                    }
+
+                    FilamentGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET -> {
+                        if (godRaysPass.isReady || godRaysPass.isCompositeActive) {
+                            godRaysPass.releaseTarget()
+                        }
+                        environmentRenderer.setGodRaysDirectFallbackSuppressed(false)
+                    }
                 }
                 if (arCoreSessionActive) {
                     arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)

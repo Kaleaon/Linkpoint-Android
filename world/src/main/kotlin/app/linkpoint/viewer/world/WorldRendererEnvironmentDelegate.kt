@@ -460,9 +460,11 @@ internal class WorldRendererEnvironmentDelegate(
             val u = FloatArray(3)
             camera.getLeftVector(l)
             camera.getUpVector(u)
-            val shadowFar = resolveSunShadowFar(
+            val shadowFar = WorldRenderOptimization.resolveFilamentSunShadowFar(
                 drawDistanceMeters = effectiveDrawDistanceMeters(),
-                casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+                deviceTier = deviceTier,
+                budgetTier = budget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
                 cameraFar = CAMERA_FAR,
             )
             val options = resolveSunShadowOptions(
