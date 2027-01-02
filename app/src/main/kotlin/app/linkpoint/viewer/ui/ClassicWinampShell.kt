@@ -112,6 +112,14 @@ internal fun WinampClassicShell(
     )
     val showStartRail = compactPolicy.useStartRail
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val effectiveFontScale = currentEffectiveFontScale()
     val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
     val railBudget = resolveWinampRailChromeBudget(
@@ -120,6 +128,8 @@ internal fun WinampClassicShell(
         dividerThickness = chromeRuleWidth,
         fontScale = effectiveFontScale,
         labelLineHeight = railLabelLineHeight,
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
 
     Row(

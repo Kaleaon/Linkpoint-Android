@@ -7,6 +7,8 @@ import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.LocaleCollation
+import app.linkpoint.viewer.data.DemoHygieneEntry
+import app.linkpoint.viewer.data.InventoryHygieneScanner
 import app.linkpoint.viewer.data.ShoppingWishlistItem
 import app.linkpoint.viewer.data.ShoppingWishlistReducer
 import app.linkpoint.viewer.data.ShoppingWishlistSnapshot
@@ -190,6 +192,9 @@ class ShoppingWishlistController(
         gridScope: String = "",
         category: String? = null,
         vendorObjectId: String? = null,
+        saleEndsAtMs: Long? = null,
+        reminderLeadTimeMinutes: Int? = null,
+        linkedHuntStopId: String? = null,
     ): ShoppingWishlistItem {
         val itemId = UUID.randomUUID().toString()
         val now = clock()
@@ -210,6 +215,9 @@ class ShoppingWishlistController(
                 vendorObjectId = vendorObjectId,
                 nowMs = now,
                 id = itemId,
+                saleEndsAtMs = saleEndsAtMs,
+                reminderLeadTimeMinutes = reminderLeadTimeMinutes,
+                linkedHuntStopId = linkedHuntStopId,
             )
             if (result == null) {
                 result = item
@@ -231,7 +239,28 @@ class ShoppingWishlistController(
             vendorObjectId = vendorObjectId,
             nowMs = now,
             id = itemId,
+            saleEndsAtMs = saleEndsAtMs,
+            reminderLeadTimeMinutes = reminderLeadTimeMinutes,
+            linkedHuntStopId = linkedHuntStopId,
         ).second
+    }
+
+    /** Sets or clears a weekend sale deadline and reminder lead time for [itemId]. */
+    fun setSaleCountdown(
+        itemId: String,
+        saleEndsAtMs: Long?,
+        reminderLeadTimeMinutes: Int? = ShoppingWishlistItem.DEFAULT_REMINDER_LEAD_TIME_MINUTES,
+    ) {
+        val now = clock()
+        val _ = mutateSnapshot { snap ->
+            ShoppingWishlistReducer.setSaleCountdown(
+                snapshot = snap,
+                itemId = itemId,
+                saleEndsAtMs = saleEndsAtMs,
+                reminderLeadTimeMinutes = reminderLeadTimeMinutes,
+                nowMs = now,
+            )
+        }
     }
 
     fun setDecision(itemId: String, decision: WishlistDecision) {
@@ -331,7 +360,11 @@ class ShoppingWishlistController(
     }
 
     fun confirmMarkPurchased(itemId: String) {
+        val linkedStopId = _state.value.items.firstOrNull { it.id == itemId }?.linkedHuntStopId
         setDecision(itemId, WishlistDecision.PURCHASED)
+        if (!linkedStopId.isNullOrBlank()) {
+            val _ = hopItineraryController.markHuntStopPrizeClaimedByStopId(linkedStopId, claimed = true)
+        }
         _state.update { current ->
             if (current.pendingPurchaseConfirmation?.id == itemId) {
                 current.copy(pendingPurchaseConfirmation = null)
@@ -397,6 +430,123 @@ class ShoppingWishlistController(
                 }
             }
         }
+        return InventoryActionLogic.planBulkDemoTrash(
+            state = inventoryState,
+            targets = targets,
+            activeWornItemIds = activeWornItemIds,
+        )
+    }
+
+    /**
+     * Scans [inventoryState] via [InventoryHygieneScanner] to find [DemoHygieneEntry] folders and
+     * items linked to skipped/purchased wishlist items or matching purchased items and claimed
+     * hunt stops. Preserves [DemoHygieneEntry.isLockedFromTrash] so callers never auto-trash worn
+     * or protected demos.
+     */
+    fun findPostShoppingDemoCleanupEntries(
+        inventoryState: InventoryState,
+        activeWornItemIds: Set<UUID> = inventoryState.activeWornItemIds(),
+    ): List<DemoHygieneEntry> {
+        val report = InventoryHygieneScanner.scan(
+            state = inventoryState,
+            isCrawlComplete = false,
+            activeWornItemIds = activeWornItemIds,
+        )
+        if (report.demoEntries.isEmpty()) return emptyList()
+
+        val explicitDemoIds = HashSet<UUID>()
+        val purchaseTokenSets = ArrayList<Pair<Set<String>, Set<String>>>()
+        for (item in _state.value.items) {
+            if (item.decision == WishlistDecision.SKIPPED || item.decision == WishlistDecision.PURCHASED) {
+                item.linkedDemoId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    runCatching { UUID.fromString(raw) }.getOrNull()?.let { val _ = explicitDemoIds.add(it) }
+                }
+            }
+            if (item.decision == WishlistDecision.PURCHASED) {
+                val titleTokens = tokenize(item.title)
+                val creatorTokens = tokenize(item.creatorName)
+                if (titleTokens.isNotEmpty() || creatorTokens.isNotEmpty()) {
+                    val _ = purchaseTokenSets.add(titleTokens to creatorTokens)
+                }
+            }
+        }
+
+        val huntTokenSets = ArrayList<Set<String>>()
+        for (itinerary in hopItineraryController.state.value.itineraries) {
+            for (stop in itinerary.stops) {
+                if (!stop.prizeClaimed) continue
+                val tokens = tokenize("${stop.title} ${stop.primSearchKeyword.orEmpty()}")
+                if (tokens.isNotEmpty()) {
+                    val _ = huntTokenSets.add(tokens)
+                }
+            }
+        }
+
+        if (explicitDemoIds.isEmpty() && purchaseTokenSets.isEmpty() && huntTokenSets.isEmpty()) {
+            return emptyList()
+        }
+
+        return report.demoEntries.filter { entry ->
+            if (entry.id in explicitDemoIds) return@filter true
+            val entryText = "${entry.name} ${entry.folderBreadcrumb}"
+            val matchesPurchase = purchaseTokenSets.any { (titleTokens, creatorTokens) ->
+                scoreDemoName(entryText, titleTokens, creatorTokens) > 0
+            }
+            if (matchesPurchase) return@filter true
+            huntTokenSets.any { tokens ->
+                scoreDemoName(entryText, tokens, emptySet()) > 0
+            }
+        }
+    }
+
+    /**
+     * Builds a safe bulk Move to Trash plan combining explicitly linked skipped/purchased demos
+     * with [InventoryHygieneScanner] [DemoHygieneEntry] matches from completed purchases and
+     * claimed hunt prizes. Always honors [DemoHygieneEntry.isLockedFromTrash] and delegates to
+     * [InventoryActionLogic.planBulkDemoTrash] so worn or protected items are never trashed.
+     */
+    fun planPostShoppingDemoTrash(
+        inventoryState: InventoryState,
+        activeWornItemIds: Set<UUID> = inventoryState.activeWornItemIds(),
+    ): InventoryActionLogic.DemoTrashPlan {
+        val seenIds = HashSet<UUID>()
+        val targets = ArrayList<InventoryTarget>()
+
+        // 1. Include explicitly linked demos for SKIPPED / PURCHASED items (including any worn ones
+        //    so planBulkDemoTrash accurately reports skippedWornCount).
+        for (entry in _state.value.items) {
+            if (entry.decision != WishlistDecision.SKIPPED && entry.decision != WishlistDecision.PURCHASED) {
+                continue
+            }
+            val rawId = entry.linkedDemoId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val uuid = runCatching { UUID.fromString(rawId) }.getOrNull() ?: continue
+            if (!seenIds.add(uuid)) continue
+            if (entry.linkedDemoIsFolder) {
+                inventoryState.folders[uuid]?.let { val _ = targets.add(InventoryTarget.Folder(it)) }
+                    ?: inventoryState.findItem(uuid)?.let { val _ = targets.add(InventoryTarget.Item(it)) }
+            } else {
+                inventoryState.findItem(uuid)?.let { val _ = targets.add(InventoryTarget.Item(it)) }
+                    ?: inventoryState.folders[uuid]?.let { val _ = targets.add(InventoryTarget.Folder(it)) }
+            }
+        }
+
+        // 2. Include unlocked DemoHygieneEntry matches from completed purchases and claimed hunt stops.
+        val hygieneMatches = findPostShoppingDemoCleanupEntries(
+            inventoryState = inventoryState,
+            activeWornItemIds = activeWornItemIds,
+        )
+        for (demo in hygieneMatches) {
+            if (demo.isLockedFromTrash) continue
+            if (!seenIds.add(demo.id)) continue
+            if (demo.isFolder) {
+                val folder = demo.folder ?: inventoryState.folders[demo.id] ?: continue
+                val _ = targets.add(InventoryTarget.Folder(folder))
+            } else {
+                val item = demo.item ?: inventoryState.findItem(demo.id) ?: continue
+                val _ = targets.add(InventoryTarget.Item(item))
+            }
+        }
+
         return InventoryActionLogic.planBulkDemoTrash(
             state = inventoryState,
             targets = targets,

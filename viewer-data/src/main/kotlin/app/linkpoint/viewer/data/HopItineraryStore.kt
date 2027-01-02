@@ -35,6 +35,7 @@ object HopItineraryReducer {
         name: String,
         nowMs: Long,
         id: String = UUID.randomUUID().toString(),
+        eventEndsAtMs: Long? = null,
     ): Pair<HopItinerarySnapshot, HopItinerary> {
         val cleanName = name.trim().ifEmpty { "Hop Tour" }
         val created = HopItinerary(
@@ -43,6 +44,7 @@ object HopItineraryReducer {
             stops = emptyList(),
             createdAtMs = nowMs,
             updatedAtMs = nowMs,
+            eventEndsAtMs = eventEndsAtMs?.takeIf { it > 0L },
         )
         val updated = (listOf(created) + snapshot.itineraries).take(MAX_ITINERARIES)
         return snapshot.copy(itineraries = updated) to created
@@ -97,6 +99,7 @@ object HopItineraryReducer {
                     id = UUID.randomUUID().toString(),
                     status = HopStopStatus.PENDING,
                     visitedAtMs = null,
+                    prizeClaimed = false,
                 )
             },
             createdAtMs = nowMs,
@@ -250,6 +253,62 @@ object HopItineraryReducer {
     }
 
     /**
+     * Marks [stopId]'s hunt prize as claimed or unclaimed. Claiming a prize also marks the stop
+     * [HopStopStatus.VISITED] so overall itinerary progress advances.
+     */
+    fun setStopPrizeClaimed(
+        snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        claimed: Boolean,
+        nowMs: Long,
+    ): HopItinerarySnapshot {
+        return snapshot.copy(
+            itineraries = snapshot.itineraries.map { item ->
+                if (item.id != itineraryId) return@map item
+                item.copy(
+                    stops = item.stops.map { stop ->
+                        if (stop.id != stopId) {
+                            stop
+                        } else if (claimed) {
+                            stop.copy(
+                                prizeClaimed = true,
+                                status = HopStopStatus.VISITED,
+                                visitedAtMs = stop.visitedAtMs ?: nowMs,
+                            )
+                        } else {
+                            stop.copy(prizeClaimed = false)
+                        }
+                    },
+                    updatedAtMs = nowMs,
+                )
+            },
+        )
+    }
+
+    /** Toggles [stopId]'s hunt prize-claimed state. */
+    fun toggleStopPrizeClaimed(
+        snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        nowMs: Long,
+    ): HopItinerarySnapshot {
+        val currentClaimed = snapshot.itineraries
+            .firstOrNull { it.id == itineraryId }
+            ?.stops
+            ?.firstOrNull { it.id == stopId }
+            ?.prizeClaimed
+            ?: return snapshot
+        return setStopPrizeClaimed(
+            snapshot = snapshot,
+            itineraryId = itineraryId,
+            stopId = stopId,
+            claimed = !currentClaimed,
+            nowMs = nowMs,
+        )
+    }
+
+    /**
      * Marks a stop in [itineraryId] as [HopStopStatus.VISITED] when a teleport completes in
      * [arrivedRegionName], preferring [preferredStopId] when it matches the arrived region (or when
      * [arrivedRegionName] is unavailable).
@@ -340,10 +399,12 @@ object HopItineraryReducer {
                     id = UUID.randomUUID().toString(),
                     status = HopStopStatus.PENDING,
                     visitedAtMs = null,
+                    prizeClaimed = false,
                 )
             },
             createdAtMs = nowMs,
             updatedAtMs = nowMs,
+            eventEndsAtMs = decoded.eventEndsAtMs?.takeIf { it > 0L },
         )
         val updated = (listOf(imported) + snapshot.itineraries).take(MAX_ITINERARIES)
         return snapshot.copy(itineraries = updated) to imported
@@ -360,6 +421,7 @@ object HopItineraryReducer {
         stops: List<HopItineraryStop>,
         nowMs: Long,
         id: String = UUID.randomUUID().toString(),
+        eventEndsAtMs: Long? = null,
     ): Pair<HopItinerarySnapshot, HopItinerary> {
         val cleanName = name.trim().ifEmpty { "Hop Tour" }
         val remaining = snapshot.itineraries.filterNot { it.name.equals(cleanName, ignoreCase = true) }
@@ -369,6 +431,7 @@ object HopItineraryReducer {
             stops = stops.take(MAX_STOPS_PER_ITINERARY),
             createdAtMs = nowMs,
             updatedAtMs = nowMs,
+            eventEndsAtMs = eventEndsAtMs?.takeIf { it > 0L },
         )
         val updated = (listOf(created) + remaining).take(MAX_ITINERARIES)
         return snapshot.copy(
@@ -624,6 +687,11 @@ open class HopItineraryStore(
         val landmarkAssetId: String? = null,
         val status: String = HopStopStatus.PENDING.name,
         val visitedAtMs: Long? = null,
+        val clueText: String? = null,
+        val primSearchKeyword: String? = null,
+        val maxPriceLinden: Int? = null,
+        val prizeClaimed: Boolean = false,
+        val eventEndsAtMs: Long? = null,
     )
 
     @Serializable
@@ -633,6 +701,7 @@ open class HopItineraryStore(
         val stops: List<StopDto> = emptyList(),
         val createdAtMs: Long = 0L,
         val updatedAtMs: Long = 0L,
+        val eventEndsAtMs: Long? = null,
     )
 
     @Serializable
@@ -699,10 +768,16 @@ open class HopItineraryStore(
                                 landmarkAssetId = stop.landmarkAssetId,
                                 status = stop.status.name,
                                 visitedAtMs = stop.visitedAtMs,
+                                clueText = stop.clueText?.trim()?.takeIf { it.isNotEmpty() },
+                                primSearchKeyword = stop.primSearchKeyword?.trim()?.takeIf { it.isNotEmpty() },
+                                maxPriceLinden = stop.maxPriceLinden?.takeIf { it >= 0 },
+                                prizeClaimed = stop.prizeClaimed,
+                                eventEndsAtMs = stop.eventEndsAtMs?.takeIf { it > 0L },
                             )
                         },
                         createdAtMs = item.createdAtMs,
                         updatedAtMs = item.updatedAtMs,
+                        eventEndsAtMs = item.eventEndsAtMs?.takeIf { it > 0L },
                     )
                 },
                 activeItineraryId = snapshot.activeItineraryId,
@@ -736,10 +811,16 @@ open class HopItineraryStore(
                             landmarkAssetId = stop.landmarkAssetId,
                             status = parsedStatus,
                             visitedAtMs = stop.visitedAtMs,
+                            clueText = stop.clueText?.trim()?.takeIf { it.isNotEmpty() },
+                            primSearchKeyword = stop.primSearchKeyword?.trim()?.takeIf { it.isNotEmpty() },
+                            maxPriceLinden = stop.maxPriceLinden?.takeIf { it >= 0 },
+                            prizeClaimed = stop.prizeClaimed,
+                            eventEndsAtMs = stop.eventEndsAtMs?.takeIf { it > 0L },
                         )
                     },
                     createdAtMs = item.createdAtMs,
                     updatedAtMs = item.updatedAtMs,
+                    eventEndsAtMs = item.eventEndsAtMs?.takeIf { it > 0L },
                 )
             }
             val validActiveId = dto.activeItineraryId?.takeIf { id -> itineraries.any { it.id == id } }
