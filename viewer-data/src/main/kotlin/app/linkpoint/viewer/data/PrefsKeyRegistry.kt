@@ -662,6 +662,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_TOAST, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_HISTORY_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_LIST, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))

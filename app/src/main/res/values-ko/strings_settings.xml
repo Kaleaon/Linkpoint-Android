@@ -977,6 +977,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">아바타 개인정보 보호</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">구획의 모든 사용자가 제스처 및 부착물 사운드를 재생할 수 있습니다.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">그룹 구성원만 제스처 및 부착물 사운드를 재생할 수 있습니다.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">이 구획에서는 아바타 제스처 및 부착물 사운드가 음소거됩니다.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">모두</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">그룹</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">끄기</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">아바타 사운드</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">이 리전은 구획 아바타 사운드 제한을 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_ban_duration_always">영구</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">수동으로 해제할 때까지 영구 차단</string>
     <string name="settings_parcel_admin_ban_duration_expired">만료됨</string>

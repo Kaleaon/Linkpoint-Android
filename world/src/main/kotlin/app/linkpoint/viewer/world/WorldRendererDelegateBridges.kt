@@ -177,6 +177,7 @@ internal fun WorldRenderer.syncObjects(
     activeWidth: Int = viewportWidth,
     activeHeight: Int = viewportHeight,
     activeAspect: Double = aspect,
+    effectiveStereoActive: Boolean = activeFrameEffectiveStereoActive,
 ) = sceneSyncDelegate.syncObjects(
     now = now,
     dt = dt,
@@ -184,6 +185,7 @@ internal fun WorldRenderer.syncObjects(
     activeWidth = activeWidth,
     activeHeight = activeHeight,
     activeAspect = activeAspect,
+    effectiveStereoActive = effectiveStereoActive,
 )
 
 internal fun WorldRenderer.syncWaterPrims(

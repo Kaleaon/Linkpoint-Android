@@ -27,6 +27,36 @@ private fun UUID?.nonNullOrZeroToNull(): UUID? = this?.takeUnless { (it.mostSign
 private fun parseDraftOptionalUuid(raw: String): UUID? = raw.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }.nonNullOrZeroToNull()
 
 /**
+ * Three-state parcel avatar sound permission mode mapped to Second Life's `AnyAVSounds` and
+ * `GroupAVSounds` protocol booleans. Never produces the invalid `(anyAvSounds = true,
+ * groupAvSounds = false)` combination.
+ */
+enum class ParcelAvatarSoundMode(
+    val anyAvSounds: Boolean,
+    val groupAvSounds: Boolean,
+) {
+    EVERYONE(anyAvSounds = true, groupAvSounds = true),
+    GROUP(anyAvSounds = false, groupAvSounds = true),
+    OFF(anyAvSounds = false, groupAvSounds = false),
+    ;
+
+    companion object {
+        /**
+         * Maps simulator `AnyAVSounds` and `GroupAVSounds` booleans to a valid three-state mode,
+         * normalizing the invalid `(true, false)` combination to [EVERYONE].
+         */
+        fun fromBooleans(
+            anyAvSounds: Boolean,
+            groupAvSounds: Boolean,
+        ): ParcelAvatarSoundMode = when {
+            anyAvSounds -> EVERYONE
+            groupAvSounds -> GROUP
+            else -> OFF
+        }
+    }
+}
+
+/**
  * Editable parcel fields tracked individually by [ParcelEditDraft] so live simulator
  * `ParcelProperties` updates never silently overwrite active user edits.
  */
@@ -45,6 +75,8 @@ enum class ParcelDraftField {
     OBSCURE_MUSIC,
     OBSCURE_MEDIA,
     SEE_AVATARS,
+    ANY_AV_SOUNDS,
+    GROUP_AV_SOUNDS,
     FLAGS,
     SEARCH_CATEGORY,
     SNAPSHOT_ID,
@@ -81,6 +113,8 @@ data class ParcelEditDraft(
     val obscureMusic: Boolean = baseline.obscureMusic,
     val obscureMedia: Boolean = baseline.obscureMedia,
     val seeAvatars: Boolean = baseline.seeAvatars,
+    val anyAvSounds: Boolean = baseline.anyAvSounds,
+    val groupAvSounds: Boolean = baseline.groupAvSounds,
     val flags: Long = baseline.parcelFlags,
     val searchCategory: ParcelCategory = ParcelCategory.fromCode(baseline.category),
     val snapshotId: UUID? = baseline.snapshotId.nonNullOrZeroToNull(),
@@ -172,6 +206,18 @@ data class ParcelEditDraft(
         field = ParcelDraftField.SEE_AVATARS,
         matchesBaseline = value == baseline.seeAvatars,
     ) { copy(seeAvatars = value) }
+
+    fun withAnyAvSounds(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.ANY_AV_SOUNDS,
+        matchesBaseline = value == baseline.anyAvSounds,
+    ) { copy(anyAvSounds = value) }
+
+    fun withGroupAvSounds(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.GROUP_AV_SOUNDS,
+        matchesBaseline = value == baseline.groupAvSounds,
+    ) { copy(groupAvSounds = value) }
+
+    fun withAvatarSoundMode(mode: ParcelAvatarSoundMode): ParcelEditDraft = withAnyAvSounds(mode.anyAvSounds).withGroupAvSounds(mode.groupAvSounds)
 
     fun withFlags(value: Long): ParcelEditDraft = updateField(
         field = ParcelDraftField.FLAGS,
@@ -296,6 +342,12 @@ data class ParcelEditDraft(
             obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in dirtyFields) obscureMusic else incoming.obscureMusic,
             obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in dirtyFields) obscureMedia else incoming.obscureMedia,
             seeAvatars = if (ParcelDraftField.SEE_AVATARS in dirtyFields) seeAvatars else incoming.seeAvatars,
+            anyAvSounds = if (ParcelDraftField.ANY_AV_SOUNDS in dirtyFields) anyAvSounds else incoming.anyAvSounds,
+            groupAvSounds = if (ParcelDraftField.GROUP_AV_SOUNDS in dirtyFields) {
+                groupAvSounds
+            } else {
+                incoming.groupAvSounds
+            },
             flags = if (ParcelDraftField.FLAGS in dirtyFields) flags else incoming.parcelFlags,
             searchCategory = if (ParcelDraftField.SEARCH_CATEGORY in dirtyFields) {
                 searchCategory
@@ -429,6 +481,12 @@ data class ParcelEditDraft(
             obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in fieldsToClear) baseline.obscureMusic else obscureMusic,
             obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in fieldsToClear) baseline.obscureMedia else obscureMedia,
             seeAvatars = if (ParcelDraftField.SEE_AVATARS in fieldsToClear) baseline.seeAvatars else seeAvatars,
+            anyAvSounds = if (ParcelDraftField.ANY_AV_SOUNDS in fieldsToClear) baseline.anyAvSounds else anyAvSounds,
+            groupAvSounds = if (ParcelDraftField.GROUP_AV_SOUNDS in fieldsToClear) {
+                baseline.groupAvSounds
+            } else {
+                groupAvSounds
+            },
             flags = if (ParcelDraftField.FLAGS in fieldsToClear) baseline.parcelFlags else flags,
             searchCategory = if (ParcelDraftField.SEARCH_CATEGORY in fieldsToClear) {
                 ParcelCategory.fromCode(baseline.category)
@@ -535,6 +593,10 @@ data class ParcelEditDraft(
 
         ParcelDraftField.SEE_AVATARS -> seeAvatars == server.seeAvatars
 
+        ParcelDraftField.ANY_AV_SOUNDS -> anyAvSounds == server.anyAvSounds
+
+        ParcelDraftField.GROUP_AV_SOUNDS -> groupAvSounds == server.groupAvSounds
+
         ParcelDraftField.FLAGS -> flags == server.parcelFlags
 
         ParcelDraftField.SEARCH_CATEGORY -> searchCategory == ParcelCategory.fromCode(server.category)
@@ -563,6 +625,8 @@ data class ParcelEditDraft(
             if ((updateFlags and ParcelUpdateFlags.MUSIC_URL) != 0L) {
                 add(ParcelDraftField.MUSIC_URL)
                 add(ParcelDraftField.OBSCURE_MUSIC)
+                add(ParcelDraftField.ANY_AV_SOUNDS)
+                add(ParcelDraftField.GROUP_AV_SOUNDS)
             }
             if ((updateFlags and ParcelUpdateFlags.MEDIA_URL) != 0L) {
                 add(ParcelDraftField.MEDIA_URL)
@@ -630,6 +694,10 @@ data class ParcelEditDraft(
 
             ParcelDraftField.SEE_AVATARS -> previous.seeAvatars != incoming.seeAvatars
 
+            ParcelDraftField.ANY_AV_SOUNDS -> previous.anyAvSounds != incoming.anyAvSounds
+
+            ParcelDraftField.GROUP_AV_SOUNDS -> previous.groupAvSounds != incoming.groupAvSounds
+
             ParcelDraftField.FLAGS -> previous.parcelFlags != incoming.parcelFlags
 
             ParcelDraftField.SEARCH_CATEGORY ->
@@ -680,8 +748,8 @@ fun parcelRetryBoundsForPosition(position: Vec3?): ParcelSelectionBounds {
     )
 }
 
-private const val PARCEL_DRAFT_SAVER_VERSION = 3
-private const val PARCEL_DRAFT_SAVER_FIELD_COUNT = 32
+private const val PARCEL_DRAFT_SAVER_VERSION = 4
+private const val PARCEL_DRAFT_SAVER_FIELD_COUNT = 34
 
 /**
  * Compact [Saver] for [ParcelEditDraft] storing only primitive values and enum names (never the
@@ -733,6 +801,8 @@ fun parcelEditDraftSaver(
                 draft.searchCategory.code,
                 draft.snapshotId?.toString().orEmpty(),
                 draft.seeAvatars,
+                draft.anyAvSounds,
+                draft.groupAvSounds,
             )
         }
     },
@@ -774,6 +844,8 @@ fun parcelEditDraftSaver(
         val searchCategory = ParcelCategory.fromCode(searchCategoryCode)
         val snapshotId = parseDraftOptionalUuid(saved[30] as? String ?: return@restore null)
         val seeAvatars = saved[31] as? Boolean ?: return@restore null
+        val anyAvSounds = saved[32] as? Boolean ?: return@restore null
+        val groupAvSounds = saved[33] as? Boolean ?: return@restore null
 
         val dirtyFields = if (dirtyNamesRaw.isEmpty()) {
             emptySet()
@@ -808,6 +880,8 @@ fun parcelEditDraftSaver(
             obscureMusic = obscureMusic,
             obscureMedia = obscureMedia,
             seeAvatars = seeAvatars,
+            anyAvSounds = anyAvSounds,
+            groupAvSounds = groupAvSounds,
             parcelFlags = flags,
             category = searchCategory.code,
             snapshotId = snapshotId,
@@ -886,6 +960,16 @@ fun parcelEditDraftSaver(
                 liveParcel.seeAvatars
             } else {
                 seeAvatars
+            },
+            anyAvSounds = if (liveParcel != null && ParcelDraftField.ANY_AV_SOUNDS !in dirtyFields) {
+                liveParcel.anyAvSounds
+            } else {
+                anyAvSounds
+            },
+            groupAvSounds = if (liveParcel != null && ParcelDraftField.GROUP_AV_SOUNDS !in dirtyFields) {
+                liveParcel.groupAvSounds
+            } else {
+                groupAvSounds
             },
             flags = if (liveParcel != null && ParcelDraftField.FLAGS !in dirtyFields) {
                 liveParcel.parcelFlags
