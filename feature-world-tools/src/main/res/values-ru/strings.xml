@@ -122,7 +122,7 @@
     <string name="combat_settings_hps_regen_label">Восстановление здоровья ед./с (0–100)</string>
     <string name="combat_settings_invuln_time_error">Введите время неуязвимости от 0 до 300 секунд.</string>
     <string name="combat_settings_invuln_time_label">Время неуязвимости (0–300 с)</string>
-    <string name="combat_settings_legacy_fallback_banner">Функция Бой 2.0 недоступна в этом регионе. Через устаревшие настройки региона применяется только параметр «Включить бой».</string>
+    <string name="combat_settings_legacy_fallback_banner">Настройки Combat 2.0 не поддерживаются в этом регионе. Здесь доступно только включение боя.</string>
     <string name="combat_settings_on_death_home">Телепортировать домой</string>
     <string name="combat_settings_on_death_label">При гибели</string>
     <string name="combat_settings_on_death_stay">Остаться на месте</string>
@@ -458,14 +458,14 @@
     <string name="eep_admin_confirm_reset_region_title">Сбросить окружение региона?</string>
     <string name="eep_admin_default_name">Окружение по умолчанию</string>
     <string name="eep_admin_disabled_disconnected">Подключитесь к региону для управления общим окружением EEP.</string>
-    <string name="eep_admin_disabled_no_capability">Этот симулятор не поддерживает возможность ExtEnvironment.</string>
+    <string name="eep_admin_disabled_no_capability">Этот регион не поддерживает общие настройки окружения. Повторите попытку в регионе с включённым общим окружением.</string>
     <string name="eep_admin_disabled_parcel_permission">У вас нет прав для изменения окружения этого участка.</string>
     <string name="eep_admin_disabled_region_disallows_override">В этом регионе владельцам участков запрещено переопределять окружение региона.</string>
     <string name="eep_admin_disabled_rlva">Изменения окружения ограничены RLVa.</string>
     <string name="eep_admin_error_apply_failed">Не удалось применить ресурс окружения.</string>
     <string name="eep_admin_error_override_failed">Не удалось обновить настройку переопределения участка.</string>
     <string name="eep_admin_error_reset_failed">Не удалось сбросить общее окружение.</string>
-    <string name="eep_admin_meta_day_length_ext">Длина дня: %1$s · Источник: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">Длительность дня: %1$s · Источник: Общее окружение</string>
     <string name="eep_admin_meta_default_source">Источник: по умолчанию симулятора</string>
     <string name="eep_admin_meta_local_override_note">Сейчас активно локальное переопределение неба.</string>
     <string name="eep_admin_parcel_name_fallback">Пользовательское окружение участка</string>
