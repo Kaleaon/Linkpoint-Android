@@ -233,10 +233,20 @@ class ExhaustiveNavChromeTokensTest {
             resolveMoreQuickTileIconBadgeShape(NavChrome.BOTTOM_TERMINAL, terminalShapes),
         )
         assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL))
+        assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 1f))
+        assertEquals(CornerRadius(6f, 6f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 3f))
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_TERMINAL, density = -2f))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.PIP_BOY))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.LEFT_RAIL))
         assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.STARGATE_COMMAND))
         assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(CornerRadius(2f, 2f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 1f))
+        assertEquals(CornerRadius(6f, 6f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 3f))
+        assertEquals(CornerRadius(8f, 8f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 4f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = 0f))
+        assertEquals(CornerRadius(0f, 0f), wireframeOuterCornerRadius(NavChrome.BOTTOM_EDITORIAL, density = -2f))
     }
 
     @Test

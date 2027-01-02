@@ -236,7 +236,6 @@ fun WorldToolSafetyPill(
         onClick = onClick,
         active = true,
         accent = if (isDestructive) cs.error else cs.secondary,
-        shape = MaterialTheme.shapes.large,
         leadingIcon = {
             Icon(
                 imageVector = icon,
