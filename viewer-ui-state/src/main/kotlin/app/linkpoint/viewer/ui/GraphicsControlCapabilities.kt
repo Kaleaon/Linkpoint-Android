@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.core.scene.quantizeSunShadowMapSize
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
@@ -788,7 +789,7 @@ data class GraphicsControlCapabilities(
             scaled to scaled.coerceIn(256, maxShadowMapSize)
         } else {
             val scaled = blurHappySize(longestEdge, safeScale)
-            scaled to scaled.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+            scaled to quantizeSunShadowMapSize(scaled, maxShadowMapSize)
         }
         return ShadowResolutionState(
             requestedScale = safeScale,
