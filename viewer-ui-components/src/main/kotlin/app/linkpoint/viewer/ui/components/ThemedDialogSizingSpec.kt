@@ -29,12 +29,16 @@ data class AdaptiveDialogSpec(
     val maxHeight: Dp,
     val applyReadingMeasure: Boolean,
     val twoColumn: Boolean = false,
+    val heightFraction: Float = ADAPTIVE_DIALOG_STANDARD_HEIGHT_FRACTION,
 )
 
 val ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP: Dp = DEFAULT_DIALOG_MAX_WIDTH
 val ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP: Dp = 680.dp
 val ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP: Dp = 720.dp
 val ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP: Dp = 860.dp
+const val ADAPTIVE_DIALOG_STANDARD_HEIGHT_FRACTION: Float = 0.85f
+const val ADAPTIVE_DIALOG_STUDIO_TABLET_HEIGHT_FRACTION: Float = 0.88f
+const val ADAPTIVE_DIALOG_STUDIO_DESKTOP_HEIGHT_FRACTION: Float = 0.84f
 
 /** Current [AdaptiveDialogSpec] exposed to [ThemedDialog] content. */
 val LocalAdaptiveDialogSpec = compositionLocalOf {
@@ -43,6 +47,7 @@ val LocalAdaptiveDialogSpec = compositionLocalOf {
         maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
         applyReadingMeasure = true,
         twoColumn = false,
+        heightFraction = ADAPTIVE_DIALOG_STANDARD_HEIGHT_FRACTION,
     )
 }
 
@@ -75,22 +80,35 @@ fun resolveAdaptiveDialogSpec(
             maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
             applyReadingMeasure = true,
             twoColumn = false,
+            heightFraction = ADAPTIVE_DIALOG_STANDARD_HEIGHT_FRACTION,
         )
 
         AdaptiveDialogArchetype.CREATIVE_STUDIO -> {
             val isCompactHeight = effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp
             val isTabletOrWider = windowWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
+            val isDesktop = windowWidthDp >= ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP
             val width = when {
                 isCompactHeight -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
                 !isTabletOrWider -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
-                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
+                !isDesktop -> ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP
                 else -> ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP
+            }
+            val studioHeightFraction = if (isDesktop) {
+                ADAPTIVE_DIALOG_STUDIO_DESKTOP_HEIGHT_FRACTION
+            } else {
+                ADAPTIVE_DIALOG_STUDIO_TABLET_HEIGHT_FRACTION
+            }
+            val studioMaxHeight = if (effectiveHeightDp != Dp.Unspecified && effectiveHeightDp > 0.dp) {
+                effectiveHeightDp * studioHeightFraction
+            } else {
+                ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP
             }
             AdaptiveDialogSpec(
                 maxWidth = width,
-                maxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+                maxHeight = studioMaxHeight,
                 applyReadingMeasure = false,
                 twoColumn = !isCompactHeight && isTabletOrWider,
+                heightFraction = studioHeightFraction,
             )
         }
     }

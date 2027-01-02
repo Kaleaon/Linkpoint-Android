@@ -361,6 +361,31 @@ fun canFocusCameraForMessage(
     msg.senderId != selfId &&
     msg.senderId in nearbyResidentIds
 
+fun canQuoteReplyForMessage(
+    readOnly: Boolean,
+    hasQuoteReplyHandler: Boolean,
+    msg: TranscriptMessage,
+): Boolean = !readOnly &&
+    hasQuoteReplyHandler &&
+    !msg.isSystem &&
+    msg.mirroredReplyTarget == null &&
+    msg.bodyText.isNotBlank()
+
+fun canMentionSenderForMessage(
+    readOnly: Boolean,
+    hasMentionSenderHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID? = null,
+): Boolean = !readOnly &&
+    hasMentionSenderHandler &&
+    !msg.isSystem &&
+    msg.mirroredReplyTarget == null &&
+    !msg.namesHidden &&
+    !msg.isObject &&
+    !msg.outgoing &&
+    (selfId == null || msg.senderId != selfId) &&
+    msg.actionSenderName.isNotBlank()
+
 fun openDirectImThread(
     host: ViewerHost,
     id: UUID,
