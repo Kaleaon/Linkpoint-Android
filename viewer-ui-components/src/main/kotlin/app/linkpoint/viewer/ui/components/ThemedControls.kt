@@ -890,85 +890,12 @@ private fun DispatchThemedLinearProgressIndicator(
     color: Color,
     trackColor: Color,
 ) {
-    val look = LocalLinkpointLook.current
-    when (look.controlProfile.progressStyle) {
-        SkinProgressStyle.RETRO_BEVEL -> SkinRetroLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.MAC_AQUA_GEL -> SkinMacAquaLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SKEUOMORPH_GROOVE -> SkinSkeuomorphLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SEGMENTED_BLOCKS -> SkinSegmentedBlocksLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SHARP_BLOCK -> SkinSharpBlockLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.GLASS_SPECULAR -> SkinGlassSpecularLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-
-        SkinProgressStyle.SOFT_ROUNDED -> SkinSoftRoundedLinearProgressIndicator(
-            progress = progress,
-            modifier = modifier,
-            color = color,
-            trackColor = trackColor,
-        )
-    }
+    DispatchThemedLinearProgress(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+    )
 }
 
 @Composable

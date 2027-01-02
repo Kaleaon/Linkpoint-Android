@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,14 +40,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -79,6 +84,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.LocalHostImeVisible
+import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
@@ -614,6 +620,16 @@ private fun PopupOverlaySoftKeyHost(
 ) {
     val selectSoftKeyLabel = viewerStringResource("shell_soft_key_select", "Select")
     val closeSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
+    val keypadMode = LocalKeypadMode.current
+    val inputModeManager = LocalInputModeManager.current
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(enabled, keypadMode.isKeypadActive) {
+        if (enabled && keypadMode.isKeypadActive) {
+            androidx.compose.runtime.withFrameNanos { }
+            inputModeManager.requestInputMode(InputMode.Keyboard)
+            focusManager.moveFocus(FocusDirection.Next)
+        }
+    }
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(
@@ -850,6 +866,8 @@ fun ThemedPopup(
                             LocalFrostedBackdropHost provides false,
                             LocalAeroGlossHost provides false,
                             LocalFrostedCompositeEnvelope provides emptyList(),
+                            LocalEmbeddedInPanelSpine provides false,
+                            LocalPanelSpineHeaderHeightReporter provides null,
                         ) {
                             popupScope.content()
                         }
