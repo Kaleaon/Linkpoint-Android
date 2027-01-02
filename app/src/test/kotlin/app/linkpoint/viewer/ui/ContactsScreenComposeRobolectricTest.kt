@@ -53,6 +53,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class ContactsScreenComposeRobolectricTest {
@@ -154,7 +156,7 @@ class ContactsScreenComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_empty_hint)).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_empty_hint)).assertIsDisplayed()
         val addBtn = composeRule.onNodeWithTag("contacts_add_button")
         val _ = addBtn.assertIsDisplayed()
         val addBounds = addBtn.getUnclippedBoundsInRoot()
@@ -402,7 +404,7 @@ class ContactsScreenComposeRobolectricTest {
             // Verify Edit action opens ContactEditor and saves
             val _ = composeRule.onNodeWithTag("contact_edit_${aria.id}").performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_login_cancel)).performClick()
             composeRule.waitForIdle()
 
             // Verify Delete removes contact and Undo restores it
@@ -410,7 +412,7 @@ class ContactsScreenComposeRobolectricTest {
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.none { it.id == aria.id })
 
-            val _ = composeRule.onNodeWithText(app.getString(R.string.shell_undo_action)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.shell_undo_action)).performClick()
             composeRule.waitForIdle()
             assertTrue(app.host.contacts.value.any { it.id == aria.id })
         } finally {
@@ -459,8 +461,8 @@ class ContactsScreenComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val sheetNode = composeRule.onNodeWithTag("contact_editor_sheet").assertIsDisplayed()
-            val saveNode = composeRule.onNodeWithText(app.getString(R.string.shell_bug_report_save))
-            val cancelNode = composeRule.onNodeWithText(app.getString(R.string.shell_login_cancel))
+            val saveNode = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_bug_report_save))
+            val cancelNode = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.shell_login_cancel))
 
             // Modal bottom sheet renders Save and Cancel in a pinned footer above the floating shell dock,
             // immediately visible and clickable without scrolling the underlying directory.
@@ -602,9 +604,9 @@ class ContactsScreenComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            composeRule.onAllNodesWithText(app.getString(R.string.social_contacts_empty_hint)).assertCountEquals(0)
+            composeRule.onAllNodesWithText(app.getString(FeatureSocialR.string.social_contacts_empty_hint)).assertCountEquals(0)
             val _ = composeRule.onNodeWithTag("contacts_section_grid_friends").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("Aria (Lead)").assertIsDisplayed()
             val _ = composeRule.onNodeWithText("Kaelen Thorne").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("grid_friend_set_badge_${ariaId}_builders", useUnmergedTree = true).assertIsDisplayed()
@@ -688,15 +690,15 @@ class ContactsScreenComposeRobolectricTest {
             composeRule.waitForIdle()
 
             val _ = composeRule.onNodeWithTag("contact_sets_filter_bar").assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_on_device, 2)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_on_device, 2)).assertIsDisplayed()
 
             // Filter by Builders set -> filters both sections to 1 item each
             val _ = composeRule.onNodeWithTag("contact_sets_filter_builders").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_grid_friends, 1)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_on_device, 1)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_grid_friends, 1)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_on_device, 1)).assertIsDisplayed()
             val _ = composeRule.onNodeWithText("Aria Vance").assertIsDisplayed()
             val _ = composeRule.onNodeWithText("Milo Kestrel").assertIsDisplayed()
             composeRule.onAllNodesWithText("Kaelen Thorne").assertCountEquals(0)
@@ -705,13 +707,13 @@ class ContactsScreenComposeRobolectricTest {
             // Combine with non-matching search query -> filter-empty state with Clear filters action
             composeRule.onNodeWithTag("contacts_search_input").performTextInput("zzzzz")
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_filter_set_empty)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.radar_clear_filters)).performClick()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_filter_set_empty)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(UiComponentsR.string.radar_clear_filters)).performClick()
             composeRule.waitForIdle()
 
             // Clearing filters restores both full sections
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(app.getString(R.string.social_contacts_section_on_device, 2)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_grid_friends, 2)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.social_contacts_section_on_device, 2)).assertIsDisplayed()
         } finally {
             app.host.deleteContact(localBuilder.id)
             app.host.deleteContact(localOther.id)

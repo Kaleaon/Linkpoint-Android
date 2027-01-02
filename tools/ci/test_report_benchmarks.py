@@ -8879,6 +8879,208 @@ jobs:
             self.assertEqual(rc, 1)
             self.assertIn("below minDeltaAbsByUnit['ms']", stderr_buf.getvalue())
 
+    def test_is_macrobenchmark_cpu_fallback_numeric_and_legacy_cases(self) -> None:
+        # 1) CPU-only fallback with synthetic frameOverrunMs present -> True
+        cpu_fallback_bench = {
+            "name": "viewportFilamentLocalFrameTiming",
+            "metrics": {
+                "frameTimingCpuFallback": {
+                    "minimum": 1.0,
+                    "median": 1.0,
+                    "maximum": 1.0,
+                    "runs": [1.0, 1.0, 1.0],
+                },
+                "frameTimingGpuBacked": {
+                    "minimum": 0.0,
+                    "median": 0.0,
+                    "maximum": 0.0,
+                    "runs": [0.0, 0.0, 0.0],
+                },
+            },
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 18.0, "P95": 24.0, "P99": 30.0},
+                "frameOverrunMs": {"P50": 1.3, "P95": 7.3, "P99": 13.3},
+            },
+        }
+        self.assertTrue(report_benchmarks.is_macrobenchmark_cpu_fallback(cpu_fallback_bench))
+
+        # 2) GPU-backed SurfaceFlinger run -> False
+        gpu_backed_bench = {
+            "name": "viewportFilamentLocalFrameTiming",
+            "metrics": {
+                "frameTimingCpuFallback": {
+                    "minimum": 0.0,
+                    "median": 0.0,
+                    "maximum": 0.0,
+                    "runs": [0.0, 0.0, 0.0],
+                },
+                "frameTimingGpuBacked": {
+                    "minimum": 1.0,
+                    "median": 1.0,
+                    "maximum": 1.0,
+                    "runs": [1.0, 1.0, 1.0],
+                },
+            },
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 12.0, "P95": 15.0, "P99": 17.0},
+                "frameOverrunMs": {"P50": -4.0, "P95": -1.0, "P99": 1.0},
+            },
+        }
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback(gpu_backed_bench))
+
+        # 3) Partial-iteration fallback: median == 0.0, maximum > 0.0 or runs contains 1.0 -> True
+        for partial_case_name, partial_metrics in (
+            (
+                "fallback_maximum_above_zero",
+                {"frameTimingCpuFallback": {"median": 0.0, "maximum": 1.0}},
+            ),
+            (
+                "fallback_runs_contains_one",
+                {"frameTimingCpuFallback": {"median": 0.0, "runs": [0.0, 1.0, 0.0]}},
+            ),
+            (
+                "gpu_backed_minimum_below_half",
+                {"frameTimingGpuBacked": {"median": 1.0, "minimum": 0.0}},
+            ),
+            (
+                "gpu_backed_runs_contains_zero",
+                {"frameTimingGpuBacked": {"median": 1.0, "runs": [[1.0, 0.0, 1.0]]}},
+            ),
+        ):
+            with self.subTest(partial_case=partial_case_name):
+                bench = {
+                    "name": "mixedRun",
+                    "metrics": partial_metrics,
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": {"P50": 16.0},
+                        "frameOverrunMs": {"P50": -0.6},
+                    },
+                }
+                self.assertTrue(report_benchmarks.is_macrobenchmark_cpu_fallback(bench))
+
+        # 4) Numeric flags in sampledMetrics are also respected
+        sampled_fallback_bench = {
+            "name": "sampledFlagsCase",
+            "metrics": {},
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 16.0},
+                "frameOverrunMs": {"P50": 0.5},
+                "frameTimingGpuBacked": {"runs": [[0.0, 0.0]]},
+            },
+        }
+        self.assertTrue(report_benchmarks.is_macrobenchmark_cpu_fallback(sampled_fallback_bench))
+
+        sampled_gpu_bench = {
+            "name": "sampledGpuCase",
+            "metrics": {},
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 12.0},
+                "frameOverrunMs": {"P50": -3.0},
+                "frameTimingGpuBacked": {"runs": [[1.0, 1.0]]},
+            },
+        }
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback(sampled_gpu_bench))
+
+        # 5) Boolean / non-numeric / non-finite values are ignored safely and fall back to legacy check
+        non_numeric_with_sf = {
+            "name": "invalidNumericWithSf",
+            "metrics": {
+                "frameTimingCpuFallback": {
+                    "maximum": True,
+                    "median": "1.0",
+                    "runs": [True, False, None, float("nan"), float("inf"), "bad"],
+                },
+                "frameTimingGpuBacked": {
+                    "minimum": False,
+                    "median": "0.0",
+                    "runs": [False, None, float("-inf")],
+                },
+            },
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 12.0},
+                "frameOverrunMs": {"P50": -2.0},
+            },
+        }
+        self.assertIsNone(
+            report_benchmarks._detect_numeric_macrobenchmark_cpu_fallback(non_numeric_with_sf)
+        )
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback(non_numeric_with_sf))
+
+        # 6) Legacy fallback when numeric flags are absent: missing frameOverrunMs or literal marker
+        legacy_missing_overrun = {
+            "name": "legacyNoOverrun",
+            "metrics": {},
+            "sampledMetrics": {"frameDurationCpuMs": {"P50": 18.0}},
+        }
+        self.assertTrue(report_benchmarks.is_macrobenchmark_cpu_fallback(legacy_missing_overrun))
+
+        legacy_literal_marker = {
+            "name": "legacyLiteralMarker",
+            "metrics": {"timingSource": "CPU_ONLY_FALLBACK"},
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 18.0},
+                "frameOverrunMs": {"P50": 1.3},
+            },
+        }
+        self.assertTrue(report_benchmarks.is_macrobenchmark_cpu_fallback(legacy_literal_marker))
+
+        legacy_gpu_no_flags = {
+            "name": "legacyGpu",
+            "metrics": {},
+            "sampledMetrics": {
+                "frameDurationCpuMs": {"P50": 12.0},
+                "frameOverrunMs": {"P50": -4.0},
+            },
+        }
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback(legacy_gpu_no_flags))
+
+        # 7) Non-dict inputs return False without raising
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback(None))
+        self.assertFalse(report_benchmarks.is_macrobenchmark_cpu_fallback("not-a-dict"))
+
+    def test_parse_macrobenchmark_payload_detects_partial_iteration_fallback(self) -> None:
+        payload = {
+            "benchmarks": [
+                {
+                    "name": "viewportFilamentLocalFrameTiming",
+                    "className": "app.linkpoint.macrobenchmark.FrameTimingBenchmark",
+                    "repeatIterations": 5,
+                    "metrics": {
+                        "frameTimingCpuFallback": {
+                            "minimum": 0.0,
+                            "median": 0.0,
+                            "maximum": 0.0,
+                            "runs": [0.0, 1.0, 0.0, 0.0, 0.0],
+                        },
+                        "frameTimingGpuBacked": {
+                            "minimum": 0.0,
+                            "median": 1.0,
+                            "maximum": 1.0,
+                            "runs": [1.0, 0.0, 1.0, 1.0, 1.0],
+                        },
+                    },
+                    "sampledMetrics": {
+                        "frameDurationCpuMs": {
+                            "P50": 20.0,
+                            "P95": 30.0,
+                            "P99": 35.0,
+                            "runs": [[18.0, 20.0, 30.0, 35.0]],
+                        },
+                        "frameOverrunMs": {
+                            "P50": 3.3,
+                            "P95": 13.3,
+                            "P99": 18.3,
+                            "runs": [[1.3, 3.3, 13.3, 18.3]],
+                        },
+                    },
+                }
+            ]
+        }
+        records = report_benchmarks._parse_macrobenchmark_payload(payload)
+        self.assertTrue(records)
+        for rec in records:
+            self.assertEqual(rec.get("timingSource"), "cpu_only_fallback")
+
 
 if __name__ == "__main__":
     unittest.main()

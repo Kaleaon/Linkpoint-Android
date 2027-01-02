@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -274,53 +275,55 @@ fun ProxySettingsSheet(
                         modifier = Modifier.testTag("proxy_socks5_toggle"),
                     )
                     if (socks5Enabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            ThemedTextField(
-                                value = socks5Host,
-                                onValueChange = { socks5Host = it },
-                                label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
-                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_host_placeholder)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Next,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { val _ = socks5PortFocusRequester.requestFocusSafely() },
-                                ),
-                                modifier = Modifier
-                                    .weight(0.7f)
-                                    .testTag("proxy_socks5_host_input"),
-                            )
-                            val hasSocks5AuthFields = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey
-                            ThemedTextField(
-                                value = socks5PortText,
-                                onValueChange = { value ->
-                                    socks5PortText = value.filter { it.isDigit() }.take(5)
-                                },
-                                label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
-                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_port_placeholder)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = if (hasSocks5AuthFields) ImeAction.Next else ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { val _ = socks5UsernameFocusRequester.requestFocusSafely() },
-                                    onDone = {
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
+                        val hasSocks5AuthFields = socks5AuthKey == Socks5AuthMode.USERNAME_PASSWORD.storageKey
+                        AdaptiveTwoColumnFormRow(
+                            firstWeight = 0.7f,
+                            secondWeight = 0.3f,
+                            horizontalSpacing = density.listSpacing,
+                            verticalSpacing = density.listSpacing,
+                            first = { fieldModifier ->
+                                ThemedTextField(
+                                    value = socks5Host,
+                                    onValueChange = { socks5Host = it },
+                                    label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
+                                    placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_host_placeholder)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onNext = { val _ = socks5PortFocusRequester.requestFocusSafely() },
+                                    ),
+                                    modifier = fieldModifier.testTag("proxy_socks5_host_input"),
+                                )
+                            },
+                            second = { fieldModifier ->
+                                ThemedTextField(
+                                    value = socks5PortText,
+                                    onValueChange = { value ->
+                                        socks5PortText = value.filter { it.isDigit() }.take(5)
                                     },
-                                ),
-                                modifier = Modifier
-                                    .weight(0.3f)
-                                    .focusRequester(socks5PortFocusRequester)
-                                    .testTag("proxy_socks5_port_input"),
-                            )
-                        }
+                                    label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
+                                    placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_socks5_port_placeholder)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = if (hasSocks5AuthFields) ImeAction.Next else ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onNext = { val _ = socks5UsernameFocusRequester.requestFocusSafely() },
+                                        onDone = {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                        },
+                                    ),
+                                    modifier = fieldModifier
+                                        .focusRequester(socks5PortFocusRequester)
+                                        .testTag("proxy_socks5_port_input"),
+                                )
+                            },
+                        )
 
                         Text(
                             text = stringResource(FeatureSettingsR.string.settings_proxy_auth_label),
@@ -452,51 +455,53 @@ fun ProxySettingsSheet(
                         modifier = Modifier.testTag("proxy_http_toggle"),
                     )
                     if (httpEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        ) {
-                            ThemedTextField(
-                                value = httpHost,
-                                onValueChange = { httpHost = it },
-                                label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
-                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_host_placeholder)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Next,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = { val _ = httpPortFocusRequester.requestFocusSafely() },
-                                ),
-                                modifier = Modifier
-                                    .weight(0.7f)
-                                    .testTag("proxy_http_host_input"),
-                            )
-                            ThemedTextField(
-                                value = httpPortText,
-                                onValueChange = { value ->
-                                    httpPortText = value.filter { it.isDigit() }.take(5)
-                                },
-                                label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
-                                placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_port_placeholder)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = {
-                                        keyboardController?.hide()
-                                        focusManager.clearFocus()
+                        AdaptiveTwoColumnFormRow(
+                            firstWeight = 0.7f,
+                            secondWeight = 0.3f,
+                            horizontalSpacing = density.listSpacing,
+                            verticalSpacing = density.listSpacing,
+                            first = { fieldModifier ->
+                                ThemedTextField(
+                                    value = httpHost,
+                                    onValueChange = { httpHost = it },
+                                    label = { Text(viewerStringResource("settings_proxy_host_label", "Host")) },
+                                    placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_host_placeholder)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Next,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onNext = { val _ = httpPortFocusRequester.requestFocusSafely() },
+                                    ),
+                                    modifier = fieldModifier.testTag("proxy_http_host_input"),
+                                )
+                            },
+                            second = { fieldModifier ->
+                                ThemedTextField(
+                                    value = httpPortText,
+                                    onValueChange = { value ->
+                                        httpPortText = value.filter { it.isDigit() }.take(5)
                                     },
-                                ),
-                                modifier = Modifier
-                                    .weight(0.3f)
-                                    .focusRequester(httpPortFocusRequester)
-                                    .testTag("proxy_http_port_input"),
-                            )
-                        }
+                                    label = { Text(viewerStringResource("settings_proxy_port_label", "Port")) },
+                                    placeholder = { Text(stringResource(FeatureSettingsR.string.settings_proxy_http_port_placeholder)) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                        },
+                                    ),
+                                    modifier = fieldModifier
+                                        .focusRequester(httpPortFocusRequester)
+                                        .testTag("proxy_http_port_input"),
+                                )
+                            },
+                        )
                     }
                 }
             }

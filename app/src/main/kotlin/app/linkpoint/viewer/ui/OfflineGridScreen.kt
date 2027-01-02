@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -83,6 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Dedicated developer screen for hosting the local single-region sandbox backed by
@@ -287,8 +288,8 @@ fun OfflineGridScreen(
                             statusLabel = statusLabel,
                             oarWorking = oarWorking,
                             oarNotice = oarNotice,
-                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
-                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
+                            onImportOarClick = { val _ = importOarLauncher.safeLaunch(arrayOf("application/gzip", "application/x-gzip", "application/octet-stream", "*/*")) { oarNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable) } },
+                            onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(FeatureWorldToolsR.string.picker_file_unavailable) } },
                         )
                     }
                     item(key = "offline_grid_iar") {
@@ -712,36 +713,36 @@ private fun OfflineGridAccountPanel(
             style = MaterialTheme.typography.bodySmall,
             color = if (hosting != null) cs.primary else cs.onSurfaceVariant,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = firstNameInput,
-                onValueChange = { firstNameInput = it },
-                label = { Text(stringResource(R.string.offline_grid_first_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(
-                    onNext = { val _ = lastNameFocusRequester.requestFocusSafely() },
-                ),
-                modifier = Modifier.weight(1f).testTag("offline_grid_first_name_input"),
-            )
-            ThemedTextField(
-                value = lastNameInput,
-                onValueChange = { lastNameInput = it },
-                label = { Text(stringResource(R.string.offline_grid_last_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(
-                    onNext = { val _ = passwordFocusRequester.requestFocusSafely() },
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(lastNameFocusRequester)
-                    .testTag("offline_grid_last_name_input"),
-            )
-        }
+        AdaptiveTwoColumnFormRow(
+            first = { fieldModifier ->
+                ThemedTextField(
+                    value = firstNameInput,
+                    onValueChange = { firstNameInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_first_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { val _ = lastNameFocusRequester.requestFocusSafely() },
+                    ),
+                    modifier = fieldModifier.testTag("offline_grid_first_name_input"),
+                )
+            },
+            second = { fieldModifier ->
+                ThemedTextField(
+                    value = lastNameInput,
+                    onValueChange = { lastNameInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_last_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(
+                        onNext = { val _ = passwordFocusRequester.requestFocusSafely() },
+                    ),
+                    modifier = fieldModifier
+                        .focusRequester(lastNameFocusRequester)
+                        .testTag("offline_grid_last_name_input"),
+                )
+            },
+        )
         ThemedTextField(
             value = passwordInput,
             onValueChange = { passwordInput = it },

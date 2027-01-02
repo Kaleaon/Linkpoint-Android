@@ -64,6 +64,7 @@ import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -624,7 +625,7 @@ class TabletDetailInspectorsReactiveStateRobolectricTest {
             composeRule.waitForIdle()
 
             // Colon-free labels and localized status ("Confirmed", not raw "CONFIRMED").
-            val _ = composeRule.onNodeWithText(app.getString(R.string.transactions_receipt_label_status)).assertExists()
+            val _ = composeRule.onNodeWithText(app.getString(FeatureSocialR.string.transactions_receipt_label_status)).assertExists()
             val _ = composeRule.onNodeWithText(app.getString(R.string.transactions_receipt_label_timestamp)).assertExists()
             val _ = composeRule.onNodeWithText(app.getString(R.string.transactions_receipt_label_details)).assertExists()
             val _ = composeRule.onNodeWithText(app.getString(R.string.transactions_receipt_label_balance_after)).assertExists()
