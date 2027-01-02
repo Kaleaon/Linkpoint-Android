@@ -153,9 +153,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SkinControlProfileComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -180,7 +182,6 @@ class SkinControlProfileComposeRobolectricTest {
                 }
             }
         }
-
         val expectedTags = listOf(
             "skin_switch_aero",
             "skin_switch_artdeco",
@@ -265,7 +266,6 @@ class SkinControlProfileComposeRobolectricTest {
         val palette = Palettes.byKey("stargate_atlantis")
         var capturedPrimary: Color? = null
         var capturedLook: ResolvedLook? = null
-
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
                 LinkpointTheme(palette = palette, layout = LayoutPacks.ORBITAL) {

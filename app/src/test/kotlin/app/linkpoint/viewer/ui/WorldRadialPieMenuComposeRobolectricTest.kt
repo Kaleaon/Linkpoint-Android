@@ -76,11 +76,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WorldRadialPieMenuComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -462,6 +464,10 @@ class WorldRadialPieMenuComposeRobolectricTest {
         }
 
         composeRule.setContent {
+            val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalIndication provides spyIndication) {
                     Box(modifier = Modifier.size(400.dp, 800.dp)) {
