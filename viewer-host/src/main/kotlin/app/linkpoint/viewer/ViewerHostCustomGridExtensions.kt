@@ -591,6 +591,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
             Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
         val affectedScopes = LinkedHashSet<String>()
+        val removedAccountToneUris = LinkedHashSet<String>()
         val legacyChatKeysByScope = LinkedHashMap<String, String>()
         for (profile in existingSavedAccounts) {
             val profileGrid = profile.gridKey.trim().lowercase(Locale.US)
@@ -602,6 +603,9 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             if (removedProfile) {
                 val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
                 val _ = affectedScopes.add(accountScope)
+                profile.notificationToneUri?.trim()?.takeIf(String::isNotEmpty)?.let { uri ->
+                    val _ = removedAccountToneUris.add(uri)
+                }
                 val cleanGrid = profile.gridKey.trim()
                 val cleanName = profile.residentName.trim()
                 if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
@@ -633,6 +637,12 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             }
         }
         savedAccounts.value = remainingSavedAccounts
+        if (exclusiveScopesToPurge.isNotEmpty() || existingSavedAccounts != remainingSavedAccounts) {
+            toneRequestCoordinator.reconcileAccountNotificationChannels(
+                candidateRetiredAccountScopes = exclusiveScopesToPurge,
+                previousAccountToneUris = removedAccountToneUris,
+            )
+        }
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
