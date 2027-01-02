@@ -76,6 +76,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /** Quick-launch destinations exposed on the Linkpoint home-screen presence widget. */
 enum class PresenceWidgetDestination(
@@ -85,7 +86,7 @@ enum class PresenceWidgetDestination(
 ) {
     WORLD(wireValue = "world", tabName = "WORLD", labelRes = R.string.tab_world),
     CHAT(wireValue = "chat", tabName = "CHAT", labelRes = R.string.tab_chat),
-    PEOPLE(wireValue = "people", tabName = "PEOPLE", labelRes = R.string.tab_people),
+    PEOPLE(wireValue = "people", tabName = "PEOPLE", labelRes = FeatureSocialR.string.tab_people),
     ;
 
     companion object {
@@ -130,8 +131,8 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
     if (!normalized.connected) {
         return PresenceWidgetPresentation(
             regionName = null,
-            regionFallbackRes = R.string.presence_status_offline,
-            statusBadgeRes = R.string.presence_status_offline,
+            regionFallbackRes = FeatureSocialR.string.presence_status_offline,
+            statusBadgeRes = FeatureSocialR.string.presence_status_offline,
             onlineFriendsCount = null,
             unreadImBadge = null,
             isConnected = false,
@@ -141,7 +142,7 @@ internal fun mapWidgetPresentation(snapshot: SessionPresenceSnapshot): PresenceW
         )
     }
     val statusBadgeRes = when (normalized.presenceStatus) {
-        PresenceStatus.ONLINE -> R.string.presence_status_online
+        PresenceStatus.ONLINE -> FeatureSocialR.string.presence_status_online
         PresenceStatus.AWAY -> R.string.presence_status_away
         PresenceStatus.BUSY -> R.string.presence_status_busy
     }
@@ -234,7 +235,7 @@ internal fun mapWidgetAwayToggle(model: PresenceWidgetPresentation): WidgetAwayT
     else -> WidgetAwayToggleModel(
         labelRes = R.string.presence_status_away,
         accessibilityPrefixRes = R.string.qs_tile_away_label,
-        accessibilityStateRes = R.string.presence_status_online,
+        accessibilityStateRes = FeatureSocialR.string.presence_status_online,
         isActive = false,
     )
 }

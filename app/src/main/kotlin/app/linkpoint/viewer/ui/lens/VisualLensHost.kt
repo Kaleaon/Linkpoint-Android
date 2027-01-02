@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.TranslationResult
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
@@ -634,8 +635,8 @@ private fun VisualLensModalContent(
 ) {
     val cropTitle = stringResource(R.string.visual_lens_crop_title)
     val scanSoftKeyLabel = stringResource(R.string.visual_lens_crop_scan)
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_close)
     val canReturnToSheetFromCrop = scanState !is VisualLensScanState.Loading
     val scrimColor = if (isCropOverlayActive) {
         Color.Transparent
