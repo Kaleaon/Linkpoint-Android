@@ -229,6 +229,88 @@ private fun LandmarkParcelSnapshotCard(
     }
 }
 
+@Composable
+private fun LandmarkParcelHeaderSection(
+    parcelLoadState: LandmarkParcelLoadState,
+    host: ViewerHost,
+    savedName: String,
+    contentCs: ColorScheme,
+) {
+    when (parcelLoadState) {
+        is LandmarkParcelLoadState.Loaded -> {
+            val info = parcelLoadState.info
+            val localizedMaturity = localizedParcelMaturityLabel(info.maturityLabel)
+            val maturityCd = stringResource(
+                FeatureInventoryR.string.inventory_landmark_maturity_badge_cd,
+                localizedMaturity,
+            )
+            val (badgeBg, badgeFg) = landmarkMaturityBadgeStyle(info.maturityLabel, contentCs)
+            val snapshotCd = stringResource(
+                FeatureInventoryR.string.inventory_landmark_parcel_snapshot_cd,
+                info.name.ifBlank { savedName },
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                LandmarkParcelSnapshotCard(
+                    host = host,
+                    snapshotId = info.snapshotId,
+                    snapshotCd = snapshotCd,
+                    localizedMaturity = localizedMaturity,
+                    maturityCd = maturityCd,
+                    badgeBg = badgeBg,
+                    badgeFg = badgeFg,
+                )
+            }
+            if (info.description.isNotBlank()) {
+                Text(
+                    text = info.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("inventory_landmark_inspector_parcel_description"),
+                )
+            }
+        }
+
+        LandmarkParcelLoadState.Loading -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("inventory_landmark_inspector_parcel_loading"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CrystalLoader(
+                    size = 16.dp,
+                    variant = CrystalLoaderVariant.Inline,
+                    contentDescription = null,
+                )
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_landmark_parcel_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                )
+            }
+        }
+
+        LandmarkParcelLoadState.Unavailable -> {
+            Text(
+                text = stringResource(FeatureInventoryR.string.inventory_landmark_parcel_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("inventory_landmark_inspector_parcel_unavailable"),
+            )
+        }
+
+        LandmarkParcelLoadState.Idle -> Unit
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryLandmarkInspectorSheet(
@@ -250,6 +332,11 @@ fun InventoryLandmarkInspectorSheet(
 
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val inventoryLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canOpenInventory()
+    }
     val favoriteLandmarks by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
@@ -263,8 +350,10 @@ fun InventoryLandmarkInspectorSheet(
     val canToggleFavorite = remember(landmark, inv) {
         PlacesUiLogic.canToggleLandmarkFavorite(landmark, inv)
     }
-    val canEditLandmark = remember(landmark, inv, isConnected) {
+    val canEditLandmark = remember(landmark, editableTarget, inv, isConnected, inventoryLockedByRlva) {
         isConnected &&
+            !inventoryLockedByRlva &&
+            editableTarget.canOwnerModify &&
             PlacesUiLogic.canToggleLandmarkFavorite(landmark, inv) &&
             PlacesUiLogic.canMutateLandmark(landmark, inv)
     }
@@ -431,7 +520,8 @@ fun InventoryLandmarkInspectorSheet(
     )
 
     ThemedBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSavingEdit) onDismiss() },
+        canDismiss = !isSavingEdit,
         title = stringResource(FeatureInventoryR.string.inventory_landmark_about_title),
         enableReaderTypographyToggle = true,
         scrollableBody = true,
@@ -478,80 +568,17 @@ fun InventoryLandmarkInspectorSheet(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Remote Parcel Snapshot & Maturity Badge (or loading/unavailable notice)
-            when (val pState = parcelLoadState) {
-                is LandmarkParcelLoadState.Loaded -> {
-                    val info = pState.info
-                    val localizedMaturity = localizedParcelMaturityLabel(info.maturityLabel)
-                    val maturityCd = stringResource(
-                        FeatureInventoryR.string.inventory_landmark_maturity_badge_cd,
-                        localizedMaturity,
-                    )
-                    val (badgeBg, badgeFg) = landmarkMaturityBadgeStyle(info.maturityLabel, contentCs)
-                    val snapshotCd = stringResource(
-                        FeatureInventoryR.string.inventory_landmark_parcel_snapshot_cd,
-                        info.name.ifBlank { savedName },
-                    )
-                    LandmarkParcelSnapshotCard(
-                        host = host,
-                        snapshotId = info.snapshotId,
-                        snapshotCd = snapshotCd,
-                        localizedMaturity = localizedMaturity,
-                        maturityCd = maturityCd,
-                        badgeBg = badgeBg,
-                        badgeFg = badgeFg,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                    if (info.description.isNotBlank()) {
-                        Text(
-                            text = info.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentCs.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("inventory_landmark_inspector_parcel_description"),
-                        )
-                    }
-                }
-
-                LandmarkParcelLoadState.Loading -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inventory_landmark_inspector_parcel_loading"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CrystalLoader(
-                            size = 16.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            contentDescription = null,
-                        )
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.inventory_landmark_parcel_loading),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                LandmarkParcelLoadState.Unavailable -> {
-                    Text(
-                        text = stringResource(FeatureInventoryR.string.inventory_landmark_parcel_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("inventory_landmark_inspector_parcel_unavailable"),
-                    )
-                }
-
-                LandmarkParcelLoadState.Idle -> Unit
-            }
+            LandmarkParcelHeaderSection(
+                parcelLoadState = parcelLoadState,
+                host = host,
+                savedName = savedName,
+                contentCs = contentCs,
+            )
 
             // 2. Landmark Title & Notes (Read View or Inline Edit View)
             if (isEditing && canEditLandmark) {
                 val sanitizedDraftName = PlacesUiLogic.sanitizeLandmarkName(nameDraft)
-                val canSave = isConnected && !isSavingEdit && sanitizedDraftName.isNotEmpty()
+                val canSave = canEditLandmark && !isSavingEdit && sanitizedDraftName.isNotEmpty()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -622,7 +649,7 @@ fun InventoryLandmarkInspectorSheet(
                             onClick = {
                                 val cleanName = PlacesUiLogic.sanitizeLandmarkName(nameDraft)
                                 val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(notesDraft)
-                                if (cleanName.isEmpty() || !isConnected || isSavingEdit) return@ThemedButton
+                                if (cleanName.isEmpty() || !canEditLandmark || isSavingEdit) return@ThemedButton
                                 isSavingEdit = true
                                 scope.launch {
                                     try {

@@ -5,6 +5,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
@@ -585,5 +586,94 @@ class PlacesAndMapSearchTest {
         assertTrue(PlacesUiLogic.canToggleLandmarkFavorite(storedItem, inv))
         assertFalse(PlacesUiLogic.canToggleLandmarkFavorite(embeddedItem, inv))
         assertFalse(PlacesUiLogic.canToggleLandmarkFavorite(missingItem, inv))
+    }
+
+    @Test
+    fun canMutateLandmarkBlocksProtectedUserSubtreesAndCurrentOutfitWithoutInitializingItemIndex() {
+        val rootId = UUID.randomUUID()
+        val favId = UUID.randomUUID()
+        val lmId = UUID.randomUUID()
+        val protectedFolderId = UUID.randomUUID()
+        val protectedChildId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val cofChildId = UUID.randomUUID()
+
+        val personalNoModLm = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = lmId,
+            name = "No-Mod Personal Spot",
+            assetType = 3,
+            invType = 3,
+            description = "Personal",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val protectedLm = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = protectedChildId,
+            name = "Protected Spot",
+            assetType = 3,
+            invType = 3,
+            description = "Locked folder",
+            assetId = UUID.randomUUID(),
+        )
+        val favLinkToProtected = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = favId,
+            name = "Protected Spot",
+            assetType = ViewerSession.AT_LINK,
+            invType = 3,
+            description = "",
+            assetId = protectedLm.id,
+        )
+        val cofLm = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofChildId,
+            name = "Current Outfit Spot",
+            assetType = 3,
+            invType = 3,
+            description = "COF",
+            assetId = UUID.randomUUID(),
+        )
+        val favLinkToCof = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = favId,
+            name = "Current Outfit Spot",
+            assetType = ViewerSession.AT_LINK,
+            invType = 3,
+            description = "",
+            assetId = cofLm.id,
+        )
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                favId to InventoryFolder(favId, rootId, "Favorites", ViewerSession.FT_FAVORITES, 1),
+                lmId to InventoryFolder(lmId, rootId, "Landmarks", ViewerSession.FT_LANDMARK, 1),
+                protectedFolderId to InventoryFolder(protectedFolderId, rootId, "Keep Safe", -1, 1),
+                protectedChildId to InventoryFolder(protectedChildId, protectedFolderId, "Nested", -1, 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                cofChildId to InventoryFolder(cofChildId, cofId, "Nested Outfit", -1, 1),
+            ),
+            items = mapOf(
+                lmId to listOf(personalNoModLm),
+                protectedChildId to listOf(protectedLm),
+                cofChildId to listOf(cofLm),
+                favId to listOf(favLinkToProtected, favLinkToCof),
+            ),
+            loaded = setOf(rootId, favId, lmId, protectedFolderId, protectedChildId, cofId, cofChildId),
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        assertTrue(PlacesUiLogic.canMutateLandmark(personalNoModLm, inv))
+        assertFalse(PlacesUiLogic.canMutateLandmark(protectedLm, inv))
+        assertFalse(PlacesUiLogic.canMutateLandmark(favLinkToProtected, inv))
+        assertFalse(PlacesUiLogic.canMutateLandmark(cofLm, inv))
+        assertFalse(PlacesUiLogic.canMutateLandmark(favLinkToCof, inv))
+        assertFalse(
+            "PlacesUiLogic.canMutateLandmark must leave InventoryState.itemById uninitialized",
+            inv.isItemByIdInitialized(),
+        )
     }
 }
