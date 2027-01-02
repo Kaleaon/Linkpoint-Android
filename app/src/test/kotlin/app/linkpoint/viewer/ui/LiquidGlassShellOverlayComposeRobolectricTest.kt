@@ -44,6 +44,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -4194,6 +4195,160 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             viewportHeightDp = 600f,
             isCompactHeight = false,
             fontScale = 2.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTablet1024dpNonWorldExpandsLiquidGlassRailTo104dpAndKeepsWorldModeSlim() {
+        verifyLiquidGlassWideTabletRailContract(viewportLabel = "1024x768")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun wideTablet1280dpNonWorldExpandsLiquidGlassRailTo104dpAndKeepsWorldModeSlim() {
+        verifyLiquidGlassWideTabletRailContract(viewportLabel = "1280x800")
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun mediumWide840dpNonWorldPreservesSlim72dpLiquidGlassRail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Inventory",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.INVENTORY,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "840dp non-World Liquid Glass rail must preserve slim 72dp base width",
+            72f,
+            railBounds.width.value,
+            2f,
+        )
+    }
+
+    private fun verifyLiquidGlassWideTabletRailContract(viewportLabel: String) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.INVENTORY)
+        var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = if (selected == NavDestination.WORLD) "World" else "Inventory",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selected,
+                        onSelectDestination = { selected = it },
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    measuredOverlayInsets = LocalShellOverlayInsets.current
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedRailBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "[$viewportLabel] Liquid Glass non-World rail must expand to 104dp",
+            104f,
+            expandedRailBounds.width.value,
+            2f,
+        )
+        val expandedStartInset = measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr)
+        assertTrue(
+            "[$viewportLabel] Liquid Glass overlay start inset ($expandedStartInset) must clear expanded rail right (${expandedRailBounds.right})",
+            expandedStartInset.value >= expandedRailBounds.right.value - 1f,
+        )
+
+        for (dest in NavDestination.PRIMARY_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val resolved = tabNode.fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                ?.action
+                ?.invoke(textLayouts) == true
+            assertTrue("[$viewportLabel] Expected TextLayoutResult for ${dest.testTagKey}", resolved && textLayouts.isNotEmpty())
+            val labelLayout = textLayouts.last()
+            val labelText = labelLayout.layoutInput.text.text
+            val maxWidthPx = labelLayout.layoutInput.constraints.maxWidth.toFloat()
+            assertFalse(
+                "[$viewportLabel LiquidGlass ${dest.testTagKey}] label '$labelText' must not overflow vertically",
+                labelLayout.didOverflowHeight,
+            )
+            for (line in 0 until labelLayout.lineCount) {
+                assertFalse(
+                    "[$viewportLabel LiquidGlass ${dest.testTagKey}] label '$labelText' line $line must not ellipsize",
+                    labelLayout.isLineEllipsized(line),
+                )
+                val lineWidthPx = labelLayout.getLineRight(line) - labelLayout.getLineLeft(line)
+                assertTrue(
+                    "[$viewportLabel LiquidGlass ${dest.testTagKey}] label '$labelText' line $line width ($lineWidthPx px) must fit within maxWidth ($maxWidthPx px)",
+                    lineWidthPx <= maxWidthPx + 0.5f,
+                )
+            }
+            for (line in 0 until labelLayout.lineCount - 1) {
+                val lineEnd = labelLayout.getLineEnd(line, visibleEnd = true)
+                val breaksAtWordBoundary = (lineEnd > 0 && labelText[lineEnd - 1].isWhitespace()) ||
+                    (lineEnd < labelText.length && labelText[lineEnd].isWhitespace())
+                assertTrue(
+                    "[$viewportLabel LiquidGlass ${dest.testTagKey}] label '$labelText' must not wrap mid-word",
+                    breaksAtWordBoundary,
+                )
+            }
+        }
+
+        selected = NavDestination.WORLD
+        composeRule.waitForIdle()
+        val worldRailBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "[$viewportLabel] Liquid Glass World-mode rail must return to slim 72dp",
+            72f,
+            worldRailBounds.width.value,
+            2f,
+        )
+        val worldStartInset = measuredOverlayInsets.calculateStartPadding(LayoutDirection.Ltr)
+        assertTrue(
+            "[$viewportLabel] Liquid Glass World overlay start inset ($worldStartInset) must clear slim rail right (${worldRailBounds.right})",
+            worldStartInset.value >= worldRailBounds.right.value - 1f,
         )
     }
 }

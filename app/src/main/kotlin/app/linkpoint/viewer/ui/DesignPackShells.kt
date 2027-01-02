@@ -344,7 +344,7 @@ internal fun LiquidGlassShell(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry)))
+                        .width(rememberAdaptiveRailWidth(rememberLiquidGlassRailBaseWidth(state, isWorldDestination)))
                         .wrapContentHeight()
                         .shadow(chromeElevation, glassContainerShape)
                         .themedLiquidGlass(
@@ -766,4 +766,18 @@ private fun LiquidGlassDockTabItem(
             overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun rememberLiquidGlassRailBaseWidth(
+    state: ShellChromeState,
+    preferSlimWorldRail: Boolean,
+): Dp {
+    val fallbackWindowWidth = rememberWindowWidthDp()
+    val activeViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: fallbackWindowWidth
+    return resolvePackRailBaseWidthForViewport(
+        packGeometry = state.packGeometry,
+        viewportWidthDp = activeViewportWidth,
+        preferSlimWorldRail = preferSlimWorldRail,
+    )
 }
