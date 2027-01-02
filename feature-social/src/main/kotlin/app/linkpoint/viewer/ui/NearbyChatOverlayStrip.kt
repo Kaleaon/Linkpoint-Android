@@ -556,6 +556,21 @@ fun NearbyChatOverlayStrip(
                     glassAlpha = pillContainerAlpha,
                     refractionStrength = 0.85f,
                 ) {
+                    val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
+                    val baseToastStyle = MaterialTheme.typography.bodySmall.scaledBy(
+                        chatFontSize,
+                        dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                    )
+                    val rangeBodyStyle = if (!privacyShieldActive && toast.entry.kind == ChatKind.LOCAL) {
+                        baseToastStyle.withChatRangeTypography(
+                            chatType = toast.entry.chatType,
+                            channel = TranscriptChatChannel.LOCAL,
+                            isSystem = false,
+                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                        )
+                    } else {
+                        baseToastStyle
+                    }
                     val formattedLine = buildAnnotatedString {
                         withStyle(
                             SpanStyle(
@@ -565,7 +580,18 @@ fun NearbyChatOverlayStrip(
                         ) {
                             append("$sender: ")
                         }
-                        append(body)
+                        if (rangeBodyStyle.fontStyle != baseToastStyle.fontStyle || rangeBodyStyle.fontWeight != baseToastStyle.fontWeight) {
+                            withStyle(
+                                SpanStyle(
+                                    fontStyle = rangeBodyStyle.fontStyle,
+                                    fontWeight = rangeBodyStyle.fontWeight,
+                                ),
+                            ) {
+                                append(body)
+                            }
+                        } else {
+                            append(body)
+                        }
                     }
                     Box(
                         modifier = Modifier.padding(
@@ -576,10 +602,7 @@ fun NearbyChatOverlayStrip(
                     ) {
                         Text(
                             text = formattedLine,
-                            style = MaterialTheme.typography.bodySmall.scaledBy(
-                                chatFontSize,
-                                dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
-                            ),
+                            style = baseToastStyle,
                             color = toastColors.body,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
