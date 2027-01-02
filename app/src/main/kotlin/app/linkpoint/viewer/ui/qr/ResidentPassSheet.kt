@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.NfcAvailabilityChecker
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.LindenPaymentModalDefaults
@@ -38,12 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.util.UUID
-
-/** Active display mode inside [ResidentPassSheet]. */
-enum class ResidentPassSheetMode {
-    RESIDENT_PASS,
-    REQUEST_LINDEN,
-}
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 private val REQUEST_LINDEN_PRESET_AMOUNTS: List<Int> = listOf(50, 100, 250)
 
@@ -105,11 +99,11 @@ fun ResidentPassSheet(
     val summaryRows = when (mode) {
         ResidentPassSheetMode.RESIDENT_PASS -> listOf(
             QrSummaryRow(
-                label = stringResource(R.string.qr_pass_summary_resident),
+                label = stringResource(FeatureSocialR.string.qr_pass_summary_resident),
                 value = cleanName,
             ),
             QrSummaryRow(
-                label = stringResource(R.string.qr_pass_summary_slurl),
+                label = stringResource(FeatureSocialR.string.qr_pass_summary_slurl),
                 value = slurlFallback,
             ),
         )
@@ -117,13 +111,13 @@ fun ResidentPassSheet(
         ResidentPassSheetMode.REQUEST_LINDEN -> buildList {
             add(
                 QrSummaryRow(
-                    label = stringResource(R.string.qr_pass_summary_resident),
+                    label = stringResource(FeatureSocialR.string.qr_pass_summary_resident),
                     value = cleanName,
                 ),
             )
             add(
                 QrSummaryRow(
-                    label = stringResource(R.string.qr_pass_summary_amount),
+                    label = stringResource(FeatureSocialR.string.qr_pass_summary_amount),
                     value = effectiveAmount?.let { LocaleFormatters.formatLinden(it) } ?: "—",
                 ),
             )
@@ -131,7 +125,7 @@ fun ResidentPassSheet(
             if (trimmedMemo.isNotEmpty()) {
                 add(
                     QrSummaryRow(
-                        label = stringResource(R.string.qr_pass_summary_memo),
+                        label = stringResource(FeatureSocialR.string.qr_pass_summary_memo),
                         value = trimmedMemo,
                     ),
                 )
@@ -139,10 +133,10 @@ fun ResidentPassSheet(
         }
     }
 
-    val sheetTitle = stringResource(R.string.qr_sheet_title_resident_pass)
-    val copyActionLabel = stringResource(R.string.qr_pass_copy_link)
+    val sheetTitle = stringResource(FeatureSocialR.string.qr_sheet_title_resident_pass)
+    val copyActionLabel = stringResource(FeatureSocialR.string.qr_pass_copy_link)
     val guardrailNotice = if (mode == ResidentPassSheetMode.REQUEST_LINDEN) {
-        stringResource(R.string.qr_pay_guardrail_notice)
+        stringResource(FeatureSocialR.string.qr_pay_guardrail_notice)
     } else {
         null
     }
@@ -178,7 +172,7 @@ fun ResidentPassSheet(
                         AdaptiveCardActionBar(
                             actions = listOf(
                                 AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.qr_pass_mode_resident),
+                                    label = stringResource(FeatureSocialR.string.qr_pass_mode_resident),
                                     onClick = { mode = ResidentPassSheetMode.RESIDENT_PASS },
                                     variant = if (mode == ResidentPassSheetMode.RESIDENT_PASS) {
                                         ThemedButtonVariant.PRIMARY
@@ -189,7 +183,7 @@ fun ResidentPassSheet(
                                     testTag = "resident_pass_tab_pass",
                                 ),
                                 AdaptiveCardButtonAction(
-                                    label = stringResource(R.string.qr_pass_mode_request_linden),
+                                    label = stringResource(FeatureSocialR.string.qr_pass_mode_request_linden),
                                     onClick = { mode = ResidentPassSheetMode.REQUEST_LINDEN },
                                     variant = if (mode == ResidentPassSheetMode.REQUEST_LINDEN) {
                                         ThemedButtonVariant.PRIMARY
@@ -228,7 +222,7 @@ fun ResidentPassSheet(
                             )
                         }
                         ThemedChip(
-                            label = stringResource(R.string.qr_pay_amount_custom),
+                            label = stringResource(FeatureSocialR.string.qr_pay_amount_custom),
                             checked = useCustomAmount,
                             onClick = { useCustomAmount = true },
                             modifier = Modifier.testTag("resident_pass_amount_custom"),
@@ -241,7 +235,7 @@ fun ResidentPassSheet(
                             onValueChange = { raw ->
                                 customAmountText = LindenPaymentModalDefaults.sanitizeDigitsInput(raw, maxDigits = 8)
                             },
-                            label = { Text(stringResource(R.string.qr_pay_custom_amount_label)) },
+                            label = { Text(stringResource(FeatureSocialR.string.qr_pay_custom_amount_label)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
@@ -256,8 +250,8 @@ fun ResidentPassSheet(
                             val filtered = raw.filterNot(Char::isISOControl)
                             memoText = filtered.take(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH)
                         },
-                        label = { Text(stringResource(R.string.qr_pass_summary_memo)) },
-                        placeholder = { Text(stringResource(R.string.qr_pay_memo_placeholder)) },
+                        label = { Text(stringResource(FeatureSocialR.string.qr_pass_summary_memo)) },
+                        placeholder = { Text(stringResource(FeatureSocialR.string.qr_pay_memo_placeholder)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -288,20 +282,20 @@ fun GroupPassSheet(
         groupName = cleanName.takeIf { it != "—" },
     )
     QrPairingSheet(
-        title = stringResource(R.string.qr_sheet_title_group_pass),
+        title = stringResource(FeatureSocialR.string.qr_sheet_title_group_pass),
         qrPayload = payload,
         summaryRows = listOf(
             QrSummaryRow(
-                label = stringResource(R.string.qr_pass_summary_group),
+                label = stringResource(FeatureSocialR.string.qr_pass_summary_group),
                 value = cleanName,
             ),
             QrSummaryRow(
-                label = stringResource(R.string.qr_pass_summary_link),
+                label = stringResource(FeatureSocialR.string.qr_pass_summary_link),
                 value = payload ?: "—",
             ),
         ),
         isSensitive = false,
-        copyActionLabel = stringResource(R.string.qr_pass_copy_link),
+        copyActionLabel = stringResource(FeatureSocialR.string.qr_pass_copy_link),
         onCopyClick = {
             payload?.let(onCopyPayload)
         },

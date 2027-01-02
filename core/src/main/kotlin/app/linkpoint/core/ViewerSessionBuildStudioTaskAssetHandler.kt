@@ -317,8 +317,14 @@ internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
 internal fun ViewerSession.removeTaskInventoryItemImpl(localId: Long, objectId: UUID, itemId: UUID) {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = objectId)) return
+    val expectedCircuit = circuit!!
+    val reqAgentId = agentId
+    val reqSessionId = sessionId
+    require(objectId != Messages.NULL_UUID && scene.get(localId)?.fullId == objectId) {
+        "Object changed; refresh contents before deleting items."
+    }
     requireCanModifyTaskObject(localId, objectId)
-    circuit!!.send(Messages.removeTaskInventory(agentId, sessionId, localId, itemId))
+    expectedCircuit.send(Messages.removeTaskInventory(reqAgentId, reqSessionId, localId, itemId))
     val updatedItems = taskInventoriesBacking.computeIfPresent(objectId) { _, existing ->
         existing.filterNot { it.itemId == itemId }
     }
@@ -331,6 +337,12 @@ internal fun ViewerSession.removeTaskInventoryItemImpl(localId: Long, objectId: 
             _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
         }
     }
+    scheduleTaskInventoryRefresh(
+        localId = localId,
+        expectedCircuit = expectedCircuit,
+        reqAgentId = reqAgentId,
+        reqSessionId = reqSessionId,
+    )
 }
 
 internal fun ViewerSession.queryScriptRunningImpl(objectId: UUID, itemId: UUID) {

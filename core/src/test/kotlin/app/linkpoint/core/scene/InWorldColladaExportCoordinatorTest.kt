@@ -19,6 +19,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.util.XmlSupport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
@@ -1053,6 +1055,148 @@ class InWorldColladaExportCoordinatorTest {
             components = 3,
             levels = 0,
         )
+    }
+
+    @Test
+    fun `blocked rotated root preserves permitted child world transforms and linkset_root without leaking root name`() = runTest {
+        val rootFullId = UUID.randomUUID()
+        val childAFullId = UUID.randomUUID()
+        val childBFullId = UUID.randomUUID()
+        val rot90Z = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), (Math.PI / 2.0).toFloat())
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 100L,
+                        fullId = rootFullId,
+                        position = Vec3(10f, 20f, 30f),
+                        rotation = rot90Z,
+                        scale = Vec3(2f, 2f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 101L,
+                        parent = 100L,
+                        fullId = childAFullId,
+                        position = Vec3(2f, 0f, 1f),
+                        scale = Vec3(0.5f, 0.5f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 102L,
+                        parent = 100L,
+                        fullId = childBFullId,
+                        position = Vec3(0f, 3f, 0f),
+                        scale = Vec3(0.5f, 0.5f, 1f),
+                    ),
+                ),
+            ),
+        )
+
+        val session = FakeColladaExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to fullPermInspect(rootFullId, "Secret Blocked Root", otherResidentId),
+                childAFullId to fullPermInspect(childAFullId, "Permitted Child A", creatorId),
+                childBFullId to fullPermInspect(childBFullId, "Permitted Child B", creatorId),
+            ),
+        )
+        val audit = OxpExportCoordinator(session).auditLinkset(targetLocalId = 100L, includeContents = false)
+        assertEquals(2, audit.permittedPrims.size)
+        assertEquals(1, audit.blockedPrims.size)
+
+        // 1. Centered single DAE: centers at blocked root frame, groups both children under linkset_root.
+        val centeredOut = ByteArrayOutputStream()
+        val centeredOutcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.SINGLE_DAE,
+                centerLinksetAtRoot = true,
+                includePermittedTextures = false,
+            ),
+            output = centeredOut,
+        )
+        assertTrue("Expected Completed, got $centeredOutcome", centeredOutcome is InWorldColladaExportOutcome.Completed)
+        val centeredCompleted = centeredOutcome as InWorldColladaExportOutcome.Completed
+        assertEquals(2, centeredCompleted.primCount)
+        assertEquals(1, centeredCompleted.skippedPrimsCount)
+
+        val centeredBytes = centeredOut.toByteArray()
+        val centeredXml = centeredBytes.toString(Charsets.UTF_8)
+        assertFalse("Blocked root name must never leak into .dae", centeredXml.contains("Secret Blocked Root"))
+        assertFalse("Blocked root geometry must never appear in .dae", centeredXml.contains("prim_100"))
+        val centeredScene = ColladaDomParser.parseDocument(centeredBytes)
+            .getElementsByTagName("visual_scene").item(0) as Element
+        val centeredTop = XmlSupport.childElementsByTag(centeredScene, "node")
+        assertEquals(1, centeredTop.size)
+        assertEquals("linkset_root", centeredTop[0].getAttribute("id"))
+        assertEquals("LinksetRoot", centeredTop[0].getAttribute("name"))
+        val centeredRootMat = ColladaDomParser.parseFloatList(XmlSupport.firstChildByTag(centeredTop[0], "matrix")!!.textContent)
+        assertEquals(0f, centeredRootMat[3], 1e-4f)
+        assertEquals(0f, centeredRootMat[7], 1e-4f)
+        assertEquals(0f, centeredRootMat[11], 1e-4f)
+        val centeredChildren = XmlSupport.childElementsByTag(centeredTop[0], "node")
+        assertEquals(2, centeredChildren.size)
+        val centeredChildAMat = ColladaDomParser.parseFloatList(XmlSupport.firstChildByTag(centeredChildren[0], "matrix")!!.textContent)
+        assertEquals(2f, centeredChildAMat[3], 1e-3f)
+        assertEquals(0f, centeredChildAMat[7], 1e-3f)
+        assertEquals(1f, centeredChildAMat[11], 1e-3f)
+
+        // 2. Uncentered LOD ZIP: high_lod and physics_convex preserve blocked root world transform.
+        val lodOut = ByteArrayOutputStream()
+        val lodOutcome = InWorldColladaExportCoordinator(session).exportLinkset(
+            audit = audit,
+            options = InWorldColladaExportOptions(
+                outputFormat = InWorldColladaOutputFormat.LOD_ZIP_PACKAGE,
+                centerLinksetAtRoot = false,
+                includePermittedTextures = false,
+            ),
+            output = lodOut,
+        )
+        assertTrue("Expected Completed, got $lodOutcome", lodOutcome is InWorldColladaExportOutcome.Completed)
+        val zipEntries = readZipEntries(lodOut.toByteArray())
+        for ((entryName, bytes) in zipEntries) {
+            val xml = bytes.toString(Charsets.UTF_8)
+            assertFalse("$entryName must not leak blocked root name", xml.contains("Secret Blocked Root"))
+            assertFalse("$entryName must not contain blocked root geometry", xml.contains("prim_100"))
+        }
+        for (entryName in listOf("high_lod.dae", "physics_convex.dae")) {
+            val doc = ColladaDomParser.parseDocument(zipEntries.getValue(entryName))
+            val sceneEl = doc.getElementsByTagName("visual_scene").item(0) as Element
+            val topNodes = XmlSupport.childElementsByTag(sceneEl, "node")
+            assertEquals("$entryName top node count", 1, topNodes.size)
+            assertEquals("$entryName root id", "linkset_root", topNodes[0].getAttribute("id"))
+            val rootMat = ColladaDomParser.parseFloatList(XmlSupport.firstChildByTag(topNodes[0], "matrix")!!.textContent)
+            assertEquals("$entryName root X", 10f, rootMat[3], 1e-3f)
+            assertEquals("$entryName root Y", 20f, rootMat[7], 1e-3f)
+            assertEquals("$entryName root Z", 30f, rootMat[11], 1e-3f)
+            val childNodes = XmlSupport.childElementsByTag(topNodes[0], "node")
+            assertEquals("$entryName child count", 2, childNodes.size)
+            val childAMat = ColladaDomParser.parseFloatList(XmlSupport.firstChildByTag(childNodes[0], "matrix")!!.textContent)
+            val worldX = rootMat[0] * childAMat[3] + rootMat[1] * childAMat[7] + rootMat[2] * childAMat[11] + rootMat[3]
+            val worldY = rootMat[4] * childAMat[3] + rootMat[5] * childAMat[7] + rootMat[6] * childAMat[11] + rootMat[7]
+            val worldZ = rootMat[8] * childAMat[3] + rootMat[9] * childAMat[7] + rootMat[10] * childAMat[11] + rootMat[11]
+            assertEquals("$entryName child A world X", 10f, worldX, 1e-3f)
+            assertEquals("$entryName child A world Y", 22f, worldY, 1e-3f)
+            assertEquals("$entryName child A world Z", 31f, worldZ, 1e-3f)
+        }
     }
 
     private fun readZipEntries(zipBytes: ByteArray): Map<String, ByteArray> {

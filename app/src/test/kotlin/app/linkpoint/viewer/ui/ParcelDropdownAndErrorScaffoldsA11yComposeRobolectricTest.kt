@@ -50,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -95,9 +97,9 @@ class ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest {
     @Test
     fun parcelMediaMimeDropdownExposesExpandedStateAndSelectedMenuItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val fieldLabel = app.getString(R.string.settings_parcel_admin_media_mime_type)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val fieldLabel = app.getString(FeatureWorldToolsR.string.settings_parcel_admin_media_mime_type)
         val parcel = ParcelInfo(
             localId = 101,
             name = "Media Stage",
@@ -168,9 +170,9 @@ class ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest {
     @Test
     fun parcelSearchCategoryDropdownExposesExpandedStateAndSelectedMenuItems() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
-        val fieldLabel = app.getString(R.string.settings_parcel_admin_search_category)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
+        val fieldLabel = app.getString(FeatureWorldToolsR.string.settings_parcel_admin_search_category)
         val parcel = ParcelInfo(
             localId = 102,
             name = "Gallery Lot",

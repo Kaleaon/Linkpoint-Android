@@ -47,6 +47,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class PlacesDrawerStrings(
     val placesTitle: String,
@@ -537,15 +540,15 @@ internal fun rememberPlacesDrawerSnapshot(
     val landmarkTree = placesSnapshot.landmarkTree
 
     val strings = PlacesDrawerStrings(
-        placesTitle = stringResource(R.string.world_map_places),
-        disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable),
-        homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success),
-        homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed),
-        slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied),
+        placesTitle = stringResource(FeatureWorldToolsR.string.world_map_places),
+        disconnectedMsg = stringResource(UiComponentsR.string.shell_reconnecting_action_unavailable),
+        homeSetSuccessMsg = stringResource(FeatureWorldToolsR.string.world_map_home_set_success),
+        homeSetFailedMsg = stringResource(FeatureWorldToolsR.string.world_map_home_set_failed),
+        slurlCopiedMsg = stringResource(FeatureInventoryR.string.world_places_slurl_copied),
         invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl),
         pendingMsg = stringResource(R.string.world_places_landmark_pending),
-        unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved),
-        readOnlyMsg = stringResource(R.string.world_places_landmark_readonly),
+        unresolvedMsg = stringResource(UiComponentsR.string.world_places_landmark_unresolved),
+        readOnlyMsg = stringResource(FeatureWorldToolsR.string.world_places_landmark_readonly),
         otherFoldersLabel = stringResource(R.string.world_places_folder_other),
         defaultTourName = stringResource(R.string.hop_itinerary_default_name),
         addedToTourTemplate = stringResource(R.string.hop_itinerary_added_stop_status),

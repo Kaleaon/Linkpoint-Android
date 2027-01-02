@@ -358,6 +358,7 @@ object OfflineColladaExportHelper {
         maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
         maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
         maxMeshCacheBytes: Long = DEFAULT_MESH_CACHE_MAX_BYTES,
+        allScenePrims: List<SimObject> = emptyList(),
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         val resolverWarnings = ArrayList<String>()
@@ -391,6 +392,7 @@ object OfflineColladaExportHelper {
                 }
             }
         }
+        val ancestorTransforms = buildAncestorTransforms(prims, allScenePrims)
         val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
         val summary = PrimToColladaExporter.exportLinksetToWriter(
             objects = prims,
@@ -398,6 +400,7 @@ object OfflineColladaExportHelper {
             options = PrimToColladaExporter.ColladaExportOptions(
                 faceLimitPolicy = faceLimitPolicy,
                 assetName = assetName,
+                ancestorTransforms = ancestorTransforms,
             ),
             meshResolver = meshResolver,
             pbrResolver = pbrResolver,
@@ -461,6 +464,7 @@ object OfflineColladaExportHelper {
         maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
         maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
         maxMeshCacheBytes: Long = DEFAULT_MESH_CACHE_MAX_BYTES,
+        allScenePrims: List<SimObject> = emptyList(),
     ): OfflineColladaExportSummary {
         require(prims.isNotEmpty()) { "No prims to export" }
         ensureSufficientFreeSpace(
@@ -529,6 +533,7 @@ object OfflineColladaExportHelper {
                         }
                     }
                 }
+            val ancestorTransforms = buildAncestorTransforms(prims, allScenePrims)
             val lodPackage =
                 PrimToColladaExporter.exportLinksetLodPackageToDirectory(
                     objects = prims,
@@ -538,6 +543,7 @@ object OfflineColladaExportHelper {
                         faceLimitPolicy = faceLimitPolicy,
                         assetName = assetName,
                         textureFileResolver = textureResolver,
+                        ancestorTransforms = ancestorTransforms,
                     ),
                     meshResolver = meshResolver,
                     pbrResolver = pbrResolver,
@@ -623,6 +629,7 @@ object OfflineColladaExportHelper {
         maxSculptSourcePixels: Long = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
         maxSculptCacheBytes: Long = DEFAULT_SCULPT_CACHE_MAX_BYTES,
         maxMeshCacheBytes: Long = DEFAULT_MESH_CACHE_MAX_BYTES,
+        allScenePrims: List<SimObject> = emptyList(),
     ): OfflineStagedColladaExport {
         require(prims.isNotEmpty()) { "No prims to export" }
         ensureSufficientFreeSpace(
@@ -665,6 +672,7 @@ object OfflineColladaExportHelper {
                                 maxSculptSourcePixels = maxSculptSourcePixels,
                                 maxSculptCacheBytes = maxSculptCacheBytes,
                                 maxMeshCacheBytes = maxMeshCacheBytes,
+                                allScenePrims = allScenePrims,
                             )
                         }
 
@@ -691,6 +699,7 @@ object OfflineColladaExportHelper {
                                 maxSculptSourcePixels = maxSculptSourcePixels,
                                 maxSculptCacheBytes = maxSculptCacheBytes,
                                 maxMeshCacheBytes = maxMeshCacheBytes,
+                                allScenePrims = allScenePrims,
                             )
                         }
                     }
@@ -708,6 +717,26 @@ object OfflineColladaExportHelper {
                 val _ = inFlightStagingPaths.remove(stagedCanonical)
             }
         }
+    }
+
+    private fun buildAncestorTransforms(
+        exportedPrims: List<SimObject>,
+        allScenePrims: List<SimObject>,
+    ): Map<Long, PrimToColladaExporter.AncestorTransform> {
+        if (allScenePrims.isEmpty()) return emptyMap()
+        val exportedIds = HashSet<Long>(exportedPrims.size)
+        for (prim in exportedPrims) {
+            if (prim.localId != 0L) {
+                val _ = exportedIds.add(prim.localId)
+            }
+        }
+        val ancestors = LinkedHashMap<Long, PrimToColladaExporter.AncestorTransform>()
+        for (prim in allScenePrims) {
+            if (prim.localId != 0L && prim.localId !in exportedIds) {
+                ancestors[prim.localId] = PrimToColladaExporter.AncestorTransform.fromSimObject(prim)
+            }
+        }
+        return ancestors
     }
 
     /**

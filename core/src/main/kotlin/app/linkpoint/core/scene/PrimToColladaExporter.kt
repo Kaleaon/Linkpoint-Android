@@ -135,6 +135,27 @@ object PrimToColladaExporter {
         DOM_ROUND_TRIP,
     }
 
+    /**
+     * Transform-only record for an omitted ancestor prim (such as a blocked or unselected linkset
+     * root) so partial exports preserve world placement and shared `linkset_root` framing without
+     * exporting omitted prim geometry, materials, textures, or names.
+     */
+    data class AncestorTransform(
+        val localId: Long,
+        val parentId: Long = 0L,
+        val position: Vec3 = Vec3.ZERO,
+        val rotation: Quat = Quat.IDENTITY,
+    ) {
+        companion object {
+            fun fromSimObject(obj: SimObject): AncestorTransform = AncestorTransform(
+                localId = obj.localId,
+                parentId = obj.parentId,
+                position = obj.position,
+                rotation = obj.rotation,
+            )
+        }
+    }
+
     data class ColladaExportOptions(
         val faceLimitPolicy: FaceLimitPolicy = FaceLimitPolicy.FAIL,
         val transformMode: TransformMode = TransformMode.LOCAL_HIERARCHY,
@@ -146,6 +167,7 @@ object PrimToColladaExporter {
         val assetName: String = "LinkpointPrim",
         val timestampIso: String = "2026-01-01T00:00:00Z",
         val textureFileResolver: ((UUID) -> String?)? = null,
+        val ancestorTransforms: Map<Long, AncestorTransform> = emptyMap(),
     ) {
         internal fun effectiveValidationMode(): ValidationMode = when {
             !validateOutput && validationMode == ValidationMode.INLINE -> ValidationMode.NONE
@@ -231,7 +253,7 @@ object PrimToColladaExporter {
         val nodeId: String,
         val nodeName: String,
         val sourceNodeIndex: Int,
-        val rootNodeIndex: Int,
+        val rootFrame: ResolvedRootFrame,
         val faces: List<PreparedFaceMeta>,
         val scale: Vec3,
         val worldPos: Vec3,
@@ -603,8 +625,8 @@ object PrimToColladaExporter {
         require(nodes.isNotEmpty()) { "At least one prim node is required for COLLADA export" }
 
         val warnings = ArrayList<String>()
-        val worldTransforms = computeWorldTransforms(nodes)
-        val rootIndices = resolveRootNodeIndices(nodes)
+        val worldTransforms = computeWorldTransforms(nodes, options.ancestorTransforms)
+        val rootFrames = resolveRootFrames(nodes, worldTransforms, options.ancestorTransforms)
         val resolvedImages = LinkedHashMap<UUID, Pair<String, String>>()
 
         // Pass 1: Collect lightweight part & material metadata only (no vertex/normal/UV/index buffers retained).
@@ -625,7 +647,7 @@ object PrimToColladaExporter {
             }
 
             val (worldPos, worldRot) = worldTransforms[nodeIdx]
-            val rootNodeIndex = rootIndices[nodeIdx]
+            val rootFrame = rootFrames[nodeIdx]
             val baseId = sanitizeXmlId(node.id.ifBlank { "prim_$nodeIdx" }) + "_$nodeIdx"
 
             val faceIndexGroups: List<Pair<String, List<Int>>> = when {
@@ -713,7 +735,7 @@ object PrimToColladaExporter {
                     nodeId = nodeId,
                     nodeName = geomName,
                     sourceNodeIndex = nodeIdx,
-                    rootNodeIndex = rootNodeIndex,
+                    rootFrame = rootFrame,
                     faces = preparedFaces,
                     scale = node.scale,
                     worldPos = worldPos,
@@ -833,7 +855,7 @@ object PrimToColladaExporter {
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider, options.ancestorTransforms)
 
         val medRes = exportLowerLodTierInMemory(
             nodes = nodes,
@@ -981,7 +1003,7 @@ object PrimToColladaExporter {
                 }
             },
         )
-        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider)
+        populateMissingPhysicsHulls(nodes, highDetail, physicsHulls, tierMeshProvider, options.ancestorTransforms)
 
         val medFile = File(outputDirectory, "medium_lod.dae")
         val medSummary = exportLowerLodTierToFile(
@@ -1097,9 +1119,10 @@ object PrimToColladaExporter {
         highDetail: Int,
         physicsHulls: Array<PrimMesh?>,
         tierMeshProvider: (Int, PrimExportNode, Int) -> PrimMesh,
+        ancestorTransforms: Map<Long, AncestorTransform> = emptyMap(),
     ) {
         if (physicsHulls.none { it == null }) return
-        val worldTransforms = computeWorldTransforms(nodes)
+        val worldTransforms = computeWorldTransforms(nodes, ancestorTransforms)
         for (i in nodes.indices) {
             if (physicsHulls[i] == null) {
                 val node = nodes[i]
