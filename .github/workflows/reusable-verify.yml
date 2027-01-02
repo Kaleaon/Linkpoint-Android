@@ -4565,46 +4565,62 @@ jobs:
           MEDIA_AUDIO_TESTS=()
           APP_TESTS=()
           NATIVE_TASKS=()
+          RERUN_SUITES=()
           while IFS= read -r suite; do
             [ -z "${suite}" ] && continue
+            RERUN_SUITES+=("${suite}")
             case "${suite}" in
               NativeJ2kBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
+                rm -f "app/build/reports/benchmarks/${suite}.json"
                 continue
                 ;;
               NativeOcclusionBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeOcclusion)
+                rm -f "app/build/reports/benchmarks/${suite}.json"
                 continue
                 ;;
               NativeTexcompBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeTexcomp)
+                rm -f "app/build/reports/benchmarks/${suite}.json"
                 continue
                 ;;
               NativeVorbisBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
+                rm -f "app/build/reports/benchmarks/${suite}.json"
                 continue
                 ;;
             esac
             if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
               CORE_TESTS+=(--tests "*${suite}")
+              rm -f "core/build/reports/benchmarks/${suite}.json"
             elif [ -f "build/reports/benchmarks-pass1/world/${suite}.json" ]; then
               WORLD_TESTS+=(--tests "*${suite}")
+              rm -f "world/build/reports/benchmarks/${suite}.json"
             elif [ -f "build/reports/benchmarks-pass1/viewer-data/${suite}.json" ]; then
               VIEWER_DATA_TESTS+=(--tests "*${suite}")
+              rm -f "viewer-data/build/reports/benchmarks/${suite}.json"
             elif [ -f "build/reports/benchmarks-pass1/media-audio/${suite}.json" ]; then
               MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
+              rm -f "media-audio/build/reports/benchmarks/${suite}.json"
             elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
               APP_TESTS+=(--tests "*${suite}")
+              rm -f "app/build/reports/benchmarks/${suite}.json"
             elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               CORE_TESTS+=(--tests "*${suite}")
+              rm -f "core/build/reports/benchmarks/${suite}.json"
             elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               WORLD_TESTS+=(--tests "*${suite}")
+              rm -f "world/build/reports/benchmarks/${suite}.json"
             elif find viewer-data/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               VIEWER_DATA_TESTS+=(--tests "*${suite}")
+              rm -f "viewer-data/build/reports/benchmarks/${suite}.json"
             elif find media-audio/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
+              rm -f "media-audio/build/reports/benchmarks/${suite}.json"
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
+              rm -f "app/build/reports/benchmarks/${suite}.json"
             else
               echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for confirmation rerun."
               exit 1
@@ -4648,21 +4664,13 @@ jobs:
 
           rm -rf build/reports/benchmarks-confirm
           mkdir -p build/reports/benchmarks-confirm
-          if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
-            cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
-          fi
-          if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
-            cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
-          fi
-          if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
-            cp -f viewer-data/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
-          fi
-          if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
-            cp -f media-audio/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
-          fi
-          if [ "${#APP_TESTS[@]}" -gt 0 ] || [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
-            cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
-          fi
+          for suite in "${RERUN_SUITES[@]}"; do
+            for mod_dir in core/build/reports/benchmarks world/build/reports/benchmarks viewer-data/build/reports/benchmarks media-audio/build/reports/benchmarks app/build/reports/benchmarks; do
+              if [ -f "${mod_dir}/${suite}.json" ]; then
+                cp -f "${mod_dir}/${suite}.json" "build/reports/benchmarks-confirm/${suite}.json"
+              fi
+            done
+          done
 
           python3 tools/ci/report_benchmarks.py \
             --title "JVM and Native Benchmarks" \

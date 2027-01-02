@@ -6097,6 +6097,147 @@ fi
         ):
             self.assertIn(expected_fragment, confirm_run)
 
+    def test_confirm_regressed_benchmark_suites_clears_prior_json_and_copies_only_rerun_suites(self) -> None:
+        bench_steps = self._jobs["benchmarks"]["steps"]
+        confirm_step = next(
+            s for s in bench_steps
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
+        )
+        confirm_run = str(confirm_step.get("run") or "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            for mod in ("core", "world", "viewer-data", "media-audio", "app"):
+                (tmp_path / mod / "build" / "reports" / "benchmarks").mkdir(parents=True)
+                (tmp_path / mod / "src" / "benchmarkTest").mkdir(parents=True)
+                (tmp_path / "build" / "reports" / "benchmarks-pass1" / mod).mkdir(parents=True)
+
+            # Pre-existing pass-1 JSON reports in module build directories and pass1 archive
+            stale_pass1 = '{"source": "pass1"}\n'
+            (tmp_path / "core" / "build" / "reports" / "benchmarks" / "SuiteFresh.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "build" / "reports" / "benchmarks-pass1" / "core" / "SuiteFresh.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "core" / "build" / "reports" / "benchmarks" / "SuiteSkipped.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "build" / "reports" / "benchmarks-pass1" / "core" / "SuiteSkipped.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "core" / "build" / "reports" / "benchmarks" / "UnrelatedCoreSuite.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "build" / "reports" / "benchmarks-pass1" / "core" / "UnrelatedCoreSuite.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+
+            # Fallback find-located suite with stale JSON in module dir but absent from benchmarks-pass1
+            (tmp_path / "world" / "src" / "benchmarkTest" / "FallbackSkippedSuite.kt").write_text(
+                "class FallbackSkippedSuite\n", encoding="utf-8"
+            )
+            (tmp_path / "world" / "build" / "reports" / "benchmarks" / "FallbackSkippedSuite.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+
+            # Native benchmark suites + unrelated app suite
+            (tmp_path / "app" / "build" / "reports" / "benchmarks" / "NativeJ2kBenchmark.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "app" / "build" / "reports" / "benchmarks" / "NativeVorbisBenchmark.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+            (tmp_path / "app" / "build" / "reports" / "benchmarks" / "UnrelatedAppSuite.json").write_text(
+                stale_pass1, encoding="utf-8"
+            )
+
+            (tmp_path / "build" / "reports" / "p95_rerun_suites.txt").write_text(
+                "\n".join([
+                    "SuiteFresh",
+                    "SuiteSkipped",
+                    "FallbackSkippedSuite",
+                    "NativeJ2kBenchmark",
+                    "NativeVorbisBenchmark",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            # Stub ./gradlew: verify prior targeted JSONs were deleted before rerun,
+            # unrelated JSONs remain intact, and only non-skipped suites write fresh JSON.
+            gradlew = tmp_path / "gradlew"
+            gradlew.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "for deleted in \\\n"
+                "  core/build/reports/benchmarks/SuiteFresh.json \\\n"
+                "  core/build/reports/benchmarks/SuiteSkipped.json \\\n"
+                "  world/build/reports/benchmarks/FallbackSkippedSuite.json \\\n"
+                "  app/build/reports/benchmarks/NativeJ2kBenchmark.json \\\n"
+                "  app/build/reports/benchmarks/NativeVorbisBenchmark.json; do\n"
+                "  if [ -e \"$deleted\" ]; then\n"
+                "    echo \"stale report was not deleted before rerun: $deleted\" >&2\n"
+                "    exit 10\n"
+                "  fi\n"
+                "done\n"
+                "for kept in \\\n"
+                "  core/build/reports/benchmarks/UnrelatedCoreSuite.json \\\n"
+                "  app/build/reports/benchmarks/UnrelatedAppSuite.json; do\n"
+                "  if [ ! -f \"$kept\" ]; then\n"
+                "    echo \"unrelated report was unexpectedly deleted: $kept\" >&2\n"
+                "    exit 11\n"
+                "  fi\n"
+                "done\n"
+                "printf '{\"source\": \"confirm\"}\\n' > core/build/reports/benchmarks/SuiteFresh.json\n"
+                "printf '{\"source\": \"confirm\"}\\n' > app/build/reports/benchmarks/NativeJ2kBenchmark.json\n",
+                encoding="utf-8",
+            )
+            gradlew.chmod(0o755)
+
+            # Stub tools/ci/report_benchmarks.py to record args and succeed
+            (tmp_path / "tools" / "ci").mkdir(parents=True)
+            (tmp_path / "tools" / "ci" / "report_benchmarks.py").write_text(
+                "import sys\n"
+                "from pathlib import Path\n"
+                "Path('build/reports/report_args.txt').write_text('\\n'.join(sys.argv[1:]) + '\\n', encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+
+            proc = subprocess.run(
+                ["bash", "-c", confirm_run],
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"confirm rerun script failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
+            )
+
+            confirm_dir = tmp_path / "build" / "reports" / "benchmarks-confirm"
+            confirm_files = sorted(p.name for p in confirm_dir.glob("*.json"))
+            self.assertEqual(
+                confirm_files,
+                ["NativeJ2kBenchmark.json", "SuiteFresh.json"],
+            )
+            self.assertEqual(
+                (confirm_dir / "SuiteFresh.json").read_text(encoding="utf-8"),
+                '{"source": "confirm"}\n',
+            )
+            self.assertEqual(
+                (confirm_dir / "NativeJ2kBenchmark.json").read_text(encoding="utf-8"),
+                '{"source": "confirm"}\n',
+            )
+            self.assertFalse((confirm_dir / "SuiteSkipped.json").exists())
+            self.assertFalse((confirm_dir / "FallbackSkippedSuite.json").exists())
+            self.assertFalse((confirm_dir / "NativeVorbisBenchmark.json").exists())
+            self.assertFalse((confirm_dir / "UnrelatedCoreSuite.json").exists())
+            self.assertFalse((confirm_dir / "UnrelatedAppSuite.json").exists())
+            self.assertTrue((tmp_path / "core" / "build" / "reports" / "benchmarks" / "UnrelatedCoreSuite.json").exists())
+            self.assertTrue((tmp_path / "app" / "build" / "reports" / "benchmarks" / "UnrelatedAppSuite.json").exists())
+
     def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
         refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
         opensim_refresh_wf = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)
