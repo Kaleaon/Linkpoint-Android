@@ -20,6 +20,7 @@ import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.MicPcmCaptureBuffer
 import app.linkpoint.core.audio.SoundChunkPlan
 import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AssetUploadQuote
@@ -1532,6 +1533,87 @@ class BulkUploadSpoolAndTrimRobolectricTest {
         } finally {
             scope.cancel()
             val _ = legacyDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun enqueueStagedSoundChunksProtectsActiveFilesAndCleansOnOverflowRemoveAndDispose() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost(app, "bulk_staged_sound_chunks_test")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val stagingRoot = SoundStudioChunkStager.stagingDir(app.cacheDir)
+        val _ = stagingRoot.deleteRecursively()
+        val stagedFiles = mutableListOf<File>()
+        try {
+            val transcoder = object : AudioUploadTranscoder {
+                override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = TranscodedAudioResult(
+                    oggVorbisBytes = ByteArray(64) { 0x33 },
+                    sampleRateHz = 44_100,
+                    channels = 1,
+                    durationSec = 0.1f,
+                    wasAlreadyOgg = false,
+                )
+            }
+            val controller = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = scope,
+                audioTranscoder = transcoder,
+                maxQueueItems = 2,
+                maxSpoolBytes = 1024L * 1024L,
+                minFreeSpaceBytes = 0L,
+                usableSpaceProvider = { 10L * 1024L * 1024L },
+            )
+            val wavBytes = MicPcmCaptureBuffer.encodePcm16MonoToWav(ShortArray(4410) { 1000 })
+            val chunks = (0 until 3).map { idx ->
+                val name = "staged_part_0${idx + 1}"
+                val file = SoundStudioChunkStager.stageChunk(
+                    cacheDir = app.cacheDir,
+                    suggestedName = "$name.wav",
+                    wavBytes = wavBytes,
+                )
+                val _ = stagedFiles.add(file)
+                StagedWavSoundChunk(
+                    plan = SoundChunkPlan(
+                        index = idx,
+                        totalChunks = 3,
+                        startSample = idx * 4410,
+                        endSample = (idx + 1) * 4410,
+                        durationSec = 0.1f,
+                        suggestedName = name,
+                    ),
+                    filePath = file.absolutePath,
+                    fileSizeBytes = file.length(),
+                )
+            }
+
+            controller.enqueueSoundChunks(chunks = chunks, bvhOptions = BvhEncodeOptions())
+            awaitNotPreparing(controller)
+
+            // 3rd chunk exceeded maxQueueItems=2 so its staged WAV was deleted immediately.
+            assertTrue("First active staged WAV must remain protected", stagedFiles[0].isFile)
+            assertTrue("Second active staged WAV must remain protected", stagedFiles[1].isFile)
+            assertFalse("Overflow staged WAV must be deleted immediately", stagedFiles[2].exists())
+
+            // Sweeps and low-disk reclamation must not delete active queued chunks.
+            assertEquals(0, SoundStudioChunkStager.cleanupStaleFiles(app.cacheDir))
+            assertEquals(0, SoundStudioChunkStager.reclaimStaleBytes(app.cacheDir, Long.MAX_VALUE).filesRemoved)
+            assertTrue(stagedFiles[0].isFile)
+            assertTrue(stagedFiles[1].isFile)
+
+            // Removing item 0 deletes its staged WAV while keeping item 1 protected.
+            controller.removeItem(controller.queue[0].id)
+            assertFalse("Removed item staged WAV must be deleted", stagedFiles[0].exists())
+            assertTrue("Remaining active item staged WAV must stay protected", stagedFiles[1].isFile)
+
+            // Disposing controller deletes remaining staged WAVs and leaves staging clean.
+            controller.dispose()
+            assertFalse("Disposed item staged WAV must be deleted", stagedFiles[1].exists())
+            assertEquals(0L, SoundStudioChunkStager.stagedBytesUsed(app.cacheDir))
+        } finally {
+            stagedFiles.forEach { file -> val _ = SoundStudioChunkStager.deleteStagedFile(file.absolutePath) }
+            scope.cancel()
+            val _ = stagingRoot.deleteRecursively()
         }
     }
 }
