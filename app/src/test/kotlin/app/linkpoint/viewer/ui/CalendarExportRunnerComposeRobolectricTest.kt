@@ -52,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowAlarmManager
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class CalendarExportRunnerComposeRobolectricTest {
@@ -84,7 +85,7 @@ class CalendarExportRunnerComposeRobolectricTest {
         val exportedDrafts = mutableListOf<CalendarEventDraft>()
         var failNext = true
         val expectedError = app.getString(R.string.event_error_share_failed)
-        val expectedRetry = app.getString(R.string.action_retry)
+        val expectedRetry = app.getString(UiComponentsR.string.action_retry)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
@@ -174,7 +175,7 @@ class CalendarExportRunnerComposeRobolectricTest {
         val exportedDrafts = mutableListOf<CalendarEventDraft>()
         var failNext = true
         val expectedError = app.getString(R.string.event_error_share_failed)
-        val expectedRetry = app.getString(R.string.action_retry)
+        val expectedRetry = app.getString(UiComponentsR.string.action_retry)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.METRO) {
@@ -368,7 +369,12 @@ class CalendarExportRunnerComposeRobolectricTest {
         val _ = errorBanner.assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         assertTrue(searchState.statusIsError)
         assertEquals(expectedError, searchState.statusMessage)
-        assertEquals(expectedError, snackbarHostState.currentSnackbarData?.visuals?.message)
+        assertNull(
+            "Event detail dialog retry snackbar must render in the modal window rather than the root host",
+            snackbarHostState.currentSnackbarData,
+        )
+        val _ = composeRule.onNodeWithTag("linkpoint_snackbar_surface").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed()
 
         failNext = false
         val _ = composeRule.onNodeWithTag("grid_search_event_export_retry").performClick()

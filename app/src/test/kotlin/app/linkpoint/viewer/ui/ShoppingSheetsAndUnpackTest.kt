@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 class ShoppingSheetsAndUnpackTest {
 
@@ -47,19 +47,19 @@ class ShoppingSheetsAndUnpackTest {
         assertEquals("No transfer", ObjectBuySheetLogic.formatNextOwnerPerms(0L))
 
         assertEquals(
-            UiText.StringResource(R.string.world_object_buy_delivery_original),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_delivery_original),
             ObjectBuySheetLogic.deliverySummary(1, "Vase"),
         )
         assertEquals(
-            UiText.StringResource(R.string.world_object_buy_delivery_received_items),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_delivery_received_items),
             ObjectBuySheetLogic.deliverySummary(2, "Jacket"),
         )
         assertEquals(
-            UiText.StringResource(R.string.world_object_buy_delivery_contents_named, "Cyberpunk Vendor"),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_delivery_contents_named, "Cyberpunk Vendor"),
             ObjectBuySheetLogic.deliverySummary(3, "Cyberpunk Vendor"),
         )
         assertEquals(
-            UiText.StringResource(R.string.world_object_buy_delivery_contents_default),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_delivery_contents_default),
             ObjectBuySheetLogic.deliverySummary(3, " "),
         )
     }
@@ -162,32 +162,32 @@ class ShoppingSheetsAndUnpackTest {
     @Test
     fun objectBuySheetLogicComputesContentsHeaderAndBlockedReasons() {
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.world_object_buy_contents_loading),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_contents_loading),
             ObjectBuySheetLogic.contentsSectionHeader(null, null),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.world_object_buy_contents_unavailable),
+            UiText.StringResource(FeatureWorldToolsR.string.world_object_buy_contents_unavailable),
             ObjectBuySheetLogic.contentsSectionHeader(null, "Timed out"),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_object_buy_contents_header, 1, 1),
+            UiText.PluralResource(FeatureWorldToolsR.plurals.world_object_buy_contents_header, 1, 1),
             ObjectBuySheetLogic.contentsSectionHeader(1, null),
         )
         assertEquals(
-            UiText.PluralResource(app.linkpoint.viewer.R.plurals.world_object_buy_contents_header, 3, 3),
+            UiText.PluralResource(FeatureWorldToolsR.plurals.world_object_buy_contents_header, 3, 3),
             ObjectBuySheetLogic.contentsSectionHeader(3, "Stale error"),
         )
 
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_waiting_balance),
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_object_buy_err_waiting_balance),
             ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, null, null),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_verify_balance),
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_object_buy_err_verify_balance),
             ObjectBuySheetLogic.confirmBlockedReason(450, 2, null, false, "Timeout", null),
         )
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.commerce_object_buy_err_waiting_contents),
+            UiText.StringResource(FeatureWorldToolsR.string.commerce_object_buy_err_waiting_contents),
             ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, false, null, "Timed out"),
         )
         assertNull(ObjectBuySheetLogic.confirmBlockedReason(450, 3, 1250, true, null, null))

@@ -4,12 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.resolveLiquidGlassPolarity
 import org.junit.Assert.assertEquals
@@ -394,6 +396,68 @@ class FrostedNavOverflowAndLiquidGlassRailBudgetTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun polishedDockActiveTabRuleMeetsContrastAcrossAll64Palettes() {
+        val polishedPack = LayoutPacks.POLISHED
+        assertEquals(64, CanonicalPalettes.ALL.size)
+
+        var unchangedPassingCount = 0
+        var calibratedFailingCount = 0
+
+        for (palette in CanonicalPalettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, polishedPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, polishedPack, highContrast = false)
+            val standardLook = LookResolver.resolve(
+                layout = polishedPack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                highContrast = false,
+            )
+            val container = cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+            val ruleColor = resolvePolishedDockActiveTabRuleColor(cs, standardLook)
+            val standardContrast = ColorContrast.contrastRatio(ruleColor, container)
+            assertTrue(
+                "[${palette.key}] Polished dock active tab rule contrast " +
+                    "${"%.2f".format(standardContrast)}:1 must be >= 3.0:1",
+                standardContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val rawContrast = ColorContrast.contrastRatio(cs.primary.copy(alpha = 1f), container)
+            if (rawContrast >= standardLook.chromeFloor) {
+                assertEquals(
+                    "[${palette.key}] Passing palette must keep cs.primary unchanged",
+                    cs.primary.copy(alpha = 1f),
+                    ruleColor,
+                )
+                unchangedPassingCount++
+            } else {
+                calibratedFailingCount++
+            }
+
+            val hcCs = buildLinkpointColorScheme(palette, polishedPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, polishedPack, highContrast = true)
+            val highContrastLook = LookResolver.resolve(
+                layout = polishedPack,
+                colorScheme = hcCs,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                highContrast = true,
+            )
+            val hcContainer = hcCs.opaqueContainerColors(ContainerTone.PRIMARY).container
+            val hcRuleColor = resolvePolishedDockActiveTabRuleColor(hcCs, highContrastLook)
+            val hcContrast = ColorContrast.contrastRatio(hcRuleColor, hcContainer)
+            assertTrue(
+                "[${palette.key}] High Contrast Polished dock active tab rule contrast " +
+                    "${"%.2f".format(hcContrast)}:1 must be >= 4.5:1",
+                hcContrast >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+            )
+        }
+
+        assertTrue("Expected at least one already-passing palette to remain unchanged", unchangedPassingCount > 0)
+        assertTrue("Expected at least one low-contrast palette to be calibrated", calibratedFailingCount > 0)
     }
 
     @Test

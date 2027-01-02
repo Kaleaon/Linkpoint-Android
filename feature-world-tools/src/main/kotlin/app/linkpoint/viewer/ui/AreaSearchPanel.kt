@@ -1,0 +1,1214 @@
+package app.linkpoint.viewer.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventorySaleType
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AreaSearchEngine
+import app.linkpoint.core.scene.AreaSearchItem
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.HopItineraryUiState
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.withContext
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+const val AREA_SEARCH_FALLBACK_POLL_MS = 3_000L
+const val AREA_SEARCH_CREATOR_HYDRATION_MAX = 48
+const val AREA_SEARCH_CREATOR_HYDRATION_BATCH_SIZE = 6
+const val AREA_SEARCH_CREATOR_HYDRATION_BATCH_DELAY_MS = 100L
+internal val DEFAULT_AREA_SEARCH_REFERENCE_POS = Vec3(128f, 128f, 30f)
+
+enum class AreaSearchBulkAction(
+    @StringRes val labelRes: Int,
+    val isDestructive: Boolean,
+) {
+    RETURN(FeatureWorldToolsR.string.world_confirm_return_action, true),
+    DELETE(FeatureWorldToolsR.string.world_confirm_delete_action, true),
+    TAKE(FeatureWorldToolsR.string.world_action_take_chip, false),
+    BUY(FeatureWorldToolsR.string.world_build_studio_click_action_buy, false),
+    BLACKLIST(FeatureWorldToolsR.string.world_area_search_bulk_action_blacklist, true),
+    MUTE(UiComponentsR.string.group_mute_chip_label, false),
+}
+
+data class PendingAreaSearchBulkAction(
+    val action: AreaSearchBulkAction,
+    val targets: List<AreaSearchItem>,
+)
+
+/**
+ * Action callbacks used by [AreaSearchPanel] for bulk object management and on-demand creator
+ * metadata hydration. Defaults wire directly to [ViewerHost] and [app.linkpoint.core.ViewerSession].
+ */
+data class AreaSearchActionCallbacks(
+    val isConnected: () -> Boolean,
+    val onReturnObject: (Long) -> Unit,
+    val onDeleteObject: (Long) -> Unit,
+    val onTakeObject: (Long) -> Unit,
+    val onBlacklistObject: (UUID, String) -> Boolean,
+    val onMuteObject: (UUID, String) -> Unit,
+    val onRequestObjectProperties: (Long, UUID?, Boolean) -> Unit,
+    val inspectLookupOverride: ((Long, UUID?) -> ObjectInspectInfo?)? = null,
+) {
+    companion object {
+        fun forHost(host: ViewerHost): AreaSearchActionCallbacks = AreaSearchActionCallbacks(
+            isConnected = { host.session.state.value == ConnectionState.CONNECTED },
+            onReturnObject = { localId ->
+                val _ = host.session.returnObject(localId)
+            },
+            onDeleteObject = { localId ->
+                val _ = host.session.deleteObject(localId)
+            },
+            onTakeObject = { localId ->
+                val _ = host.session.takeObject(localId)
+            },
+            onBlacklistObject = { id, name ->
+                host.derenderPermanent(id = id, name = name, type = AssetBlacklistType.OBJECT)
+            },
+            onMuteObject = { id, name ->
+                host.session.muteEntity(id = id, name = name, isObject = true)
+            },
+            onRequestObjectProperties = { localId, fullId, force ->
+                host.session.requestObjectProperties(localId = localId, fullId = fullId, force = force)
+            },
+        )
+    }
+}
+
+/** Parses an optional non-negative L$ sale price string; blank or invalid text returns `null`. */
+fun parseOptionalSalePrice(input: String): Int? = input.trim().toIntOrNull()?.takeIf { it >= 0 }
+
+/** Parses an optional non-negative finite distance in meters; blank, negative, or invalid text returns `null`. */
+fun parseOptionalDistanceMeters(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): Float? = LocaleFormatters.parseDecimalFloat(input, locale)?.takeIf { it >= 0f }
+
+data class AreaSearchClickActionOption(
+    val value: Int?,
+    @StringRes val labelRes: Int,
+    val testTag: String,
+)
+
+val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
+    AreaSearchClickActionOption(null, FeatureWorldToolsR.string.world_area_search_filter_click_action_any, "area_filter_click_action_any"),
+    AreaSearchClickActionOption(ClickAction.TOUCH, FeatureWorldToolsR.string.world_build_studio_click_action_touch, "area_filter_click_action_touch"),
+    AreaSearchClickActionOption(ClickAction.SIT, FeatureWorldToolsR.string.world_build_studio_click_action_sit, "area_filter_click_action_sit"),
+    AreaSearchClickActionOption(ClickAction.BUY, FeatureWorldToolsR.string.world_build_studio_click_action_buy, "area_filter_click_action_buy"),
+    AreaSearchClickActionOption(ClickAction.PAY, FeatureWorldToolsR.string.world_build_studio_click_action_pay, "area_filter_click_action_pay"),
+    AreaSearchClickActionOption(ClickAction.OPEN, FeatureWorldToolsR.string.world_build_studio_click_action_open, "area_filter_click_action_open"),
+    AreaSearchClickActionOption(ClickAction.PLAY, FeatureWorldToolsR.string.world_build_studio_click_action_play_media, "area_filter_click_action_play_media"),
+    AreaSearchClickActionOption(
+        ClickAction.OPEN_MEDIA,
+        FeatureWorldToolsR.string.world_build_studio_click_action_open_media,
+        "area_filter_click_action_open_media",
+    ),
+    AreaSearchClickActionOption(ClickAction.ZOOM, FeatureWorldToolsR.string.world_build_studio_click_action_zoom, "area_filter_click_action_zoom"),
+    AreaSearchClickActionOption(ClickAction.DISABLED, FeatureWorldToolsR.string.world_build_studio_click_action_none, "area_filter_click_action_none"),
+    AreaSearchClickActionOption(ClickAction.IGNORE, FeatureWorldToolsR.string.world_build_studio_click_action_ignore, "area_filter_click_action_ignore"),
+)
+
+fun sanitizeDistanceInput(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val localeDecimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    var seenSeparator = false
+    return buildString(input.length) {
+        for (ch in input) {
+            if (ch.isDigit()) {
+                append(ch)
+            } else if ((ch == '.' || ch == ',' || ch == localeDecimalSeparator) && !seenSeparator) {
+                seenSeparator = true
+                append(ch)
+            }
+        }
+    }
+}
+
+/** Resolves a Second Life `LLSaleInfo::EForSale` code to a localized string resource for badges and dialogs. */
+@StringRes
+fun formatSaleTypeLabel(saleType: Int): Int = when (saleType) {
+    InventorySaleType.ORIGINAL -> UiComponentsR.string.inventory_properties_sale_original
+    InventorySaleType.COPY -> UiComponentsR.string.inventory_properties_sale_copy
+    InventorySaleType.CONTENTS -> UiComponentsR.string.inventory_properties_sale_contents
+    else -> UiComponentsR.string.inventory_properties_for_sale
+}
+
+/**
+ * Filters out avatars and the local user's own avatar so bulk actions (Return, Delete, Take, Buy,
+ * Blacklist, Mute) can never target a resident.
+ */
+fun filterActionableAreaSearchTargets(
+    items: List<AreaSearchItem>,
+    selfId: UUID?,
+): List<AreaSearchItem> = items.filter { item ->
+    !item.isAvatar && (selfId == null || item.fullId != selfId)
+}
+
+/**
+ * Prunes [selectedLocalIds] so objects that left [scene] or disappeared from [displayedResults]
+ * (as well as any avatar or local self avatar) are automatically removed from selection.
+ */
+fun pruneSelectedAreaSearchIds(
+    selectedLocalIds: Set<Long>,
+    displayedResults: List<AreaSearchItem>,
+    scene: SceneStore,
+    selfId: UUID?,
+): Set<Long> {
+    if (selectedLocalIds.isEmpty()) return emptySet()
+    val validDisplayedIds = filterActionableAreaSearchTargets(displayedResults, selfId)
+        .mapTo(HashSet()) { it.localId }
+    return selectedLocalIds.filterTo(LinkedHashSet()) { localId ->
+        if (localId !in validDisplayedIds) return@filterTo false
+        val sceneObj = scene.get(localId) ?: return@filterTo false
+        !sceneObj.isAvatar && (selfId == null || sceneObj.fullId != selfId)
+    }
+}
+
+/**
+ * Selects up to [maxCount] nearest non-avatar objects lacking `creatorId` metadata so `creatorQuery`
+ * can hydrate full `ObjectProperties` in bounded batches without flooding the simulator.
+ */
+fun collectCreatorHydrationCandidates(
+    scene: SceneStore,
+    referencePos: Vec3,
+    onlyAttachments: Boolean,
+    inspectLookup: (Long, UUID?) -> ObjectInspectInfo?,
+    alreadyRequested: Set<Long>,
+    maxCount: Int = AREA_SEARCH_CREATOR_HYDRATION_MAX,
+): List<Pair<Long, UUID?>> {
+    if (maxCount <= 0) return emptyList()
+    data class Candidate(val localId: Long, val fullId: UUID?, val distSq: Float)
+    val candidates = ArrayList<Candidate>()
+    scene.forEachObject { obj ->
+        if (obj.isAvatar || obj.localId <= 0L || obj.localId in alreadyRequested) return@forEachObject
+        val attachRoot = scene.attachmentRoot(obj)
+        val isAttachment = attachRoot != null
+        if (isAttachment && AttachmentPoint.isHud(attachRoot.attachmentPoint)) return@forEachObject
+        if (onlyAttachments && !isAttachment) return@forEachObject
+        if (!onlyAttachments && isAttachment) return@forEachObject
+        if (obj.parentId != 0L && !isAttachment) return@forEachObject
+
+        val existing = inspectLookup(obj.localId, obj.fullId)
+        if (existing?.creatorId != null && existing.creatorId != Messages.NULL_UUID) return@forEachObject
+
+        val wp = scene.worldTransform(obj)?.first ?: obj.position
+        val dx = wp.x - referencePos.x
+        val dy = wp.y - referencePos.y
+        val dz = wp.z - referencePos.z
+        candidates += Candidate(obj.localId, obj.fullId, dx * dx + dy * dy + dz * dz)
+    }
+    candidates.sortWith(compareBy<Candidate> { it.distSq }.thenBy { it.localId })
+    return candidates.take(maxCount).map { it.localId to it.fullId }
+}
+
+enum class AreaSearchRange(
+    val maxDistanceMeters: Float,
+    val capMeters: Int?,
+    val testTag: String,
+) {
+    REGION(Float.POSITIVE_INFINITY, null, "area_filter_range_region"),
+    RANGE_256M(256f, 256, "area_filter_range_256m"),
+    RANGE_512M(512f, 512, "area_filter_range_512m"),
+}
+
+enum class AreaSearchTeleportFailure {
+    DISCONNECTED,
+    RLVA_RESTRICTED,
+    UNAVAILABLE,
+}
+
+/** Formats world coordinates as rounded integer `(x, y, z)` for Area Search result metadata. */
+fun formatAreaSearchCoordinates(pos: Vec3): String {
+    val x = if (pos.x.isFinite()) pos.x.roundToInt() else 0
+    val y = if (pos.y.isFinite()) pos.y.roundToInt() else 0
+    val z = if (pos.z.isFinite()) pos.z.roundToInt() else 0
+    return "($x, $y, $z)"
+}
+
+/** Classifies why [app.linkpoint.core.ViewerSession.teleportLocal] returned `false` for status feedback. */
+fun resolveAreaSearchTeleportFailureReason(
+    isConnected: Boolean,
+    canTeleportLocation: Boolean,
+): AreaSearchTeleportFailure = when {
+    !isConnected -> AreaSearchTeleportFailure.DISCONNECTED
+    !canTeleportLocation -> AreaSearchTeleportFailure.RLVA_RESTRICTED
+    else -> AreaSearchTeleportFailure.UNAVAILABLE
+}
+
+/** Emits 1.0 m quantized world positions, suppressing sub-meter jitter via [distinctUntilChanged]. */
+internal fun Flow<Vec3?>.quantizedPosition1m(
+    defaultPosition: Vec3 = DEFAULT_AREA_SEARCH_REFERENCE_POS,
+): Flow<Vec3> = map { pos -> quantizePosition1m(pos) ?: defaultPosition }.distinctUntilChanged()
+
+/** Collects [agentPositionFlow] quantized to a 1.0 m grid without recomposing on sub-meter updates. */
+@Composable
+internal fun rememberQuantizedAgentPosition(
+    agentPositionFlow: StateFlow<Vec3?>,
+    defaultPosition: Vec3 = DEFAULT_AREA_SEARCH_REFERENCE_POS,
+): State<Vec3> {
+    val initial = remember(agentPositionFlow, defaultPosition) {
+        quantizePosition1m(agentPositionFlow.value) ?: defaultPosition
+    }
+    val quantizedFlow = remember(agentPositionFlow, defaultPosition) {
+        agentPositionFlow.quantizedPosition1m(defaultPosition)
+    }
+    return quantizedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+/**
+ * Quantizes [pos] to a 0.25 m grid so RLVa reach UI gates re-evaluate when the avatar moves
+ * across tight `@fartouch`/`@sittp` limits without recomposing on sub-decimeter idle jitter.
+ */
+fun quantizePositionQuarterMeter(pos: Vec3?): Vec3? = pos?.let {
+    fun normalizeZero(v: Float): Float = if (v == 0f) 0f else v
+    Vec3(
+        x = normalizeZero(floor(it.x * 4f) / 4f),
+        y = normalizeZero(floor(it.y * 4f) / 4f),
+        z = normalizeZero(floor(it.z * 4f) / 4f),
+    )
+}
+
+/** Collects [agentPositionFlow] quantized to 0.25 m cells for live RLVa sit/touch reach gating. */
+@Composable
+fun rememberRlvaReachAgentPosition(
+    agentPositionFlow: StateFlow<Vec3?>,
+): State<Vec3?> {
+    val initial = remember(agentPositionFlow) {
+        quantizePositionQuarterMeter(agentPositionFlow.value)
+    }
+    val quantizedFlow = remember(agentPositionFlow) {
+        agentPositionFlow.map(::quantizePositionQuarterMeter).distinctUntilChanged()
+    }
+    return quantizedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+/**
+ * Coalesces upstream emissions so downstream receives the initial value immediately and at most
+ * one update per [windowMillis] window, always publishing the latest trailing value once the
+ * window closes so sustained bursts update progressively without starvation.
+ */
+fun <T> Flow<T>.coalesceWithinWindow(
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): Flow<T> = distinctUntilChanged()
+    .conflate()
+    .transform { value ->
+        emit(value)
+        if (windowMillis > 0L) {
+            delay(windowMillis)
+        }
+    }
+    .distinctUntilChanged()
+
+/**
+ * Collects [flow] into Compose state with upstream [windowMillis] coalescing so rapid bursts do
+ * not recompose the caller on every emission. Publishes [StateFlow.value] immediately on first
+ * composition.
+ */
+@Composable
+fun <T> rememberCoalescedState(
+    flow: StateFlow<T>,
+    windowMillis: Long = AREA_SEARCH_DEBOUNCE_MS,
+): State<T> {
+    val initial = remember(flow) { flow.value }
+    val coalescedFlow = remember(flow, windowMillis) {
+        flow.coalesceWithinWindow(windowMillis)
+    }
+    return coalescedFlow.collectAsStateWithLifecycle(initialValue = initial)
+}
+
+/** Collects distinct non-null group UUIDs referenced in [objectProperties] whose names are not yet cached. */
+fun collectMissingGroupNameIds(
+    objectProperties: Map<UUID, ObjectInspectInfo>,
+    knownGroupNameLookup: (UUID) -> String?,
+): List<UUID> = objectProperties.values
+    .mapNotNull { it.groupId }
+    .filter { it != Messages.NULL_UUID && knownGroupNameLookup(it) == null }
+    .distinct()
+
+/** Sheet archetype used when hosting [BuildStudioSheet] from [AreaSearchPanel]. */
+val AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER
+
+/**
+ * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
+ * and quick touch actions. Styled via [ThemedToolPanel] to match all 6 Layout Packs.
+ */
+@Composable
+fun AreaSearchPanel(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+    onFocusTarget: (CameraFocusTarget) -> Unit = { host.focusCameraTarget.value = it },
+    onClose: (() -> Unit)? = null,
+    onEditObjects: ((List<Long>) -> Unit)? = null,
+    actionCallbacks: AreaSearchActionCallbacks? = null,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
+) {
+    val cs = MaterialTheme.colorScheme
+    val session = host.session
+    val resolvedActions = remember(host, actionCallbacks) {
+        actionCallbacks ?: AreaSearchActionCallbacks.forHost(host)
+    }
+    val state = rememberAreaSearchPanelState(
+        host = host,
+        resolvedActions = resolvedActions,
+    )
+    val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+    val huntBannerState = rememberAreaSearchHuntBannerState(
+        host = host,
+        armedHuntSearch = hopItineraryState.armedHuntSearch,
+        currentQueryText = { state.queryText },
+        currentFilterDraft = { state.filterDraft },
+        onSetQueryText = { state.queryText = it },
+        onSetFilterDraft = { state.filterDraft = it },
+        onResetStructuredFilters = state::resetStructuredFilters,
+    )
+    val debouncedKnownNames by rememberCoalescedState(session.knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownGroupNames by rememberCoalescedState(session.knownGroupNames, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedObjectProperties by rememberCoalescedState(session.objectProperties, AREA_SEARCH_DEBOUNCE_MS)
+    val refPos by rememberQuantizedAgentPosition(session.agentPosition)
+    val structuralRevision by rememberCoalescedState(session.scene.structuralRevision, AREA_SEARCH_DEBOUNCE_MS)
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OBJECTS] ?: "nearby"
+    val showInlineInspect = onClose == null && activeSubView == "inspect"
+
+    // Slow fallback refresh while visible in search mode: only triggers re-search when scene.version advances
+    // (for example, moving objects or avatars that do not bump structuralRevision).
+    LaunchedEffect(showInlineInspect) {
+        if (!showInlineInspect) {
+            while (true) {
+                delay(AREA_SEARCH_FALLBACK_POLL_MS)
+                val currentVersion = session.scene.version
+                if (currentVersion != state.observedSceneVersion) {
+                    state.observedSceneVersion = currentVersion
+                    state.sceneVersionTick++
+                }
+            }
+        }
+    }
+
+    val queryText = state.queryText
+    val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
+    val queryInputs = rememberAreaSearchQueryInputs(
+        host = host,
+        state = state,
+        hasCustomActionCallbacks = actionCallbacks != null,
+        debouncedQueryText = debouncedQueryText,
+    )
+    val results by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(
+            queryInputs.activeQuery,
+            refPos,
+            structuralRevision,
+            state.sceneVersionTick,
+            debouncedKnownNames,
+            debouncedKnownGroupNames,
+            debouncedObjectProperties,
+            queryInputs.groups,
+            queryInputs.canShowNames,
+            queryInputs.canShowLocation,
+            queryInputs.privacyShield.isActive,
+            queryInputs.rlvaEnabled,
+            queryInputs.rlvaRestrictions,
+        ),
+    ) {
+        state.observedSceneVersion = session.scene.version
+        value = withContext(Dispatchers.Default) {
+            AreaSearchEngine.search(
+                scene = session.scene,
+                referencePos = refPos,
+                query = queryInputs.activeQuery,
+                nameLookup = { id ->
+                    if (queryInputs.canShowNames || (session.selfId != null && id == session.selfId)) {
+                        session.knownName(id)
+                    } else {
+                        null
+                    }
+                },
+                inspectLookup = { localId, fullId ->
+                    resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
+                        ?: (fullId?.let { debouncedObjectProperties[it] })
+                        ?: session.objectPropertiesFor(localId, fullId)
+                },
+                groupNameLookup = { session.knownGroupName(it) },
+                selfId = session.selfId,
+                canShowHoverText = { fullId ->
+                    !queryInputs.privacyShield.isActive &&
+                        (!queryInputs.rlvaEnabled || session.rlva.canShowHoverTextForObject(fullId, isHud = false))
+                },
+            )
+        }
+    }
+    val snapshot = rememberAreaSearchPanelSnapshot(
+        host = host,
+        state = state,
+        inputs = queryInputs,
+        showInlineInspect = showInlineInspect,
+        refPos = refPos,
+        structuralRevision = structuralRevision,
+        debouncedKnownNames = debouncedKnownNames,
+        debouncedObjectProperties = debouncedObjectProperties,
+        results = results,
+    )
+
+    ThemedToolPanel(
+        title = snapshot.panelTitle,
+        subtitle = snapshot.panelSubtitle,
+        accentColor = cs.primary,
+        onClose = onClose,
+        embeddedInFloater = embeddedInFloater,
+        fillHeight = true,
+        widthPolicy = PanelContentWidthPolicy.READING,
+        modifier = modifier.testTag("area_search_panel"),
+    ) {
+        if (snapshot.showInlineInspect) {
+            AreaSearchInlineInspectHost(
+                snapshot = snapshot,
+                onFocusTarget = onFocusTarget,
+            )
+        } else {
+            AreaSearchResultsBody(
+                snapshot = snapshot,
+                hopItineraryState = hopItineraryState,
+                huntBannerState = huntBannerState,
+                onClose = onClose,
+                onFocusTarget = onFocusTarget,
+                onEditObjects = onEditObjects,
+            )
+        }
+    }
+
+    AreaSearchDialogsHost(
+        host = host,
+        resolvedActions = state.resolvedActions,
+        showFilterSheet = state.showFilterSheet,
+        filterDraft = state.filterDraft,
+        includeObjects = state.includeObjects,
+        effectiveIncludeAvatars = snapshot.effectiveIncludeAvatars,
+        onlyHoverText = state.onlyHoverText,
+        onlyLights = state.onlyLights,
+        freezeOrder = state.freezeOrder,
+        selectedRange = state.selectedRange,
+        canShowNearby = snapshot.canShowNearby,
+        canShowWorldHoverText = snapshot.canShowWorldHoverText,
+        pendingBulkAction = state.pendingBulkAction,
+        editStudioLocalIds = state.editStudioLocalIds,
+        showInlineInspect = snapshot.showInlineInspect,
+        detailsHit = state.detailsHit,
+        commerceRlva = snapshot.commerceRlva,
+        disconnectedMsg = snapshot.strings.disconnectedMsg,
+        onToggleIncludeObjects = { state.includeObjects = !state.includeObjects },
+        onToggleIncludeAvatars = { if (snapshot.canShowNearby) state.includeAvatars = !state.includeAvatars },
+        onToggleOnlyHoverText = { state.onlyHoverText = !state.onlyHoverText },
+        onToggleOnlyLights = { state.onlyLights = !state.onlyLights },
+        onToggleFreezeOrder = { state.freezeOrder = !state.freezeOrder },
+        onSelectRange = { state.selectedRange = it },
+        onApplyFilterDraft = { next ->
+            state.filterDraft = next
+            state.showFilterSheet = false
+        },
+        onResetAllFilters = {
+            state.resetSheetFilters()
+            huntBannerState.clearPreset()
+        },
+        onDismissFilterSheet = { state.showFilterSheet = false },
+        onClearPendingBulkAction = { state.pendingBulkAction = null },
+        onPruneSelectedIds = { completedIds -> state.selectedLocalIds = state.selectedLocalIds - completedIds },
+        onBulkActionStatus = { state.bulkActionStatus = it },
+        onEditStudioLocalIdsChange = { state.editStudioLocalIds = it },
+        onDismissDetailsHit = { state.detailsHit = null },
+    )
+}
+
+@Composable
+private fun AreaSearchInlineInspectHost(
+    snapshot: AreaSearchPanelSnapshot,
+    onFocusTarget: (CameraFocusTarget) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val state = snapshot.state
+    val host = state.host
+    val session = host.session
+    val inspectHit = state.detailsHit
+    if (inspectHit == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                .testTag("area_search_inspect_empty"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_area_search_empty_selection),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+            val nearestObject = snapshot.displayedResults.firstOrNull { !it.isAvatar }
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) {
+                ThemedButton(
+                    onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(FeatureWorldToolsR.string.world_area_search_browse_nearby))
+                }
+                if (nearestObject != null) {
+                    ThemedButton(
+                        onClick = {
+                            session.scene.get(nearestObject.localId)?.let { obj ->
+                                state.detailsHit = PickHit(
+                                    obj = obj,
+                                    distance = nearestObject.distanceMeters,
+                                    worldPoint = nearestObject.worldPos,
+                                    localPoint = Vec3.ZERO,
+                                    faceIndex = 0,
+                                    uv = Vec3.ZERO,
+                                    isAvatar = false,
+                                    fullId = nearestObject.fullId,
+                                )
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.world_area_search_inspect_nearest))
+                    }
+                }
+            }
+        }
+    } else {
+        AreaSearchInlineInspectContent(
+            host = host,
+            inspectHit = inspectHit,
+            isConnected = snapshot.isConnected,
+            disconnectedMsg = snapshot.strings.disconnectedMsg,
+            teleportStatus = state.teleportStatus,
+            sitStandStatus = state.sitStandStatus,
+            canShowNames = snapshot.canShowNames,
+            residentFallback = snapshot.strings.residentFallbackLabel,
+            onUpdateStatus = { state.sitStandStatus = it },
+            onPerformLocalTeleport = state::performLocalTeleport,
+            onFocusTarget = onFocusTarget,
+            onBackToNearby = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
+            onRequestBuy = { item ->
+                state.pendingBulkAction = PendingAreaSearchBulkAction(
+                    action = AreaSearchBulkAction.BUY,
+                    targets = listOf(item),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.AreaSearchResultsBody(
+    snapshot: AreaSearchPanelSnapshot,
+    hopItineraryState: HopItineraryUiState,
+    huntBannerState: AreaSearchHuntBannerState,
+    onClose: (() -> Unit)?,
+    onFocusTarget: (CameraFocusTarget) -> Unit,
+    onEditObjects: ((List<Long>) -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val state = snapshot.state
+    val host = state.host
+    val session = host.session
+    val strings = snapshot.strings
+    val isAllPrimarySelected = !state.onlyScripted &&
+        !state.filterDraft.onlyMine &&
+        !state.filterDraft.onlyPhysical &&
+        !state.filterDraft.onlyPhantom &&
+        !state.filterDraft.onlyTemporary
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val look = LocalLinkpointLook.current
+    val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+
+    LazyColumn(
+        state = state.listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (unifiedScroll) {
+                    Modifier.heightIn(max = 360.dp)
+                } else {
+                    Modifier.weight(1f, fill = onClose == null)
+                },
+            )
+            .onFocusChanged { focusState -> state.listHasFocus = focusState.hasFocus }
+            .testTag("area_search_results_list"),
+        contentPadding = if (hasShellOverlayBottom && snapshot.selectedItems.isEmpty()) {
+            PaddingValues(bottom = 12.dp).withShellOverlayBottom()
+        } else {
+            PaddingValues()
+        },
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+    ) {
+        item(key = "area_search_query") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = controlExtraSpacing),
+            ) {
+                AreaSearchQueryField(
+                    queryText = state.queryText,
+                    onQueryChange = { state.queryText = it },
+                    host = host,
+                )
+            }
+        }
+
+        item(key = "area_search_filters") {
+            AreaSearchFilterStrip(
+                isAllPrimarySelected = isAllPrimarySelected,
+                onlyScripted = state.onlyScripted,
+                filterDraft = state.filterDraft,
+                activeFilterCount = snapshot.activeFilterCount,
+                selectMode = state.selectMode,
+                controlExtraSpacing = controlExtraSpacing,
+                onSelectAllPrimary = {
+                    state.onlyScripted = false
+                    state.filterDraft = state.filterDraft.copy(
+                        onlyMine = false,
+                        onlyPhysical = false,
+                        onlyPhantom = false,
+                        onlyTemporary = false,
+                    )
+                },
+                onToggleScripted = { state.onlyScripted = !state.onlyScripted },
+                onToggleMine = { state.filterDraft = state.filterDraft.copy(onlyMine = !state.filterDraft.onlyMine) },
+                onTogglePhysical = {
+                    val next = !state.filterDraft.onlyPhysical
+                    state.filterDraft = state.filterDraft.copy(
+                        onlyPhysical = next,
+                        excludePhysical = if (next) false else state.filterDraft.excludePhysical,
+                    )
+                },
+                onTogglePhantom = { state.filterDraft = state.filterDraft.copy(onlyPhantom = !state.filterDraft.onlyPhantom) },
+                onToggleTemporary = {
+                    val next = !state.filterDraft.onlyTemporary
+                    state.filterDraft = state.filterDraft.copy(
+                        onlyTemporary = next,
+                        excludeTemporary = if (next) false else state.filterDraft.excludeTemporary,
+                    )
+                },
+                onOpenFilterSheet = { state.showFilterSheet = true },
+                onToggleSelectMode = {
+                    state.selectMode = !state.selectMode
+                    if (!state.selectMode) {
+                        state.selectedLocalIds = emptySet()
+                    }
+                },
+            )
+        }
+
+        huntBannerState.preset?.let { huntBannerPreset ->
+            item(key = "area_search_hunt_banner") {
+                AreaSearchHuntArmedBanner(
+                    preset = huntBannerPreset,
+                    isApplied = huntBannerState.isApplied,
+                    onApply = huntBannerState.onApply,
+                    onReset = huntBannerState.onReset,
+                    modifier = Modifier.padding(bottom = controlExtraSpacing),
+                )
+            }
+        }
+
+        if (state.selectMode) {
+            item(key = "area_search_selection_controls") {
+                AdaptiveContentActionRow(
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_selection_controls"),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    content = {
+                        Text(
+                            text = pluralStringResource(
+                                FeatureWorldToolsR.plurals.world_area_search_selected_count,
+                                snapshot.selectedItems.size,
+                                snapshot.selectedItems.size,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("area_search_selected_count"),
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = {
+                                state.selectedLocalIds = snapshot.selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
+                            },
+                            enabled = snapshot.selectableDisplayedItems.isNotEmpty(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_select_all"),
+                        ) {
+                            Text(stringResource(UiComponentsR.string.inventory_multi_select_select_all))
+                        }
+                        ThemedButton(
+                            onClick = { state.selectedLocalIds = emptySet() },
+                            enabled = state.selectedLocalIds.isNotEmpty(),
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_clear_selection"),
+                        ) {
+                            Text(stringResource(FeatureWorldToolsR.string.world_build_studio_clear_selection))
+                        }
+                    },
+                )
+            }
+        }
+
+        snapshot.activeBeacon?.let { beacon ->
+            item(key = "area_search_beacon_banner") {
+                ThemedChip(
+                    label = stringResource(FeatureWorldToolsR.string.world_area_search_clear_active_beacon, beacon.label),
+                    icon = LinkpointIcons.Action.ClearInput,
+                    active = true,
+                    accent = cs.tertiary,
+                    onClick = { host.setActiveBeacon(null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_clear_beacon"),
+                )
+            }
+        }
+
+        // Resolving object names status while region name replies arrive
+        if (state.resolvingCount > 0) {
+            item(key = "area_search_resolving_banner") {
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
+                        FeatureWorldToolsR.plurals.shell_area_search_resolving_names,
+                        state.resolvingCount,
+                        state.resolvingCount,
+                    ),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_resolving_status"),
+                )
+            }
+        }
+
+        if (state.hydratingCreatorCount > 0) {
+            item(key = "area_search_creator_hydrating_banner") {
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
+                        FeatureWorldToolsR.plurals.world_area_search_hydrating_creator,
+                        state.hydratingCreatorCount,
+                        state.hydratingCreatorCount,
+                    ),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_creator_hydrating_status"),
+                )
+            }
+        }
+
+        state.bulkActionStatus?.let { status ->
+            item(key = "area_search_bulk_status_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_bulk_status"),
+                )
+            }
+        }
+
+        state.sitStandStatus?.let { status ->
+            item(key = "area_search_sit_stand_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_sit_stand_status"),
+                )
+            }
+        }
+
+        state.teleportStatus?.let { status ->
+            item(key = "area_search_teleport_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_teleport_status"),
+                )
+            }
+        }
+
+        if (snapshot.displayedResults.isEmpty()) {
+            val hasActiveSearchOrFilters = state.queryText.isNotBlank() ||
+                snapshot.activeFilterCount > 0 ||
+                !state.includeObjects ||
+                !state.includeAvatars ||
+                state.onlyScripted ||
+                (snapshot.canShowWorldHoverText && state.onlyHoverText) ||
+                state.onlyLights ||
+                state.selectedRange != AreaSearchRange.REGION
+            item(key = "area_search_empty") {
+                AreaSearchEmptyState(
+                    isConnected = snapshot.isConnected,
+                    hasActiveSearchOrFilters = hasActiveSearchOrFilters,
+                    onResetFilters = {
+                        state.resetAllSearchFilters()
+                        huntBannerState.clearPreset()
+                    },
+                    onRefresh = { state.sceneVersionTick++ },
+                )
+            }
+        } else {
+            items(snapshot.visibleResults, key = { it.localId }) { item ->
+                val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
+                val isSelectableObject = !item.isAvatar && !isSelfAvatar
+                val isSelected = isSelectableObject && item.localId in state.selectedLocalIds
+                val canPay = item.fullId != null && !isSelfAvatar
+                val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
+                val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
+                val displayName = if (item.isAvatar && !isSelfAvatar && !snapshot.canShowNames) {
+                    strings.residentFallbackLabel
+                } else {
+                    item.name
+                }
+                val profileTarget = when {
+                    item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
+                        item.fullId!! to displayName
+
+                    !item.isAvatar && sceneOwnerId != null -> {
+                        val resolvedOwnerLabel = if (snapshot.canShowNames || isOwnerSelf) {
+                            item.ownerName ?: session.knownName(sceneOwnerId) ?: strings.residentFallbackLabel
+                        } else {
+                            strings.residentFallbackLabel
+                        }
+                        sceneOwnerId to resolvedOwnerLabel
+                    }
+
+                    else -> null
+                }
+                AreaSearchResultRow(
+                    item = item,
+                    isBeaconActive = snapshot.activeBeacon?.localId == item.localId,
+                    canShowNames = snapshot.canShowNames,
+                    canShowLocation = snapshot.canShowLocation,
+                    selfId = session.selfId,
+                    residentFallback = strings.residentFallbackLabel,
+                    selectMode = state.selectMode,
+                    isSelectable = isSelectableObject,
+                    isSelected = isSelected,
+                    onToggleSelect = if (isSelectableObject) {
+                        {
+                            state.selectedLocalIds = if (item.localId in state.selectedLocalIds) {
+                                state.selectedLocalIds - item.localId
+                            } else {
+                                state.selectedLocalIds + item.localId
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onToggleBeacon = {
+                        if (snapshot.activeBeacon?.localId == item.localId) {
+                            host.setActiveBeacon(null)
+                        } else {
+                            host.setActiveBeacon(WorldBeacon(displayName, item.worldPos, item.localId))
+                        }
+                    },
+                    onFocus = {
+                        onFocusTarget(
+                            CameraFocusTarget(
+                                fallbackPosition = item.worldPos,
+                                localId = item.localId,
+                                fullId = item.fullId,
+                                displayName = displayName,
+                            ),
+                        )
+                    },
+                    onTeleport = if (!isSelfAvatar) {
+                        { state.performLocalTeleport(item.worldPos) }
+                    } else {
+                        null
+                    },
+                    onTouch = {
+                        if (runConnectedSessionAction(session, strings.disconnectedMsg, { state.sitStandStatus = it }) {
+                                val _ = session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
+                            }
+                        ) {
+                            state.sitStandStatus = null
+                        }
+                    },
+                    onBuy = if (isSelectableObject && item.isForSale) {
+                        {
+                            if (snapshot.commerceRlva.canBuy) {
+                                state.pendingBulkAction = PendingAreaSearchBulkAction(
+                                    action = AreaSearchBulkAction.BUY,
+                                    targets = listOf(item),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    buyEnabled = snapshot.isConnected && snapshot.commerceRlva.canBuy,
+                    buyDisabledState = snapshot.commerceRlva.buyBlockedMessage,
+                    onPinWishlist = if (isSelectableObject && item.isForSale) {
+                        {
+                            pinAreaSearchObjectToWishlist(host, hopItineraryState, displayName, item)
+                            state.sitStandStatus = context.getString(
+                                FeatureWorldToolsR.string.commerce_wishlist_pinned_feedback,
+                                displayName,
+                                LocaleFormatters.formatLinden(item.salePrice),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    isSeatedOnItem = snapshot.isSeated &&
+                        snapshot.seatedObjectLocalId != null &&
+                        snapshot.seatedObjectLocalId == item.localId,
+                    onSit = if (
+                        !item.isAvatar &&
+                        !item.isAttachment &&
+                        (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)
+                    ) {
+                        {
+                            item.fullId?.let { id ->
+                                val ok = session.sitOn(id)
+                                state.sitStandStatus = if (ok) null else strings.sitBlockedRlvaMessage
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onStand = {
+                        val ok = session.standUp()
+                        state.sitStandStatus = if (ok) null else strings.standBlockedRlvaMessage
+                    },
+                    onInspect = {
+                        if (splitSelection?.isSplitDetailPaneActive == true) {
+                            splitSelection.selectObject(item)
+                            state.resolvedActions.onRequestObjectProperties(item.localId, item.fullId, false)
+                        } else {
+                            session.scene.get(item.localId)?.let { obj ->
+                                state.detailsHit = PickHit(
+                                    obj = obj,
+                                    distance = item.distanceMeters,
+                                    worldPoint = item.worldPos,
+                                    localPoint = Vec3.ZERO,
+                                    faceIndex = 0,
+                                    uv = Vec3.ZERO,
+                                    isAvatar = item.isAvatar,
+                                    fullId = item.fullId,
+                                )
+                                if (onClose == null) {
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
+                                }
+                            }
+                        }
+                    },
+                    onTake = if (isOwnerSelf) {
+                        {
+                            state.pendingBulkAction = PendingAreaSearchBulkAction(
+                                action = AreaSearchBulkAction.TAKE,
+                                targets = listOf(item),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onDerez = if (isOwnerSelf) {
+                        {
+                            state.pendingBulkAction = PendingAreaSearchBulkAction(
+                                action = AreaSearchBulkAction.DELETE,
+                                targets = listOf(item),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onOpenProfile = profileTarget?.let { (pid, pname) ->
+                        { host.openProfile(pid, pname) }
+                    },
+                    onPay = if (canPay) {
+                        {
+                            if (snapshot.commerceRlva.canPay) {
+                                val fid = item.fullId ?: return@AreaSearchResultRow
+                                val target = if (item.isAvatar) {
+                                    PaymentTarget.Resident(fid, displayName)
+                                } else {
+                                    PaymentTarget.InWorldObject(
+                                        id = fid,
+                                        name = displayName,
+                                        localId = item.localId,
+                                        ownerId = sceneOwnerId,
+                                    )
+                                }
+                                host.openPaymentModal(target)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    payEnabled = snapshot.commerceRlva.canPay,
+                    payDisabledState = snapshot.commerceRlva.payBlockedMessage,
+                )
+            }
+        }
+    }
+
+    AreaSearchBulkActionHost(
+        state = state,
+        snapshot = snapshot,
+        onEditObjects = onEditObjects,
+    )
+}
+
+@Composable
+private fun AreaSearchBulkActionHost(
+    state: AreaSearchPanelState,
+    snapshot: AreaSearchPanelSnapshot,
+    onEditObjects: ((List<Long>) -> Unit)?,
+) {
+    if (snapshot.selectedItems.isEmpty()) return
+    AreaSearchBulkActionBar(
+        selectedItems = snapshot.selectedItems,
+        isConnected = snapshot.isConnected,
+        buyEnabled = snapshot.isConnected && snapshot.commerceRlva.canBuy,
+        buyDisabledState = snapshot.commerceRlva.buyBlockedMessage,
+        onReturn = {
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.RETURN, snapshot.selectedItems)
+        },
+        onDelete = {
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.DELETE, snapshot.selectedItems)
+        },
+        onTake = {
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.TAKE, snapshot.selectedItems)
+        },
+        onBuy = {
+            if (!snapshot.commerceRlva.canBuy) return@AreaSearchBulkActionBar
+            val single = snapshot.selectedItems.singleOrNull()?.takeIf { it.isForSale } ?: return@AreaSearchBulkActionBar
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BUY, listOf(single))
+        },
+        onEdit = {
+            val ids = snapshot.selectedItems.map { it.localId }
+            if (onEditObjects != null) {
+                onEditObjects(ids)
+            } else {
+                state.editStudioLocalIds = ids
+            }
+        },
+        onBlacklist = {
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BLACKLIST, snapshot.selectedItems)
+        },
+        onMute = {
+            state.pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.MUTE, snapshot.selectedItems)
+        },
+    )
+}
+
+/**
+ * Compact Bundle-safe [Saver] for a nullable list of local object IDs (`List<Long>?`),
+ * storing `false` for `null` and a primitive [LongArray] for non-null lists.
+ */
+val NullableLongListSaver: Saver<List<Long>?, Any> = Saver(
+    save = { ids -> ids?.toLongArray() ?: false },
+    restore = { saved ->
+        when (saved) {
+            is LongArray -> saved.toList()
+            is List<*> -> saved.map { (it as? Number)?.toLong() ?: return@Saver null }
+            else -> null
+        }
+    },
+)

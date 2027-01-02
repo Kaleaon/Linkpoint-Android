@@ -28,6 +28,7 @@ import org.junit.Test
 import java.io.File
 import java.util.UUID
 import java.util.regex.Pattern
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 class LocalizedContextAndStringsTest {
 
@@ -459,7 +460,7 @@ class LocalizedContextAndStringsTest {
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
         )
         assertEquals(R.string.qs_tile_away_label, awayState.labelRes)
-        assertEquals(R.string.presence_status_online, awayState.subtitleRes)
+        assertEquals(FeatureSocialR.string.presence_status_online, awayState.subtitleRes)
     }
 
     @Test
