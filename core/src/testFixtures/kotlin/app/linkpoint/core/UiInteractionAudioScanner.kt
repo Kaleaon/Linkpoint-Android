@@ -135,6 +135,10 @@ object UiInteractionAudioScanner {
             modifierName == STALE_ALLOWLIST_VIOLATION ->
                 "$filePath:$lineNumber: $line"
 
+            modifierName == MODAL_DOUBLE_FIRE_VIOLATION ->
+                "$filePath:$lineNumber: modal-opening trigger keeps default interaction audio enabled while opening a sheet/dialog/modal/picker (causing double-fire with DRAWER_OPEN). " +
+                    "Pass playInteractionSound = false (or sound = null for audioClickable), or add a reviewed `// ui-audio-modal-intentional: <reason>` marker -> ${line.trim()}"
+
             isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
                     "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
@@ -170,6 +174,7 @@ object UiInteractionAudioScanner {
     const val SILENT_BACK_HANDLER_VIOLATION = "BackHandler"
     const val SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION = "PredictiveBackHandler"
     const val STALE_ALLOWLIST_VIOLATION = "stale-allowlist"
+    const val MODAL_DOUBLE_FIRE_VIOLATION = "modal-double-fire"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -246,6 +251,19 @@ object UiInteractionAudioScanner {
 
     private val PRIMITIVE_MARKER_REGEX = Regex("""//\s*ui-audio-primitive\s*:\s*\S+""")
     private val QUIET_MARKER_REGEX = Regex("""//\s*ui-audio-quiet\s*:\s*\S+""")
+    private val MODAL_INTENTIONAL_MARKER_REGEX = Regex("""//\s*ui-audio-modal-intentional\s*:\s*\S+""")
+    private val MODAL_TRIGGER_CONTROL_REGEX = Regex(
+        """(?<![A-Za-z0-9_])(ThemedButton|ThemedIconButton|ThemedFilledTonalIconButton|ThemedHudIconButton|ThemedFloatingActionButton|ThemedChip|ThemedFilterChip|ThemedAssistChip|ThemedActionChip|ThemedHudChip|ThemedHudActionChip|ThemedDropdownMenuItem|ThemedClickableCard|ThemedClickableSurface|OverflowMenuAction)\s*\(""",
+    )
+    private val MODAL_TRIGGER_MODIFIER_REGEX = Regex(
+        """\.(audioClickable|audioCombinedClickable|themedAudioClickable|themedAudioCombinedClickable)\s*[\(\{]""",
+    )
+    private val NAMED_ON_CLICK_ARG_REGEX = Regex("""^\s*onClick\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
+    private val PLAY_INTERACTION_SOUND_FALSE_REGEX = Regex("""^\s*playInteractionSound\s*=\s*false\s*$""")
+    private val SOUND_NULL_REGEX = Regex("""^\s*sound\s*=\s*null\s*$""")
+    private val MODAL_VISIBILITY_OPEN_REGEX = Regex(
+        """(?<![A-Za-z0-9_])show[A-Za-z0-9_]*(?:Sheet|Dialog|Modal|Picker)\s*=\s*(?:true(?![A-Za-z0-9_])|!)""",
+    )
     private val AUDIO_DISPATCH_REGEX = Regex(
         """(?<![A-Za-z0-9_])(?:(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio|performClickAudio|playSoundEffect)(?:\s*\.\s*invoke)?|(?:LocalUiAudioFeedback|LocalWearUiAudioFeedback)\s*\.\s*current(?:\s*\??\.\s*invoke)?|LinkpointUiAudio\s*\.\s*performToggle)\s*\(|\.\s*let\s*\(\s*(?:performUiAudio|currentPerformUiAudio|latestPerformUiAudio)\s*\)""",
     )
@@ -496,6 +514,15 @@ object UiInteractionAudioScanner {
             indexedViolations = indexedViolations,
         )
 
+        scanModalDoubleFireRules(
+            normalizedPath = normalizedPath,
+            source = source,
+            sanitized = sanitized,
+            rawLines = rawLines,
+            markers = markers,
+            indexedViolations = indexedViolations,
+        )
+
         return indexedViolations.sortedBy { it.first }.map { it.second }
     }
 
@@ -721,6 +748,99 @@ object UiInteractionAudioScanner {
         }
     }
 
+    private fun scanModalDoubleFireRules(
+        normalizedPath: String,
+        source: String,
+        sanitized: String,
+        rawLines: List<String>,
+        markers: Map<Int, SourceMarker>,
+        indexedViolations: MutableList<Pair<Int, Violation>>,
+    ) {
+        for (match in MODAL_TRIGGER_CONTROL_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            if (isNonComposeQualifiedCallBefore(sanitized, match.range.first)) continue
+            val openParenIndex = match.range.last
+            val closeParenIndex = findMatchingCloseDelimiter(sanitized, openParenIndex) ?: continue
+            val args = splitTopLevelArguments(sanitized, openParenIndex, closeParenIndex)
+            if (args.any { PLAY_INTERACTION_SOUND_FALSE_REGEX.matches(it) || SOUND_NULL_REGEX.matches(it) }) {
+                continue
+            }
+            val onClickBody = args.firstNotNullOfOrNull { arg ->
+                NAMED_ON_CLICK_ARG_REGEX.matchEntire(arg)?.groupValues?.get(1)?.trim()
+            } ?: args.firstOrNull()?.takeIf { it.startsWith("{") } ?: continue
+            if (!hasModalVisibilityOpenMutation(onClickBody)) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (hasModalIntentionalMarker(markers, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = MODAL_DOUBLE_FIRE_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
+        }
+
+        for (match in MODAL_TRIGGER_MODIFIER_REGEX.findAll(sanitized)) {
+            val openDelimIndex = match.range.last
+            val onClickBody = when (sanitized[openDelimIndex]) {
+                '{' -> {
+                    val closeBrace = findMatchingCloseDelimiter(sanitized, openDelimIndex) ?: continue
+                    sanitized.substring(openDelimIndex, closeBrace + 1)
+                }
+
+                '(' -> {
+                    val closeParen = findMatchingCloseDelimiter(sanitized, openDelimIndex) ?: continue
+                    val args = splitTopLevelArguments(sanitized, openDelimIndex, closeParen)
+                    if (args.any { SOUND_NULL_REGEX.matches(it) || PLAY_INTERACTION_SOUND_FALSE_REGEX.matches(it) }) {
+                        continue
+                    }
+                    val namedOnClick = args.firstNotNullOfOrNull { arg ->
+                        NAMED_ON_CLICK_ARG_REGEX.matchEntire(arg)?.groupValues?.get(1)?.trim()
+                    }
+                    if (namedOnClick != null) {
+                        namedOnClick
+                    } else {
+                        var next = closeParen + 1
+                        while (next < sanitized.length && sanitized[next].isWhitespace()) next++
+                        if (next < sanitized.length && sanitized[next] == '{') {
+                            val closeBrace = findMatchingCloseDelimiter(sanitized, next) ?: continue
+                            sanitized.substring(next, closeBrace + 1)
+                        } else {
+                            continue
+                        }
+                    }
+                }
+
+                else -> continue
+            }
+            if (!hasModalVisibilityOpenMutation(onClickBody)) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (hasModalIntentionalMarker(markers, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = MODAL_DOUBLE_FIRE_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
+        }
+    }
+
+    private fun hasModalVisibilityOpenMutation(body: String): Boolean = MODAL_VISIBILITY_OPEN_REGEX.findAll(body).any { match ->
+        !isValOrVarKeywordBefore(body, match.range.first)
+    }
+
+    private fun isValOrVarKeywordBefore(
+        sanitized: String,
+        startIndex: Int,
+    ): Boolean {
+        var i = startIndex - 1
+        while (i >= 0 && sanitized[i].isWhitespace()) i--
+        if (i < 0 || (!sanitized[i].isLetterOrDigit() && sanitized[i] != '_')) return false
+        val end = i + 1
+        while (i >= 0 && (sanitized[i].isLetterOrDigit() || sanitized[i] == '_')) i--
+        val prevWord = sanitized.substring(i + 1, end)
+        return prevWord == "val" || prevWord == "var"
+    }
+
     private data class SourceMarker(val comment: String, val standalone: Boolean)
 
     private data class MaskedAuditSource(val sanitized: String, val markers: Map<Int, SourceMarker>)
@@ -729,7 +849,11 @@ object UiInteractionAudioScanner {
         val markers = mutableMapOf<Int, SourceMarker>()
         val sanitized = KotlinSourceMasking.maskCommentsAndStrings(source, preserveStringDelimiters = false) { start, end ->
             val comment = source.substring(start, end)
-            if (PRIMITIVE_MARKER_REGEX.matchesAt(comment, 0) || QUIET_MARKER_REGEX.matchesAt(comment, 0)) {
+            if (
+                PRIMITIVE_MARKER_REGEX.matchesAt(comment, 0) ||
+                QUIET_MARKER_REGEX.matchesAt(comment, 0) ||
+                MODAL_INTENTIONAL_MARKER_REGEX.matchesAt(comment, 0)
+            ) {
                 val lineStart = if (start == 0) 0 else source.lastIndexOf('\n', startIndex = start - 1) + 1
                 markers[countNewlinesBefore(source, start) + 1] = SourceMarker(
                     comment = comment,
@@ -764,6 +888,11 @@ object UiInteractionAudioScanner {
         markers: Map<Int, SourceMarker>,
         lineNumber: Int,
     ): Boolean = hasMarkerOnLineOrPreceding(markers, lineNumber, QUIET_MARKER_REGEX)
+
+    private fun hasModalIntentionalMarker(
+        markers: Map<Int, SourceMarker>,
+        lineNumber: Int,
+    ): Boolean = hasMarkerOnLineOrPreceding(markers, lineNumber, MODAL_INTENTIONAL_MARKER_REGEX)
 
     private fun hasMarkerOnLineOrPreceding(
         markers: Map<Int, SourceMarker>,

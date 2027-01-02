@@ -941,7 +941,6 @@ private fun AddBlockDialog(
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     val soundHistory by host.soundController.soundHistory.collectAsStateWithLifecycle()
-
     var selectedMode by remember(initialMode) { mutableStateOf(initialMode) }
     var query by remember { mutableStateOf("") }
     var soundSearchQuery by remember { mutableStateOf("") }
@@ -1243,6 +1242,7 @@ private fun AddBlockDialog(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("block_sound_pick_inventory"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Folder,

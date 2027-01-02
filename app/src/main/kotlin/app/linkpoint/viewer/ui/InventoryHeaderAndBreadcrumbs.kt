@@ -769,6 +769,7 @@ private fun InventoryFolderActionsDropdown(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_menu_protected_folders"),
+                    playInteractionSound = false,
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_hygiene_menu_item)) },
@@ -780,6 +781,7 @@ private fun InventoryFolderActionsDropdown(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_menu_hygiene"),
+                    playInteractionSound = false,
                 )
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_action_cleanup_broken_links)) },
@@ -906,6 +908,7 @@ private fun InventoryHeaderToolbarActions(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("inventory_protected_folders_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     LinkpointIcons.System.PermissionsShield,

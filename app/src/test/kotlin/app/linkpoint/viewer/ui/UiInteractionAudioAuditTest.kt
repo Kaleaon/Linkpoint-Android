@@ -1326,4 +1326,59 @@ class UiInteractionAudioAuditTest {
             val _ = tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun scannerFlagsUnoptedModalTriggersWhileAllowingOptOutsDismissalsAndIntentionalMarkers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            fun ModalAudioSample(cond: Boolean) {
+                ThemedButton(onClick = { showExportSheet = true }) {}
+                ThemedIconButton(onClick = { showRenameDialog = true }) {}
+                ThemedChip(label = "Pick", onClick = { showLanguagePicker = true })
+                ThemedDropdownMenuItem(text = {}, onClick = { showRulesSheet = true })
+                OverflowMenuAction(label = "Logs", onClick = { showLogsModal = true })
+                val a = Modifier.audioClickable { showProxySheet = true }
+                val b = Modifier.audioClickable(role = Role.Button) { showBuyModal = true }
+                val c = Modifier.audioClickable(onClick = { showNotecardPicker = true })
+                ThemedButton(onClick = { showToggleDialog = !showToggleDialog }) {}
+                // Opted-out controls must pass
+                ThemedButton(onClick = { showExportSheet = true }, playInteractionSound = false) {}
+                ThemedIconButton(onClick = { showRenameDialog = true }, playInteractionSound = false) {}
+                ThemedChip(label = "Pick", onClick = { showLanguagePicker = true }, playInteractionSound = false)
+                ThemedDropdownMenuItem(text = {}, onClick = { showRulesSheet = true }, playInteractionSound = false)
+                OverflowMenuAction(label = "Logs", onClick = { showLogsModal = true }, playInteractionSound = false)
+                val d = Modifier.audioClickable(sound = null) { showProxySheet = true }
+                // Dismissals and non-modal actions must pass
+                ThemedButton(onClick = { showExportSheet = false }) {}
+                ThemedButton(onClick = { doImmediateWork() }) {}
+                // Reviewed modal-intentional markers must pass (preceding line and inline)
+                // ui-audio-modal-intentional: modal disables transition sound
+                ThemedButton(onClick = { showCustomSheet = true }) {}
+                ThemedButton(onClick = { showConditionalDialog = true }, playInteractionSound = cond) {} // ui-audio-modal-intentional: conditional branch
+                // Spoofed markers inside strings or block comments must NOT bypass
+                val fake = "// ui-audio-modal-intentional: fake"
+                ThemedButton(onClick = { showSpoofedSheet = true }) {}
+                /* // ui-audio-modal-intentional: block comment */
+                ThemedButton(onClick = { showBlockSpoofedDialog = true }) {}
+            }
+            """.trimIndent()
+
+        val violations = UiInteractionAudioScanner.scanSource("ModalAudioSample.kt", sample)
+        assertEquals(
+            listOf(4, 5, 6, 7, 8, 9, 10, 11, 12, 29, 31),
+            violations.map { it.lineNumber },
+        )
+        assertTrue(
+            "All violations must report MODAL_DOUBLE_FIRE_VIOLATION: $violations",
+            violations.all { it.modifierName == UiInteractionAudioScanner.MODAL_DOUBLE_FIRE_VIOLATION },
+        )
+        assertTrue(
+            "Violation message must guide developers to playInteractionSound = false, sound = null, and ui-audio-modal-intentional: ${violations.first()}",
+            violations.first().toString().contains("playInteractionSound = false") &&
+                violations.first().toString().contains("sound = null") &&
+                violations.first().toString().contains("ui-audio-modal-intentional"),
+        )
+    }
 }

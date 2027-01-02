@@ -1786,6 +1786,7 @@ fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .testTag("parcel_general_land_watchdog_button"),
+        playInteractionSound = false,
     ) {
         Text(stringResource(FeatureWorldToolsR.string.land_watchdog_open_panel_action))
     }

@@ -1156,6 +1156,7 @@ private fun WorldAoSecondaryAccordions(
         ) {
             ThemedIconButton(
                 onClick = onRenameSet,
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("ao_rename_set_button"),
@@ -1168,6 +1169,7 @@ private fun WorldAoSecondaryAccordions(
             if (profile.sets.size > 1) {
                 ThemedIconButton(
                     onClick = onDeleteSet,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("ao_delete_set_button"),
@@ -1202,12 +1204,14 @@ private fun WorldAoSecondaryAccordions(
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_ao_new_set_chip),
                 icon = LinkpointIcons.Action.Add,
+                playInteractionSound = false,
                 onClick = onCreateSet,
                 modifier = Modifier.testTag("ao_new_set_button"),
             )
             ThemedChip(
                 label = stringResource(FeatureWorldToolsR.string.world_world_ao_import_notecard),
                 icon = LinkpointIcons.Inventory.Notecard,
+                playInteractionSound = false,
                 onClick = onImportNotecard,
                 modifier = Modifier.testTag("ao_import_notecard_button"),
             )
@@ -1398,6 +1402,7 @@ private fun AoSelectedSlotPane(
         ThemedChip(
             label = stringResource(FeatureWorldToolsR.string.world_ao_add_animation_chip),
             icon = LinkpointIcons.Action.Add,
+            playInteractionSound = false,
             onClick = onAddAnimation,
             modifier = Modifier.testTag("ao_add_animation_button"),
         )

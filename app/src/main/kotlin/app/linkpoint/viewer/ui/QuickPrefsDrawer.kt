@@ -198,7 +198,6 @@ fun QuickPrefsDrawer(
             localCollapsed = !localCollapsed
         }
     }
-
     val visiblePinnedControls = QuickPrefsCatalog.visiblePinnedControls(
         pinnedControls = normalizedLayout.pinnedControls,
         developerModeEnabled = developerModeEnabled,
@@ -222,6 +221,7 @@ fun QuickPrefsDrawer(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("quick_prefs_edit_reset_button"),
+                    playInteractionSound = false,
                 ) {
                     Text(stringResource(R.string.world_quick_prefs_edit_reset))
                 }

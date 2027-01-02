@@ -173,6 +173,7 @@ internal fun MapInspectorQuickActionsSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("map_create_landmark_button"),
                     variant = ThemedButtonVariant.TONAL,
+                    playInteractionSound = false,
                 ) {
                     Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))

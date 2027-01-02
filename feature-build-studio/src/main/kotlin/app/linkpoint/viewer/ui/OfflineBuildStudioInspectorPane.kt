@@ -1686,6 +1686,7 @@ private fun OfflineBuildStudioShapeTabSection(
                 }
 
                 existingEditableMesh == null -> {
+                    // ui-audio-modal-intentional: suppresses tap audio when opening conversion dialog while keeping tap audio on direct sculpt conversion
                     ThemedButton(
                         onClick = {
                             if (selectedPrim.sculpt == null) {
@@ -1694,6 +1695,7 @@ private fun OfflineBuildStudioShapeTabSection(
                                 performConvertToEditableMesh()
                             }
                         },
+                        playInteractionSound = selectedPrim.sculpt != null,
                         variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .fillMaxWidth()

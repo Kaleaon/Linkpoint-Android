@@ -354,6 +354,7 @@ internal fun InventoryUtilityChipRow(
                         contentDescription = filtersBadgeAnnouncement
                     }
                     .testTag("inventory_filters_button"),
+                playInteractionSound = false,
             )
             if (activeFilterCount > 0) {
                 ThemedActionChip(

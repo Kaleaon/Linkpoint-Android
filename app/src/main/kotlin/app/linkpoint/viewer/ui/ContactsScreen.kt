@@ -1187,6 +1187,7 @@ private fun ContactsDirectoryHeader(
             ThemedButton(
                 onClick = onAddContactClick,
                 variant = ThemedButtonVariant.TONAL,
+                playInteractionSound = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

@@ -470,6 +470,7 @@ fun ResidentIdentityLinksAndNotesSection(
                 icon = LinkpointIcons.Avatar.AddFriend,
                 onClick = { showLinkAltPicker = true },
                 modifier = Modifier.testTag("identity_link_alt_button"),
+                playInteractionSound = false,
             )
             if (resolved.hasLinkedAlts) {
                 ThemedChip(

@@ -912,6 +912,7 @@ fun BuyLandModal(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("buy_land_buy_l_btn"),
+                            playInteractionSound = false,
                         ) {
                             Text(stringResource(ViewerResourceBridge.stringResByName("commerce_linden_payment_modal_buy_l", "Buy L\$")))
                         }

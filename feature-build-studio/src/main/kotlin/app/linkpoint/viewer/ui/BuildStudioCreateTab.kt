@@ -320,6 +320,7 @@ fun BuildStudioCreateTab(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_default_permissions_chip"),
+                    playInteractionSound = false,
                 )
             }
             if (canLink) {

@@ -105,7 +105,6 @@ fun BackupRestoreResetSection(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
     val autoBackupSettingsEnabled by host.autoBackupSettingsEnabled.collectAsStateWithLifecycle()
@@ -151,7 +150,6 @@ fun BackupRestoreResetSection(
     var resetSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
     var confirmResetDialog by remember { mutableStateOf(false) }
     var activeRollbackSnapshot by remember { mutableStateOf<SettingsRollbackSnapshot?>(null) }
-
     DisposableEffect(host) {
         onDispose {
             val pending = activeRollbackSnapshot
@@ -404,6 +402,7 @@ fun BackupRestoreResetSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("settings_backup_export_button"),
                 variant = ThemedButtonVariant.TONAL,
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.Action.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
@@ -440,6 +439,7 @@ fun BackupRestoreResetSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_backup_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
+            playInteractionSound = false,
         ) {
             Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))

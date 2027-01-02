@@ -278,6 +278,7 @@ internal fun ChatImInboxSection(
             ThemedButton(
                 onClick = onComposeNewMessage,
                 variant = ThemedButtonVariant.TONAL,
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = newMessageCd }
@@ -906,6 +907,7 @@ private fun ImInboxThreadRowCard(
                                     onRequestSnooze()
                                 }
                             },
+                            playInteractionSound = snooze != null,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("im_thread_snooze_row_${thread.peerId}"),

@@ -124,6 +124,7 @@ fun GroupChatSilencePreferenceRow(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("group_pref_notification_rules_option"),
+                    playInteractionSound = false,
                 )
             }
             if (activeRule != null) {

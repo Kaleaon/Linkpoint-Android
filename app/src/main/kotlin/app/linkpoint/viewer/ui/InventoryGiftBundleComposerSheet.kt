@@ -845,6 +845,7 @@ internal fun InventoryGiftBundleComposerContent(
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
+            // ui-audio-modal-intentional: suppresses tap audio when opening no-copy confirmation dialog while keeping tap audio for immediate send
             ThemedButton(
                 onClick = {
                     if (hasIncludedNoCopy) {
@@ -854,6 +855,7 @@ internal fun InventoryGiftBundleComposerContent(
                     }
                 },
                 enabled = canSend,
+                playInteractionSound = !hasIncludedNoCopy,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier
                     .weight(1f)

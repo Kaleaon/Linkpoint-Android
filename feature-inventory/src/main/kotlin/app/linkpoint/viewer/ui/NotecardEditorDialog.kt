@@ -100,7 +100,6 @@ fun NotecardEditorDialog(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by rememberSaveable(editorKey) { mutableStateOf(false) }
-
     val initialResolution = remember(editorKey) {
         val modeRestoredFromSavedState = mode is NotecardEditMode.Edit && mode.restoredFromSavedState
         val isRestoring = savedCacheToken != null || modeRestoredFromSavedState
@@ -694,6 +693,7 @@ fun NotecardEditorDialog(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("notecard_editor_attach_button"),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

@@ -310,6 +310,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("map_selected_track_region_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = if (trackedEntry != null) {

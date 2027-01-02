@@ -457,6 +457,7 @@ private fun BuildStudioSelectionActionBarSection(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_bar_backup_object"),
+                    playInteractionSound = false,
                 ) {
                     Text(viewerStringResource("world_action_backup_object_chip", "Export Object"))
                 }

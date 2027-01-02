@@ -136,6 +136,7 @@ internal fun WorldActionObjectBuildInventorySection(
                     enabled = isConnected,
                     onClick = { uiState.showBackupObjectDialog = true },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_backup_object"),
+                    playInteractionSound = false,
                 )
             }
             if (isWornAttachment) {

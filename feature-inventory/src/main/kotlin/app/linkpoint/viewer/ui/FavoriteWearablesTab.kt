@@ -234,7 +234,6 @@ fun FavoriteWearablesTab(
         )
         return
     }
-
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointDensity.current
     val scope = rememberCoroutineScope()
@@ -424,6 +423,7 @@ fun FavoriteWearablesTab(
                             modifier = actionModifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("outfits_favorites_new_folder_chip"),
+                            playInteractionSound = false,
                         )
                     },
                 )

@@ -343,7 +343,6 @@ internal fun HeaderActionIcons(
             setShowAccountHub(false)
         }
     }
-
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
@@ -736,6 +735,7 @@ internal fun HeaderActionIcons(
                                 },
                                 modifier = Modifier.testTag("account_hub_autoreply_button"),
                                 variant = ThemedButtonVariant.TEXT,
+                                playInteractionSound = false,
                             ) {
                                 Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

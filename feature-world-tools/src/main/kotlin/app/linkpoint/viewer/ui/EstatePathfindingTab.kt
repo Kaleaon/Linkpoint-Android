@@ -152,7 +152,6 @@ fun EstatePathfindingTabContent(
     val pathfindingState by host.session.pathfindingState.collectAsStateWithLifecycle()
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
-
     val isAvailable = pathfindingState.isAvailable ||
         !capabilities[Caps.CAP_RETRIEVE_NAV_MESH_SRC].isNullOrBlank()
     val canModifyNavMesh = isConnected && isAvailable && pathfindingState.canModifyNavMesh
@@ -413,6 +412,7 @@ fun EstatePathfindingTabContent(
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("pathfinding_terrain_walkability_edit_btn"),
+                                    playInteractionSound = false,
                                 ) {
                                     Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
                                 }

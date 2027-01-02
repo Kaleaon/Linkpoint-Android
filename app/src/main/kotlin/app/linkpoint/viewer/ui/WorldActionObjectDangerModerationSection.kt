@@ -83,6 +83,7 @@ internal fun WorldActionObjectDangerModerationSection(
                         uiState.showReturnConfirmDialog = true
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_return"),
+                    playInteractionSound = false,
                 )
                 ThemedChip(
                     label = stringResource(R.string.world_places_action_delete),

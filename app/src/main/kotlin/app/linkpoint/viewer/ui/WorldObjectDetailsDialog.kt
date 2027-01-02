@@ -567,6 +567,7 @@ fun ObjectDetailsDialog(
                             }
                             .testTag("object_dialog_buy"),
                         variant = ThemedButtonVariant.OUTLINED,
+                        playInteractionSound = false,
                     ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
                     WorldActionPinWishlistDialogButton(
                         host,

@@ -179,6 +179,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("profile_invite_group_btn"),
+                            playInteractionSound = false,
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_profile_offer_calling_card)) },
@@ -271,6 +272,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("profile_friend_controls_btn"),
+                            playInteractionSound = false,
                         )
                     }
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)

@@ -396,6 +396,7 @@ fun AutoReplaceSettingsScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("auto_replace_new_list_button"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Add,

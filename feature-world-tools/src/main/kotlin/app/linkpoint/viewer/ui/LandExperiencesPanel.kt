@@ -216,6 +216,7 @@ fun LandExperiencesPanel(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("${scopeTag}_experiences_add_btn"),
+            playInteractionSound = false,
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.Add,

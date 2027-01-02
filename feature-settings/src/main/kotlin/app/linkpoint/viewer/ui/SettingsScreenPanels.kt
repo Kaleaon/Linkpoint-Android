@@ -261,6 +261,7 @@ internal fun SettingsLanguagePanel(
                 .fillMaxWidth()
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("settings_language_picker_button"),
+            playInteractionSound = false,
         ) {
             Icon(
                 imageVector = LinkpointIcons.System.Language,

@@ -377,7 +377,6 @@ fun MaterialEditorContent(
     val canSave = isEditable && !loading && !saving && loadError == null &&
         (mode is MaterialEditMode.Create || isDirty)
     val canTriggerSaveAs = canSaveAs && !loading && !saving && loadError == null
-
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showSaveAsDialog by remember { mutableStateOf(false) }
     val defaultCopyName = stringResource(
@@ -531,6 +530,7 @@ fun MaterialEditorContent(
                                         enabled = canTriggerSaveAs,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = actionModifier.testTag("material_editor_save_as"),
+                                        playInteractionSound = false,
                                     ) {
                                         Text(
                                             text = stringResource(ViewerResourceBridge.stringResByName("material_editor_save_as", "Save As")),

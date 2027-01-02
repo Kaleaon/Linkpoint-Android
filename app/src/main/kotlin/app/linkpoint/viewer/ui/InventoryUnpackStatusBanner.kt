@@ -275,6 +275,7 @@ fun InventoryUnpackStatusBanner(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("inventory_unpack_banner_triage_file"),
                                 variant = ThemedButtonVariant.PRIMARY,
+                                playInteractionSound = false,
                             ) {
                                 Text(stringResource(R.string.unpack_triage_action_button))
                             }

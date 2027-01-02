@@ -102,6 +102,7 @@ internal fun GraphicsSavedPresetsSection(
                     state.showSavePresetDialog = true
                 },
                 modifier = Modifier.testTag("settings_graphics_save_preset"),
+                playInteractionSound = false,
             )
         },
     ) {

@@ -1072,6 +1072,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     .padding(top = sectionExtraSpace)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("balance_dialog_receive_linden_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.QrCode,

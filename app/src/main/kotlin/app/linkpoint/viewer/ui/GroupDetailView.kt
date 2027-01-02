@@ -202,7 +202,6 @@ internal fun GroupDetailView(
         ?: stringResource(R.string.group_membership_default_title)
     val totalRolesCount = maxOf(profile?.roleCount ?: 0, groupRoles.size)
     val totalMembersCount = maxOf(profile?.memberCount ?: 0, membersState.totalCount)
-
     var activeTab by remember(current.id, initialTab) { mutableStateOf(initialTab) }
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
@@ -355,7 +354,6 @@ internal fun GroupDetailView(
         filteredMembers.count { it.isOwner || it.agentId == selfAgentId }
     }
     val allEligibleSelected = eligibleFilteredIds.isNotEmpty() && eligibleFilteredIds.all { it in selectedMemberIds }
-
     val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
         filteredMembers.take(visibleMemberLimit)
     }
@@ -577,6 +575,7 @@ internal fun GroupDetailView(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("group_share_pass_btn"),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.QrCode,
@@ -621,6 +620,7 @@ internal fun GroupDetailView(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("group_share_pass_btn"),
+                                    playInteractionSound = false,
                                 ) {
                                     Icon(
                                         imageVector = LinkpointIcons.Action.QrCode,

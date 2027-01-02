@@ -237,6 +237,7 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("region_tracker_add_button"),
+                playInteractionSound = false,
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Add,

@@ -200,7 +200,6 @@ fun AlphaBodyMapSheet(
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
@@ -598,6 +597,7 @@ fun AlphaBodyMapSheet(
                     modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("alpha_body_map_save_wear"),
+                    playInteractionSound = false,
                 ) {
                     if (saving) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)

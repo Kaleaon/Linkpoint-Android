@@ -341,6 +341,7 @@ internal fun FriendDetailSheetContent(
                         ),
                         onClick = { showSharePassSheet = true },
                         modifier = Modifier.testTagForPersonId("friend_share_pass", friend.id),
+                        playInteractionSound = false,
                     )
                     val scanPassLabel = stringResource(R.string.qr_action_scan_pass)
                     ThemedChip(

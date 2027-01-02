@@ -936,6 +936,7 @@ private fun McpServerCredentialsAndActions(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("mcp_show_qr_button"),
             variant = ThemedButtonVariant.TONAL,
+            playInteractionSound = false,
         ) {
             Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))

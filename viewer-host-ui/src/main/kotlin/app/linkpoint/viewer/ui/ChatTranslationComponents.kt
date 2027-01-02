@@ -547,7 +547,8 @@ fun OutgoingTranslationPreviewStrip(
             ) {
                 ThemedChip(
                     label = stringResource(UiComponentsR.string.social_chat_reply_in_chip, replyLanguageCode.uppercase()),
-                    checked = true,
+                    active = true,
+                    playInteractionSound = false,
                     onClick = onPickLanguage,
                     modifier = Modifier.testTag("chat_reply_language_chip"),
                 )

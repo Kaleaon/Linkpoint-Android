@@ -1084,6 +1084,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (onSelectSpokenLanguage != null) {
+                        // ui-audio-modal-intentional: toggles inline spoken-language chips rather than opening a modal sheet or dialog
                         ThemedChip(
                             selected = showSpokenLanguagePicker || !state.spokenLanguageTag.isNullOrBlank(),
                             onClick = { showSpokenLanguagePicker = !showSpokenLanguagePicker },
