@@ -7,6 +7,7 @@ import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
 import app.linkpoint.buildlogic.configureUnitTestMethodTimeoutWatchdog
 import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
+import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestMethodTimeoutSeconds
@@ -26,9 +27,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val isImportBuild = isImportBuild(project)
+if (!isImportBuild) {
+    apply(plugin = libs.plugins.roborazzi.get().pluginId)
+    extensions.configure<io.github.takahirom.roborazzi.RoborazziExtension> {
+        outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
+    }
+}
+
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasCoreTestFixtures =
     isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+val hasComposeTestSupport =
+    !isImportBuild && isolated.rootProject.projectDirectory.file("compose-test-support/build.gradle.kts").asFile.isFile
 
 val sharedRobolectricDependencies =
     if (hasWearUnitTestSources) {
@@ -270,10 +281,16 @@ dependencies {
         if (hasCoreTestFixtures) {
             testImplementation(testFixtures(project(":core")))
         }
+        if (hasComposeTestSupport) {
+            testImplementation(project(":compose-test-support"))
+        }
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.junit.rule)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
         testImplementation(libs.compose.ui.test.junit4)

@@ -709,7 +709,7 @@ jobs:
         with:
           scope: lib-compile-debug
           key-version: v5
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :viewer-contracts:compileDebugUnitTestKotlin :world:compileDebugUnitTestKotlin :viewer-data:compileDebugUnitTestKotlin :media-audio:compileDebugUnitTestKotlin :viewer-host:compileDebugUnitTestKotlin :viewer-theme:compileDebugUnitTestKotlin :viewer-ui-state:compileDebugUnitTestKotlin :viewer-ui-components:compileDebugUnitTestKotlin :viewer-host-ui:compileDebugUnitTestKotlin :feature-build-studio:compileDebugUnitTestKotlin :feature-settings:compileDebugUnitTestKotlin :feature-inventory:compileDebugUnitTestKotlin :feature-social:compileDebugUnitTestKotlin :feature-world-tools:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :compose-test-support:compileDebugKotlin :viewer-contracts:compileDebugUnitTestKotlin :world:compileDebugUnitTestKotlin :viewer-data:compileDebugUnitTestKotlin :media-audio:compileDebugUnitTestKotlin :viewer-host:compileDebugUnitTestKotlin :viewer-theme:compileDebugUnitTestKotlin :viewer-ui-state:compileDebugUnitTestKotlin :viewer-ui-components:compileDebugUnitTestKotlin :viewer-host-ui:compileDebugUnitTestKotlin :feature-build-studio:compileDebugUnitTestKotlin :feature-settings:compileDebugUnitTestKotlin :feature-inventory:compileDebugUnitTestKotlin :feature-social:compileDebugUnitTestKotlin :feature-world-tools:compileDebugUnitTestKotlin :compose-test-support:compileDebugUnitTestKotlin -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -759,6 +759,7 @@ jobs:
             :feature-inventory:compileDebugKotlin \
             :feature-social:compileDebugKotlin \
             :feature-world-tools:compileDebugKotlin \
+            :compose-test-support:compileDebugKotlin \
             :viewer-contracts:compileDebugUnitTestKotlin \
             :world:compileDebugUnitTestKotlin \
             :viewer-data:compileDebugUnitTestKotlin \
@@ -773,6 +774,7 @@ jobs:
             :feature-inventory:compileDebugUnitTestKotlin \
             :feature-social:compileDebugUnitTestKotlin \
             :feature-world-tools:compileDebugUnitTestKotlin \
+            :compose-test-support:compileDebugUnitTestKotlin \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
@@ -3967,7 +3969,7 @@ jobs:
           scope: wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}
           key-version: v5
           compose-stability-scope: core
-          task-signature: "${{ inputs.assemble_apks && ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --daemon' || ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --no-daemon' }}"
+          task-signature: "${{ inputs.assemble_apks && ':wear:testDebugUnitTest :wear:verifyRoborazziDebug :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --daemon' || ':wear:testDebugUnitTest :wear:verifyRoborazziDebug :wear:checkDebugAarMetadata :wear:lintDebug -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --no-daemon' }}"
           extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-wear-test-and-lint-
           path: |
             .gradle/configuration-cache
@@ -4013,6 +4015,7 @@ jobs:
           fi
           DEBUG_ARGS=(
             :wear:testDebugUnitTest
+            :wear:verifyRoborazziDebug
             :wear:checkDebugAarMetadata
             :wear:lintDebug
           )
@@ -4090,6 +4093,8 @@ jobs:
           path: |
             wear/build/test-results/testDebugUnitTest/**/*.xml
             wear/build/reports/tests/testDebugUnitTest/**
+            wear/build/outputs/roborazzi/**
+            wear/build/reports/roborazzi/**
             wear/build/reports/lint-results-*.*
           if-no-files-found: ignore
 

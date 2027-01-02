@@ -72,6 +72,9 @@ if (providers.gradleProperty("linkpoint.jvmOnly").orNull?.toBoolean() != true) {
     include(":feature-inventory")
     include(":feature-social")
     include(":feature-world-tools")
+    if (!isImportBuild && file("compose-test-support/build.gradle.kts").isFile) {
+        include(":compose-test-support")
+    }
     include(":app")
     if (!isImportBuild && file("wear/build.gradle.kts").isFile) {
         include(":wear")

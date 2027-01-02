@@ -215,6 +215,7 @@ jobs:
             :feature-inventory:compileDebugUnitTestKotlin \
             :feature-social:compileDebugUnitTestKotlin \
             :feature-world-tools:compileDebugUnitTestKotlin \
+            :compose-test-support:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
             :viewer-host-ui:compileReleaseKotlin \
@@ -223,6 +224,7 @@ jobs:
             :feature-inventory:compileReleaseKotlin \
             :feature-social:compileReleaseKotlin \
             :feature-world-tools:compileReleaseKotlin \
+            :compose-test-support:compileReleaseKotlin \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \
@@ -299,6 +301,7 @@ jobs:
             :feature-inventory:compileDebugUnitTestKotlin \
             :feature-social:compileDebugUnitTestKotlin \
             :feature-world-tools:compileDebugUnitTestKotlin \
+            :compose-test-support:compileDebugUnitTestKotlin \
             :viewer-ui-state:compileReleaseKotlin \
             :viewer-ui-components:compileReleaseKotlin \
             :viewer-host-ui:compileReleaseKotlin \
@@ -307,6 +310,7 @@ jobs:
             :feature-inventory:compileReleaseKotlin \
             :feature-social:compileReleaseKotlin \
             :feature-world-tools:compileReleaseKotlin \
+            :compose-test-support:compileReleaseKotlin \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
             :app:compileDebugUnitTestKotlin \

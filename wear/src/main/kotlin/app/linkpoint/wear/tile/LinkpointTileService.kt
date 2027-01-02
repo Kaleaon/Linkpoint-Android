@@ -18,6 +18,8 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textEdgeButton
+import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.contentDescription
 import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.LayoutString
 import androidx.wear.tiles.RequestBuilders
@@ -272,33 +274,66 @@ internal fun buildLinkpointTileLayout(
         allowDynamicTheme = false,
         defaultColorScheme = wearProtoLayoutColorScheme(palette),
     ) {
-        val bodyColumn = LayoutElementBuilders.Column.Builder()
+        val freshnessCue = formatWearSnapshotFreshnessCue(context, model.freshness)
+        val inlineFreshness = freshnessCue != null && model.freshness.tier != WearSnapshotFreshnessTier.STALE
+        val statusRow: LayoutElementBuilders.LayoutElement = if (inlineFreshness) {
+            val freshnessColor = if (model.freshness.tier == WearSnapshotFreshnessTier.AGING) {
+                palette.awayArgb
+            } else {
+                palette.positiveArgb
+            }
+            LayoutElementBuilders.Row.Builder()
+                .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                .addContent(
+                    text(
+                        text = LayoutString(statusText),
+                        typography = Typography.LABEL_SMALL,
+                        color = LayoutColor(statusColor),
+                        maxLines = 1,
+                    ),
+                )
+                .addContent(
+                    text(
+                        text = LayoutString(" · "),
+                        typography = Typography.LABEL_SMALL,
+                        color = LayoutColor(palette.textSecondaryArgb),
+                        maxLines = 1,
+                    ),
+                )
+                .addContent(
+                    text(
+                        text = LayoutString(freshnessCue),
+                        typography = Typography.LABEL_SMALL,
+                        color = LayoutColor(freshnessColor),
+                        maxLines = 1,
+                    ),
+                )
+                .build()
+        } else {
+            text(
+                text = LayoutString(statusText),
+                typography = Typography.LABEL_SMALL,
+                color = LayoutColor(statusColor),
+                maxLines = 1,
+            )
+        }
+
+        val headerBlockBuilder = LayoutElementBuilders.Column.Builder()
             .setWidth(DimensionBuilders.expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setClickable(openCompanionClickable)
+                    .build(),
+            )
+            .addContent(statusRow)
             .addContent(
                 text(
-                    text = LayoutString(statusText),
-                    typography = Typography.LABEL_SMALL,
-                    color = LayoutColor(statusColor),
+                    text = LayoutString(regionTitle),
+                    typography = Typography.TITLE_MEDIUM,
+                    color = LayoutColor(palette.textPrimaryArgb),
                     maxLines = 1,
                 ),
-            )
-            .addContent(
-                LayoutElementBuilders.Box.Builder()
-                    .setModifiers(
-                        ModifiersBuilders.Modifiers.Builder()
-                            .setClickable(openCompanionClickable)
-                            .build(),
-                    )
-                    .addContent(
-                        text(
-                            text = LayoutString(regionTitle),
-                            typography = Typography.TITLE_MEDIUM,
-                            color = LayoutColor(palette.textPrimaryArgb),
-                            maxLines = 1,
-                        ),
-                    )
-                    .build(),
             )
             .apply {
                 if (chrome.isRuleRail) {
@@ -324,71 +359,64 @@ internal fun buildLinkpointTileLayout(
                     text = LayoutString(metricsLine),
                     typography = Typography.BODY_SMALL,
                     color = LayoutColor(metricsColor),
-                    maxLines = 2,
+                    maxLines = 1,
                 ),
             )
 
-        val freshnessCue = formatWearSnapshotFreshnessCue(context, model.freshness)
-        if (freshnessCue != null) {
-            val freshnessElement: LayoutElementBuilders.LayoutElement =
-                if (model.freshness.tier == WearSnapshotFreshnessTier.STALE) {
-                    LayoutElementBuilders.Box.Builder()
-                        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                        .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                        .setModifiers(
-                            ModifiersBuilders.Modifiers.Builder()
-                                .setBackground(
-                                    ModifiersBuilders.Background.Builder()
-                                        .setColor(ColorBuilders.argb(palette.dangerArgb))
-                                        .setCorner(tileCorner)
-                                        .build(),
-                                )
-                                .apply {
-                                    if (chrome.isRuleRail) {
-                                        val _ = setBorder(
-                                            ModifiersBuilders.Border.Builder()
-                                                .setWidth(WearSpacingTokens.TileRuleRailHairlineThickness)
-                                                .setColor(ColorBuilders.argb(palette.outlineArgb))
-                                                .build(),
-                                        )
-                                    }
-                                }
-                                .setPadding(
-                                    ModifiersBuilders.Padding.Builder()
-                                        .setStart(WearSpacingTokens.TilePillHorizontalPadding)
-                                        .setEnd(WearSpacingTokens.TilePillHorizontalPadding)
-                                        .setTop(WearSpacingTokens.TilePillVerticalPadding)
-                                        .setBottom(WearSpacingTokens.TilePillVerticalPadding)
-                                        .build(),
-                                )
+        if (freshnessCue != null && model.freshness.tier == WearSnapshotFreshnessTier.STALE) {
+            val staleBadge = LayoutElementBuilders.Box.Builder()
+                .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                .setModifiers(
+                    ModifiersBuilders.Modifiers.Builder()
+                        .setBackground(
+                            ModifiersBuilders.Background.Builder()
+                                .setColor(ColorBuilders.argb(palette.dangerArgb))
+                                .setCorner(tileCorner)
                                 .build(),
                         )
-                        .addContent(
-                            text(
-                                text = LayoutString(freshnessCue),
-                                typography = Typography.LABEL_SMALL,
-                                color = LayoutColor(palette.onDangerArgb),
-                                maxLines = 1,
-                            ),
+                        .apply {
+                            if (chrome.isRuleRail) {
+                                val _ = setBorder(
+                                    ModifiersBuilders.Border.Builder()
+                                        .setWidth(WearSpacingTokens.TileRuleRailHairlineThickness)
+                                        .setColor(ColorBuilders.argb(palette.outlineArgb))
+                                        .build(),
+                                )
+                            }
+                        }
+                        .setPadding(
+                            ModifiersBuilders.Padding.Builder()
+                                .setStart(WearSpacingTokens.TilePillHorizontalPadding)
+                                .setEnd(WearSpacingTokens.TilePillHorizontalPadding)
+                                .setTop(WearSpacingTokens.TilePillVerticalPadding)
+                                .setBottom(WearSpacingTokens.TilePillVerticalPadding)
+                                .build(),
                         )
-                        .build()
-                } else {
-                    val freshnessColor = if (model.freshness.tier == WearSnapshotFreshnessTier.AGING) {
-                        palette.awayArgb
-                    } else {
-                        palette.positiveArgb
-                    }
+                        .build(),
+                )
+                .addContent(
                     text(
                         text = LayoutString(freshnessCue),
                         typography = Typography.LABEL_SMALL,
-                        color = LayoutColor(freshnessColor),
+                        color = LayoutColor(palette.onDangerArgb),
                         maxLines = 1,
-                    )
-                }
-            val _ = bodyColumn.addContent(freshnessElement)
+                    ),
+                )
+                .build()
+            val _ = headerBlockBuilder.addContent(staleBadge)
         }
 
+        val bodyColumn = LayoutElementBuilders.Column.Builder()
+            .setWidth(DimensionBuilders.expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .addContent(headerBlockBuilder.build())
+
         if (model.connected) {
+            val useIconOnlyQuickActions =
+                deviceParameters.screenWidthDp < WearSpacingTokens.BinaryActionStackThresholdDp ||
+                    deviceParameters.fontScale >= 1.3f
+            val voiceLabel = context.getString(model.voiceActionLabelRes)
             val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
                 val voiceBg = if (model.voiceMuted) {
                     palette.voiceMutedArgb
@@ -406,6 +434,7 @@ internal fun buildLinkpointTileLayout(
                     .build()
                 compactButton(
                     onClick = voiceClickable,
+                    modifier = LayoutModifier.contentDescription(voiceLabel),
                     shape = if (chrome.isRuleRail) tileCorner else shapes.full,
                     iconContent = {
                         tileActionIcon(
@@ -413,11 +442,15 @@ internal fun buildLinkpointTileLayout(
                             tintColorArgb = voiceFg,
                         )
                     },
-                    labelContent = {
-                        text(
-                            text = LayoutString(context.getString(model.voiceActionLabelRes)),
-                            maxLines = 1,
-                        )
+                    labelContent = if (useIconOnlyQuickActions) {
+                        null
+                    } else {
+                        {
+                            text(
+                                text = LayoutString(voiceLabel),
+                                maxLines = 1,
+                            )
+                        }
                     },
                     colors = ButtonColors(
                         containerColor = LayoutColor(voiceBg),
@@ -501,7 +534,35 @@ internal fun buildLinkpointTileLayout(
                 .setOnClick(ActionBuilders.LoadAction.Builder().build())
                 .build()
 
-            val buttonRow = LayoutElementBuilders.Row.Builder()
+            val awayLabel = context.getString(model.awayActionLabelRes)
+            val awayElement = compactButton(
+                onClick = awayClickable,
+                modifier = LayoutModifier.contentDescription(awayLabel),
+                shape = if (chrome.isRuleRail) tileCorner else shapes.full,
+                iconContent = {
+                    tileActionIcon(
+                        resourceId = TILE_ICON_AWAY_ID,
+                        tintColorArgb = awayFg,
+                    )
+                },
+                labelContent = if (useIconOnlyQuickActions) {
+                    null
+                } else {
+                    {
+                        text(
+                            text = LayoutString(awayLabel),
+                            maxLines = 1,
+                        )
+                    }
+                },
+                colors = ButtonColors(
+                    containerColor = LayoutColor(awayBg),
+                    iconColor = LayoutColor(awayFg),
+                    labelColor = LayoutColor(awayFg),
+                ),
+            )
+
+            val quickActionsContainer: LayoutElementBuilders.LayoutElement = LayoutElementBuilders.Row.Builder()
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
                 .addContent(voiceElement)
                 .addContent(
@@ -509,38 +570,17 @@ internal fun buildLinkpointTileLayout(
                         .setWidth(WearSpacingTokens.TileSpacer)
                         .build(),
                 )
-                .addContent(
-                    compactButton(
-                        onClick = awayClickable,
-                        shape = if (chrome.isRuleRail) tileCorner else shapes.full,
-                        iconContent = {
-                            tileActionIcon(
-                                resourceId = TILE_ICON_AWAY_ID,
-                                tintColorArgb = awayFg,
-                            )
-                        },
-                        labelContent = {
-                            text(
-                                text = LayoutString(context.getString(model.awayActionLabelRes)),
-                                maxLines = 1,
-                            )
-                        },
-                        colors = ButtonColors(
-                            containerColor = LayoutColor(awayBg),
-                            iconColor = LayoutColor(awayFg),
-                            labelColor = LayoutColor(awayFg),
-                        ),
-                    ),
-                )
+                .addContent(awayElement)
                 .build()
 
-            bodyColumn
-                .addContent(
+            if (!useIconOnlyQuickActions) {
+                val _ = bodyColumn.addContent(
                     LayoutElementBuilders.Spacer.Builder()
                         .setHeight(WearSpacingTokens.TileSpacer)
                         .build(),
                 )
-                .addContent(buttonRow)
+            }
+            val _ = bodyColumn.addContent(quickActionsContainer)
         }
 
         primaryLayout(

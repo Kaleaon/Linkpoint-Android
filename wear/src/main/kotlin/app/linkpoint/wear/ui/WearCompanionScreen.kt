@@ -34,6 +34,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
@@ -335,6 +336,7 @@ fun WearCompanionScreen(
     initialDestination: WearDestination = WearDestination.OVERVIEW,
     externalRouteRequestSeq: Int = 0,
     nowMs: Long = System.currentTimeMillis(),
+    timeTextOverride: String? = null,
 ) {
     val norm = snapshot.normalized()
     val navController = rememberSwipeDismissableNavController()
@@ -468,7 +470,18 @@ fun WearCompanionScreen(
         val palette = LocalWearStatusColors.current
         AppScaffold(
             modifier = modifier.fillMaxSize(),
-            timeText = { TimeText() },
+            timeText = {
+                if (timeTextOverride != null) {
+                    TimeText(
+                        timeSource = object : TimeSource {
+                            @Composable
+                            override fun currentTime(): String = timeTextOverride
+                        },
+                    )
+                } else {
+                    TimeText()
+                }
+            },
         ) {
             SwipeDismissableNavHost(
                 navController = navController,

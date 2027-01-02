@@ -118,6 +118,8 @@ val hasViewerDataTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
 val hasViewerHostTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-host/src/testFixtures").asFile.isDirectory
+val hasComposeTestSupport =
+    !isImportBuild && rootProjectDir.file("compose-test-support/build.gradle.kts").asFile.isFile
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -997,6 +999,9 @@ dependencies {
         }
         if (hasViewerHostTestFixtures) {
             testImplementation(testFixtures(project(":viewer-host")))
+        }
+        if (hasComposeTestSupport) {
+            testImplementation(project(":compose-test-support"))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)

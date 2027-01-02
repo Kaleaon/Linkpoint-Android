@@ -480,4 +480,3 @@ viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedSe
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSelectorStargateComposeRobolectricTest.kt
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/ToolPanelCloseFocusAndTrafficLightsComposeTest.kt
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/Win95SharpBevelChromeHelpersComposeRobolectricTest.kt
-wear/src/test/kotlin/app/linkpoint/wear/WearAccessibilityComposeTest.kt
