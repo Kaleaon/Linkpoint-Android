@@ -126,6 +126,11 @@ class AdaptiveFrameGovernor(
         val avatarDrawDistanceScale: Float = drawDistanceScale,
         val safetyConserveActive: Boolean = false,
         val allowAvatarSecondaryMaterialMaps: Boolean = allowSecondaryMaterialMaps,
+        val worldAnimeshCapScale: Float = when (tier) {
+            BudgetTier.FULL -> 1.0f
+            BudgetTier.BALANCED -> 0.75f
+            BudgetTier.CONSERVE -> 0.50f
+        },
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -374,6 +379,7 @@ class AdaptiveFrameGovernor(
                 drawnObjectsScale = 1.0f,
                 avatarComplexityScale = 1.0f,
                 crowdCapScale = 1.0f,
+                worldAnimeshCapScale = 1.0f,
                 maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                 maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                 minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
@@ -422,6 +428,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.60f
                 }
+                val worldAnimeshCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.75f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.60f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 1.0f
+                }
                 BudgetSnapshot(
                     tier = tier,
                     emaFrameTimeMs = emaMs,
@@ -462,6 +473,7 @@ class AdaptiveFrameGovernor(
                     drawnObjectsScale = drawnObjectsScale,
                     avatarComplexityScale = avatarComplexityScale,
                     crowdCapScale = crowdCapScale,
+                    worldAnimeshCapScale = worldAnimeshCapScale,
                     maxNonImpostorAvatarsCeiling = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
                     maxActiveWorldAnimeshCeiling = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
                     minWorldGeometryShareFloor = RenderTierPolicy.UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
@@ -515,6 +527,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.75f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.40f
                 }
+                val worldAnimeshCapScale = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.50f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.40f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.75f
+                }
                 val minWorldGeometryShareFloor = when {
                     degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS ->
                         RenderTierPolicy.PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE
@@ -524,15 +541,15 @@ class AdaptiveFrameGovernor(
 
                     else -> RenderTierPolicy.CONSERVE_MIN_WORLD_GEOMETRY_SHARE
                 }
-                val maxActiveWorldAnimeshCeiling = if (useProtectWorldConserveCeilings) {
-                    RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
-                } else {
-                    RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
-                }
                 val maxNonImpostorAvatarsCeiling = if (useProtectAvatarsConserveCeilings) {
                     RenderTierPolicy.PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS
                 } else {
                     RenderTierPolicy.CONSERVE_MAX_NON_IMPOSTOR_AVATARS
+                }
+                val maxActiveWorldAnimeshCeiling = if (useProtectWorldConserveCeilings) {
+                    RenderTierPolicy.PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
+                } else {
+                    RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH
                 }
                 val exemptMaxAvatarComplexityCeiling = if (useProtectAvatarsConserveCeilings) {
                     RenderTierPolicy.PROTECT_AVATARS_CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY
@@ -599,6 +616,7 @@ class AdaptiveFrameGovernor(
                     drawnObjectsScale = drawnObjectsScale,
                     avatarComplexityScale = avatarComplexityScale,
                     crowdCapScale = crowdCapScale,
+                    worldAnimeshCapScale = worldAnimeshCapScale,
                     maxNonImpostorAvatarsCeiling = maxNonImpostorAvatarsCeiling,
                     maxActiveWorldAnimeshCeiling = maxActiveWorldAnimeshCeiling,
                     minWorldGeometryShareFloor = minWorldGeometryShareFloor,

@@ -409,6 +409,89 @@ class SharedCrowdBudgetPolicyTest {
     }
 
     @Test
+    fun `CONSTRAINED resolves world Animesh caps in PROTECT_WORLD greater than BALANCED greater than PROTECT_AVATARS order while keeping avatar caps on crowdCapScale`() {
+        val policy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+
+        // BALANCED tier: PROTECT_WORLD=6, BALANCED=5, PROTECT_AVATARS=4
+        val balancedProtectWorld = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            ),
+        )
+        val balancedDefault = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.BALANCED,
+            ),
+        )
+        val balancedProtectAvatars = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+
+        assertEquals(6, balancedProtectWorld.maxActiveWorldAnimesh)
+        assertEquals(5, balancedDefault.maxActiveWorldAnimesh)
+        assertEquals(4, balancedProtectAvatars.maxActiveWorldAnimesh)
+        assertTrue(balancedProtectWorld.maxActiveWorldAnimesh >= balancedDefault.maxActiveWorldAnimesh)
+        assertTrue(balancedDefault.maxActiveWorldAnimesh >= balancedProtectAvatars.maxActiveWorldAnimesh)
+        // Avatar caps still move in the opposite direction via crowdCapScale.
+        assertEquals(8, balancedProtectAvatars.maxNonImpostorAvatars)
+        assertEquals(6, balancedDefault.maxNonImpostorAvatars)
+        assertEquals(5, balancedProtectWorld.maxNonImpostorAvatars)
+        assertEquals(4, balancedProtectAvatars.maxMorphedRemoteAvatars)
+        assertEquals(3, balancedDefault.maxMorphedRemoteAvatars)
+        assertEquals(2, balancedProtectWorld.maxMorphedRemoteAvatars)
+
+        // CONSERVE tier: PROTECT_WORLD=5, BALANCED=3, PROTECT_AVATARS=2
+        val conserveProtectWorld = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            ),
+        )
+        val conserveDefault = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.BALANCED,
+            ),
+        )
+        val conserveProtectAvatars = SharedCrowdBudgetPolicy.resolve(
+            policy,
+            AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+        )
+
+        assertEquals(5, conserveProtectWorld.maxActiveWorldAnimesh)
+        assertEquals(3, conserveDefault.maxActiveWorldAnimesh)
+        assertEquals(2, conserveProtectAvatars.maxActiveWorldAnimesh)
+        assertTrue(conserveProtectWorld.maxActiveWorldAnimesh >= conserveDefault.maxActiveWorldAnimesh)
+        assertTrue(conserveDefault.maxActiveWorldAnimesh >= conserveProtectAvatars.maxActiveWorldAnimesh)
+        // Avatar caps still move in the opposite direction via crowdCapScale.
+        assertEquals(6, conserveProtectAvatars.maxNonImpostorAvatars)
+        assertEquals(4, conserveDefault.maxNonImpostorAvatars)
+        assertEquals(3, conserveProtectWorld.maxNonImpostorAvatars)
+        assertEquals(3, conserveProtectAvatars.maxMorphedRemoteAvatars)
+        assertEquals(2, conserveDefault.maxMorphedRemoteAvatars)
+        assertEquals(2, conserveProtectWorld.maxMorphedRemoteAvatars)
+    }
+
+    @Test
     fun `STANDARD and HIGH_END under frame-time CONSERVE grant PROTECT_WORLD higher world animesh and geometry share while safety conserve enforces strict caps`() {
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val policy = RenderTierPolicy.forTier(tier)
@@ -453,6 +536,16 @@ class SharedCrowdBudgetPolicyTest {
                 protectWorldResolved.minWorldGeometryShare,
                 1e-6f,
             )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                balancedResolved.maxActiveWorldAnimesh,
+            )
+            assertEquals(
+                RenderTierPolicy.CONSERVE_MAX_ACTIVE_WORLD_ANIMESH,
+                protectAvatarsResolved.maxActiveWorldAnimesh,
+            )
+            assertTrue(protectWorldResolved.maxActiveWorldAnimesh >= balancedResolved.maxActiveWorldAnimesh)
+            assertTrue(balancedResolved.maxActiveWorldAnimesh >= protectAvatarsResolved.maxActiveWorldAnimesh)
 
             for (other in listOf(balancedResolved, protectAvatarsResolved)) {
                 assertTrue(protectWorldResolved.maxActiveWorldAnimesh > other.maxActiveWorldAnimesh)

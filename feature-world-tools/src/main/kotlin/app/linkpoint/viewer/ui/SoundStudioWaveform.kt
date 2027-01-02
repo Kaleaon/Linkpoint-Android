@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -488,7 +489,13 @@ internal fun SoundStudioAutoSplitCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding),
+                .padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.cardPadding,
+                    ),
+                    vertical = density.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -619,7 +626,13 @@ fun SoundStudioLslPreviewDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(density.cardPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
             ) {
                 Text(
                     text = scriptSource,

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -324,7 +326,10 @@ fun SettingsChatDisplaySection(
                                 expandedSource = if (isExpanded) null else source
                             }
                             .padding(
-                                horizontal = density.cardPadding,
+                                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
                                 vertical = density.rowVerticalPadding,
                             )
                             .testTag("settings_chat_color_source_${source.storageKey}"),
@@ -357,8 +362,14 @@ fun SettingsChatDisplaySection(
                     if (isExpanded) {
                         ThemedRadioChipGroup(
                             modifier = Modifier.padding(
-                                start = density.cardPadding,
-                                end = density.cardPadding,
+                                start = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
+                                end = resolveThemedCardRuleAwareHorizontalPadding(
+                                    look = LocalLinkpointLook.current,
+                                    defaultHorizontal = density.cardPadding,
+                                ),
                                 bottom = density.cardPadding,
                             ),
                             horizontalSpacing = look.densityTokens.compactSpacing,
@@ -469,8 +480,7 @@ fun SettingsChatDisplaySection(
         ),
     )
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -479,8 +489,7 @@ fun SettingsChatDisplaySection(
         val frostedCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(

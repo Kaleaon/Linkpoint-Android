@@ -219,8 +219,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
         assertEquals(
-            "Expected 6 committed 1440x900 desktop accessibility variant goldens (2 packs x 3 variants)",
-            6,
+            "Expected 9 committed 1440x900 desktop accessibility variant goldens (3 packs x 3 variants)",
+            9,
             expectedVariantFiles.size,
         )
         assertTrue(
