@@ -117,7 +117,9 @@ internal fun LslScriptEditorTopStrips(
     experienceController: TaskScriptExperienceController,
     source: String,
     showSearchToolbar: Boolean,
-    onShowSearchToolbarChange: (Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    searchFocusRequestToken: Int = 0,
     showReplaceRow: Boolean,
     onToggleReplaceRow: () -> Unit,
     searchQuery: String,
@@ -192,7 +194,7 @@ internal fun LslScriptEditorTopStrips(
             dictationBindings.cancelActiveDictation()
             applyEditorEdit(LslScriptEditorLogic.insertAtCursor(editorValue, snippet.body), false)
         },
-        onToggleSearch = { onShowSearchToolbarChange(!showSearchToolbar) },
+        onToggleSearch = { if (showSearchToolbar) onCloseSearch() else onOpenSearch() },
         showPreprocessorControl = canShowEditorTools && isLslTarget,
         preprocConfig = preprocConfig,
         preprocStripVisible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED,
@@ -297,7 +299,8 @@ internal fun LslScriptEditorTopStrips(
             },
             showReplaceRow = showReplaceRow,
             onToggleReplaceRow = onToggleReplaceRow,
-            onCloseSearch = { onShowSearchToolbarChange(false) },
+            onCloseSearch = onCloseSearch,
+            findFocusRequestToken = searchFocusRequestToken,
             replaceQuery = replaceQuery,
             onReplaceQueryChange = onReplaceQueryChange,
             onReplaceCurrent = {

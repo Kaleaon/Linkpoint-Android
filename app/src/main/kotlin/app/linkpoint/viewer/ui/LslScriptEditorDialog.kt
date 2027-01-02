@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +98,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -293,6 +296,8 @@ private fun LslScriptEditorDialogContent(
     var matchCase by rememberSaveable(itemId) { mutableStateOf(false) }
     var activeMatchIndex by rememberSaveable(itemId) { mutableIntStateOf(0) }
     var goToLineInput by rememberSaveable(itemId) { mutableStateOf("") }
+    var searchFocusRequestToken by remember(itemId) { mutableIntStateOf(0) }
+    val editorFocusRequester = remember(itemId) { FocusRequester() }
 
     var loading by remember(itemId) {
         mutableStateOf(!initialDraftResolution.hasLoadedSource && !isRestrictedTaskReadOnly)
@@ -358,6 +363,19 @@ private fun LslScriptEditorDialogContent(
     }
     val resolvedMatchIndex = if (searchMatches.isEmpty()) -1 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
     val canShowEditorTools = hasLoadedSource && !isRestrictedTaskReadOnly && loadError == null && !loading
+    val openSearch: () -> Unit = {
+        if (canShowEditorTools) {
+            showSearchToolbar = true
+            searchFocusRequestToken += 1
+        }
+    }
+    val closeSearch: () -> Unit = {
+        showSearchToolbar = false
+        showReplaceRow = false
+        searchQuery = ""
+        activeMatchIndex = 0
+        editorFocusRequester.tryRequestFocus()
+    }
 
     val activeCursorOffset = editorValue.selection.end.coerceIn(0, editorValue.text.length)
     val autocompleteSuggestions = remember(
@@ -776,6 +794,11 @@ private fun LslScriptEditorDialogContent(
         scrollableBody = false,
         compactHeightScrollAdaptive = false,
         closeTestTag = "lsl_close_button",
+        modifier = Modifier.transcriptSearchKeyShortcuts(
+            isOpen = showSearchToolbar && canShowEditorTools,
+            onOpen = openSearch,
+            onClose = closeSearch,
+        ),
         headerActions = {
             LslScriptEditorHeaderActions(
                 host = host,
@@ -852,6 +875,7 @@ private fun LslScriptEditorDialogContent(
                         }
                     },
                     editorPaneFocusController = editorPaneFocusController,
+                    editorFocusRequester = editorFocusRequester,
                 )
             }
 
@@ -953,7 +977,9 @@ private fun LslScriptEditorDialogContent(
                     experienceController = experienceController,
                     source = source,
                     showSearchToolbar = showSearchToolbar,
-                    onShowSearchToolbarChange = { showSearchToolbar = it },
+                    onOpenSearch = openSearch,
+                    onCloseSearch = closeSearch,
+                    searchFocusRequestToken = searchFocusRequestToken,
                     showReplaceRow = showReplaceRow,
                     onToggleReplaceRow = { showReplaceRow = !showReplaceRow },
                     searchQuery = searchQuery,
@@ -986,6 +1012,36 @@ private fun LslScriptEditorDialogContent(
                 )
             }
 
+            val statusBannerSlot: @Composable (Boolean, Modifier) -> Unit = { sidePane, bannerModifier ->
+                LslScriptEditorStatusBanner(
+                    context = context,
+                    compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
+                    compileErrors = compileErrors,
+                    isLslTarget = isLslTarget,
+                    preprocConfig = preprocConfig,
+                    activeTab = activeTab,
+                    preprocResult = preprocResult,
+                    showLocalLintBanner = showLocalLintBanner,
+                    lintDiagnostics = lintDiagnostics,
+                    statusText = statusText,
+                    statusIsError = statusIsError,
+                    rlvaAllowsViewScript = rlvaAllowsViewScript,
+                    pendingUploadConfirm = pendingUploadConfirm,
+                    readOnly = readOnly,
+                    isConnected = isConnected,
+                    canSave = canSave,
+                    source = source,
+                    editorValue = editorValue,
+                    onPerformSimulatorSave = performSimulatorSave,
+                    onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
+                    scrollToOffset = scrollToOffset,
+                    cancelActiveDictation = dictationBindings.cancelActiveDictation,
+                    applyEditorEdit = applyEditorEdit,
+                    sidePane = sidePane,
+                    modifier = bannerModifier,
+                )
+            }
+
             Column(
                 modifier = if (useCompactBodyScroll) {
                     Modifier
@@ -1012,32 +1068,9 @@ private fun LslScriptEditorDialogContent(
                             assistantBarsSlot()
                         }
                         ThemedVerticalDivider(style = ThemedDividerStyle.SUBTLE)
-                        LslScriptEditorStatusBanner(
-                            context = context,
-                            compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
-                            compileErrors = compileErrors,
-                            isLslTarget = isLslTarget,
-                            preprocConfig = preprocConfig,
-                            activeTab = activeTab,
-                            preprocResult = preprocResult,
-                            showLocalLintBanner = showLocalLintBanner,
-                            lintDiagnostics = lintDiagnostics,
-                            statusText = statusText,
-                            statusIsError = statusIsError,
-                            rlvaAllowsViewScript = rlvaAllowsViewScript,
-                            pendingUploadConfirm = pendingUploadConfirm,
-                            readOnly = readOnly,
-                            isConnected = isConnected,
-                            canSave = canSave,
-                            source = source,
-                            editorValue = editorValue,
-                            onPerformSimulatorSave = performSimulatorSave,
-                            onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
-                            scrollToOffset = scrollToOffset,
-                            cancelActiveDictation = dictationBindings.cancelActiveDictation,
-                            applyEditorEdit = applyEditorEdit,
-                            sidePane = true,
-                            modifier = Modifier
+                        statusBannerSlot(
+                            true,
+                            Modifier
                                 .weight(0.35f)
                                 .fillMaxHeight(),
                         )
@@ -1047,32 +1080,7 @@ private fun LslScriptEditorDialogContent(
                         if (useCompactBodyScroll) Modifier.heightIn(min = 120.dp) else Modifier.weight(1f),
                     )
                     assistantBarsSlot()
-                    LslScriptEditorStatusBanner(
-                        context = context,
-                        compilePreprocessorDiagnostics = compilePreprocessorDiagnostics,
-                        compileErrors = compileErrors,
-                        isLslTarget = isLslTarget,
-                        preprocConfig = preprocConfig,
-                        activeTab = activeTab,
-                        preprocResult = preprocResult,
-                        showLocalLintBanner = showLocalLintBanner,
-                        lintDiagnostics = lintDiagnostics,
-                        statusText = statusText,
-                        statusIsError = statusIsError,
-                        rlvaAllowsViewScript = rlvaAllowsViewScript,
-                        pendingUploadConfirm = pendingUploadConfirm,
-                        readOnly = readOnly,
-                        isConnected = isConnected,
-                        canSave = canSave,
-                        source = source,
-                        editorValue = editorValue,
-                        onPerformSimulatorSave = performSimulatorSave,
-                        onSelectSourceTab = { activeTab = LslEditorTab.SOURCE },
-                        scrollToOffset = scrollToOffset,
-                        cancelActiveDictation = dictationBindings.cancelActiveDictation,
-                        applyEditorEdit = applyEditorEdit,
-                        sidePane = false,
-                    )
+                    statusBannerSlot(false, Modifier)
                 }
 
                 LslScriptEditorBottomActionBar(
@@ -1106,21 +1114,66 @@ private fun LslScriptEditorDialogContent(
         }
     }
 
-    LslScriptEditorConfirmDialogs(
+    LslScriptEditorSecondaryOverlays(
+        host = host,
+        itemId = itemId,
         scriptName = scriptName,
+        source = source,
+        baselineSource = baselineSource,
+        effectiveReadOnly = effectiveReadOnly,
+        canUseRevisions = canUseRevisions,
         showDiscardConfirm = showDiscardConfirm,
+        onDismissDiscard = { showDiscardConfirm = false },
         onConfirmDiscard = {
             showDiscardConfirm = false
             host.scriptEditorDrafts.remove(itemId)
             onDismiss()
         },
-        onDismissDiscard = { showDiscardConfirm = false },
         showLoadOverwriteConfirm = showLoadOverwriteConfirm,
+        onDismissLoadOverwrite = { showLoadOverwriteConfirm = false },
         onConfirmLoadOverwrite = {
             showLoadOverwriteConfirm = false
             fileTransferActions.launchOpenScriptFile()
         },
-        onDismissLoadOverwrite = { showLoadOverwriteConfirm = false },
+        experienceController = experienceController,
+        showHistoryDialog = showHistoryDialog,
+        historyRevisions = historyRevisions,
+        historyInitialRevisionId = historyInitialRevisionId,
+        onRollbackRevision = performRevisionRollback,
+        onDismissHistory = { showHistoryDialog = false },
+    )
+}
+
+@Composable
+private fun LslScriptEditorSecondaryOverlays(
+    host: ViewerHost,
+    itemId: UUID,
+    scriptName: String,
+    source: String,
+    baselineSource: String?,
+    effectiveReadOnly: Boolean,
+    canUseRevisions: Boolean,
+    showDiscardConfirm: Boolean,
+    onDismissDiscard: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    showLoadOverwriteConfirm: Boolean,
+    onDismissLoadOverwrite: () -> Unit,
+    onConfirmLoadOverwrite: () -> Unit,
+    experienceController: TaskScriptExperienceController,
+    showHistoryDialog: Boolean,
+    historyRevisions: List<ScriptRevision>,
+    historyInitialRevisionId: String?,
+    onRollbackRevision: (ScriptRevision) -> Unit,
+    onDismissHistory: () -> Unit,
+) {
+    LslScriptEditorConfirmDialogs(
+        scriptName = scriptName,
+        showDiscardConfirm = showDiscardConfirm,
+        onConfirmDiscard = onConfirmDiscard,
+        onDismissDiscard = onDismissDiscard,
+        showLoadOverwriteConfirm = showLoadOverwriteConfirm,
+        onConfirmLoadOverwrite = onConfirmLoadOverwrite,
+        onDismissLoadOverwrite = onDismissLoadOverwrite,
     )
 
     LslExperienceProfileSheet(
@@ -1138,8 +1191,8 @@ private fun LslScriptEditorDialogContent(
             baselineSource = baselineSource,
             readOnly = effectiveReadOnly,
             initialSelectedRevisionId = historyInitialRevisionId,
-            onRollback = performRevisionRollback,
-            onDismiss = { showHistoryDialog = false },
+            onRollback = onRollbackRevision,
+            onDismiss = onDismissHistory,
         )
     }
 }
@@ -1268,6 +1321,7 @@ private fun LslScriptEditorCodePane(
     onTextLayout: (TextLayoutResult) -> Unit,
     onEditorValueChange: (TextFieldValue) -> Unit,
     editorPaneFocusController: app.linkpoint.viewer.ui.components.MovableFocusController?,
+    editorFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val frostedCs = MaterialTheme.colorScheme
@@ -1454,6 +1508,7 @@ private fun LslScriptEditorCodePane(
                             visualTransformation = lslTransformation,
                             modifier = Modifier
                                 .weight(1f)
+                                .focusRequester(editorFocusRequester)
                                 .movableFocusPreserving(editorPaneFocusController)
                                 .linkpointFocusRing(interactionSource = editorInteractionSource)
                                 .horizontalScroll(hScroll)
@@ -1486,6 +1541,14 @@ private fun LslScriptEditorCodePane(
                 }
             }
         }
+    }
+}
+
+private fun FocusRequester.tryRequestFocus() {
+    try {
+        requestFocus()
+    } catch (_: Exception) {
+        // Focus target may not be attached (e.g., Preprocessed tab or headless test).
     }
 }
 

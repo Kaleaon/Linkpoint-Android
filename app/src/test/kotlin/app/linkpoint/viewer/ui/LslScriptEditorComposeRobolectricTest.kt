@@ -7,10 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,9 +27,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -71,6 +77,8 @@ import java.net.InetAddress
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class LslScriptEditorComposeRobolectricTest {
@@ -964,5 +972,203 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
         val _ = sourceInput.assertTextContains("Replaced, Avatar!", substring = true)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun ctrlFOpensSearchAndEscapeClosesOnlySearchReturningFocusInCleanEditor() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = { dismissed = true },
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        val _ = sourceInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertIsFocused()
+
+        // Ctrl+F opens the search toolbar and focuses the find input.
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+        val findInput = composeRule.onNodeWithTag("lsl_find_input")
+        val _ = findInput.assertIsFocused()
+
+        // Populate search query and expand replace row.
+        findInput.performTextInput("llSay")
+        val _ = composeRule.onNodeWithTag("lsl_replace_toggle_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_replace_row").assertIsDisplayed()
+
+        // Escape closes only search without dismissing the editor, and returns focus to the editor.
+        val _ = findInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse("Escape while search is open must not dismiss the editor", dismissed)
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+        val _ = sourceInput.assertIsFocused()
+
+        // Re-opening search with Ctrl+F shows clean reset state (empty query, collapsed replace row).
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_find_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("lsl_match_counter").assertTextEquals("0 / 0")
+        composeRule.onNodeWithTag("lsl_replace_row").assertDoesNotExist()
+
+        // Close search with Escape, then a second Escape dismisses the clean editor.
+        val _ = composeRule.onNodeWithTag("lsl_find_input").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        val _ = sourceInput.assertIsFocused()
+
+        val _ = sourceInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Second Escape with search closed must dismiss the clean editor", dismissed)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeClosesSearchWithoutPromptingDiscardOnDirtyEditorThenSecondEscapePromptsDiscard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = { dismissed = true },
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextInput("// edit\n")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
+
+        // Open search via Ctrl+F.
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+
+        // First Escape closes only search (no discard prompt, no dismissal) and returns focus to editor.
+        val _ = composeRule.onNodeWithTag("lsl_find_input").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+        val _ = sourceInput.assertIsFocused()
+
+        // Second Escape while dirty triggers the discard confirmation dialog.
+        val _ = sourceInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        val _ = composeRule.onNodeWithTag("lsl_discard_confirm").assertIsDisplayed()
+    }
+
+    @Test
+    fun ctrlFIsNoOpInRestrictedTaskReadOnlyMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val restrictedTaskScript = TaskInventoryItem(
+            itemId = UUID.fromString("22222222-3333-4444-8555-666666666666"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000002"),
+            assetId = UUID.fromString("44444444-5555-4666-8777-888888888888"),
+            name = "Locked Script",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = 0,
+            flags = 0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    objectId = UUID.fromString("33333333-4444-4555-8666-777777777777"),
+                    scriptItem = restrictedTaskScript,
+                    onDismiss = {},
+                    canModify = false,
+                    canControlScript = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_read_only_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").requestFocus()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
     }
 }
