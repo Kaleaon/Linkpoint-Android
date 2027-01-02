@@ -728,7 +728,7 @@ private fun resolvePendingSheenKhr(
     else -> resolvedFaceMat.sheenColorKhr
 }
 
-private fun buildHighlightFaceDrawItem(
+internal fun buildHighlightFaceDrawItem(
     localId: Long,
     buf: GlesMeshBuffer,
     d: GlesDrawnObject,
