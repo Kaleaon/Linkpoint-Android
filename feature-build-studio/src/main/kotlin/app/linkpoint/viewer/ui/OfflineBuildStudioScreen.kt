@@ -958,6 +958,7 @@ private fun OfflineBuildStudioDialogs(
                                 materialOverridesProvider = state.scene::overridesFor,
                                 maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
                                 maxSculptSourcePixels = activeStreamingTier.sculptMaxSourcePixels,
+                                allScenePrims = prims,
                             ).also { producedStage = it }
                         }
                         host?.activeColladaStagedExportPath = staged.file.absolutePath
