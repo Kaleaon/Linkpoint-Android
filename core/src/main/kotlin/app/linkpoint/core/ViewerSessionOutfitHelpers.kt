@@ -150,7 +150,7 @@ internal suspend fun ViewerSession.remediateCopiedAttachmentInPlace(
         cofCoordinator.syncAddItems(
             itemsToLink = listOf(copiedItem),
             replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
-        )
+        ).succeeded
     }
     if (!cofSynced) {
         return HypergridSuitcaseRemediationItemResult(

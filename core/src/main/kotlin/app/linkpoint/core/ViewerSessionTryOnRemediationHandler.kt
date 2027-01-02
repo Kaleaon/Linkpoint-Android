@@ -230,7 +230,7 @@ internal suspend fun ViewerSession.restoreTryOnWearableSlotOrderResultImpl(
                 }
                 committedStackableOrder = WearableLayerOrderPlanner.plan(committedSnapshot).orderedTargetIdsBySlot
             },
-            cofMutation = { true },
+            cofMutation = { CofMutationOutcome.NO_OP_SUCCESS },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
         if (!cofSyncOk) {
@@ -372,7 +372,7 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
             emptySet()
         }
         val cofSyncOk = if (cofId != null && detachedItemIds.isNotEmpty()) {
-            val ok = try {
+            val outcome = try {
                 appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
                     cofCoordinator.removeLinksMatching(cofId, expandedDetachedIds)
                 }
@@ -380,10 +380,10 @@ internal suspend fun ViewerSession.shedAttachmentsForCrowdDietResultImpl(
                 attachmentStateReconciler.clearOptimisticCofRemovals(expandedDetachedIds)
                 throw t
             }
-            if (!ok) {
+            if (!outcome.succeeded) {
                 attachmentStateReconciler.clearOptimisticCofRemovals(expandedDetachedIds)
             }
-            ok
+            outcome.succeeded
         } else {
             if (detachedItemIds.isNotEmpty()) {
                 attachmentStateReconciler.enqueueDeferredCofRemovals(expandedDetachedIds)
@@ -884,19 +884,19 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                 },
                 cofMutation = {
                     val removeTargetIds = detachedTargetIds + removedWearableTargetIds
-                    val removeOk = if (cofId != null && removeTargetIds.isNotEmpty()) {
+                    val removeOutcome = if (cofId != null && removeTargetIds.isNotEmpty()) {
                         cofCoordinator.removeLinksMatching(cofId, removeTargetIds)
                     } else {
-                        true
+                        CofMutationOutcome.NO_OP_SUCCESS
                     }
                     val itemsToLink = wearableItemsToLink + restoredAttachmentItems
-                    val addOk = cofCoordinator.syncAddItems(
+                    val addOutcome = cofCoordinator.syncAddItems(
                         itemsToLink = itemsToLink,
                         replacedItemIds = removeTargetIds,
                         baseOutfitUpdate = baseOutfitUpdate,
                         wearableOrderDescriptions = stackableOrderDescriptions,
                     )
-                    removeOk && addOk
+                    removeOutcome.combine(addOutcome)
                 },
                 resolveStackableOrderAfterMutation = { committedStackableOrder },
             )
@@ -1367,17 +1367,17 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
         },
         cofMutation = {
             val targetCofId = cofId
-            val removed = if (targetCofId != null && allCofRemovalTargets.isNotEmpty()) {
+            val removeOutcome = if (targetCofId != null && allCofRemovalTargets.isNotEmpty()) {
                 cofCoordinator.removeLinksMatching(targetCofId, allCofRemovalTargets)
             } else {
-                true
+                CofMutationOutcome.NO_OP_SUCCESS
             }
-            val baseUnlinked = if (baseOutfitIdsToUnlink.isNotEmpty()) {
+            val baseUnlinkOutcome = if (baseOutfitIdsToUnlink.isNotEmpty()) {
                 cofCoordinator.removeFolderLinksMatching(baseOutfitIdsToUnlink)
             } else {
-                true
+                CofMutationOutcome.NO_OP_SUCCESS
             }
-            removed && baseUnlinked
+            removeOutcome.combine(baseUnlinkOutcome)
         },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )

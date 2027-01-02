@@ -754,7 +754,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             repositoryProvider = { repo },
             onSyncFailure = { msg, _ -> failures += msg },
         )
-        assertFalse(coordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
+        assertFalse(coordinator.removeLinksByIds(cofId, listOf(existingLinkId)).succeeded)
         assertEquals(listOf(existingLinkId), invFlow.value.items[cofId]?.map { it.id })
         assertFalse(cofId in invFlow.value.loaded)
         assertTrue(failures.isNotEmpty())
@@ -1142,7 +1142,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { _, _ -> },
         )
 
-        assertTrue(coordinator.removeFolderLinksMatching(setOf(deletedOutfitId)))
+        assertTrue(coordinator.removeFolderLinksMatching(setOf(deletedOutfitId)).succeeded)
         assertEquals(listOf(deletedFolderLinkId.toString()), deletedServerIds)
         val remainingIds = invFlow.value.items[cofId].orEmpty().map { it.id }.toSet()
         assertEquals(setOf(otherFolderLinkId, wornItemLinkId), remainingIds)
@@ -1197,9 +1197,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> throwFailures += msg to cause },
         )
 
-        assertFalse(throwingCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
-        assertFalse(throwingCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)))
-        assertFalse(throwingCoordinator.syncAddItems(itemsToLink = listOf(newItem), replacedItemIds = setOf(targetItem.id)))
+        assertFalse(throwingCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)).succeeded)
+        assertFalse(throwingCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)).succeeded)
+        assertFalse(throwingCoordinator.syncAddItems(itemsToLink = listOf(newItem), replacedItemIds = setOf(targetItem.id)).succeeded)
         assertTrue("No server writes should occur when COF load fails: $serverCalls", serverCalls.isEmpty())
         assertEquals(listOf(existingLinkId), invFlowThrow.value.items[cofId]?.map { it.id })
         assertEquals(3, throwFailures.size)
@@ -1222,9 +1222,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> unloadedFailures += msg to cause },
         )
 
-        assertFalse(silentFailCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
-        assertFalse(silentFailCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)))
-        assertFalse(silentFailCoordinator.syncAddItems(itemsToLink = listOf(newItem)))
+        assertFalse(silentFailCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)).succeeded)
+        assertFalse(silentFailCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)).succeeded)
+        assertFalse(silentFailCoordinator.syncAddItems(itemsToLink = listOf(newItem)).succeeded)
         assertTrue("No server writes should occur when COF remains unloaded: $serverCalls", serverCalls.isEmpty())
         assertEquals(listOf(existingLinkId), invFlowUnloaded.value.items[cofId]?.map { it.id })
         assertEquals(3, unloadedFailures.size)
@@ -1277,7 +1277,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, _ -> failures += msg },
         )
 
-        assertTrue(coordinator.removeLinksByIds(cofId, listOf(brokenLinkId, realItemId)))
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(brokenLinkId, realItemId)).succeeded)
         assertEquals(listOf(brokenLinkId.toString()), deletedIds)
         assertTrue(invFlow.value.items[cofId].orEmpty().isEmpty())
         assertTrue(failures.isEmpty())
@@ -1289,7 +1289,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             items = mapOf(cofId to listOf(brokenLink)),
             loaded = setOf(cofId),
         )
-        assertFalse(coordinator.removeLinksMatching(cofId, setOf(brokenLinkId)))
+        assertFalse(coordinator.removeLinksMatching(cofId, setOf(brokenLinkId)).succeeded)
         assertEquals(listOf(brokenLinkId.toString()), deletedIds)
         assertEquals(listOf(brokenLinkId), invFlow.value.items[cofId]?.map { it.id })
         assertFalse(cofId in invFlow.value.loaded)
@@ -1331,7 +1331,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> failures1 += msg to cause },
             canFetchCof = { true },
         )
-        assertFalse(coordinator1.syncAddItems(itemsToLink = listOf(itemA)))
+        assertFalse(coordinator1.syncAddItems(itemsToLink = listOf(itemA)).succeeded)
         assertFalse("COF must be marked stale when post-creation refresh throws", cofId in invFlow1.value.loaded)
         assertEquals(1, failures1.size)
         assertTrue(failures1.single().second is IllegalStateException)
@@ -1348,7 +1348,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> failures2 += msg to cause },
             canFetchCof = { false },
         )
-        assertFalse(coordinator2.syncAddItems(itemsToLink = listOf(itemA)))
+        assertFalse(coordinator2.syncAddItems(itemsToLink = listOf(itemA)).succeeded)
         assertFalse("COF must be marked stale when post-creation refresh cannot run", cofId in invFlow2.value.loaded)
         assertEquals(1, failures2.size)
         assertNull(failures2.single().second)
@@ -1380,7 +1380,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> failures3 += msg to cause },
             canFetchCof = { true },
         )
-        assertFalse(coordinator3.syncAddItems(itemsToLink = listOf(itemA, itemB)))
+        assertFalse(coordinator3.syncAddItems(itemsToLink = listOf(itemA, itemB)).succeeded)
         assertFalse(cofId in invFlow3.value.loaded)
         assertEquals("Should emit only one onSyncFailure when both create and refresh fail", 1, failures3.size)
     }
@@ -1474,7 +1474,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(shirtItem),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(cofFolder),
-        )
+        ).succeeded
         assertTrue(ok)
         assertTrue(
             "syncAddItems must never emit AT_LINK_FOLDER targeting cofId, got $createdRequests",
@@ -1821,7 +1821,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             canFetchCof = { true },
         )
 
-        assertTrue(coordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertTrue(coordinator.syncAddItems(itemsToLink = listOf(shirtItem)).succeeded)
         assertTrue("Post-write refresh must not call non-forced fetchFolder", fetchCalls.isEmpty())
         assertEquals("Post-write refresh must invoke refreshFolder", listOf(cofId), refreshCalls)
         assertTrue("COF should remain loaded when refreshFolder succeeds", cofId in invFlow.value.loaded)
@@ -1892,7 +1892,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onItemsRemovedFromFolder = { _, ids -> removedFromFolder += ids },
         )
 
-        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id))
+        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id)).succeeded
         assertFalse("Partial batch delete must return false", ok)
         assertEquals(
             "Succeeded link1 and link3 must be removed from local COF while failed link2 remains",
@@ -1965,7 +1965,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onLocalInventoryIdsCreated = { ids -> addedLocalIds += ids },
         )
 
-        val ok = coordinator.syncAddItems(itemsToLink = listOf(item1, item2, item3))
+        val ok = coordinator.syncAddItems(itemsToLink = listOf(item1, item2, item3)).succeeded
         assertFalse("Partial chunked link creation must return false", ok)
         assertEquals(
             "Links from chunk 1 must be recorded into local COF even though chunk 2 failed",
@@ -2031,7 +2031,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> error("Unexpected sync failure: $msg ($cause)") },
         )
 
-        assertTrue(coordinator.syncAddItems(listOf(tat1, tat2, shape, physics, collar)))
+        assertTrue(coordinator.syncAddItems(listOf(tat1, tat2, shape, physics, collar)).succeeded)
         val descByTarget = createdLinks.associate { it.targetId to it.description }
         assertEquals("@1400", descByTarget[tat1.id.toString()])
         assertEquals("@1401", descByTarget[tat2.id.toString()])
@@ -2111,7 +2111,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         )
 
         // Reorder [tat1, tat3, tat2]: only link3 and link2 should be patched; link1 is unchanged.
-        assertTrue(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat1Id, tat3Id, tat2Id)))
+        assertTrue(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat1Id, tat3Id, tat2Id)).succeeded)
         assertEquals(2, patchedCalls.size)
         assertEquals(
             setOf(link3Id.toString() to "@1401", link2Id.toString() to "@1402"),
@@ -2127,7 +2127,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         // Server error during PATCH must mark COF stale and invoke onSyncFailure.
         failNextPatch = true
-        assertFalse(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat2Id, tat3Id, tat1Id)))
+        assertFalse(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat2Id, tat3Id, tat1Id)).succeeded)
         assertFalse("COF must be marked stale after sync failure", cofId in invFlow.value.loaded)
         assertEquals(1, syncFailures.size)
     }
@@ -2226,7 +2226,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 WearableType.SHIRT to listOf(shirt2, shirt1),
                 WearableType.SOCKS to listOf(sock1, sock2),
             ),
-        )
+        ).succeeded
         assertTrue(ok)
         assertEquals("COF must be fetched exactly once across all slots", 1, fetchCount.get())
         assertEquals(
@@ -2258,7 +2258,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 WearableType.TATTOO to listOf(tat1, tat2),
                 WearableType.SHIRT to listOf(shirt1, shirt2),
             ),
-        )
+        ).succeeded
         assertFalse(partialOk)
         assertFalse("COF must be marked stale on partial failure", cofId in invFlow.value.loaded)
         assertEquals(
@@ -2357,7 +2357,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         )
 
         val startTime = currentTime
-        assertTrue(coordinator.syncWearableLayerOrders(orderedBySlot))
+        assertTrue(coordinator.syncWearableLayerOrders(orderedBySlot).succeeded)
         val elapsedVirtualMs = currentTime - startTime
 
         assertEquals(totalLinks, completedCount.get())
@@ -2446,7 +2446,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         )
 
         // 1. syncWearableLayerOrder: AIS IOException -> UDP fallback throws -> COF stale, local descriptions unchanged, onSyncFailure invoked.
-        assertFalse(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat2Id, tat1Id)))
+        assertFalse(coordinator.syncWearableLayerOrder(WearableType.TATTOO, listOf(tat2Id, tat1Id)).succeeded)
         assertFalse("COF must be marked stale after UDP fallback failure in syncWearableLayerOrder", cofId in invFlow.value.loaded)
         val afterOrderById = invFlow.value.items[cofId].orEmpty().associateBy { it.id }
         assertEquals("@1400", afterOrderById[link1Id]?.description)
@@ -2459,7 +2459,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         invFlow.value = invFlow.value.copy(loaded = setOf(cofId, rootId))
 
         // 2. Link removal: AIS IOException -> UDP fallback throws -> COF stale, local links preserved, onSyncFailure invoked.
-        assertFalse(coordinator.removeLinksByIds(cofId, listOf(link1Id, link2Id)))
+        assertFalse(coordinator.removeLinksByIds(cofId, listOf(link1Id, link2Id)).succeeded)
         assertFalse("COF must be marked stale after UDP fallback failure in link removal", cofId in invFlow.value.loaded)
         assertEquals(setOf(link1Id, link2Id), invFlow.value.items[cofId].orEmpty().map { it.id }.toSet())
         assertEquals(2, syncFailures.size)
@@ -2530,17 +2530,17 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         // 1) syncAddItems with empty updatedCategoryVersions (e.g. HTTP 204 / omitted) -> marks COF version stale.
         createVersionsResponse = emptyMap()
-        assertTrue(coordinator.syncAddItems(listOf(item1)))
+        assertTrue(coordinator.syncAddItems(listOf(item1)).succeeded)
         assertEquals("Empty updatedCategoryVersions on AIS add must call onCofVersionStale", 1, staleCalls.get())
 
         // 2) syncAddItems with only another folder ID in updatedCategoryVersions -> still marks COF version stale.
         createVersionsResponse = mapOf(otherFolderId.toString() to 9)
-        assertTrue(coordinator.syncAddItems(listOf(item2)))
+        assertTrue(coordinator.syncAddItems(listOf(item2)).succeeded)
         assertEquals("Non-COF updatedCategoryVersions on AIS add must call onCofVersionStale", 2, staleCalls.get())
 
         // 3) syncAddItems with COF ID in uppercase -> case-insensitive match, must NOT mark COF version stale.
         createVersionsResponse = mapOf(cofId.toString().uppercase() to 7)
-        assertTrue(coordinator.syncAddItems(listOf(item3)))
+        assertTrue(coordinator.syncAddItems(listOf(item3)).succeeded)
         assertEquals("Case-insensitive COF version on AIS add must not call onCofVersionStale", 2, staleCalls.get())
 
         val link1Id = invFlow.value.items[cofId]!!.first { it.assetId == item1.id }.id
@@ -2549,21 +2549,21 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         // 4) removeLinksByIds with HTTP 404 (empty versions, usedAis = true) -> marks COF version stale.
         deleteResponses[link1Id.toString()] = { throw app.linkpoint.core.inventory.AisHttpException(404, "Not Found") }
-        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link1Id)))
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link1Id)).succeeded)
         assertEquals("HTTP 404 AIS delete must call onCofVersionStale", 3, staleCalls.get())
 
         // 5) removeLinksByIds with only another folder ID -> marks COF version stale.
         deleteResponses[link2Id.toString()] = {
             app.linkpoint.core.inventory.AisMutationResult(true, mapOf(otherFolderId.toString() to 10), usedAis = true)
         }
-        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link2Id)))
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link2Id)).succeeded)
         assertEquals("Non-COF updatedCategoryVersions on AIS delete must call onCofVersionStale", 4, staleCalls.get())
 
         // 6) removeLinksByIds with COF ID in uppercase -> must NOT mark COF version stale.
         deleteResponses[link3Id.toString()] = {
             app.linkpoint.core.inventory.AisMutationResult(true, mapOf(cofId.toString().uppercase() to 11), usedAis = true)
         }
-        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link3Id)))
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(link3Id)).succeeded)
         assertEquals("Case-insensitive COF version on AIS delete must not call onCofVersionStale", 4, staleCalls.get())
 
         // 7) Partial batch delete (link4 succeeds without COF version, link5 fails with 403) -> marks COF version stale.
@@ -2579,7 +2579,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         deleteResponses[link5.id.toString()] = {
             throw app.linkpoint.core.inventory.AisHttpException(403, "Forbidden")
         }
-        assertFalse(coordinator.removeLinksByIds(cofId, listOf(link4.id, link5.id)))
+        assertFalse(coordinator.removeLinksByIds(cofId, listOf(link4.id, link5.id)).succeeded)
         assertEquals("Partial AIS delete without COF version must call onCofVersionStale", 5, staleCalls.get())
 
         // 8) Partial chunked createLinks (chunk 1 succeeds via AIS without COF version, chunk 2 fails with 403) -> marks COF version stale.
@@ -2613,7 +2613,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { _, _ -> },
             onCofVersionStale = { val _ = staleCalls.incrementAndGet() },
         )
-        assertFalse(partialCreateCoordinator.syncAddItems(listOf(item4, item5, item6)))
+        assertFalse(partialCreateCoordinator.syncAddItems(listOf(item4, item5, item6)).succeeded)
         assertEquals("Partial AIS create without COF version must call onCofVersionStale", 6, staleCalls.get())
     }
 
@@ -3073,7 +3073,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             cofLoadRetryDelayMs = 0L,
         )
 
-        assertTrue(retryCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertTrue(retryCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)).succeeded)
         assertEquals(2, fetchAttempts.get())
         assertTrue("Transient retry recovery must not report failure: $failures", failures.isEmpty())
         assertEquals(listOf(shirtItem.id.toString()), createdTargets.toList())
@@ -3096,7 +3096,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             maxCofLoadAttempts = 2,
             cofLoadRetryDelayMs = 0L,
         )
-        assertFalse(persistentFailCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertFalse(persistentFailCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)).succeeded)
         assertEquals(2, persistentAttempts.get())
         assertEquals(1, persistentFailures.size)
         assertEquals("Failed to load Current Outfit Folder before updating outfit", persistentFailures.single().first)
@@ -3138,7 +3138,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             cofLoadRetryDelayMs = 0L,
         )
 
-        assertTrue(missingCofCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)))
+        assertTrue(missingCofCoordinator.syncAddItems(itemsToLink = listOf(shirtItem)).succeeded)
         assertEquals(listOf(rootId, cofId), fetchedFolders.toList())
         assertTrue(missingCofFailures.isEmpty())
         assertEquals(listOf(shirtItem.id.toString()), createdTargets.toList())
@@ -3278,7 +3278,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = listOf(alreadyLinkedItem),
                 onCofMutated = { mutatedCount.incrementAndGet() },
-            ),
+            ).succeeded,
         )
         assertEquals("Already-linked item must not invoke onCofMutated", 0, mutatedCount.get())
         assertTrue("Already-linked item must not create duplicate link", createdTargets.isEmpty())
@@ -3287,7 +3287,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = listOf(newItem),
                 onCofMutated = { mutatedCount.incrementAndGet() },
-            ),
+            ).succeeded,
         )
         assertEquals("New item must invoke onCofMutated once", 1, mutatedCount.get())
         assertEquals(listOf(newItem.id.toString()), createdTargets.toList())
@@ -3488,7 +3488,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     assetId = UUID.randomUUID(),
                 ),
             ),
-        )
+        ).succeeded
         assertFalse(nonRetryableResult)
         assertEquals("Non-retryable InventoryFetchException must skip outer COF retry", 1, nonRetryableAttempts.get())
         assertEquals(1, nonRetryableFailures.size)
@@ -3526,7 +3526,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     assetId = UUID.randomUUID(),
                 ),
             ),
-        )
+        ).succeeded
         assertFalse(retryableResult)
         assertEquals(CofSyncCoordinator.DEFAULT_MAX_COF_LOAD_ATTEMPTS, retryableAttempts.get())
         assertEquals(1, retryableFailures.size)
@@ -3680,7 +3680,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             onSyncFailure = { msg, cause -> failures += msg to cause },
         )
 
-        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id))
+        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id)).succeeded
 
         assertFalse("Partial UDP delete failure must return false", ok)
         assertEquals(
@@ -3767,7 +3767,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         )
 
         // 1) Omitted AISv3 link remains missing after refresh -> returns false, marks COF stale, reports SAVE_LINK.
-        val missingResult = coordinator.syncAddItems(listOf(shirt1, shirt2))
+        val missingResult = coordinator.syncAddItems(listOf(shirt1, shirt2)).succeeded
         assertFalse("Omitted AISv3 link missing after refresh must fail syncAddItems", missingResult)
         assertEquals("Expected one COF refresh to verify omitted AISv3 link", 1, refreshCount.get())
         assertFalse("COF must be marked stale when omitted AISv3 link stays missing", cofId in invFlow.value.loaded)
@@ -3779,7 +3779,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         aisReturnIds = listOf(null)
         includeLink2OnRefresh = true
         invFlow.value = invFlow.value.copy(loaded = invFlow.value.loaded + cofId)
-        val recoveredResult = coordinator.syncAddItems(listOf(shirt2))
+        val recoveredResult = coordinator.syncAddItems(listOf(shirt2)).succeeded
         assertTrue("Omitted AISv3 link found after COF refresh must succeed", recoveredResult)
         assertTrue("Expected no sync failure when refresh confirms omitted AISv3 link", typedFailures.isEmpty())
         assertTrue("COF should remain loaded after verified refresh", cofId in invFlow.value.loaded)
@@ -3857,7 +3857,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             cofLoadRetryDelayMs = 0L,
         )
 
-        assertTrue(resolvableCoordinator.removeLinksMatching(setOf(shirtTargetId)))
+        assertTrue(resolvableCoordinator.removeLinksMatching(setOf(shirtTargetId)).succeeded)
         assertEquals(listOf(rootId, cofId), fetchedFolders.toList())
         assertEquals(listOf(shirtLinkId.toString()), deletedIds.toList())
         assertEquals(listOf(pantsLinkId), resolvableFlow.value.items[cofId]?.map { it.id })
@@ -3875,7 +3875,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             repositoryProvider = { repo },
         )
 
-        assertFalse(missingRootCoordinator.removeLinksMatching(setOf(shirtTargetId)))
+        assertFalse(missingRootCoordinator.removeLinksMatching(setOf(shirtTargetId)).succeeded)
         assertTrue(missingRootFetches.isEmpty())
         assertTrue(deletedIds.isEmpty())
 
@@ -3903,7 +3903,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             repositoryProvider = { repo },
         )
 
-        assertFalse(unresolvableCoordinator.removeLinksMatching(setOf(shirtTargetId)))
+        assertFalse(unresolvableCoordinator.removeLinksMatching(setOf(shirtTargetId)).succeeded)
         assertEquals(listOf(rootId), unresolvableFetches.toList())
         assertTrue(deletedIds.isEmpty())
     }
@@ -5018,7 +5018,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = listOf(shirtItem),
                 baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Preserve,
-            ),
+            ).succeeded,
         )
         assertTrue("Preserve must not delete AT_LINK_FOLDER", deletedIds.isEmpty())
         assertEquals(
@@ -5035,7 +5035,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = emptyList(),
                 baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newOutfitFolder),
-            ),
+            ).succeeded,
         )
         assertEquals(listOf(oldFolderLinkId.toString()), deletedIds.toList())
         assertEquals(listOf(ViewerSession.AT_LINK_FOLDER to newOutfitId.toString()), createdRequests.toList())
@@ -5059,7 +5059,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 itemsToLink = emptyList(),
                 baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Clear,
                 onCofMutated = { mutatedCount++ },
-            ),
+            ).succeeded,
         )
         assertEquals(
             setOf(oldFolderLinkId.toString(), extraFolderLinkId.toString()),
@@ -5083,7 +5083,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = emptyList(),
                 baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(trashedOutfitFolder),
-            ),
+            ).succeeded,
         )
         assertEquals(listOf(oldFolderLinkId.toString()), deletedIds.toList())
         assertTrue("Replace(trashedFolder) must not create AT_LINK_FOLDER", createdRequests.isEmpty())
@@ -5103,7 +5103,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             coordinator.syncAddItems(
                 itemsToLink = emptyList(),
                 baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Clear,
-            ),
+            ).succeeded,
         )
         assertFalse("COF must be marked stale on AT_LINK_FOLDER delete failure", cofId in invFlow.value.loaded)
         assertEquals(
@@ -5179,7 +5179,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         assertTrue(
             "COF sync should recover via UDP when AIS POST returns HTTP 404",
-            coordinator.syncAddItems(listOf(shirt)),
+            coordinator.syncAddItems(listOf(shirt)).succeeded,
         )
         assertTrue("No COF_SYNC_FAILED should be reported on UDP recovery", failures.isEmpty())
         assertEquals(listOf(udpCreatedLinkId), invFlow.value.items[cofId].orEmpty().map { it.id })
@@ -5222,11 +5222,260 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         assertFalse(
             "COF sync must fail when both AIS 404 and UDP rejection occur",
-            failingCoordinator.syncAddItems(listOf(missingItem)),
+            failingCoordinator.syncAddItems(listOf(missingItem)).succeeded,
         )
         assertEquals(1, failures.size)
         assertEquals("Failed to save Current Outfit Folder link on server", failures[0].first)
         assertTrue(failures[0].second is java.io.IOException)
+    }
+
+    @Test
+    fun cofMutationOutcomeReportsServerStateChangedOnPartialFailuresAndFalseOnTotalFailure(): Unit = runBlocking {
+        // 0) Verify combine helper semantics.
+        assertEquals(
+            CofMutationOutcome(succeeded = false, serverStateChanged = true),
+            CofMutationOutcome.combine(
+                CofMutationOutcome(succeeded = true, serverStateChanged = true),
+                CofMutationOutcome.NO_OP_FAILURE,
+            ),
+        )
+        assertEquals(
+            CofMutationOutcome(succeeded = false, serverStateChanged = true),
+            CofMutationOutcome.combine(
+                CofMutationOutcome.NO_OP_FAILURE,
+                CofMutationOutcome(succeeded = true, serverStateChanged = true),
+            ),
+        )
+        assertEquals(
+            CofMutationOutcome.NO_OP_FAILURE,
+            CofMutationOutcome.NO_OP_FAILURE.combine(CofMutationOutcome.NO_OP_FAILURE),
+        )
+
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+
+        // 1) Partial batch delete failure (PartialBatchDeleteException) -> succeeded = false, serverStateChanged = true.
+        run {
+            val link1 = InventoryItem(UUID.randomUUID(), cofId, "Link 1", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+            val link2 = InventoryItem(UUID.randomUUID(), cofId, "Link 2", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+            val partialDeleteAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                override suspend fun deleteFolder(folderId: String): Boolean = false
+                override suspend fun deleteItem(itemId: String): Boolean = itemId == link1.id.toString()
+                override suspend fun deleteItemWithVersions(
+                    itemId: String,
+                ): app.linkpoint.core.inventory.AisMutationResult<Boolean> = if (itemId == link1.id.toString()) {
+                    app.linkpoint.core.inventory.AisMutationResult(true, mapOf(cofId.toString() to 2), usedAis = true)
+                } else {
+                    throw app.linkpoint.core.inventory.AisHttpException(403, "Forbidden")
+                }
+
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            }
+            val invFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    items = mapOf(cofId to listOf(link1, link2)),
+                    loaded = setOf(cofId),
+                ),
+            )
+            val coordinator = CofSyncCoordinator(
+                mutex = Mutex(),
+                currentCofId = { cofId },
+                inventoryFlow = invFlow,
+                fetchFolder = {},
+                repositoryProvider = { InventoryRepository(partialDeleteAis, UdpInventoryDataSource()) },
+            )
+            val outcome = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id))
+            assertFalse("Partial batch delete must report succeeded = false", outcome.succeeded)
+            assertTrue("Partial batch delete must report serverStateChanged = true", outcome.serverStateChanged)
+        }
+
+        // 2) Partial batch create failure (PartialBatchCreateLinksException) -> succeeded = false, serverStateChanged = true.
+        run {
+            val item1 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 1", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+            val item2 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 2", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+            val item3 = InventoryItem(UUID.randomUUID(), rootId, "Shirt 3", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+            var chunkCalls = 0
+            val partialCreateClient = app.linkpoint.core.inventory.AisClient(
+                transport = app.linkpoint.core.inventory.FakeAisTransport { _, _, _, _ ->
+                    chunkCalls++
+                    if (chunkCalls == 1) {
+                        app.linkpoint.core.inventory.AisHttpResponse(
+                            201,
+                            """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}","target_id":"${item1.id}"},{"item_id":"${UUID.randomUUID()}","target_id":"${item2.id}"}]}}""",
+                        )
+                    } else {
+                        app.linkpoint.core.inventory.AisHttpResponse(403, "Forbidden")
+                    }
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxLinksPerBatch = 2,
+            )
+            val invFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    items = mapOf(rootId to listOf(item1, item2, item3), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val mutatedCount = AtomicInteger(0)
+            val coordinator = CofSyncCoordinator(
+                mutex = Mutex(),
+                currentCofId = { cofId },
+                inventoryFlow = invFlow,
+                fetchFolder = {},
+                repositoryProvider = { InventoryRepository(partialCreateClient, UdpInventoryDataSource()) },
+            )
+            val outcome = coordinator.syncAddItems(
+                itemsToLink = listOf(item1, item2, item3),
+                onCofMutated = { mutatedCount.incrementAndGet() },
+            )
+            assertFalse("Partial batch create must report succeeded = false", outcome.succeeded)
+            assertTrue("Partial batch create must report serverStateChanged = true", outcome.serverStateChanged)
+            assertEquals("onCofMutated must fire on partial batch create", 1, mutatedCount.get())
+        }
+
+        // 3) Failed post-create COF refresh after 2xx unconfirmed create -> succeeded = false, serverStateChanged = true.
+        run {
+            val item1 = InventoryItem(UUID.randomUUID(), rootId, "Shirt Refresh", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+            val unconfirmed2xxAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                override suspend fun deleteFolder(folderId: String): Boolean = false
+                override suspend fun deleteItem(itemId: String): Boolean = true
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                override suspend fun createLinksWithVersions(
+                    folderId: String,
+                    links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+                ): app.linkpoint.core.inventory.AisMutationResult<List<String?>> = throw app.linkpoint.core.inventory.AisHttpException(200, "unparseable 2xx body")
+            }
+            val invFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    items = mapOf(rootId to listOf(item1), cofId to emptyList()),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val mutatedCount = AtomicInteger(0)
+            val coordinator = CofSyncCoordinator(
+                mutex = Mutex(),
+                currentCofId = { cofId },
+                inventoryFlow = invFlow,
+                fetchFolder = {},
+                refreshFolder = { throw java.io.IOException("COF refresh failed") },
+                repositoryProvider = { InventoryRepository(unconfirmed2xxAis, UdpInventoryDataSource()) },
+                canFetchCof = { true },
+            )
+            val outcome = coordinator.syncAddItems(
+                itemsToLink = listOf(item1),
+                onCofMutated = { mutatedCount.incrementAndGet() },
+            )
+            assertFalse("Failed post-create refresh must report succeeded = false", outcome.succeeded)
+            assertTrue("2xx unconfirmed create before failed refresh must report serverStateChanged = true", outcome.serverStateChanged)
+            assertEquals("onCofMutated must fire on 2xx unconfirmed create before failed refresh", 1, mutatedCount.get())
+        }
+
+        // 4) Failed deferred base-outfit cleanup -> succeeded = false, serverStateChanged = true.
+        run {
+            val oldOutfitId = UUID.randomUUID()
+            val newOutfitId = UUID.randomUUID()
+            val oldFolderLinkId = UUID.randomUUID()
+            val oldFolder = InventoryFolder(oldOutfitId, myOutfitsId, "Old Outfit", 47, 1)
+            val newFolder = InventoryFolder(newOutfitId, myOutfitsId, "New Outfit", 47, 1)
+            val oldFolderLink = InventoryItem(oldFolderLinkId, cofId, oldFolder.name, ViewerSession.AT_LINK_FOLDER, 8, "", assetId = oldOutfitId)
+            val deferredCleanupFailAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                override suspend fun deleteFolder(folderId: String): Boolean = false
+                override suspend fun deleteItem(itemId: String): Boolean = false
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                override suspend fun createLinksWithVersions(
+                    folderId: String,
+                    links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+                ): app.linkpoint.core.inventory.AisMutationResult<List<String?>> = app.linkpoint.core.inventory.AisMutationResult(
+                    value = links.map { UUID.randomUUID().toString() },
+                    categoryVersions = mapOf(cofId.toString() to 2),
+                    usedAis = true,
+                )
+            }
+            val invFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                        myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                        cofId to InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
+                        oldOutfitId to oldFolder,
+                        newOutfitId to newFolder,
+                    ),
+                    items = mapOf(cofId to listOf(oldFolderLink)),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val coordinator = CofSyncCoordinator(
+                mutex = Mutex(),
+                currentCofId = { cofId },
+                inventoryFlow = invFlow,
+                fetchFolder = {},
+                repositoryProvider = { InventoryRepository(deferredCleanupFailAis, UdpInventoryDataSource()) },
+            )
+            val outcome = coordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(newFolder),
+            )
+            assertFalse("Failed deferred base-outfit cleanup must report succeeded = false", outcome.succeeded)
+            assertTrue("Failed deferred base-outfit cleanup must report serverStateChanged = true", outcome.serverStateChanged)
+        }
+
+        // 5) Total failure with zero server mutations -> succeeded = false, serverStateChanged = false.
+        run {
+            val item1 = InventoryItem(UUID.randomUUID(), rootId, "Shirt Fail", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+            val link1 = InventoryItem(UUID.randomUUID(), cofId, "Existing Link", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+            val failingAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+                override suspend fun deleteFolder(folderId: String): Boolean = false
+                override suspend fun deleteItem(itemId: String): Boolean = false
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+                override suspend fun createLinksWithVersions(
+                    folderId: String,
+                    links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+                ): app.linkpoint.core.inventory.AisMutationResult<List<String?>> = throw app.linkpoint.core.inventory.AisHttpException(500, "create failed")
+            }
+            val invFlow = MutableStateFlow(
+                InventoryState(
+                    rootId = rootId,
+                    items = mapOf(rootId to listOf(item1), cofId to listOf(link1)),
+                    loaded = setOf(rootId, cofId),
+                ),
+            )
+            val mutatedCount = AtomicInteger(0)
+            val coordinator = CofSyncCoordinator(
+                mutex = Mutex(),
+                currentCofId = { cofId },
+                inventoryFlow = invFlow,
+                fetchFolder = {},
+                repositoryProvider = { InventoryRepository(failingAis, UdpInventoryDataSource()) },
+            )
+            val addOutcome = coordinator.syncAddItems(
+                itemsToLink = listOf(item1),
+                onCofMutated = { mutatedCount.incrementAndGet() },
+            )
+            assertFalse("Total create failure must report succeeded = false", addOutcome.succeeded)
+            assertFalse("Total create failure must report serverStateChanged = false", addOutcome.serverStateChanged)
+            assertEquals("onCofMutated must not fire on total create failure", 0, mutatedCount.get())
+
+            val removeOutcome = coordinator.removeLinksByIds(cofId, listOf(link1.id))
+            assertFalse("Total delete failure must report succeeded = false", removeOutcome.succeeded)
+            assertFalse("Total delete failure must report serverStateChanged = false", removeOutcome.serverStateChanged)
+        }
     }
 
     private companion object {
