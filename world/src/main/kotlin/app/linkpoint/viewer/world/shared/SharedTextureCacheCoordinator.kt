@@ -296,13 +296,14 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun isUsageCompatible(data: TextureData, requestedUsage: TextureUsage): Boolean {
         if (data.usage == requestedUsage) return true
         if (requestedUsage.isTangentNormalMap || data.usage.isTangentNormalMap) return false
+        if (requestedUsage.preservesAlphaCoverage != data.usage.preservesAlphaCoverage) return false
         return data.pixelFormat == TexturePixelFormat.RGBA8 && !data.isTopDown
     }
 
     private fun peekCompatiblePooled(id: UUID, usage: TextureUsage): SharedTextureEntry? {
         val pool = sharedPool ?: return null
         pool.peekTexture(id, usage)?.takeIf { isUsageCompatible(it.data, usage) }?.let { return it }
-        if (usage.isTangentNormalMap) return null
+        if (usage.isTangentNormalMap || usage.preservesAlphaCoverage) return null
         val alternateUsage = if (usage == TextureUsage.SRGB_COLOR) TextureUsage.LINEAR_DATA else TextureUsage.SRGB_COLOR
         return pool.peekTexture(id, alternateUsage)?.takeIf { isUsageCompatible(it.data, usage) }
     }
@@ -1444,6 +1445,8 @@ class SharedTextureCacheCoordinator<T : Any>(
         private val ASSET_KEY_VARIANTS = listOf(
             AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LINEAR_DATA, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false),
@@ -1454,6 +1457,8 @@ class SharedTextureCacheCoordinator<T : Any>(
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.LUMINANCE_BUMP_DARKNESS, allowCompactRgb565 = true),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = false),
             AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR, allowCompactRgb565 = true),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = false),
+            AssetKeyVariant(TextureColorSpace.LINEAR, TextureUsage.SRGB_COLOR_ALPHA_MASK, allowCompactRgb565 = true),
         )
     }
 }

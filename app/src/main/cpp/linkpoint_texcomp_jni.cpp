@@ -50,6 +50,9 @@ bool parse_usage(jint wire_id, Usage* out_usage) {
         case 2:
             *out_usage = Usage::kTangentNormal;
             return true;
+        case 5:
+            *out_usage = Usage::kSrgbColorAlphaMask;
+            return true;
         default:
             return false;
     }
@@ -138,7 +141,15 @@ Java_app_linkpoint_viewer_world_NativeTextureCompressor_nativeCompressMipChain(
         }
 
         std::vector<uint8_t> next_rgba;
+        std::vector<uint8_t> scaled_rgba;
         std::vector<uint8_t> compressed_buf;
+
+        const bool preserve_alpha_coverage = (usage == Usage::kSrgbColorAlphaMask);
+        const float target_coverage = preserve_alpha_coverage
+            ? linkpoint::texcomp::compute_alpha_coverage(cur_rgba.data(), width, height)
+            : 0.0f;
+        const bool apply_coverage_scaling =
+            preserve_alpha_coverage && target_coverage > 0.0f && target_coverage < 1.0f;
 
         int32_t cw = width;
         int32_t ch = height;
@@ -148,8 +159,15 @@ Java_app_linkpoint_viewer_world_NativeTextureCompressor_nativeCompressMipChain(
                 return nullptr;
             }
             compressed_buf.resize(out_bytes);
+            const uint8_t* level_rgba = cur_rgba.data();
+            if (apply_coverage_scaling && level > 0) {
+                scaled_rgba.assign(cur_rgba.begin(), cur_rgba.end());
+                linkpoint::texcomp::scale_alpha_for_coverage(
+                    scaled_rgba.data(), cw, ch, target_coverage);
+                level_rgba = scaled_rgba.data();
+            }
             if (!linkpoint::texcomp::compress_level_rgba(
-                    cur_rgba.data(), cw, ch, format, compressed_buf.data(), compressed_buf.size())) {
+                    level_rgba, cw, ch, format, compressed_buf.data(), compressed_buf.size())) {
                 return nullptr;
             }
 

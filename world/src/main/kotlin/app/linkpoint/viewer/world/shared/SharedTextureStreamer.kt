@@ -1061,17 +1061,19 @@ class SharedTextureStreamer internal constructor(
                 !decoded.isFullyTransparent &&
                 !decoded.usage.isTangentNormalMap
             val format = if (useRgb565) PreparedFilamentPixelFormat.RGB565 else PreparedFilamentPixelFormat.RGBA8
-            val isSrgbColor = decoded.usage == TextureUsage.SRGB_COLOR
+            val isSrgbColor = decoded.usage.isSrgbColor
             val resolvesToLinearFormat = useRgb565 || !config.supportsSrgb8A8
+            val needsAlphaCoverageCpuMips = decoded.usage.preservesAlphaCoverage && decoded.hasAlpha && !useRgb565
             val expectedMips = decoded.expectedGpuMipLevels()
 
-            if (isSrgbColor && resolvesToLinearFormat && expectedMips > 1) {
+            if (isSrgbColor && (resolvesToLinearFormat || needsAlphaCoverageCpuMips) && expectedMips > 1) {
                 val mipLevels = TextureOps.buildSrgbMipChain(
                     rgba = base,
                     w = decoded.width,
                     h = decoded.height,
                     flipSourceVertically = true,
                     packRgb565 = useRgb565,
+                    preserveAlphaCoverage = decoded.usage.preservesAlphaCoverage,
                 )
                 if (mipLevels.isEmpty()) return null
                 return PreparedFilamentTexture(

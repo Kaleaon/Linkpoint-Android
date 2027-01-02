@@ -389,13 +389,14 @@ fun prepareStudioTextureMipChain(
             }
         }
     }
-    if (usage == TextureUsage.SRGB_COLOR && !capabilities.supportsSrgb8A8 && computeMipLevels(w, h) > 1) {
+    if (usage.isSrgbColor && (!capabilities.supportsSrgb8A8 || (usage.preservesAlphaCoverage && base.hasAlpha)) && computeMipLevels(w, h) > 1) {
         val srgbLevels = TextureOps.buildSrgbMipChain(
             rgba = rgbaTopDown,
             w = w,
             h = h,
             flipSourceVertically = false,
             packRgb565 = false,
+            preserveAlphaCoverage = usage.preservesAlphaCoverage,
         )
         if (srgbLevels.isNotEmpty()) {
             return TextureData(

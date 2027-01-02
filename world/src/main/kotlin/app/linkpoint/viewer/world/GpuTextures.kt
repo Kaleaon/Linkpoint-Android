@@ -807,6 +807,7 @@ class GpuTextures(
                                         h = d.height,
                                         flipSourceVertically = false,
                                         packRgb565 = uploadPlan.useCompactRgb565,
+                                        preserveAlphaCoverage = d.usage.preservesAlphaCoverage,
                                     )
                                 }
                                 ?: TextureOps.buildSrgbMipChain(
@@ -815,6 +816,7 @@ class GpuTextures(
                                     h = d.height,
                                     flipSourceVertically = !d.isTopDown,
                                     packRgb565 = uploadPlan.useCompactRgb565,
+                                    preserveAlphaCoverage = d.usage.preservesAlphaCoverage,
                                 )
                         },
                         levelCountOf = { levelsToUpload -> minOf(mipPlan.levels, levelsToUpload.size) },
@@ -1161,7 +1163,8 @@ class GpuTextures(
                 }?.levels
                 ?.get(0)
             val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
-            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource
+            val needsAlphaCoverageCpuMips = data.usage.preservesAlphaCoverage && data.hasAlpha && !useRgb565
+            val useCpuSrgbMipChain = (needsShaderSrgbDecode || needsAlphaCoverageCpuMips) && requestedLevels > 1 && hasPixelSource
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
                 formatMipmappable = isFormatMipmappable(internalFormat),

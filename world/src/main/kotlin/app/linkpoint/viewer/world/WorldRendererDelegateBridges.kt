@@ -549,6 +549,7 @@ internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     prioTier: Int,
     distMeters: Float,
     targetDim: Int,
+    usage: TextureUsage = defaultTextureUsage(colorSpace),
 ): GpuTexture? = materialTextureDelegate.fetchResolvedBaseFaceTexture(
     effectiveId,
     isBaseMedia,
@@ -557,6 +558,7 @@ internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     prioTier,
     distMeters,
     targetDim,
+    usage,
 )
 
 internal fun WorldRenderer.fetchLinearSecondaryTexture(

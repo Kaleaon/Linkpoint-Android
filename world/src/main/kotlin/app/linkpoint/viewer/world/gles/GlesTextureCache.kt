@@ -221,7 +221,7 @@ class GlesTextureCache(
     internal fun effectivePreparedColorSpace(
         data: TextureData,
         colorSpace: TextureColorSpace,
-    ): TextureColorSpace = if (!isEs3 && colorSpace == TextureColorSpace.LINEAR && data.usage == TextureUsage.SRGB_COLOR) {
+    ): TextureColorSpace = if (!isEs3 && colorSpace == TextureColorSpace.LINEAR && data.usage.isSrgbColor) {
         TextureColorSpace.SRGB
     } else {
         colorSpace

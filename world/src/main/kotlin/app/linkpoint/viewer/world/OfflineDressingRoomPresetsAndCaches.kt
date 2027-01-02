@@ -200,7 +200,9 @@ fun defaultStudioTextureUsage(colorSpace: TextureColorSpace): TextureUsage = whe
 }
 
 fun studioTextureColorSpace(usage: TextureUsage): TextureColorSpace = when (usage) {
-    TextureUsage.SRGB_COLOR -> TextureColorSpace.SRGB
+    TextureUsage.SRGB_COLOR,
+    TextureUsage.SRGB_COLOR_ALPHA_MASK,
+    -> TextureColorSpace.SRGB
 
     TextureUsage.LINEAR_DATA,
     TextureUsage.TANGENT_NORMAL,

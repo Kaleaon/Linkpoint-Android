@@ -470,7 +470,7 @@ object OfflineDressingRoomAssetLoader {
                     )
                     idBytes += entryBytes
                     val _ = preparedEntries.add(DressingRoomTextureKey.forUsage(id, usage) to prepared)
-                    if (usage == TextureUsage.SRGB_COLOR || metadataSource == null) {
+                    if (usage.isSrgbColor || metadataSource == null) {
                         metadataSource = base
                     }
                 }
