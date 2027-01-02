@@ -42,7 +42,6 @@ import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundPreset
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -72,6 +71,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Interactive dark-mode Contact Sheet Studio bottom sheet for reviewing, retaking, reordering,
@@ -218,9 +219,9 @@ fun ContactSheetStudioSheet(
 
     val isConnected = connState == ConnectionState.CONNECTED
     val hasUploadCap = quoteProviderOverride != null || (isConnected && !caps["NewFileAgentInventory"].isNullOrBlank())
-    val sheetTitle = stringResource(R.string.contact_sheet_title)
+    val sheetTitle = stringResource(FeatureSocialR.string.contact_sheet_title)
     val sheetSubtitle = stringResource(
-        R.string.contact_sheet_subtitle,
+        FeatureSocialR.string.contact_sheet_subtitle,
         stringResource(preset.labelRes()),
         stringResource(studioBackdrop.labelRes()),
     )
@@ -238,7 +239,7 @@ fun ContactSheetStudioSheet(
         subtitle = sheetSubtitle,
         subtitleTestTag = "contact_sheet_subtitle",
         closeTestTag = "contact_sheet_close",
-        closeContentDescription = stringResource(R.string.action_close),
+        closeContentDescription = stringResource(UiComponentsR.string.action_close),
         modifier = modifier.testTag("contact_sheet_studio"),
         canDismiss = canDismiss,
         scrollableBody = false,
@@ -387,13 +388,13 @@ fun ContactSheetStudioSheet(
                                         thermalProtectionActive = thermalProtectionActive,
                                     )
                                     if (saved != null) {
-                                        val msg = ctx.getString(R.string.contact_sheet_status_saved_sheet, saved)
+                                        val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_saved_sheet, saved)
                                         performHaptic(HapticEffect.CONFIRM)
                                         inlineStatus = msg
                                         inlineStatusIsError = false
                                         onStatusMessage(msg)
                                     } else {
-                                        val msg = ctx.getString(R.string.contact_sheet_status_save_failed)
+                                        val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_save_failed)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
                                         inlineStatusIsError = true
@@ -404,7 +405,7 @@ fun ContactSheetStudioSheet(
                                 } catch (e: Exception) {
                                     val msg = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.contact_sheet_status_save_failed,
+                                        fallbackResId = FeatureSocialR.string.contact_sheet_status_save_failed,
                                         logTag = "ContactSheetSave",
                                     )
                                     performHaptic(HapticEffect.REJECT)
@@ -429,9 +430,9 @@ fun ContactSheetStudioSheet(
                     ) {
                         Text(
                             text = if (savingSheet) {
-                                stringResource(R.string.contact_sheet_action_saving_sheet)
+                                stringResource(FeatureSocialR.string.contact_sheet_action_saving_sheet)
                             } else {
-                                stringResource(R.string.contact_sheet_action_save_sheet)
+                                stringResource(FeatureSocialR.string.contact_sheet_action_save_sheet)
                             },
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
@@ -460,7 +461,7 @@ fun ContactSheetStudioSheet(
                                     )
                                     if (savedFrames.isNotEmpty()) {
                                         val msg = ctx.resources.getQuantityString(
-                                            R.plurals.contact_sheet_status_saved_frames,
+                                            FeatureSocialR.plurals.contact_sheet_status_saved_frames,
                                             savedFrames.size,
                                             savedFrames.size,
                                         )
@@ -469,7 +470,7 @@ fun ContactSheetStudioSheet(
                                         inlineStatusIsError = false
                                         onStatusMessage(msg)
                                     } else {
-                                        val msg = ctx.getString(R.string.contact_sheet_status_save_failed)
+                                        val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_save_failed)
                                         performHaptic(HapticEffect.REJECT)
                                         inlineStatus = msg
                                         inlineStatusIsError = true
@@ -480,7 +481,7 @@ fun ContactSheetStudioSheet(
                                 } catch (e: Exception) {
                                     val msg = e.toUserFacingError(
                                         context = ctx,
-                                        fallbackResId = R.string.contact_sheet_status_save_failed,
+                                        fallbackResId = FeatureSocialR.string.contact_sheet_status_save_failed,
                                         logTag = "ContactSheetSaveAll",
                                     )
                                     performHaptic(HapticEffect.REJECT)
@@ -505,10 +506,10 @@ fun ContactSheetStudioSheet(
                     ) {
                         Text(
                             text = if (savingFrames) {
-                                stringResource(R.string.contact_sheet_action_saving_frames)
+                                stringResource(FeatureSocialR.string.contact_sheet_action_saving_frames)
                             } else {
                                 pluralStringResource(
-                                    R.plurals.contact_sheet_action_save_all_frames,
+                                    FeatureSocialR.plurals.contact_sheet_action_save_all_frames,
                                     tiles.size,
                                     tiles.size,
                                 )
@@ -528,7 +529,7 @@ fun ContactSheetStudioSheet(
                         onClick = {
                             if (isBusy || tiles.isEmpty()) return@ThemedButton
                             if (!hasUploadCap) {
-                                val msg = ctx.getString(R.string.contact_sheet_status_upload_unavailable)
+                                val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_upload_unavailable)
                                 performHaptic(HapticEffect.REJECT)
                                 inlineStatus = msg
                                 inlineStatusIsError = true
@@ -537,7 +538,7 @@ fun ContactSheetStudioSheet(
                             }
                             if (quoted != null) {
                                 uploadState = SnapshotUploadState.Uploading
-                                inlineStatus = ctx.getString(R.string.phototools_action_uploading)
+                                inlineStatus = ctx.getString(FeatureSocialR.string.phototools_action_uploading)
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {
                                     val result = confirmSnapshotUpload(
@@ -545,11 +546,11 @@ fun ContactSheetStudioSheet(
                                         confirmUpload = { quote, bytes ->
                                             host.session.confirmAssetUpload(quote, bytes)
                                         },
-                                        unknownError = ctx.getString(R.string.phototools_error_unknown),
+                                        unknownError = ctx.getString(FeatureSocialR.string.phototools_error_unknown),
                                         mapError = { err ->
                                             err.toUserFacingError(
                                                 context = ctx,
-                                                fallbackResId = R.string.phototools_error_unknown,
+                                                fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                                 logTag = "ContactSheetUpload",
                                             )
                                         },
@@ -557,7 +558,7 @@ fun ContactSheetStudioSheet(
                                     uploadState = result
                                     when (result) {
                                         is SnapshotUploadState.Uploaded -> {
-                                            val msg = ctx.getString(R.string.contact_sheet_status_uploaded_sl)
+                                            val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_uploaded_sl)
                                             performHaptic(HapticEffect.CONFIRM)
                                             inlineStatus = msg
                                             inlineStatusIsError = false
@@ -576,7 +577,7 @@ fun ContactSheetStudioSheet(
                                 }
                             } else {
                                 uploadState = SnapshotUploadState.EncodingAndQuoting
-                                inlineStatus = ctx.getString(R.string.snapshot_preview_quoting)
+                                inlineStatus = ctx.getString(FeatureSocialR.string.snapshot_preview_quoting)
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {
                                     val maxEdge = ContactSheetComposer.resolveMaxSheetLongEdgePx(
@@ -593,7 +594,7 @@ fun ContactSheetStudioSheet(
                                         )
                                     }
                                     if (composed == null) {
-                                        val msg = ctx.getString(R.string.contact_sheet_status_save_failed)
+                                        val msg = ctx.getString(FeatureSocialR.string.contact_sheet_status_save_failed)
                                         uploadState = SnapshotUploadState.Failed(msg)
                                         inlineStatus = msg
                                         inlineStatusIsError = true
@@ -602,7 +603,7 @@ fun ContactSheetStudioSheet(
                                     try {
                                         val sheetName = "${SnapshotCapture.defaultSnapshotName()} Contact Sheet"
                                         val sheetDesc = ctx.getString(
-                                            R.string.contact_sheet_subtitle,
+                                            FeatureSocialR.string.contact_sheet_subtitle,
                                             ctx.getString(preset.labelRes()),
                                             ctx.getString(studioBackdrop.labelRes()),
                                         )
@@ -628,11 +629,11 @@ fun ContactSheetStudioSheet(
                                                     )
                                                 }
                                             },
-                                            unknownError = ctx.getString(R.string.phototools_error_unknown),
+                                            unknownError = ctx.getString(FeatureSocialR.string.phototools_error_unknown),
                                             mapError = { err ->
                                                 err.toUserFacingError(
                                                     context = ctx,
-                                                    fallbackResId = R.string.phototools_error_unknown,
+                                                    fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                                                     logTag = "ContactSheetUpload",
                                                 )
                                             },
@@ -641,7 +642,7 @@ fun ContactSheetStudioSheet(
                                         when (result) {
                                             is SnapshotUploadState.Quoted -> {
                                                 inlineStatus = ctx.getString(
-                                                    R.string.contact_sheet_action_confirm_upload_sl,
+                                                    FeatureSocialR.string.contact_sheet_action_confirm_upload_sl,
                                                     result.quote.uploadPrice,
                                                 )
                                                 inlineStatusIsError = false
@@ -678,15 +679,15 @@ fun ContactSheetStudioSheet(
                         Text(
                             text = when (val st = uploadState) {
                                 is SnapshotUploadState.EncodingAndQuoting ->
-                                    stringResource(R.string.snapshot_preview_quoting)
+                                    stringResource(FeatureSocialR.string.snapshot_preview_quoting)
 
                                 is SnapshotUploadState.Uploading ->
-                                    stringResource(R.string.phototools_action_uploading)
+                                    stringResource(FeatureSocialR.string.phototools_action_uploading)
 
                                 is SnapshotUploadState.Quoted ->
-                                    stringResource(R.string.contact_sheet_action_confirm_upload_sl, st.quote.uploadPrice)
+                                    stringResource(FeatureSocialR.string.contact_sheet_action_confirm_upload_sl, st.quote.uploadPrice)
 
-                                else -> stringResource(R.string.contact_sheet_action_upload_sl)
+                                else -> stringResource(FeatureSocialR.string.contact_sheet_action_upload_sl)
                             },
                             fontWeight = FontWeight.Medium,
                         )

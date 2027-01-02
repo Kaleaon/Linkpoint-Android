@@ -3,7 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.input.key.Key
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.LinkpointIcons
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -183,5 +185,32 @@ class DesktopChromeBadgeAndConnectionTest {
             "inventory#2",
             resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = true),
         )
+    }
+
+    @Test
+    fun desktopDockButtonId_mapsEveryEntryToCanonicalLinkpointIcon() {
+        val expectedDockIcons = mapOf(
+            DesktopDockButtonId.FLY to LinkpointIcons.Avatar.Fly,
+            DesktopDockButtonId.SIT to LinkpointIcons.Avatar.Sit,
+            DesktopDockButtonId.SNAP to LinkpointIcons.Media.CameraSnapshot,
+            DesktopDockButtonId.MINI to LinkpointIcons.Nav.WorldMap,
+            DesktopDockButtonId.INV to LinkpointIcons.Inventory.Object,
+            DesktopDockButtonId.HOME to LinkpointIcons.World.ParcelHome,
+            DesktopDockButtonId.AO to LinkpointIcons.Avatar.Stand,
+            DesktopDockButtonId.SUN to LinkpointIcons.World.EnvironmentSun,
+            DesktopDockButtonId.BUILD to LinkpointIcons.World.BuildTools,
+            DesktopDockButtonId.MAP to LinkpointIcons.Nav.WorldMap,
+            DesktopDockButtonId.RADAR to LinkpointIcons.Nav.Radar,
+            DesktopDockButtonId.VOICE to LinkpointIcons.Media.VoiceMic,
+        )
+        assertEquals(DesktopDockButtonId.entries.size, expectedDockIcons.size)
+        for (btn in DesktopDockButtonId.entries) {
+            assertNotNull("Dock button ${btn.id} must define a leading icon", btn.icon)
+            assertEquals(
+                "Dock button ${btn.id} must map to its canonical LinkpointIcons vector",
+                expectedDockIcons[btn],
+                btn.icon,
+            )
+        }
     }
 }
