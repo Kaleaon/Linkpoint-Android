@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -68,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -1167,20 +1169,20 @@ private fun RentLeaseCard(
     val localExpiry = formatEventLocalDateTime(lease.expiryTimeUtcMs)
     val isUrgent = lease.expiryTimeUtcMs - nowMs <= 24L * 60L * 60_000L
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
         borderColor = if (isUrgent) cs.error else null,
+        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.listSpacing),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rent_lease_card_${lease.id}"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.listSpacing),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val leaseTitle = lease.displayTitle()

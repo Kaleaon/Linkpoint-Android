@@ -165,12 +165,35 @@ class EepAtmosphereEvaluatorTest {
         val baseSky = Env.DEFAULT_SKY
         val baseState = Env.skyState(baseSky)
 
+        // Twilight: sun still up with a continuous glow factor in (0, 1) keeps the
+        // haze-glow lobe active, scaled by the factor (horizon sun, DynamicSHTest).
+        val twilightPrepared = EepAtmosphereEvaluator.PreparedSky().apply {
+            prepare(
+                baseSky,
+                SkyState(
+                    sunDirection = baseState.sunDirection,
+                    moonDirection = baseState.moonDirection,
+                    sunUp = true,
+                    moonUp = baseState.moonUp,
+                    lightDirection = baseState.lightDirection,
+                    lightDiffuse = baseState.lightDiffuse,
+                    sunMoonGlowFactor = 0.5,
+                    sunDiffuse = baseState.sunDiffuse,
+                    sunAmbient = baseState.sunAmbient,
+                    moonDiffuse = baseState.moonDiffuse,
+                    moonAmbient = baseState.moonAmbient,
+                ),
+            )
+        }
+        assertTrue("twilight sun-up glow factor 0.5 must keep glowActive=true", twilightPrepared.glowActive)
+
         val glowDisabledCases = listOf(
-            // Case 1: sunMoonGlowFactor < 1.0 -> glowActive = false, constantHazeGlow = 0f.
+            // Case 1: night (sun down) -> glowActive = false, constantHazeGlow = 0f,
+            // even with a positive moon glow factor.
             baseSky to SkyState(
                 sunDirection = baseState.sunDirection,
                 moonDirection = baseState.moonDirection,
-                sunUp = baseState.sunUp,
+                sunUp = false,
                 moonUp = baseState.moonUp,
                 lightDirection = baseState.lightDirection,
                 lightDiffuse = baseState.lightDiffuse,
@@ -180,7 +203,7 @@ class EepAtmosphereEvaluatorTest {
                 moonDiffuse = baseState.moonDiffuse,
                 moonAmbient = baseState.moonAmbient,
             ),
-            // Case 2: sunMoonGlowFactor >= 1.0 with glow[0] <= 0.0 -> glowActive = false, constantHazeGlow > 0f.
+            // Case 2: sun up with glow[0] <= 0.0 -> glowActive = false, constantHazeGlow > 0f.
             skyWith(glow = doubleArrayOf(0.0, 0.0, -0.5)) to baseState,
         )
 

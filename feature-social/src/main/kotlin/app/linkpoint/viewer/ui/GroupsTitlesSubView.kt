@@ -390,6 +390,7 @@ fun GroupsTitlesSubView(
                         .fillMaxWidth()
                         .testTag("groups_titles_empty_state"),
                 ) {
+                    val cardCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -401,7 +402,7 @@ fun GroupsTitlesSubView(
                                 stringResource(FeatureSocialR.string.group_titles_empty_none)
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+                            color = cardCs.onSurfaceVariant,
                         )
                         if (searchQuery.isNotBlank() || filterMode != GroupTitleFilterMode.ALL) {
                             ThemedButton(
@@ -471,6 +472,7 @@ fun GroupsTitlesSubView(
                     null
                 },
             ) {
+                val cardCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +492,7 @@ fun GroupsTitlesSubView(
                         Text(
                             text = stringResource(FeatureSocialR.string.group_titles_no_active_group_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = cardCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -498,7 +500,7 @@ fun GroupsTitlesSubView(
                     Icon(
                         imageVector = if (canSetGroup) LinkpointIcons.Action.Close else LinkpointIcons.System.Locked,
                         contentDescription = null,
-                        tint = if (canSetGroup) cs.onSurfaceVariant else cs.tertiary,
+                        tint = if (canSetGroup) cardCs.onSurfaceVariant else cardCs.tertiary,
                         modifier = Modifier.size(20.dp),
                     )
                 }

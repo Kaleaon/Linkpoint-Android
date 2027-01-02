@@ -1219,16 +1219,22 @@ class DeviceTierTest {
         assertTrue(standard.localGridServerConfig.udpSocketBufferBytes < highEnd.localGridServerConfig.udpSocketBufferBytes)
         assertTrue(constrained.localGridServerConfig.maxImportedAssetBytes < standard.localGridServerConfig.maxImportedAssetBytes)
         assertTrue(standard.localGridServerConfig.maxImportedAssetBytes < highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertTrue(constrained.localGridServerConfig.maxSavedLinksetSnapshots < standard.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertTrue(standard.localGridServerConfig.maxSavedLinksetSnapshots < highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
 
         assertEquals(16L * 1024L * 1024L, constrained.localGridServerConfig.maxImportedAssetBytes)
         assertEquals(32L * 1024L * 1024L, standard.localGridServerConfig.maxImportedAssetBytes)
         assertEquals(64L * 1024L * 1024L, highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(64, constrained.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertEquals(128, standard.localGridServerConfig.maxSavedLinksetSnapshots)
+        assertEquals(LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS, highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
 
         assertEquals(LocalGridServer.MAX_HTTP_WORKERS, highEnd.localGridServerConfig.maxHttpWorkers)
         assertEquals(LocalGridServer.MAX_HTTP_QUEUE_CAPACITY, highEnd.localGridServerConfig.maxHttpQueueCapacity)
         assertEquals(LocalGridServer.DEFAULT_MAX_BODY_BYTES, highEnd.localGridServerConfig.maxHttpBodyBytes)
         assertEquals(LocalGridServer.DEFAULT_UDP_SOCKET_BUFFER_BYTES, highEnd.localGridServerConfig.udpSocketBufferBytes)
         assertEquals(LocalGridServer.DEFAULT_MAX_IMPORTED_ASSET_BYTES, highEnd.localGridServerConfig.maxImportedAssetBytes)
+        assertEquals(LocalGridServer.MAX_SAVED_PRIM_SNAPSHOTS, highEnd.localGridServerConfig.maxSavedLinksetSnapshots)
     }
 
     @Test

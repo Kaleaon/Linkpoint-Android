@@ -567,6 +567,7 @@ fun CapabilityTechnicalDetailsDisclosure(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     var expanded by remember(missingCapability) { mutableStateOf(false) }
 
     Column(
@@ -574,8 +575,13 @@ fun CapabilityTechnicalDetailsDisclosure(
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
         ThemedButton(
-            onClick = { expanded = !expanded },
+            onClick = {
+                val nextExpanded = !expanded
+                expanded = nextExpanded
+                LinkpointUiAudio.performToggle(performUiAudio, nextExpanded)
+            },
             variant = ThemedButtonVariant.TEXT,
+            playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("${testTagPrefix}_toggle"),

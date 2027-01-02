@@ -1545,6 +1545,7 @@ private fun MicSoundRecorderDialogContent(
                                 onClick = {
                                     if (isRecording) onStopRecording() else onStartRecording()
                                 },
+                                // ui-audio-quiet: microphone record toggle avoids polluting microphone capture
                                 playInteractionSound = false,
                                 stateDescription = recordButtonStateDesc,
                                 modifier = itemModifier
@@ -1579,6 +1580,7 @@ private fun MicSoundRecorderDialogContent(
                                         if (isPlaying) onStopPlayback() else onStartPlayback(recordedPcm)
                                     },
                                     variant = ThemedButtonVariant.OUTLINED,
+                                    // ui-audio-quiet: recorded audio playback button avoids masking recorded playback
                                     playInteractionSound = false,
                                     modifier = itemModifier
                                         .defaultMinSize(minHeight = 48.dp)
@@ -1599,7 +1601,7 @@ private fun MicSoundRecorderDialogContent(
 
                                 ThemedChip(
                                     onClick = onToggleLoop,
-                                    selected = loopEnabled,
+                                    checked = loopEnabled,
                                     enabled = !isEncodingWav,
                                     leadingIcon = {
                                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -108,11 +108,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 릴스</string>
     <string name="enum_weather_preset_blizzard">눈보라</string>
     <string name="hud_layout_cluster_perf_lag">성능 및 지연</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">핸들을 드래그하여 안전 영역 안에 자유롭게 배치</string>
     <string name="hud_layout_edit_2d_button">2D HUD 레이아웃 편집</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">%1$s을(를) 더 이상 왼쪽으로 이동할 수 없습니다</string>
     <string name="hud_layout_edit_2d_nudge_moved">%1$s을(를) 그리드 열 %2$d, 행 %3$d(으)로 이동했습니다</string>
     <string name="hud_layout_edit_2d_reset_button">%1$s 위치 초기화</string>
     <string name="hud_layout_edit_2d_reset_undo">%1$s 2D HUD 위치를 기본값으로 초기화했습니다</string>
+    <string name="hud_layout_grid_density_cd">격자 밀도 %1$d x %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">격자 밀도</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">2D HUD 스냅 격자</string>
     <string name="hud_layout_one_handed_custom_positions_paused">한 손 모드가 활성화된 동안 저장된 세로 사용자 지정 위치는 일시 중지되며, 끄면 복원됩니다.</string>
     <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
     <string name="hud_layout_one_handed_off">끄기</string>
@@ -124,6 +132,8 @@
     <string name="hud_layout_reset_button">모든 배율, 여백 및 위치 초기화</string>
     <string name="hud_layout_reset_undo">모든 HUD 배율, 여백, 세로 및 가로 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
+    <string name="hud_layout_snap_to_grid_summary">드래그한 2D HUD 클러스터를 격자 교차점에 맞춥니다. 끄면 자유롭게 배치할 수 있습니다</string>
+    <string name="hud_layout_snap_to_grid_title">격자에 맞추기</string>
     <string name="hud_visibility_inline_cam_gfx_summary">카메라 프리셋 및 그래픽 상태 빠른 바</string>
     <string name="hud_visibility_inline_cam_gfx_title">인라인 카메라/그래픽 바</string>
     <string name="hud_visibility_show_all_button">기본 HUD 표시</string>
@@ -2470,7 +2480,9 @@
     <string name="world_render_metadata_range_label">메타데이터 범위</string>
     <string name="world_render_metadata_section_title">렌더 메타데이터</string>
     <string name="world_render_metadata_texture_density">%1$d 픽셀/m</string>
-    <string name="world_render_metadata_tris">%1$d 삼각형</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="other">%1$d 삼각형</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk 삼각형</string>
     <string name="world_rlva_inventory_locked_message">활성 RLVa 세션으로 인해 현재 인벤토리 접근이 제한되어 있습니다.</string>
     <string name="world_rlva_location_locked_message">활성 RLVa 세션으로 인해 현재 지역 위치 정보가 숨겨져 있습니다.</string>

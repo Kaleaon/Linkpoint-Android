@@ -38,8 +38,25 @@ import kotlinx.coroutines.launch
 /** Default primary focus ring stroke width (WCAG 2.2 SC 2.4.13 / Linkpoint layout standard). */
 val DEFAULT_FOCUS_RING_WIDTH: Dp = 2.dp
 
+/** High Contrast primary focus ring stroke width so active focus stays thicker than 2.dp resting borders. */
+val HIGH_CONTRAST_FOCUS_RING_WIDTH: Dp = 3.dp
+
 /** Default contrasting separation halo width on each side of the primary focus ring. */
 val DEFAULT_FOCUS_HALO_WIDTH: Dp = 1.dp
+
+/**
+ * Resolves the effective primary focus ring stroke width for [look], stepping up to at least
+ * [HIGH_CONTRAST_FOCUS_RING_WIDTH] (`3.dp`) when [ResolvedLook.highContrast] is enabled while
+ * preserving larger caller-supplied [baseRingWidth] values and standard-mode widths.
+ */
+fun resolveFocusRingWidth(
+    look: ResolvedLook,
+    baseRingWidth: Dp = DEFAULT_FOCUS_RING_WIDTH,
+): Dp = if (look.highContrast) {
+    baseRingWidth.coerceAtLeast(HIGH_CONTRAST_FOCUS_RING_WIDTH)
+} else {
+    baseRingWidth
+}
 
 /**
  * Per-control shape override for [LinkpointFocusIndication].
@@ -383,11 +400,12 @@ class LinkpointFocusRingNode(
         if (isFocused) {
             val look = currentValueOf(LocalLinkpointLook)
             val resolvedShape = shapeOverride ?: currentValueOf(LocalFocusRingShape) ?: look.tileShape
+            val resolvedRingWidth = resolveFocusRingWidth(look = look, baseRingWidth = ringWidth)
             drawInsetFocusRing(
                 shape = resolvedShape,
                 ringColor = look.focusRingColor,
                 haloColor = look.focusRingHaloColor,
-                ringWidth = ringWidth,
+                ringWidth = resolvedRingWidth,
                 haloWidth = haloWidth,
                 focusRingStyle = look.focusRingStyle,
                 extraInset = look.focusRingExtraInset,

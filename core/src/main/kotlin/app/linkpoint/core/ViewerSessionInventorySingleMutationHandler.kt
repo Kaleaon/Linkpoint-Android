@@ -269,6 +269,7 @@ internal suspend fun ViewerSession.moveInventoryFolderInternal(
     newParentId: UUID,
     allowTrash: Boolean,
     reconcileCofLinks: Boolean = true,
+    forceUdp: Boolean = false,
 ): Set<UUID> {
     requireConnected()
     val existing = requireMutableFolder(folderId)
@@ -290,11 +291,19 @@ internal suspend fun ViewerSession.moveInventoryFolderInternal(
         destinationFolderId = newParentId,
     )
     if (existing.parentId == newParentId) return emptySet()
-    inventoryRepository().moveCategory(
-        folderId = folderId.toString(),
-        targetFolderId = newParentId.toString(),
-        sourceParentFolderId = existing.parentId.toString(),
-    )
+    if (forceUdp && allowTrash) {
+        val _ = inventoryRepository().moveFolderToTrashViaUdp(
+            folderId = folderId.toString(),
+            trashFolderId = newParentId.toString(),
+            sourceParentFolderId = existing.parentId.toString(),
+        )
+    } else {
+        inventoryRepository().moveCategory(
+            folderId = folderId.toString(),
+            targetFolderId = newParentId.toString(),
+            sourceParentFolderId = existing.parentId.toString(),
+        )
+    }
     var affectedTrashFolderIds: Set<UUID> = emptySet()
     updateInventoryState { st, _ ->
         val trashId = st.trashFolderId()
@@ -330,6 +339,18 @@ internal suspend fun ViewerSession.trashInventoryFolderAsyncImpl(folderId: UUID)
     val trash = trashFolderId()
         ?: throw IllegalStateException("This grid has no Trash folder.")
     val _ = moveInventoryFolderInternal(folderId, trash, allowTrash = true)
+}
+
+internal suspend fun ViewerSession.trashInventoryFolderViaUdpAsyncImpl(
+    folderId: UUID,
+    trashFolderId: UUID,
+) {
+    val _ = moveInventoryFolderInternal(
+        folderId = folderId,
+        newParentId = trashFolderId,
+        allowTrash = true,
+        forceUdp = true,
+    )
 }
 
 internal suspend fun ViewerSession.removeInventoryFolderInternal(

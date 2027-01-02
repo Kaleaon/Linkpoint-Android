@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.SplitSoundChunk
 import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.model.AssetUploadQuote
@@ -404,6 +405,7 @@ internal class BulkUploadController(
      * upload queue so residents receive itemized L$ quotes per chunk without holding PCM or WAV
      * byte arrays in memory.
      */
+    @JvmName("enqueueStagedSoundChunks")
     fun enqueueSoundChunks(
         chunks: List<StagedWavSoundChunk>,
         bvhOptions: BvhEncodeOptions,
@@ -418,6 +420,113 @@ internal class BulkUploadController(
             stagedPaths = chunks.map { it.filePath },
             onBeforeEnqueue = onBeforeEnqueue,
         )
+    }
+
+    /**
+     * Transcodes pre-sliced sound chunks from the Waveform Sound Studio directly in memory into
+     * [BulkUploadSpooler] so residents receive itemized L$ quotes per chunk without staging raw
+     * WAV files on disk.
+     */
+    fun enqueueSoundChunks(
+        chunks: List<SplitSoundChunk>,
+        @Suppress("UNUSED_PARAMETER") bvhOptions: BvhEncodeOptions = BvhEncodeOptions(),
+        onBeforeEnqueue: () -> Unit = {},
+    ) {
+        if (chunks.isEmpty()) return
+        onBeforeEnqueue()
+        invalidateQuotes()
+        val activeCount = queue.count {
+            it.status != BulkUploadItemStatus.UPLOADED && it.status != BulkUploadItemStatus.SKIPPED
+        }
+        val remainingSlots = (maxQueueItems - activeCount).coerceAtLeast(0)
+        val startId = nextItemId
+        nextItemId += chunks.size
+        val acceptedIndices = mutableListOf<Int>()
+        val placeholders = chunks.mapIndexed { idx, chunk ->
+            val itemId = startId + idx
+            val suggestedName = chunk.plan.suggestedName.ifBlank { defaultBulkAssetFileName(itemId) }
+            val fileName = "$suggestedName.wav"
+            val assetName = suggestedName.take(63)
+            val sourceUri = "sound-studio://${chunk.plan.index}/$suggestedName"
+            if (idx < remainingSlots) {
+                val _ = acceptedIndices.add(idx)
+                BulkUploadItem(
+                    id = itemId,
+                    sourceUri = sourceUri,
+                    stagedFilePath = null,
+                    fileName = fileName,
+                    assetName = assetName,
+                    kind = UploadAssetKind.SOUND,
+                    status = BulkUploadItemStatus.PREPARING,
+                )
+            } else {
+                BulkUploadItem(
+                    id = itemId,
+                    sourceUri = sourceUri,
+                    stagedFilePath = null,
+                    fileName = fileName,
+                    assetName = assetName,
+                    kind = UploadAssetKind.SOUND,
+                    status = BulkUploadItemStatus.SKIPPED,
+                    skipReason = ctx.getString(R.string.upload_bulk_queue_limit_reached, maxQueueItems),
+                )
+            }
+        }
+        queue = queue + placeholders
+        if (acceptedIndices.isEmpty()) return
+
+        val spoolDir = ensureSpoolDir()
+        var jobRef: Job? = null
+        val job = scope.launch {
+            preparing = true
+            try {
+                for (idx in acceptedIndices) {
+                    val itemId = startId + idx
+                    if (queue.none { it.id == itemId }) continue
+                    val chunk = chunks[idx]
+                    val suggestedName = chunk.plan.suggestedName.ifBlank { defaultBulkAssetFileName(itemId) }
+                    val fileName = "$suggestedName.wav"
+                    val sourceUri = "sound-studio://${chunk.plan.index}/$suggestedName"
+                    val spooledSoFar = currentSpooledBytes()
+                    val outcome = ingestBulkSoundBytesToItem(
+                        ctx = ctx,
+                        audioTranscoder = audioTranscoder,
+                        itemId = itemId,
+                        rawBytes = chunk.wavBytes,
+                        fileName = fileName,
+                        sourceUri = sourceUri,
+                        stagedFilePath = null,
+                        spoolPayload = { id, bytes ->
+                            BulkUploadSpooler.writePayload(
+                                spoolDir = spoolDir,
+                                itemId = id,
+                                payloadBytes = bytes,
+                                currentSpooledBytes = spooledSoFar,
+                                maxSpoolBytes = maxSpoolBytes,
+                                minFreeSpaceBytes = minFreeSpaceBytes,
+                                usableSpaceProvider = { usableSpaceProvider(spoolDir) },
+                            )
+                        },
+                        deviceTier = host.deviceTierState.value,
+                    )
+                    if (queue.any { it.id == itemId }) {
+                        queue = queue.map { existing -> if (existing.id == itemId) outcome.item else existing }
+                    } else {
+                        val _ = BulkUploadSpooler.deletePayloadFile(outcome.item.spooledPayloadPath)
+                        if (spoolDirPath != spoolDir.absolutePath && spoolDir.listFiles().orEmpty().isEmpty()) {
+                            val _ = runCatchingCancellable { spoolDir.delete() }
+                        }
+                    }
+                }
+            } finally {
+                jobRef?.let { val _ = activeIngestJobs.remove(it) }
+                preparing = activeIngestJobs.any { it.isActive }
+            }
+        }
+        jobRef = job
+        if (job.isActive) {
+            val _ = activeIngestJobs.add(job)
+        }
     }
 
     fun quoteAndConfirm(
