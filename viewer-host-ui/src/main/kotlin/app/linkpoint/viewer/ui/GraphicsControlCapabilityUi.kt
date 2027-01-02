@@ -611,6 +611,7 @@ fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey
     GlowBloomSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_glow_summary_battery_saver
     GlowBloomSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_glow_summary_thermal
     GlowBloomSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_glow_summary_constrained
+    GlowBloomSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_glow_summary_governor_conserve
     GlowBloomSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_glow_summary_on
     GlowBloomSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_glow_summary_off
 }
@@ -621,6 +622,7 @@ fun adaptiveExposureSummaryRes(summaryKey: AdaptiveExposureSummaryKey): Int = wh
     AdaptiveExposureSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_battery_saver
     AdaptiveExposureSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_thermal
     AdaptiveExposureSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_constrained
+    AdaptiveExposureSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_governor_conserve
     AdaptiveExposureSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_on
     AdaptiveExposureSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_adaptive_exposure_summary_off
 }
@@ -631,6 +633,7 @@ fun antiAliasingSummaryRes(summaryKey: AntiAliasingSummaryKey): Int = when (summ
     AntiAliasingSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_aa_summary_battery_saver
     AntiAliasingSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_aa_summary_thermal
     AntiAliasingSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_aa_summary_constrained
+    AntiAliasingSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_aa_summary_governor_conserve
     AntiAliasingSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_aa_summary
 }
 
@@ -640,6 +643,7 @@ fun ssaoSummaryRes(summaryKey: SsaoSummaryKey): Int = when (summaryKey) {
     SsaoSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_ssao_summary_battery_saver
     SsaoSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_ssao_summary_thermal
     SsaoSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_ssao_summary_constrained
+    SsaoSummaryKey.GOVERNOR_CONSERVE -> UiComponentsR.string.settings_graphics_ssao_summary_governor_conserve
     SsaoSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_ssao_summary
 }
 
@@ -649,6 +653,7 @@ fun ssrSummaryRes(summaryKey: SsrSummaryKey): Int = when (summaryKey) {
     SsrSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_battery_saver", "Paused while Battery Saver is active to protect frame pacing")
     SsrSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_thermal", "Paused while thermal protection is active to keep device temperatures safe")
     SsrSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_constrained", "Disabled on constrained devices to keep GPU frame times within budget")
+    SsrSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_ssr_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
     SsrSummaryKey.NEEDS_IBL -> UiComponentsR.string.settings_graphics_ssr_summary_needs_ibl
     SsrSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_ssr_summary_on
     SsrSummaryKey.DISABLED -> UiComponentsR.string.settings_graphics_ssr_summary_off
@@ -659,6 +664,7 @@ fun godRaysSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summary
     OptionalPostFxSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_battery_saver", "Paused while Battery Saver is active to protect battery life")
     OptionalPostFxSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
     OptionalPostFxSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_constrained", "Disabled on constrained devices while optional post-FX are capped off")
+    OptionalPostFxSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_god_rays_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
     OptionalPostFxSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_god_rays_summary
 }
 
@@ -667,6 +673,7 @@ fun skyAuroraSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summa
     OptionalPostFxSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_battery_saver", "Paused while Battery Saver is active to protect battery life")
     OptionalPostFxSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
     OptionalPostFxSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_constrained", "Disabled on constrained devices while optional post-FX are capped off")
+    OptionalPostFxSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_sky_aurora_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to protect frame pacing")
     OptionalPostFxSummaryKey.AVAILABLE -> UiComponentsR.string.settings_graphics_sky_aurora_summary
 }
 
@@ -675,6 +682,7 @@ fun bloomStrengthSummaryRes(summaryKey: BloomStrengthSummaryKey): Int = when (su
     BloomStrengthSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_battery_saver", "Paused while Battery Saver is active")
     BloomStrengthSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_thermal", "Paused while thermal protection is active")
     BloomStrengthSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_constrained", "Disabled on constrained devices while bloom is capped off")
+    BloomStrengthSummaryKey.GOVERNOR_CONSERVE -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_governor_conserve", "Paused while the frame governor is in Conserve mode")
     BloomStrengthSummaryKey.ENABLED -> UiComponentsR.string.settings_graphics_bloom_strength_summary_on
     BloomStrengthSummaryKey.NEEDS_GLOW -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_needs_glow", "Enable Glow / Bloom above to apply bloom strength")
 }
