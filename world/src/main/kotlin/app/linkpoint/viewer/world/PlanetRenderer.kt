@@ -1669,6 +1669,7 @@ internal class PlanetMaterials(
                     shadowParamCaps = shadowParamCaps,
                     localBoxProbeParamCaps = localBoxProbeParamCaps,
                     setFloat = { name, value -> mi.setParameter(name, value) },
+                    setFloat2 = { name, x, y -> mi.setParameter(name, x, y) },
                     setFloat3 = { name, x, y, z -> mi.setParameter(name, x, y, z) },
                     setFloat4 = { name, x, y, z, w -> mi.setParameter(name, x, y, z, w) },
                     setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
@@ -1737,6 +1738,7 @@ internal class PlanetMaterials(
             shadowParamCaps: ProjectorShadowBindingLogic.ShadowParamCaps,
             localBoxProbeParamCaps: LocalBoxProbeBindingLogic.BoxProbeParamCaps,
             setFloat: (String, Float) -> Unit,
+            setFloat2: (String, Float, Float) -> Unit,
             setFloat3: (String, Float, Float, Float) -> Unit,
             setFloat4: (String, Float, Float, Float, Float) -> Unit,
             setMat4: (String, FloatArray) -> Unit,
@@ -1754,15 +1756,15 @@ internal class PlanetMaterials(
             setFloat("uEmissiveMask", 0f)
             setFloat("uUseTexture", 0f)
             setFloat4("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
-            setFloat("uRotation", app.rotation)
+            bindUvRotation("uRotation", app.rotation, setFloat2)
             setFloat4("uKhrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrRotation", identityKhr.rotation)
+            bindUvRotation("uKhrRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uTexture", fallbackTexture2d)
             setFloat("uUseNormalMap", 0f)
             setFloat("uNormalScale", pbr.normalScale)
             setFloat("uLegacyNormalUv", 0f)
             setFloat4("uKhrNormalXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrNormalRotation", identityKhr.rotation)
+            bindUvRotation("uKhrNormalRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uNormalMap", fallbackTexture2d)
             setFloat("uUseMetallicRoughnessMap", 0f)
             setFloat("uUseOcclusionMap", 0f)
@@ -1772,14 +1774,14 @@ internal class PlanetMaterials(
             setFloat("uSpecExp", 0f)
             setFloat("uEnvIntensity", 0f)
             setFloat4("uKhrMrXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrMrRotation", identityKhr.rotation)
+            bindUvRotation("uKhrMrRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uMetallicRoughnessMap", fallbackTexture2d)
             setFloat4("uKhrOcclusionXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrOcclusionRotation", identityKhr.rotation)
+            bindUvRotation("uKhrOcclusionRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uOcclusionMap", fallbackTexture2d)
             setFloat("uUseEmissiveMap", 0f)
             setFloat4("uKhrEmissiveXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrEmissiveRotation", identityKhr.rotation)
+            bindUvRotation("uKhrEmissiveRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uEmissiveMap", fallbackTexture2d)
             setFloat("uIor", pbr.ior)
             setFloat("uSpecularFactor", pbr.specularFactor)
@@ -1791,7 +1793,7 @@ internal class PlanetMaterials(
             )
             setFloat("uUseSpecularMap", 0f)
             setFloat4("uKhrSpecularXform", identityKhr.offsetU, identityKhr.offsetV, identityKhr.scaleU, identityKhr.scaleV)
-            setFloat("uKhrSpecularRotation", identityKhr.rotation)
+            bindUvRotation("uKhrSpecularRotation", identityKhr.rotation, setFloat2)
             setTexture2d("uSpecularMap", fallbackTexture2d)
             setFloat("uClearCoat", pbr.clearcoatFactor)
             setFloat("uClearCoatRoughness", pbr.clearcoatRoughnessFactor)
