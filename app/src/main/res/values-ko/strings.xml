@@ -165,6 +165,8 @@
     <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
     <string name="desktop_camera_hud_mode_look">시점</string>
     <string name="desktop_camera_hud_mode_orb">궤도</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">마우스룩 모드</string>
+    <string name="desktop_camera_hud_mode_state_orbit">궤도 모드</string>
     <string name="desktop_camera_hud_mode_toggle_cd">궤도 및 마우스룩 카메라 모드 전환</string>
     <string name="desktop_camera_hud_orbit_down_cd">카메라 아래로 회전</string>
     <string name="desktop_camera_hud_orbit_left_cd">카메라 왼쪽으로 회전</string>
@@ -544,7 +546,7 @@
     <string name="offline_grid_asset_type_sound">사운드</string>
     <string name="offline_grid_asset_type_texture">텍스처</string>
     <string name="offline_grid_asset_upload_btn">SL에 업로드</string>
-    <string name="offline_grid_asset_upload_cap_missing">현재 리전에서는 인벤토리 업로드 기능을 제공하지 않습니다.</string>
+    <string name="offline_grid_asset_upload_cap_missing">이 리전에서는 업로드를 지원하지 않습니다. 다른 리전으로 이동한 후 다시 시도하세요.</string>
     <string name="offline_grid_asset_upload_center_subtitle">로컬 에셋을 준비하고 활성 Second Life 세션으로 업로드하세요</string>
     <string name="offline_grid_asset_upload_center_title">로컬 에셋 및 SL 업로드 센터</string>
     <string name="offline_grid_asset_upload_failed">에셋 업로드 실패: %1$s</string>
@@ -1109,7 +1111,7 @@
     <string name="thumbnail_error_unknown">문제가 발생했습니다. 다시 시도해 주세요.</string>
     <string name="thumbnail_status_cleared">%1$s의 썸네일을 지웠습니다.</string>
     <string name="thumbnail_status_update_failed">%1$s의 썸네일을 업데이트하지 못했습니다: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">이 지역에서는 텍스처 업로드 기능을 사용할 수 없습니다.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">이 리전에서는 텍스처 업로드를 지원하지 않습니다. 다른 리전으로 이동한 후 다시 시도하세요.</string>
     <string name="thumbnail_upload_confirm_balance">잔액: L$%1$d · 남음: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">L$%1$d에 업로드</string>
     <string name="thumbnail_upload_confirm_btn_free">업로드 (무료)</string>

@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.CompanionWindowLauncher
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -247,6 +248,7 @@ internal fun DesktopFloatersHost(
     onReturnFocusToViewport: (() -> Unit)? = null,
     destinationBadges: Map<NavDestination, Int>? = null,
     hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    onPopOutPane: ((SplitCockpitPane) -> Unit)? = null,
 ) {
     val layoutState by host.layoutState.collectAsStateWithLifecycle()
     val shadedPanels by host.shadedLayoutPanels.collectAsStateWithLifecycle()
@@ -505,6 +507,11 @@ internal fun DesktopFloatersHost(
                                         } else {
                                             null
                                         }
+                                    val popOutPane = if (onPopOutPane != null) {
+                                        CompanionWindowLauncher.resolveSplitCockpitPaneForFloaterPanel(panelId)
+                                    } else {
+                                        null
+                                    }
                                     FloaterWindowFrame(
                                         panelId = panelId,
                                         title = desktopFloaterTitle(panelDef),
@@ -555,6 +562,14 @@ internal fun DesktopFloatersHost(
                                             }
                                         },
                                         titleBarExtraAction = titleBarExtraAction,
+                                        onPopOutToWindow = if (popOutPane != null && onPopOutPane != null) {
+                                            {
+                                                host.closeLayoutPanel(panelId)
+                                                onPopOutPane(popOutPane)
+                                            }
+                                        } else {
+                                            null
+                                        },
                                     ) {
                                         panelSaveableStateHolder.SaveableStateProvider(panelId) {
                                             CompositionLocalProvider(LocalEmbeddedInFloater provides true) {

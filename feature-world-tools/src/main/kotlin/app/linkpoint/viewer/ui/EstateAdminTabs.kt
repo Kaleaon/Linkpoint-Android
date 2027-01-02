@@ -171,12 +171,10 @@ fun EstateAdminTabs(
     val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()
     val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
-
     val canEdit = isConnected && canManageEstate
     var activeTab by remember { mutableStateOf(EstateAdminTab.ACCESS) }
     var activeListKind by remember { mutableStateOf(EstateAccessListKind.BANNED) }
     var searchQuery by remember { mutableStateOf("") }
-
     var pendingBanTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var pendingKickTarget by remember { mutableStateOf<Pair<UUID, String>?>(null) }
     var confirmTpAllHome by remember { mutableStateOf(false) }
@@ -233,7 +231,6 @@ fun EstateAdminTabs(
     var denyAgeUnverified by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyAgeUnverified) }
     var allowAccessOverride by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.allowAccessOverride) }
     var denyBots by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyBots) }
-
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         if (!canManageEstate) {
             EstateAdminReadOnlyBanner()
@@ -650,6 +647,7 @@ fun EstateAdminTabs(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("estate_region_manage_telehub_btn"),
+                                playInteractionSound = false,
                             ) {
                                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_manage_telehub))
                             }
@@ -661,6 +659,7 @@ fun EstateAdminTabs(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("estate_region_combat_settings_btn"),
+                                playInteractionSound = false,
                             ) {
                                 Text(stringResource(FeatureWorldToolsR.string.combat_settings_dialog_title))
                             }
@@ -870,6 +869,7 @@ fun EstateAdminTabs(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("estate_setting_message_estate_btn"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Comms.GroupNotice,
