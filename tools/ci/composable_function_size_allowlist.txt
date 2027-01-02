@@ -27,7 +27,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.k
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
-app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
+app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 979
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineChatLogsTab.kt::OfflineChatLogsTab 559
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridScreen.kt::OfflineGridScreen 545
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt::ParcelBoundsSelectorSection 728

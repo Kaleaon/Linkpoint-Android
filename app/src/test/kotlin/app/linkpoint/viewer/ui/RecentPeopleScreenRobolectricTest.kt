@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
@@ -58,6 +60,7 @@ import app.linkpoint.viewer.data.loadRecentPeople
 import app.linkpoint.viewer.data.removeSavedAccount
 import app.linkpoint.viewer.data.saveRecentPeople
 import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
@@ -396,6 +399,108 @@ class RecentPeopleScreenRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsNotSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun recentPeopleScreen_capsDetailPaneAt340dpWithDividerOnWideTabletsAndScalesOnNarrowTwoPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val now = System.currentTimeMillis()
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.IM, now - 120_000L),
+            ),
+        )
+
+        var containerWidthDp by mutableStateOf(600.dp)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = containerWidthDp.value,
+                    heightDp = 800f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(containerWidthDp).height(800.dp)) {
+                        RecentPeopleScreen(app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").performClick()
+        composeRule.waitForIdle()
+
+        // Narrow two-pane (600dp): primary >= 360dp, detail shrinks proportionally (~228dp), divider present.
+        val primary600 = composeRule.onNodeWithTag("recent_people_primary_pane").getUnclippedBoundsInRoot()
+        val detail600 = composeRule.onNodeWithTag("recent_people_detail_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected recent people primary pane >= 360dp at 600dp container, got ${primary600.width}",
+            primary600.width >= 360.dp,
+        )
+        assertTrue(
+            "Expected recent people detail pane in 220..239dp at 600dp container, got ${detail600.width}",
+            detail600.width in 220.dp..239.dp,
+        )
+        val dividerGap600 = detail600.left - primary600.right
+        assertTrue(
+            "Expected ThemedVerticalDivider gap >= 0.75dp at 600dp, got $dividerGap600",
+            dividerGap600 >= 0.75.dp,
+        )
+
+        // 720dp container: proportional ~273.6dp detail pane, primary >= 445dp.
+        composeRule.runOnUiThread { containerWidthDp = 720.dp }
+        composeRule.waitForIdle()
+        val primary720 = composeRule.onNodeWithTag("recent_people_primary_pane").getUnclippedBoundsInRoot()
+        val detail720 = composeRule.onNodeWithTag("recent_people_detail_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected recent people detail pane ~274dp at 720dp container, got ${detail720.width}",
+            detail720.width in 271.dp..277.dp,
+        )
+        assertTrue(
+            "Expected recent people primary pane >= 443dp at 720dp container, got ${primary720.width}",
+            primary720.width >= 443.dp,
+        )
+
+        // 1280dp tablet (~1200dp post-rail): detail pane capped at 340dp with vertical divider.
+        composeRule.runOnUiThread { containerWidthDp = 1200.dp }
+        composeRule.waitForIdle()
+        val primary1200 = composeRule.onNodeWithTag("recent_people_primary_pane").getUnclippedBoundsInRoot()
+        val detail1200 = composeRule.onNodeWithTag("recent_people_detail_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected recent people detail pane <= 340dp at 1200dp post-rail, got ${detail1200.width}",
+            detail1200.width in 339.dp..341.dp,
+        )
+        assertTrue(
+            "Expected recent people primary pane >= 858dp at 1200dp post-rail, got ${primary1200.width}",
+            primary1200.width >= 858.dp,
+        )
+        val dividerGap1200 = detail1200.left - primary1200.right
+        assertTrue(
+            "Expected ThemedVerticalDivider gap >= 0.75dp at 1200dp, got $dividerGap1200",
+            dividerGap1200 >= 0.75.dp,
+        )
+
+        // 1400dp tablet (~1320dp post-rail): detail pane stays capped at 340dp with vertical divider.
+        composeRule.runOnUiThread { containerWidthDp = 1320.dp }
+        composeRule.waitForIdle()
+        val primary1320 = composeRule.onNodeWithTag("recent_people_primary_pane").getUnclippedBoundsInRoot()
+        val detail1320 = composeRule.onNodeWithTag("recent_people_detail_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected recent people detail pane <= 340dp at 1320dp post-rail, got ${detail1320.width}",
+            detail1320.width in 339.dp..341.dp,
+        )
+        assertTrue(
+            "Expected recent people primary pane >= 978dp at 1320dp post-rail, got ${primary1320.width}",
+            primary1320.width >= 978.dp,
+        )
+        val dividerGap1320 = detail1320.left - primary1320.right
+        assertTrue(
+            "Expected ThemedVerticalDivider gap >= 0.75dp at 1320dp, got $dividerGap1320",
+            dividerGap1320 >= 0.75.dp,
+        )
     }
 
     @Test
