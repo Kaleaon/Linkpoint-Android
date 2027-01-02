@@ -36,11 +36,7 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
      * `ThemedBottomSheet`, or `ModalBottomSheet` (or their same-file helpers).
      * Stale entries fail the scan once remediated so the allowlist ratchets downward.
      */
-    val LEGACY_ALLOWLIST: Set<String> = setOf(
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ChangeThumbnailSheet.kt",
-        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt",
-        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt",
-    )
+    val LEGACY_ALLOWLIST: Set<String> = emptySet()
 
     private val THEMED_DIALOG_CALL_RE = Regex("""\bThemedDialog\s*\(""")
     private val THEMED_MODAL_DIALOG_CALL_RE = Regex("""\bThemedModalDialog\s*\(""")

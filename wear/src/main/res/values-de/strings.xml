@@ -167,7 +167,10 @@
     <string name="wear_offers_fee_linden">Gebühr: L$%1$d</string>
     <string name="wear_offers_title">Offene Angebote</string>
     <string name="wear_outfits_active_badge">Aktiv</string>
+    <string name="wear_outfits_applied">Outfit angewendet</string>
     <string name="wear_outfits_empty">Keine gespeicherten Outfits</string>
+    <string name="wear_outfits_failed">Outfit-Wechsel fehlgeschlagen</string>
+    <string name="wear_outfits_switching">Wird gewechselt…</string>
     <string name="wear_outfits_title">Gespeicherte Outfits</string>
     <string name="wear_outfits_wearing_hint">Aktuell getragenes Outfit</string>
     <string name="wear_overview_empty_body">Verbinde dein Telefon, um Region, Status und Schnellaktionen zu synchronisieren.</string>

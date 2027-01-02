@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -19,11 +21,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.NearbyAvatar
@@ -75,7 +81,12 @@ import kotlin.math.PI
 object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "StargateVisualSnapshotTest",
     testMethodNames = listOf(
+        "compactLandscape560dpStargateAtlantisCompactHairline",
+        "compactLandscape640dpStargateAtlantisCompactInline",
         "compactPhone360dpStargateAtlantisDock",
+        "compactPhone360dpStargateAtlantisDockFontScale150",
+        "compactPhone360dpStargateAtlantisDockFontScale200",
+        "compactPhone360dpStargateAtlantisDockRtl",
         "compactPhone360dpStargateAtlantisDockedWorldDrawer",
         "compactPhone360dpStargateAtlantisHighContrastDark",
         "compactPhone360dpStargateAtlantisLogin",
@@ -91,6 +102,8 @@ object StargateVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpStargateLightDock",
         "compactPhone360dpStargateLightHighContrast",
         "compactPhone360dpStargateSg1Dock",
+        "foldableBook720dpStargateAtlantisShell",
+        "foldableTabletop720dpStargateAtlantisShell",
         "tablet1024dpStargateAtlantisRail",
         "tablet1024dpStargateAtlantisRailRtl",
         "tablet1024dpStargateAtlantisTrailingWorldDrawer",
@@ -164,6 +177,10 @@ class StargateVisualSnapshotTest {
     private fun captureRootSnapshot(
         frameCount: Int = 4,
         settleTimeMs: Long = 0L,
+        fontScale: Float? = null,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
+        layoutDirection: LayoutDirection? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = StargateVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -171,6 +188,10 @@ class StargateVisualSnapshotTest {
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            fontScale = fontScale,
+            postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
+            layoutDirection = layoutDirection,
         )
     }
 
@@ -248,12 +269,17 @@ class StargateVisualSnapshotTest {
     @Composable
     private fun StargateDeterministicFixture(
         palette: PaletteDef = atlantisPalette,
+        fontScale: Float = 1.0f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        posture: WindowPostureState = WindowPostureState.FLAT,
         highContrastOverride: Boolean? = null,
         content: @Composable () -> Unit,
     ) {
+        val baseDensity = LocalDensity.current
         CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
             LocalLayoutDirection provides layoutDirection,
+            LocalWindowPosture provides posture,
             LocalReduceMotionPreference provides true,
             LocalDecorativeMotionAllowed provides false,
             LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(FIXED_TIMESTAMP_MS), ZoneOffset.UTC),
@@ -272,9 +298,13 @@ class StargateVisualSnapshotTest {
     private fun StargateShellFixture(
         paletteKey: String,
         isWide: Boolean,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
         selected: NavDestination = NavDestination.CHAT,
         paletteOverride: PaletteDef? = null,
+        fontScale: Float = 1.0f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        posture: WindowPostureState = WindowPostureState.FLAT,
         reduceMotion: Boolean = false,
         highContrastOverride: Boolean? = null,
         bodyContent: (@Composable () -> Unit)? = null,
@@ -285,9 +315,14 @@ class StargateVisualSnapshotTest {
             "stargate_destiny" -> destinyPalette
             else -> sg1Palette
         }
+        val baseDensity = LocalDensity.current
         CompositionLocalProvider(
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
             LocalLayoutDirection provides layoutDirection,
+            LocalWindowPosture provides posture,
             LocalReduceMotionPreference provides reduceMotion,
+            LocalDecorativeMotionAllowed provides false,
+            LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(FIXED_TIMESTAMP_MS), ZoneOffset.UTC),
         ) {
             LinkpointTheme(
                 palette = palette,
@@ -299,6 +334,8 @@ class StargateVisualSnapshotTest {
                     subtitle = "Pegasus Gate · 128,128",
                     balance = "L$1,250",
                     isWide = isWide,
+                    isCompactHeight = isCompactHeight,
+                    viewportWidthDp = viewportWidthDp,
                     snack = SnackbarHostState(),
                     host = app.host,
                     onOpenBalance = {},
@@ -902,6 +939,189 @@ class StargateVisualSnapshotTest {
             }
         }
         captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisDockFontScale150() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+                fontScale = 1.5f,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisDockFontScale200() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+                fontScale = 2.0f,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            fontScale = 2.0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpStargateAtlantisDockRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+                layoutDirection = LayoutDirection.Rtl,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpStargateAtlantisCompactInline() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+                isCompactHeight = true,
+                viewportWidthDp = 640.dp,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    fun compactLandscape560dpStargateAtlantisCompactHairline() {
+        RuntimeEnvironment.setQualifiers("w560dp-h360dp-land")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = false,
+                isCompactHeight = true,
+                viewportWidthDp = 560.dp,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableBook720dpStargateAtlantisShell() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 348, top = 0, right = 372, bottom = 900),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = shouldUseWideNavChrome(
+                    availWidthDp = 720f,
+                    posture = bookPosture,
+                ),
+                viewportWidthDp = 720.dp,
+                posture = bookPosture,
+                reduceMotion = true,
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .width(348.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "SGC TELEMETRY // BOOK LEADING",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Leading pane locked clear of vertical hinge.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(24.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "SGC TELEMETRY // BOOK TRAILING",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Trailing pane synchronized across fold.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookPosture.hingeBoundsPx,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldableTabletop720dpStargateAtlantisShell() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 438, right = 720, bottom = 462),
+            isSeparating = true,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            StargateShellFixture(
+                paletteKey = "stargate_atlantis",
+                isWide = shouldUseWideNavChrome(
+                    availWidthDp = 720f,
+                    posture = tabletopPosture,
+                ),
+                viewportWidthDp = 720.dp,
+                posture = tabletopPosture,
+                reduceMotion = true,
+            )
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopPosture.hingeBoundsPx,
+        )
     }
 
     private companion object {

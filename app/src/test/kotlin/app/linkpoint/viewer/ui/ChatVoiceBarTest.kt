@@ -63,6 +63,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatVoiceBarTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -794,7 +795,6 @@ class ChatVoiceBarTest {
         }
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun voiceActivityMeterUsesStaticFallbackWhenDecorativeMotionDisallowed() {
         var capturedView: View? = null

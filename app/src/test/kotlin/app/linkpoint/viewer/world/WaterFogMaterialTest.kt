@@ -235,8 +235,10 @@ class WaterFogMaterialTest {
             prop?.let { File(it) },
             File("build/generated/assets/materials"),
             File("app/build/generated/assets/materials"),
+            File("../app/build/generated/assets/materials"),
             File("src/main/assets/materials"),
             File("app/src/main/assets/materials"),
+            File("../app/src/main/assets/materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("generated assets/materials dir not found")
         val canonicalMats = materialsDir().listFiles { f -> f.isFile && f.extension == "mat" }.orEmpty()

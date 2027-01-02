@@ -62,6 +62,7 @@ fun settingsPanelSearchText(
         SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_default),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_typing),
+            stringResource(FeatureSettingsR.string.settings_chat_typing_sound_title),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_bubbles),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_auto_replace),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_dictation),

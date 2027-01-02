@@ -113,6 +113,7 @@ class OfflineBuildStudioEditGuardComposeRobolectricTest {
         override fun selectInMarqueePixels(
             rect: MarqueeSelectionRect,
             candidateFilter: ((SimObject, Vec3) -> Boolean)?,
+            selectBySurrounding: Boolean,
         ): List<Long> = marqueeIds
         override fun trimMemory(tier: MemoryTrimTier) = Unit
         override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean, flushMedia: Boolean) = Unit
