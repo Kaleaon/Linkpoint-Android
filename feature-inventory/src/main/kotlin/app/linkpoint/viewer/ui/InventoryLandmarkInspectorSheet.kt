@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -169,6 +167,63 @@ private fun localizedParcelMaturityLabel(maturityLabel: String): String = when (
     "Adult" -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_adult)
     "Moderate" -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_moderate)
     else -> stringResource(FeatureInventoryR.string.inventory_landmark_maturity_general)
+}
+
+@Composable
+private fun LandmarkParcelSnapshotCard(
+    host: ViewerHost,
+    snapshotId: UUID,
+    snapshotCd: String,
+    localizedMaturity: String,
+    maturityCd: String,
+    badgeBg: Color,
+    badgeFg: Color,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        modifier = modifier
+            .viewportBoundedAspectRatio(ratio = 16f / 9f, compactHeightFraction = 0.42f, minHeight = 140.dp)
+            .testTag("inventory_landmark_inspector_parcel_snapshot_card"),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            InventoryThumbnailPreview(
+                host = host,
+                textureId = snapshotId,
+                contentDescription = snapshotCd,
+                fallbackIcon = LinkpointIcons.World.LocationPlace,
+                modifier = Modifier.matchParentSize(),
+                imageTestTag = "inventory_landmark_inspector_parcel_snapshot_image",
+                placeholderTestTag = "inventory_landmark_inspector_parcel_snapshot_placeholder",
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = badgeBg,
+                contentColor = badgeFg,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(LocalLinkpointDensity.current.cardPadding)
+                    .semantics(mergeDescendants = true) { contentDescription = maturityCd }
+                    .testTag("inventory_landmark_inspector_maturity_badge"),
+            ) {
+                Text(
+                    text = localizedMaturity,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.controlHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -433,48 +488,16 @@ fun InventoryLandmarkInspectorSheet(
                         FeatureInventoryR.string.inventory_landmark_parcel_snapshot_cd,
                         info.name.ifBlank { savedName },
                     )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .viewportBoundedAspectRatio(ratio = 16f / 9f, compactHeightFraction = 0.42f, minHeight = 140.dp)
-                            .clip(look.cardShape)
-                            .background(contentCs.surfaceContainerHigh)
-                            .testTag("inventory_landmark_inspector_parcel_snapshot_card"),
-                    ) {
-                        InventoryThumbnailPreview(
-                            host = host,
-                            textureId = info.snapshotId,
-                            contentDescription = snapshotCd,
-                            fallbackIcon = LinkpointIcons.World.LocationPlace,
-                            modifier = Modifier.matchParentSize(),
-                            imageTestTag = "inventory_landmark_inspector_parcel_snapshot_image",
-                            placeholderTestTag = "inventory_landmark_inspector_parcel_snapshot_placeholder",
-                        )
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = look.badgeShape,
-                            containerColor = badgeBg,
-                            contentColor = badgeFg,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(LocalLinkpointDensity.current.cardPadding)
-                                .semantics(mergeDescendants = true) { contentDescription = maturityCd }
-                                .testTag("inventory_landmark_inspector_maturity_badge"),
-                        ) {
-                            Text(
-                                text = localizedMaturity,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.controlHorizontalPadding,
-                                    vertical = LocalLinkpointDensity.current.microSpacing,
-                                ),
-                            )
-                        }
-                    }
+                    LandmarkParcelSnapshotCard(
+                        host = host,
+                        snapshotId = info.snapshotId,
+                        snapshotCd = snapshotCd,
+                        localizedMaturity = localizedMaturity,
+                        maturityCd = maturityCd,
+                        badgeBg = badgeBg,
+                        badgeFg = badgeFg,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                     if (info.description.isNotBlank()) {
                         Text(
                             text = info.description,
