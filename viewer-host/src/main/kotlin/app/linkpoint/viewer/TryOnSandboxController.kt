@@ -328,77 +328,109 @@ class TryOnSandboxController(
     }
 
     /** Per-item remove/restore toggle for an attachment row in the Try-On Diff Sheet. */
-    suspend fun toggleAttachmentDiff(entry: TryOnAttachmentDiffEntry): OutfitActionResult = mutex.withLock {
-        val current = _session.value ?: return@withLock OutfitActionResult.NotWorn()
-        val result = when (entry.kind) {
-            TryOnAttachmentDiffKind.ADDED -> {
-                val id = entry.addedItemId ?: return@withLock OutfitActionResult.NotWorn()
-                gateway.detachAttachment(id, entry.pointLabel.lowercase())
-            }
-
-            TryOnAttachmentDiffKind.DISPLACED -> {
-                val addedId = entry.addedItemId
-                val displacedId = entry.displacedItemId
-                val validateRes = if (displacedId != null) {
-                    gateway.validateRestoreAttachment(displacedId, entry.pointId)
-                } else {
-                    OutfitActionResult.Success()
+    suspend fun toggleAttachmentDiff(entry: TryOnAttachmentDiffEntry): OutfitActionResult {
+        if (_session.value?.isReverting == true) return OutfitActionResult.NotWorn()
+        return mutex.withLock {
+            val current = _session.value ?: return@withLock OutfitActionResult.NotWorn()
+            if (current.isReverting) return@withLock OutfitActionResult.NotWorn()
+            val activeDiff = gateway.computeDiff(current.baseline)
+            if (activeDiff.attachmentDiffs.none { it.matchesDiffEntry(entry) }) {
+                if (activeDiff != current.diff) {
+                    _session.value = current.copy(diff = activeDiff)
                 }
-                if (!validateRes.isSuccess) {
-                    validateRes
-                } else {
-                    val detachRes = if (addedId != null) {
-                        gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                return@withLock OutfitActionResult.NotWorn()
+            }
+            val result = when (entry.kind) {
+                TryOnAttachmentDiffKind.ADDED -> {
+                    val id = entry.addedItemId ?: return@withLock OutfitActionResult.NotWorn()
+                    gateway.detachAttachment(id, entry.pointLabel.lowercase())
+                }
+
+                TryOnAttachmentDiffKind.DISPLACED -> {
+                    val addedId = entry.addedItemId
+                    val displacedId = entry.displacedItemId
+                    val validateRes = if (displacedId != null) {
+                        gateway.validateRestoreAttachment(displacedId, entry.pointId)
                     } else {
                         OutfitActionResult.Success()
                     }
-                    if (!detachRes.isSuccess) {
-                        detachRes
-                    } else if (displacedId != null) {
-                        gateway.restoreAttachment(displacedId, entry.pointId)
+                    if (!validateRes.isSuccess) {
+                        validateRes
                     } else {
-                        detachRes
+                        val detachRes = if (addedId != null) {
+                            gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                        } else {
+                            OutfitActionResult.Success()
+                        }
+                        if (!detachRes.isSuccess) {
+                            detachRes
+                        } else if (displacedId != null) {
+                            gateway.restoreAttachment(displacedId, entry.pointId)
+                        } else {
+                            detachRes
+                        }
                     }
                 }
-            }
 
-            TryOnAttachmentDiffKind.REMOVED -> {
-                val id = entry.displacedItemId ?: return@withLock OutfitActionResult.NotWorn()
-                gateway.restoreAttachment(id, entry.pointId)
+                TryOnAttachmentDiffKind.REMOVED -> {
+                    val id = entry.displacedItemId ?: return@withLock OutfitActionResult.NotWorn()
+                    gateway.restoreAttachment(id, entry.pointId)
+                }
             }
+            val updatedDiff = gateway.computeDiff(current.baseline)
+            _session.value = current.copy(
+                diff = updatedDiff,
+                lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
+                lastNoticeIsError = !result.isSuccess,
+            )
+            result
         }
-        val updatedDiff = gateway.computeDiff(current.baseline)
-        _session.value = current.copy(
-            diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
-            lastNoticeIsError = !result.isSuccess,
-        )
-        result
     }
 
     /** Per-item remove/restore toggle for a wearable/alpha row in the Try-On Diff Sheet. */
-    suspend fun toggleWearableDiff(entry: TryOnWearableDiffEntry): OutfitActionResult = mutex.withLock {
-        val current = _session.value ?: return@withLock OutfitActionResult.NotWorn()
-        val result = when (entry.kind) {
-            TryOnWearableDiffKind.ADDED -> gateway.takeOffWearable(entry.itemId)
-
-            TryOnWearableDiffKind.REMOVED -> gateway.restoreWearable(entry.itemId, entry.slot)
-
-            TryOnWearableDiffKind.REPLACED -> {
-                val prevId = entry.previousItemId ?: return@withLock OutfitActionResult.NotWorn()
-                gateway.restoreWearable(prevId, entry.slot)
+    suspend fun toggleWearableDiff(entry: TryOnWearableDiffEntry): OutfitActionResult {
+        if (_session.value?.isReverting == true) return OutfitActionResult.NotWorn()
+        return mutex.withLock {
+            val current = _session.value ?: return@withLock OutfitActionResult.NotWorn()
+            if (current.isReverting) return@withLock OutfitActionResult.NotWorn()
+            val activeDiff = gateway.computeDiff(current.baseline)
+            if (activeDiff.wearableDiffs.none { it.matchesDiffEntry(entry) }) {
+                if (activeDiff != current.diff) {
+                    _session.value = current.copy(diff = activeDiff)
+                }
+                return@withLock OutfitActionResult.NotWorn()
             }
+            val result = when (entry.kind) {
+                TryOnWearableDiffKind.ADDED -> gateway.takeOffWearable(entry.itemId)
 
-            TryOnWearableDiffKind.LAYER_REORDERED -> gateway.restoreWearableSlotOrder(current.baseline, entry.slot)
+                TryOnWearableDiffKind.REMOVED -> gateway.restoreWearable(entry.itemId, entry.slot)
+
+                TryOnWearableDiffKind.REPLACED -> {
+                    val prevId = entry.previousItemId ?: return@withLock OutfitActionResult.NotWorn()
+                    gateway.restoreWearable(prevId, entry.slot)
+                }
+
+                TryOnWearableDiffKind.LAYER_REORDERED -> gateway.restoreWearableSlotOrder(current.baseline, entry.slot)
+            }
+            val updatedDiff = gateway.computeDiff(current.baseline)
+            _session.value = current.copy(
+                diff = updatedDiff,
+                lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
+                lastNoticeIsError = !result.isSuccess,
+            )
+            result
         }
-        val updatedDiff = gateway.computeDiff(current.baseline)
-        _session.value = current.copy(
-            diff = updatedDiff,
-            lastNotice = if (!result.isSuccess) result.toTryOnNoticeUiText() else null,
-            lastNoticeIsError = !result.isSuccess,
-        )
-        result
     }
+
+    private fun TryOnAttachmentDiffEntry.matchesDiffEntry(other: TryOnAttachmentDiffEntry): Boolean = pointId == other.pointId &&
+        kind == other.kind &&
+        addedItemId == other.addedItemId &&
+        displacedItemId == other.displacedItemId
+
+    private fun TryOnWearableDiffEntry.matchesDiffEntry(other: TryOnWearableDiffEntry): Boolean = slot == other.slot &&
+        kind == other.kind &&
+        itemId == other.itemId &&
+        previousItemId == other.previousItemId
 
     private fun OutfitActionResult.toTryOnNoticeUiText(): UiText = when (this) {
         is OutfitActionResult.MandatoryBodyPart -> wearableType?.let { wt ->
