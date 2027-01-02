@@ -43,6 +43,7 @@ import app.linkpoint.core.scene.MiniMapRelationshipKind
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -444,18 +445,22 @@ fun MinimapBottomControls(
     onRecenter: () -> Unit,
     onCycleZoom: () -> Unit,
     onToggleRotate: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     LocalMinimapPerfProbe.current?.let { it.bottomChipsCompositions++ }
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     if (state.isPanned) {
         ThemedHudChip(
             label = stringResource(FeatureSocialR.string.world_minimap_recenter),
             icon = LinkpointIcons.World.TargetCrosshair,
             active = true,
             accent = cs.primary,
+            scale = clampedScale,
             onClick = onRecenter,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_recenter_button"),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_recenter_button"),
         )
     }
     val zoomChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -463,7 +468,8 @@ fun MinimapBottomControls(
             label = state.spanLabel,
             onClick = onCycleZoom,
             accent = cs.primary,
-            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_zoom_button"),
+            scale = clampedScale,
+            modifier = chipModifier.defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_zoom_button"),
         )
     }
     val rotateChip: @Composable (Modifier) -> Unit = { chipModifier ->
@@ -473,8 +479,9 @@ fun MinimapBottomControls(
             checked = !state.rotateWithCamera,
             stateDescription = stringResource(if (state.rotateWithCamera) FeatureSocialR.string.world_minimap_rotate_with_camera else FeatureSocialR.string.world_minimap_north_up),
             accent = cs.primary,
+            scale = clampedScale,
             onClick = onToggleRotate,
-            modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_rotate_button"),
+            modifier = chipModifier.defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize).testTag("minimap_rotate_button"),
         )
     }
     if (stackBottomControls) {
@@ -510,6 +517,7 @@ fun MinimapSelectedPipCallout(
     onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit,
     onClearAvatarMarkColor: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val selectedPip by remember(selectedPipId, pipsState) {
         derivedStateOf { pipsState.value.firstOrNull { it.id == selectedPipId } }
@@ -568,6 +576,7 @@ fun MinimapSelectedPipCallout(
         onSetMarkColor = { color -> onSetAvatarMarkColor(pip.id, color) },
         onClearMarkColor = { onClearAvatarMarkColor(pip.id) },
         onDismiss = onDismiss,
+        minimapScale = minimapScale,
     )
 }
 
@@ -589,9 +598,12 @@ fun MinimapResidentCalloutPill(
     onSetMarkColor: (MiniMapMarkColor) -> Unit,
     onClearMarkColor: () -> Unit,
     onDismiss: () -> Unit,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     var markPickerExpanded by remember(pip.id) { mutableStateOf(false) }
     val displayName = MinimapAccessibility.displayNameForPip(
         pip,
@@ -690,13 +702,14 @@ fun MinimapResidentCalloutPill(
                     label = walkLabel,
                     onClick = onWalk,
                     accent = cs.secondary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         walkLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_walk_button"),
                 )
                 ThemedHudChip(
@@ -704,13 +717,14 @@ fun MinimapResidentCalloutPill(
                     onClick = onTeleport,
                     accent = cs.primary,
                     active = true,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         tpLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_tp_button"),
                 )
             }
@@ -723,13 +737,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.World.FocusCamera,
                     onClick = onFocusAvatar,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         lookAtLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_cam_button"),
                 )
                 ThemedHudChip(
@@ -737,13 +752,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.Status.Info,
                     onClick = onOpenProfile,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         profileLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_profile_button"),
                 )
                 ThemedHudChip(
@@ -751,13 +767,14 @@ fun MinimapResidentCalloutPill(
                     icon = LinkpointIcons.Comms.ChatThread,
                     onClick = onStartIm,
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         imLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_im_button"),
                 )
                 ThemedHudChip(
@@ -767,13 +784,14 @@ fun MinimapResidentCalloutPill(
                     checked = isTracked,
                     onClick = onToggleTracking,
                     accent = if (isTracked) lp.warn else cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         trackLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_track_button"),
                 )
                 ThemedHudChip(
@@ -783,13 +801,14 @@ fun MinimapResidentCalloutPill(
                     checked = markPickerExpanded,
                     onClick = { markPickerExpanded = !markPickerExpanded },
                     accent = cs.primary,
+                    scale = clampedScale,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         markLabel,
                         displayName,
                         "resident",
                     ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_callout_mark_button"),
                 )
             }
@@ -818,9 +837,12 @@ fun MinimapParcelInspectionCallout(
     onDropPinHere: (() -> Unit)?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(minimapScale)
+    val chipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
     val coordsLabel = if (rlvaCanShowLocation) {
         "${coords.first.roundToInt()}, ${coords.second.roundToInt()}"
     } else {
@@ -929,18 +951,20 @@ fun MinimapParcelInspectionCallout(
                     icon = LinkpointIcons.Nav.WorldMap,
                     accent = cs.primary,
                     active = true,
+                    scale = clampedScale,
                     onClick = onOpenAboutLand,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_about_land_action"),
                 )
                 ThemedHudChip(
                     label = stringResource(FeatureSocialR.string.spatial_pin_minimap_teleport_here),
                     icon = LinkpointIcons.World.Navigation,
                     accent = cs.secondary,
+                    scale = clampedScale,
                     onClick = onTeleportHere,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                         .testTag("minimap_teleport_here_action"),
                 )
                 if (onDropPinHere != null) {
@@ -948,9 +972,10 @@ fun MinimapParcelInspectionCallout(
                         label = stringResource(FeatureSocialR.string.spatial_pin_minimap_drop_here),
                         icon = LinkpointIcons.World.LandmarkPin,
                         accent = cs.primary,
+                        scale = clampedScale,
                         onClick = onDropPinHere,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .defaultMinSize(minWidth = chipMinSize, minHeight = chipMinSize)
                             .testTag("minimap_drop_pin_action"),
                     )
                 }

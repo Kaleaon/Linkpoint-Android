@@ -98,6 +98,7 @@ import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -202,6 +203,7 @@ fun WorldMinimapOverlay(
     collapsedToPill: Boolean = false,
     maxHeightDp: Dp = Dp.Unspecified,
     showHintLine: Boolean = true,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
@@ -276,6 +278,7 @@ fun WorldMinimapOverlay(
         collapsedToPill = collapsedToPill,
         maxHeightDp = maxHeightDp,
         showHintLine = showHintLine,
+        minimapScale = minimapScale,
         restoreFocusRequester = restoreFocusRequester,
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
@@ -355,6 +358,7 @@ fun WorldMinimapOverlay(
     collapsedToPill: Boolean = false,
     maxHeightDp: Dp = Dp.Unspecified,
     showHintLine: Boolean = true,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
@@ -1040,6 +1044,7 @@ fun WorldMinimapOverlay(
                         onOpenAboutLandForInspectedParcel = onOpenAboutLandForInspectedParcel,
                         onLongPressTeleport = onLongPressTeleport,
                         onLongPressDropPin = onLongPressDropPin,
+                        minimapScale = minimapScale,
                         onDismiss = {
                             longPressCoords = null
                             onDismissInspectedParcel()
@@ -1053,6 +1058,7 @@ fun WorldMinimapOverlay(
                     onRecenter = onRecenter,
                     onCycleZoom = onCycleZoom,
                     onToggleRotate = onToggleRotate,
+                    minimapScale = minimapScale,
                 )
 
                 WorldMinimapHintLine(showHintLine = showHintLine)
@@ -1060,35 +1066,81 @@ fun WorldMinimapOverlay(
 
             val activeSelectedPipId = selectedPipId
             if (activeSelectedPipId != null) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .padding(LocalLinkpointDensity.current.compactSpacing),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    MinimapSelectedPipCallout(
-                        selectedPipId = activeSelectedPipId,
-                        pipsState = pipsState,
-                        selfPosState = selfPosState,
-                        trackedAvatarId = state.trackedAvatarId,
-                        rlvaCanShowNames = rlvaCanShowNames,
-                        rlvaCanShowLocation = rlvaCanShowLocation,
-                        onTapWalk = onTapWalk,
-                        onLongPressTeleport = onLongPressTeleport,
-                        onTeleportToAvatar = onTeleportToAvatar,
-                        onFocusAvatar = onFocusAvatar,
-                        onOpenProfile = onOpenProfile,
-                        onStartIm = onStartIm,
-                        onStartTracking = onStartTracking,
-                        onStopTracking = onStopTracking,
-                        avatarMarkColors = avatarMarkColors,
-                        onSetAvatarMarkColor = onSetAvatarMarkColor,
-                        onClearAvatarMarkColor = onClearAvatarMarkColor,
-                        onDismiss = { selectedPipId = null },
-                    )
-                }
+                WorldMinimapSelectedPipOverlay(
+                    selectedPipId = activeSelectedPipId,
+                    pipsState = pipsState,
+                    selfPosState = selfPosState,
+                    trackedAvatarId = state.trackedAvatarId,
+                    rlvaCanShowNames = rlvaCanShowNames,
+                    rlvaCanShowLocation = rlvaCanShowLocation,
+                    onTapWalk = onTapWalk,
+                    onLongPressTeleport = onLongPressTeleport,
+                    onTeleportToAvatar = onTeleportToAvatar,
+                    onFocusAvatar = onFocusAvatar,
+                    onOpenProfile = onOpenProfile,
+                    onStartIm = onStartIm,
+                    onStartTracking = onStartTracking,
+                    onStopTracking = onStopTracking,
+                    avatarMarkColors = avatarMarkColors,
+                    onSetAvatarMarkColor = onSetAvatarMarkColor,
+                    onClearAvatarMarkColor = onClearAvatarMarkColor,
+                    minimapScale = minimapScale,
+                    onDismiss = { selectedPipId = null },
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun BoxScope.WorldMinimapSelectedPipOverlay(
+    selectedPipId: UUID,
+    pipsState: State<List<MiniMapAvatarPip>>,
+    selfPosState: State<Vec3>,
+    trackedAvatarId: UUID?,
+    rlvaCanShowNames: Boolean,
+    rlvaCanShowLocation: Boolean,
+    onTapWalk: (Float, Float) -> Unit,
+    onLongPressTeleport: (Float, Float) -> Unit,
+    onTeleportToAvatar: ((MiniMapAvatarPip) -> Unit)?,
+    onFocusAvatar: (MiniMapAvatarPip) -> Unit,
+    onOpenProfile: (MiniMapAvatarPip) -> Unit,
+    onStartIm: (MiniMapAvatarPip) -> Unit,
+    onStartTracking: (MiniMapAvatarPip) -> Unit,
+    onStopTracking: () -> Unit,
+    avatarMarkColors: Map<UUID, MiniMapMarkColor>,
+    onSetAvatarMarkColor: (UUID, MiniMapMarkColor) -> Unit,
+    onClearAvatarMarkColor: (UUID) -> Unit,
+    minimapScale: Float,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .padding(LocalLinkpointDensity.current.compactSpacing),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        MinimapSelectedPipCallout(
+            selectedPipId = selectedPipId,
+            pipsState = pipsState,
+            selfPosState = selfPosState,
+            trackedAvatarId = trackedAvatarId,
+            rlvaCanShowNames = rlvaCanShowNames,
+            rlvaCanShowLocation = rlvaCanShowLocation,
+            onTapWalk = onTapWalk,
+            onLongPressTeleport = onLongPressTeleport,
+            onTeleportToAvatar = onTeleportToAvatar,
+            onFocusAvatar = onFocusAvatar,
+            onOpenProfile = onOpenProfile,
+            onStartIm = onStartIm,
+            onStartTracking = onStartTracking,
+            onStopTracking = onStopTracking,
+            avatarMarkColors = avatarMarkColors,
+            onSetAvatarMarkColor = onSetAvatarMarkColor,
+            onClearAvatarMarkColor = onClearAvatarMarkColor,
+            onDismiss = onDismiss,
+            minimapScale = minimapScale,
+        )
     }
 }
 
@@ -1293,6 +1345,7 @@ private fun WorldMinimapParcelInspectionSlot(
     onOpenAboutLandForInspectedParcel: ((ParcelInfo?) -> Unit)?,
     onLongPressTeleport: (Float, Float) -> Unit,
     onLongPressDropPin: ((Float, Float) -> Unit)?,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     onDismiss: () -> Unit,
 ) {
     val (lpx, lpy) = coords
@@ -1324,6 +1377,7 @@ private fun WorldMinimapParcelInspectionSlot(
             }
         },
         onDismiss = onDismiss,
+        minimapScale = minimapScale,
     )
 }
 

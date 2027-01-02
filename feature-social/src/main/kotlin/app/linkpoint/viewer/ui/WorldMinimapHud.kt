@@ -29,6 +29,7 @@ import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +52,7 @@ fun BoxScope.WorldMinimapHud(
     collapsedToPill: Boolean = false,
     maxHeightDp: Dp = Dp.Unspecified,
     showHintLine: Boolean = true,
+    minimapScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     minimapRestoreFocusRequester: FocusRequester? = null,
     onOpenAboutLand: () -> Unit = {},
     onOpenAboutLandForInspectedParcel: ((ParcelInfo?) -> Unit)? = null,
@@ -339,6 +341,7 @@ fun BoxScope.WorldMinimapHud(
         collapsedToPill = collapsedToPill,
         maxHeightDp = maxHeightDp,
         showHintLine = showHintLine,
+        minimapScale = minimapScale,
         restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = if (useExternalPlacement) {
             Modifier

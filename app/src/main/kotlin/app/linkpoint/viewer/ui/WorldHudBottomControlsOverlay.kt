@@ -967,6 +967,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
                 movementSpacing = movementSpacing,
+                movementPadScale = hudOverlayLayout.movementPadScale,
                 onTouchJoystickStateChange = { touchJoystickState = it },
                 onPulseForwardStep = ::pulseForwardStep,
                 onPulseTurnStep = ::pulseTurnStep,

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelObjectHighlightState
 import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -54,8 +55,11 @@ fun DecoupledCameraResetPill(
     focusTarget: CameraFocusTarget?,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     if (!camMode.isDecoupled) return
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val minHeight = computeScaledTouchTargetDp(scale = clampedScale)
     val rawName = focusTarget?.displayName?.trim()?.takeIf { it.isNotEmpty() }
     val targetName = rawName?.let { name ->
         if (name.length > MAX_FOCUS_PILL_NAME_CHARS) {
@@ -85,9 +89,10 @@ fun DecoupledCameraResetPill(
         contentDescription = contentDesc,
         stateDescription = stateDesc,
         playInteractionSound = false,
+        scale = clampedScale,
         onClick = onReset,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = minHeight)
             .testTag("world_cam_reset_pill"),
     )
 }
