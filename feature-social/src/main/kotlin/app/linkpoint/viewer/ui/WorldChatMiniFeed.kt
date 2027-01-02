@@ -712,6 +712,22 @@ fun WorldChatMiniFeed(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
+                                    val entryBodyStyle = baseBodyStyle.scaledBy(
+                                        chatFontSize = chatFontSize,
+                                        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+                                        dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                                    ).let { scaledStyle ->
+                                        if (entry.kind == ChatKind.LOCAL) {
+                                            scaledStyle.withChatRangeTypography(
+                                                chatType = entry.chatType,
+                                                channel = TranscriptChatChannel.LOCAL,
+                                                isSystem = false,
+                                                dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                                            )
+                                        } else {
+                                            scaledStyle
+                                        }
+                                    }
                                     LinkifiedMessageText(
                                         messageId = entry.id,
                                         rawText = displayBody,
@@ -719,11 +735,7 @@ fun WorldChatMiniFeed(
                                         avatarNames = if (hideNames) emptyMap() else null,
                                         onRequestAgentNames = if (hideNames) ({}) else null,
                                         modifier = Modifier.fillMaxWidth(),
-                                        style = baseBodyStyle.scaledBy(
-                                            chatFontSize = chatFontSize,
-                                            minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
-                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
-                                        ),
+                                        style = entryBodyStyle,
                                         color = sourceColor ?: defaultBodyColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,

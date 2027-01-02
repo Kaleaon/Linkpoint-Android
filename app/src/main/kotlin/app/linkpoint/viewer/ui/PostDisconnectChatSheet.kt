@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal enum class PostDisconnectChatTab {
     LOCAL,
@@ -291,7 +292,7 @@ internal fun PostDisconnectChatSheet(
             }
 
             val displayPrivacyPolicy = LocalDisplayPrivacyPolicy.current
-            val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+            val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
             val digestEnabled by host.chatAiDigestEnabled.collectAsStateWithLifecycle()
             val optedOutThreads by host.chatAiOptOutThreadIds.collectAsStateWithLifecycle()
             val isThreadOptedOut = activeThreadKey in optedOutThreads
