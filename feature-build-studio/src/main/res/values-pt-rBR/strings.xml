@@ -256,6 +256,11 @@
     <string name="world_build_floorplan_auto_partition">Dividir automaticamente planta grande em vários linksets</string>
     <string name="world_build_floorplan_budget_summary">Prims: %1$d · Impacto no terreno: ~%2$d · Linksets: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">Tela de desenho de planta 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Ferramenta %1$s, %2$d parede, grade %3$sm</item>
+        <item quantity="many">Ferramenta %1$s, %2$d paredes, grade %3$sm</item>
+        <item quantity="other">Ferramenta %1$s, %2$d paredes, grade %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Incluir laje de teto</string>
     <string name="world_build_floorplan_clear">Limpar</string>
     <string name="world_build_floorplan_dimensions_summary">Pegada: %1$sm × %2$sm · Vão máx.: %3$sm (limite %4$dm)</string>
@@ -305,7 +310,13 @@
     <string name="world_build_floorplan_tool_window">Janela</string>
     <string name="world_build_floorplan_undo">Desfazer</string>
     <string name="world_build_floorplan_wall_height">Altura %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Diminuir altura da parede</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Aumentar altura da parede</string>
     <string name="world_build_floorplan_wall_thickness">Espessura %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Diminuir espessura da parede</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Aumentar espessura da parede</string>
+    <string name="world_build_floorplan_zoom_in_cd">Ampliar planta</string>
+    <string name="world_build_floorplan_zoom_out_cd">Reduzir planta</string>
     <string name="world_build_foliage_grass">Grama</string>
     <string name="world_build_foliage_grass_catalog_hint">6 espécies de grama ou Aleatória</string>
     <string name="world_build_foliage_rez_grass">Criar grama (%1$s)</string>
