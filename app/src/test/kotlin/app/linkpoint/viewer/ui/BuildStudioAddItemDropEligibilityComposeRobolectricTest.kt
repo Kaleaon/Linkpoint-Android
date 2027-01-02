@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 /**
  * Behavioral Robolectric Compose tests verifying that [BuildStudioAddItemDialog] enforces shared
@@ -268,7 +269,7 @@ class BuildStudioAddItemDropEligibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val shareLock = composeRule.onNodeWithTag("contents_add_item_rlva_locked")
         val _ = shareLock.assertIsDisplayed()
-        val _ = composeRule.onNodeWithText(app.getString(R.string.core_notice_rlva_share_restricted))
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.core_notice_rlva_share_restricted))
             .assertIsDisplayed()
 
         // Add @share:<otherOwnerId>=add exception: unlocks picker, still filters out no-transfer items.
