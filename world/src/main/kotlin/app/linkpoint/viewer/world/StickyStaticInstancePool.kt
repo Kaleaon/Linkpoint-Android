@@ -28,6 +28,7 @@ internal class StickyStaticInstanceBatch<F, M, H>(
     override var boundsDirty: Boolean = false,
     val instanceColors: FloatArray = FloatArray(faces.size * memberIds.size * 4) { 1f },
     var colorsDirty: Boolean = false,
+    var usesSecondaryMaterialMaps: Boolean = false,
 ) : StaticInstanceDirtyBatch {
     val capacity: Int
         get() = memberIds.size
@@ -124,6 +125,67 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         hasPreviewMips = false
     }
 
+    fun removeBatchesWhere(
+        predicate: (StickyStaticInstanceBatch<F, M, H>) -> Boolean,
+        destroyHandle: (StickyStaticInstanceBatch<F, M, H>) -> Unit,
+    ): Int {
+        if (batchesByKey.isEmpty()) return 0
+        var removedCount = 0
+        val keyIt = batchesByKey.entries.iterator()
+        while (keyIt.hasNext()) {
+            val keyBatches = keyIt.next().value
+            var writeIdx = 0
+            for (i in keyBatches.indices) {
+                val batch = keyBatches[i]
+                if (predicate(batch)) {
+                    destroyHandle(batch)
+                    removedCount++
+                } else {
+                    keyBatches[writeIdx++] = batch
+                }
+            }
+            while (keyBatches.size > writeIdx) {
+                val _ = keyBatches.removeAt(keyBatches.size - 1)
+            }
+            if (keyBatches.isEmpty()) {
+                keyIt.remove()
+            }
+        }
+        if (removedCount == 0) return 0
+        rebuildActiveLookupMaps()
+        return removedCount
+    }
+
+    private fun rebuildActiveLookupMaps(
+        onEachBatch: ((StickyStaticInstanceBatch<F, M, H>) -> Unit)? = null,
+    ) {
+        memberToBatch.clear()
+        memberToIndex.clear()
+        memberMeshLod.clear()
+        var instanceCount = 0
+        var batchCount = 0
+        var anyPreview = false
+        for (keyBatches in batchesByKey.values) {
+            for (bIdx in keyBatches.indices) {
+                val batch = keyBatches[bIdx]
+                batchCount++
+                onEachBatch?.invoke(batch)
+                for (slot in 0 until batch.capacity) {
+                    val id = batch.memberIds[slot]
+                    if (id == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
+                    memberToBatch[id] = batch
+                    memberToIndex[id] = slot
+                    batch.meshLod?.let { memberMeshLod[id] = it }
+                }
+                instanceCount += batch.activeCount
+                if (batch.hasPreviewMip) anyPreview = true
+            }
+        }
+        totalInstanceCount = instanceCount
+        totalBatchCount = batchCount
+        hasPreviewMips = anyPreview
+    }
+
     fun syncBatches(
         groups: List<Pair<StaticInstanceBatchKey, List<T>>>,
         maxBatchCreations: Int = Int.MAX_VALUE,
@@ -136,6 +198,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         meshLodOf: (T) -> String?,
         referencedTexturesOf: (T) -> Set<UUID>,
         hasPreviewMipOf: (T) -> Boolean,
+        usesSecondaryMaterialMapsOf: (T) -> Boolean = { false },
         localHalfExtentsOf: (T) -> Vec3,
         posXOf: (T) -> Float,
         posYOf: (T) -> Float,
@@ -226,6 +289,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
             for (bIdx in keyBatches.indices) {
                 val batch = keyBatches[bIdx]
                 var batchHasPreview = false
+                var batchUsesSecondaryMaps = false
                 for (slot in 0 until batch.capacity) {
                     val id = batch.memberIds[slot]
                     if (id == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
@@ -237,6 +301,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     ) {
                         val _ = assignedMemberIds.add(id)
                         if (hasPreviewMipOf(desiredItem)) batchHasPreview = true
+                        if (usesSecondaryMaterialMapsOf(desiredItem)) batchUsesSecondaryMaps = true
                         val px = posXOf(desiredItem)
                         val py = posYOf(desiredItem)
                         val pz = posZOf(desiredItem)
@@ -320,15 +385,18 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                         pendingRelocationBatch[id] = batch
                         pendingRelocationSlot[id] = slot
                         if (batch.hasPreviewMip) batchHasPreview = true
+                        if (batch.usesSecondaryMaterialMaps) batchUsesSecondaryMaps = true
                     } else if (deferredMemberIds != null && id in deferredMemberIds && id !in assignedMemberIds) {
                         // Member was deferred during candidate preparation; keep rendered in place.
                         val _ = assignedMemberIds.add(id)
                         if (batch.hasPreviewMip) batchHasPreview = true
+                        if (batch.usesSecondaryMaterialMaps) batchUsesSecondaryMaps = true
                     } else {
                         vacateSlot(batch, slot, onMemberTransformOrMembershipChanged)
                     }
                 }
                 batch.hasPreviewMip = batchHasPreview
+                batch.usesSecondaryMaterialMaps = batchUsesSecondaryMaps
             }
         }
 
@@ -366,6 +434,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                             id = id,
                             referencedTexturesOf = referencedTexturesOf,
                             hasPreviewMipOf = hasPreviewMipOf,
+                            usesSecondaryMaterialMapsOf = usesSecondaryMaterialMapsOf,
                             posXOf = posXOf,
                             posYOf = posYOf,
                             posZOf = posZOf,
@@ -423,6 +492,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                 val memberBoundRadii = FloatArray(capacity)
                 val batchTextures = HashSet<UUID>()
                 var batchHasPreview = false
+                var batchUsesSecondaryMaps = false
 
                 for (slot in 0 until chunkSize) {
                     val item = unassignedScratch[nextUnassignedIdx + slot]
@@ -456,6 +526,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     )
                     memberBoundRadii[slot] = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, localHalf)
                     if (hasPreviewMipOf(item)) batchHasPreview = true
+                    if (usesSecondaryMaterialMapsOf(item)) batchUsesSecondaryMaps = true
                     val _ = batchTextures.addAll(referencedTexturesOf(item))
                     val _ = assignedMemberIds.add(id)
                     completePendingRelocation(id, onMemberTransformOrMembershipChanged)
@@ -483,6 +554,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     batchHasPreview,
                     chunkSize,
                 )
+                built.usesSecondaryMaterialMaps = batchUsesSecondaryMaps
                 if (faceColorsOf != null) {
                     for (slot in 0 until chunkSize) {
                         val _ = writeSlotColors(built, slot, faceColorsOf(unassignedScratch[nextUnassignedIdx + slot]))
@@ -564,52 +636,29 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         }
 
         // Phase D: Upload dirty transforms/bounds, rebuild active-only lookup maps, flush scene ops.
-        memberToBatch.clear()
-        memberToIndex.clear()
-        memberMeshLod.clear()
-        var instanceCount = 0
-        var batchCount = 0
-        var anyPreview = false
-        for (keyBatches in batchesByKey.values) {
-            for (bIdx in keyBatches.indices) {
-                val batch = keyBatches[bIdx]
-                batchCount++
-                if (batch.transformsDirty) {
-                    onUploadTransforms(batch)
-                    batch.transformsDirty = false
-                    batch.boundsDirty = true
-                }
-                if (batch.colorsDirty) {
-                    onUploadColors?.invoke(batch)
-                    batch.colorsDirty = false
-                }
-                if (batch.boundsDirty) {
-                    val bounds = StaticInstancingPolicy.computeUnionBounds(
-                        transforms = batch.transforms,
-                        memberBoundRadii = batch.memberBoundRadii,
-                        count = batch.capacity,
-                        outCenterHalfExtents = scratchBounds,
-                        memberIds = batch.memberIds,
-                    )
-                    onUpdateBounds(batch, bounds)
-                    batch.boundsDirty = false
-                }
-                for (slot in 0 until batch.capacity) {
-                    val id = batch.memberIds[slot]
-                    if (id == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
-                    memberToBatch[id] = batch
-                    memberToIndex[id] = slot
-                    batch.meshLod?.let { memberMeshLod[id] = it }
-                }
-                instanceCount += batch.activeCount
-                if (batch.hasPreviewMip) anyPreview = true
+        rebuildActiveLookupMaps { batch ->
+            if (batch.transformsDirty) {
+                onUploadTransforms(batch)
+                batch.transformsDirty = false
+                batch.boundsDirty = true
+            }
+            if (batch.colorsDirty) {
+                onUploadColors?.invoke(batch)
+                batch.colorsDirty = false
+            }
+            if (batch.boundsDirty) {
+                val bounds = StaticInstancingPolicy.computeUnionBounds(
+                    transforms = batch.transforms,
+                    memberBoundRadii = batch.memberBoundRadii,
+                    count = batch.capacity,
+                    outCenterHalfExtents = scratchBounds,
+                    memberIds = batch.memberIds,
+                )
+                onUpdateBounds(batch, bounds)
+                batch.boundsDirty = false
             }
         }
         onFlushSceneMutations?.invoke()
-
-        totalInstanceCount = instanceCount
-        totalBatchCount = batchCount
-        hasPreviewMips = anyPreview
         return StaticInstanceBatchSyncResult(
             createdOrRebuilt = createdOrRebuilt,
             deferred = deferred,
@@ -655,6 +704,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         id: Long,
         referencedTexturesOf: (T) -> Set<UUID>,
         hasPreviewMipOf: (T) -> Boolean,
+        usesSecondaryMaterialMapsOf: (T) -> Boolean,
         posXOf: (T) -> Float,
         posYOf: (T) -> Float,
         posZOf: (T) -> Float,
@@ -701,6 +751,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
         batch.lowOccupancySyncCount = 0
         val _ = batch.referencedTextures.addAll(referencedTexturesOf(item))
         if (hasPreviewMipOf(item)) batch.hasPreviewMip = true
+        if (usesSecondaryMaterialMapsOf(item)) batch.usesSecondaryMaterialMaps = true
         if (faceColorsOf != null) {
             val _ = writeSlotColors(batch, slot, faceColorsOf(item))
             batch.colorsDirty = true
@@ -767,6 +818,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
                     target.lowOccupancySyncCount = 0
                     val _ = target.referencedTextures.addAll(source.referencedTextures)
                     if (source.hasPreviewMip) target.hasPreviewMip = true
+                    if (source.usesSecondaryMaterialMaps) target.usesSecondaryMaterialMaps = true
                     target.transformsDirty = true
                     target.boundsDirty = true
                     targetSlot++
@@ -835,6 +887,7 @@ internal class StickyStaticInstancePool<T, F, M, H>(
             bounds,
             dstSlot,
         )
+        compacted.usesSecondaryMaterialMaps = oldBatch.usesSecondaryMaterialMaps
         var colorDstSlot = 0
         for (srcSlot in 0 until oldBatch.capacity) {
             if (oldBatch.memberIds[srcSlot] == StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID) continue
