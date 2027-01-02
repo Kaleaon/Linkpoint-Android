@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.WorldHostBridge
+import app.linkpoint.viewer.world.WorldPluralKey
 import app.linkpoint.viewer.world.WorldStringKey
 import java.util.Locale
 import kotlin.math.PI
@@ -28,7 +29,7 @@ data class RenderMetadataOverlayStrings(
     val lodMed: String = "2 (Med)",
     val lodLow: String = "1 (Low)",
     val lodMin: String = "0 (Min)",
-    val trianglesTemplate: String = "%1\$d tris",
+    val trianglesFormatter: (Int) -> String = { count -> if (count == 1) "$count tri" else "$count tris" },
     val trianglesThousandsTemplate: String = "%1\$sk tris",
     val textureDensityTemplate: String = "%1\$d px/m",
 ) {
@@ -41,7 +42,9 @@ data class RenderMetadataOverlayStrings(
             lodMed = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_MED),
             lodLow = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_LOW),
             lodMin = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_MIN),
-            trianglesTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TRIS),
+            trianglesFormatter = { count ->
+                WorldHostBridge.getQuantityString(context, WorldPluralKey.WORLD_RENDER_METADATA_TRIS, count, count)
+            },
             trianglesThousandsTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TRIS_K),
             textureDensityTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TEXTURE_DENSITY),
         )
@@ -528,7 +531,7 @@ object RenderMetadataOverlayCollector {
             val thousands = String.format(locale, "%.1f", safeTris / 1000f)
             String.format(locale, strings.trianglesThousandsTemplate, thousands)
         } else {
-            String.format(locale, strings.trianglesTemplate, safeTris)
+            strings.trianglesFormatter(safeTris)
         }
     }
 

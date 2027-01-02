@@ -6,6 +6,7 @@ import android.os.Build
 import android.view.Display
 import android.view.Surface
 import android.view.View
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -353,7 +354,6 @@ enum class WorldStringKey(
     WORLD_RENDER_METADATA_LOD_MED("2 (Med)"),
     WORLD_RENDER_METADATA_LOD_MIN("0 (Min)"),
     WORLD_RENDER_METADATA_TEXTURE_DENSITY("%1\$d px/m"),
-    WORLD_RENDER_METADATA_TRIS("%1\$d tris"),
     WORLD_RENDER_METADATA_TRIS_K("%1\$sk tris"),
     WORLD_VIDEO_ERROR_ENCODER_DRAIN_FAILED("Video encoder drain failed"),
     WORLD_VIDEO_ERROR_ENCODER_FAILED("Video encoder failed"),
@@ -375,6 +375,20 @@ enum class WorldStringKey(
 fun interface WorldStringResourceProvider {
     @StringRes
     fun resId(key: WorldStringKey): Int
+}
+
+/** Plural keys referenced by `:world` and bound to `:app`'s localized `R.plurals.*` catalog. */
+enum class WorldPluralKey(
+    val fallbackOne: String,
+    val fallbackOther: String,
+) {
+    WORLD_RENDER_METADATA_TRIS("%1\$d tri", "%1\$d tris"),
+}
+
+/** Provider mapping [WorldPluralKey] to Android `@PluralsRes` IDs owned by `:app`. */
+fun interface WorldPluralResourceProvider {
+    @PluralsRes
+    fun resId(key: WorldPluralKey): Int
 }
 
 /**
@@ -403,6 +417,9 @@ object WorldHostBridge {
     private var stringProviderImpl: WorldStringResourceProvider? = null
 
     @Volatile
+    private var pluralProviderImpl: WorldPluralResourceProvider? = null
+
+    @Volatile
     private var appVersionTokenProviderImpl: (Context?) -> String = { "" }
 
     @Volatile
@@ -415,6 +432,7 @@ object WorldHostBridge {
         stringProvider: WorldStringResourceProvider,
         appVersionTokenProvider: (Context?) -> String = { "" },
         wrapLocalizedContext: (Context) -> Context = { it },
+        pluralProvider: WorldPluralResourceProvider? = null,
     ) {
         hapticHandler = performHaptic
         localeFormatterImpl = localeFormatter
@@ -422,6 +440,7 @@ object WorldHostBridge {
         stringProviderImpl = stringProvider
         appVersionTokenProviderImpl = appVersionTokenProvider
         wrapLocalizedContextImpl = wrapLocalizedContext
+        pluralProviderImpl = pluralProvider
         installed = true
         appBridgeDiscoveryAttempted = true
     }
@@ -493,6 +512,31 @@ object WorldHostBridge {
             if (resolved != null) return resolved
         }
         val template = key.fallbackText.ifEmpty { key.name }
+        return if (args.isEmpty()) {
+            template
+        } else {
+            runCatching { String.format(Locale.getDefault(), template, *args) }.getOrDefault(template)
+        }
+    }
+
+    fun getQuantityString(
+        context: Context,
+        key: WorldPluralKey,
+        quantity: Int,
+        vararg args: Any,
+    ): String {
+        ensureDiscovered()
+        val provider = pluralProviderImpl
+        if (provider != null) {
+            val id = provider.resId(key)
+            val localizedContext = wrapLocalizedContext(context)
+            val resolved =
+                runCatching {
+                    localizedContext.resources.getQuantityString(id, quantity, *args)
+                }.getOrNull()
+            if (resolved != null) return resolved
+        }
+        val template = if (quantity == 1) key.fallbackOne else key.fallbackOther
         return if (args.isEmpty()) {
             template
         } else {

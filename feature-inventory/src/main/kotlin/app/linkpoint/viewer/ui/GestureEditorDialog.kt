@@ -1024,7 +1024,7 @@ fun GestureEditorDialogContent(
                 },
                 secondaryContent = { paneModifier ->
                     GestureEditorStepsPane(
-                        paneModifier = paneModifier,
+                        modifier = paneModifier,
                         twoColumn = twoColumn,
                         isCreate = isCreate,
                         isReadOnly = isReadOnly,
@@ -1250,7 +1250,7 @@ private fun GestureEditorSecondaryActions(
 
 @Composable
 private fun GestureEditorStepsPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     twoColumn: Boolean,
     isCreate: Boolean,
     isReadOnly: Boolean,
@@ -1266,7 +1266,7 @@ private fun GestureEditorStepsPane(
     val contentCs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
-        modifier = paneModifier.testTag("gesture_editor_steps_pane"),
+        modifier = modifier.testTag("gesture_editor_steps_pane"),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         if (!twoColumn) {
