@@ -13,6 +13,9 @@ import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.viewer.data.FileBackedPrefsBlobStore
+import app.linkpoint.viewer.data.GroupTitleAssignment
+import app.linkpoint.viewer.data.GroupTitleRegionRuleReducer
+import app.linkpoint.viewer.data.GroupTitleRegionRulesSnapshot
 import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RegionTrackerSnapshot
@@ -129,7 +132,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 16 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 18 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -147,6 +150,8 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
             AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
             AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+            AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+            AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -543,8 +548,10 @@ class ViewerHostCacheWiringGovernanceTest {
             "gestureSoundboardStore" to AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
             "groupNoticeComposerStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
             "groupNoticeDigestCacheStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,
+            "groupTitleRegionRuleStore" to AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
             "hopItineraryStore" to AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             "hypergridPassportStore" to AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+            "incidentEvidenceLockerStore" to AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
             "inventoryItemTagStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
             "inventorySmartCollectionStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
             "lindenLedgerStore" to AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
@@ -615,5 +622,111 @@ class ViewerHostCacheWiringGovernanceTest {
                 contributorId in registeredIds,
             )
         }
+    }
+
+    @Test
+    fun incidentEvidenceLockerAndGroupTitleRegionRulesAccountAndReclaimUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_locker_group_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_locker_group")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val activeGridKey = host.caches.activeGridKey()
+        val canonicalScope = "${activeGridKey}_${"d".repeat(64)}"
+        val fallbackScope = "legacy-locker-group-${UUID.randomUUID()}"
+
+        assertNotNull(
+            host.incidentEvidenceLockerStore.createDossier(
+                accountScope = canonicalScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Canonical locker evidence",
+                j2kBytes = ByteArray(1024) { 1 },
+                thumbnailJpegBytes = ByteArray(256) { 2 },
+            ),
+        )
+        assertNotNull(
+            host.incidentEvidenceLockerStore.createDossier(
+                accountScope = fallbackScope,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Legacy locker evidence",
+                j2kBytes = ByteArray(512) { 3 },
+            ),
+        )
+
+        val groupRulesSnapshot = GroupTitleRegionRuleReducer.assignRegion(
+            GroupTitleRegionRuleReducer.setDefault(
+                GroupTitleRegionRulesSnapshot(autoSwitchEnabled = true),
+                GroupTitleAssignment(groupId = UUID.randomUUID(), roleId = UUID.randomUUID()),
+            ),
+            regionName = "Ahern",
+            groupId = UUID.randomUUID(),
+            roleId = UUID.randomUUID(),
+        )
+        host.groupTitleRegionRuleStore.save(canonicalScope, groupRulesSnapshot)
+        host.groupTitleRegionRuleStore.save(fallbackScope, groupRulesSnapshot)
+
+        val expectedLockerPerGrid = host.incidentEvidenceLockerStore.perGridBytesOnDisk()[activeGridKey] ?: 0L
+        val expectedLockerShared = host.incidentEvidenceLockerStore.sharedLegacyBytesOnDisk()
+        val expectedLockerTotal = host.incidentEvidenceLockerStore.totalBytesOnDisk()
+        assertTrue(expectedLockerPerGrid > 0L)
+        assertTrue(expectedLockerShared > 0L)
+        assertEquals(expectedLockerPerGrid + expectedLockerShared, expectedLockerTotal)
+
+        val expectedGroupRulesPerGrid = host.groupTitleRegionRuleStore.perGridBytesOnDisk()[activeGridKey] ?: 0L
+        val expectedGroupRulesShared = host.groupTitleRegionRuleStore.sharedLegacyBytesOnDisk()
+        val expectedGroupRulesTotal = host.groupTitleRegionRuleStore.totalBytesOnDisk()
+        assertTrue(expectedGroupRulesPerGrid > 0L)
+        assertTrue(expectedGroupRulesShared > 0L)
+        assertEquals(expectedGroupRulesPerGrid + expectedGroupRulesShared, expectedGroupRulesTotal)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedLockerTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER],
+        )
+        assertEquals(
+            expectedLockerShared,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER],
+        )
+        assertEquals(
+            expectedGroupRulesTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES],
+        )
+        assertEquals(
+            expectedGroupRulesShared,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES],
+        )
+        assertTrue(overview.activeGridBytesUsed >= expectedLockerPerGrid + expectedGroupRulesPerGrid)
+        assertTrue(host.caches.allGridsTotalBytesUsed() >= expectedLockerTotal + expectedGroupRulesTotal)
+
+        // Tier 2a cache limit reclamation preserves both user-authored stores.
+        val tier2a = host.caches.reclaimBytes(bytesToFree = expectedLockerTotal + expectedGroupRulesTotal)
+        assertEquals(expectedLockerTotal, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(expectedGroupRulesTotal, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+        assertTrue(tier2a.bytesFreed >= 0L)
+
+        // Tier 4 LOW_DISK_SPACE reclaims both stores.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 4_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertTrue(tier4.bytesFreed >= expectedLockerTotal + expectedGroupRulesTotal)
+        assertEquals(0L, host.incidentEvidenceLockerStore.totalBytesOnDisk())
+        assertEquals(0L, host.groupTitleRegionRuleStore.totalBytesOnDisk())
+
+        val afterOverview = host.caches.overview()
+        assertEquals(
+            0L,
+            afterOverview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER] ?: 0L,
+        )
+        assertEquals(
+            0L,
+            afterOverview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES] ?: 0L,
+        )
     }
 }

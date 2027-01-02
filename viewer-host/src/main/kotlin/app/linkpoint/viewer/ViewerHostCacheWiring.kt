@@ -701,8 +701,40 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
-        ),
+        ) + createLockerAndGroupTitleContributors(runtime, ::activeAccountKey),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,
     )
 }
+
+private fun createLockerAndGroupTitleContributors(
+    runtime: ViewerHostRuntime,
+    activeAccountKey: () -> String?,
+): List<ExternalStorageContributor> = listOf(
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
+        purgePriority = 34,
+        bytesUsedProvider = { runtime.incidentEvidenceLockerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.incidentEvidenceLockerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.incidentEvidenceLockerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+        purgePriority = 35,
+        bytesUsedProvider = { runtime.groupTitleRegionRuleStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { runtime.groupTitleRegionRuleStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            runtime.groupTitleRegionRuleStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+)
