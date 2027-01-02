@@ -2511,6 +2511,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
+    <string name="settings_graphics_glow_summary_es2">OpenGL ES 3.0以降が必要です（OpenGL ES 2.0では利用不可）</string>
     <string name="settings_graphics_glow_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>
     <string name="settings_graphics_glow_summary_on">発光面がブルーム表現され、明るい発光がシーンになじみます</string>

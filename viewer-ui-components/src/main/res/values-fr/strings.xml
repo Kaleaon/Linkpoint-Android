@@ -2715,6 +2715,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">En pause pendant l’économie d’énergie pour préserver l’autonomie</string>
     <string name="settings_graphics_glow_summary_constrained">Désactivé sur les appareils limités pour garder le taux de remplissage GPU dans le budget</string>
+    <string name="settings_graphics_glow_summary_es2">Nécessite OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
     <string name="settings_graphics_glow_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour protéger la fluidité</string>
     <string name="settings_graphics_glow_summary_off">Désactivé — désactive la passe de post-traitement bloom</string>
     <string name="settings_graphics_glow_summary_on">Les surfaces lumineuses rayonnent — les émissifs vifs s’adoucissent dans la scène</string>

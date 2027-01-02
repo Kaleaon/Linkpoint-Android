@@ -615,6 +615,7 @@ fun dynamicResolutionSummaryText(
 
 @StringRes
 fun glowBloomSummaryRes(summaryKey: GlowBloomSummaryKey): Int = when (summaryKey) {
+    GlowBloomSummaryKey.UNSUPPORTED_ES2 -> UiComponentsR.string.settings_graphics_glow_summary_es2
     GlowBloomSummaryKey.BATTERY_SAVER -> UiComponentsR.string.settings_graphics_glow_summary_battery_saver
     GlowBloomSummaryKey.THERMAL_THROTTLING -> UiComponentsR.string.settings_graphics_glow_summary_thermal
     GlowBloomSummaryKey.CONSTRAINED_TIER -> UiComponentsR.string.settings_graphics_glow_summary_constrained
@@ -686,6 +687,7 @@ fun skyAuroraSummaryRes(summaryKey: OptionalPostFxSummaryKey): Int = when (summa
 
 @StringRes
 fun bloomStrengthSummaryRes(summaryKey: BloomStrengthSummaryKey): Int = when (summaryKey) {
+    BloomStrengthSummaryKey.UNSUPPORTED_ES2 -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_es2", "Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)")
     BloomStrengthSummaryKey.BATTERY_SAVER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_battery_saver", "Paused while Battery Saver is active")
     BloomStrengthSummaryKey.THERMAL_THROTTLING -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_thermal", "Paused while thermal protection is active")
     BloomStrengthSummaryKey.CONSTRAINED_TIER -> ViewerResourceBridge.stringResByName("settings_graphics_bloom_strength_summary_constrained", "Disabled on constrained devices while bloom is capped off")

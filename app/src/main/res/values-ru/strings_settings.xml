@@ -652,6 +652,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Приостановлено при активной экономии заряда</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Отключено на ограниченных устройствах, пока свечение ограничено</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">Требуется OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Включите Свечение / Bloom выше, чтобы применить силу свечения</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Приостановлено при активной тепловой защите</string>

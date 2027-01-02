@@ -718,6 +718,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف التوهج</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">فعّل التوهج / Bloom أعلاه لتطبيق شدة التوهج</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية</string>

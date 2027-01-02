@@ -2817,6 +2817,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Приостановлено в режиме экономии заряда для продления работы батареи</string>
     <string name="settings_graphics_glow_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета заполнения GPU</string>
+    <string name="settings_graphics_glow_summary_es2">Требуется OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
     <string name="settings_graphics_glow_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_glow_summary_off">Выкл. — отключает проход постобработки bloom</string>
     <string name="settings_graphics_glow_summary_on">Светящиеся поверхности создают ореол — яркие источники мягко подсвечивают сцену</string>

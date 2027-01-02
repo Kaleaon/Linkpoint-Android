@@ -589,6 +589,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Paused while Battery Saver is active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disabled on constrained devices while bloom is capped off</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">Paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Enable Glow / Bloom above to apply bloom strength</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Paused while thermal protection is active</string>

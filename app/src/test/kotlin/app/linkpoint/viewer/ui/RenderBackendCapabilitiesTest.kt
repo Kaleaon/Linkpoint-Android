@@ -493,7 +493,13 @@ class RenderBackendCapabilitiesTest {
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.ssrBadgeKey)
         assertEquals(SsrSummaryKey.UNSUPPORTED_ES2, gles2Cap.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = true))
         assertEquals(PhototoolsQualityNoteKey.UNSUPPORTED_ES2, gles2Cap.phototoolsQualityNoteKey)
-        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles2Cap.glowBloomBadgeKey)
+        assertFalse(gles2Cap.glowBloomEnabled)
+        assertFalse(gles2Cap.effectiveGlowBloomChecked(true))
+        assertFalse(gles2Cap.isBloomStrengthEnabled(true))
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.glowBloomBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.bloomStrengthBadgeKey)
+        assertEquals(GlowBloomSummaryKey.UNSUPPORTED_ES2, gles2Cap.glowBloomSummaryKey(true))
+        assertEquals(BloomStrengthSummaryKey.UNSUPPORTED_ES2, gles2Cap.bloomStrengthSummaryKey(true))
 
         val filamentStatus = RenderBackendStatus(
             requestedBackend = RenderEngineBackend.FILAMENT,
@@ -1533,5 +1539,44 @@ class RenderBackendCapabilitiesTest {
         assertEquals(2048, unavailableViewport.maxShadowMapSize)
         assertNull(unavailableViewport.effectiveShadowMapSize)
         assertFalse(unavailableViewport.isCapped)
+    }
+
+    @Test
+    fun gles2StandardWithoutBatterySaverGatesGlowAndBloomWhileKeepingGodRaysAndSkyAuroraUnlocked() {
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        val cap = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+        )
+
+        assertFalse(cap.postProcessingQualityEnabled)
+        assertFalse(cap.glowBloomEnabled)
+        assertFalse(cap.effectiveGlowBloomChecked(true))
+        assertFalse(cap.effectiveGlowBloomChecked(false))
+        assertFalse(cap.isBloomStrengthEnabled(true))
+        assertFalse(cap.isBloomStrengthEnabled(false))
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, cap.glowBloomBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, cap.bloomStrengthBadgeKey)
+        assertEquals(GlowBloomSummaryKey.UNSUPPORTED_ES2, cap.glowBloomSummaryKey(true))
+        assertEquals(GlowBloomSummaryKey.UNSUPPORTED_ES2, cap.glowBloomSummaryKey(false))
+        assertEquals(BloomStrengthSummaryKey.UNSUPPORTED_ES2, cap.bloomStrengthSummaryKey(true))
+        assertEquals(BloomStrengthSummaryKey.UNSUPPORTED_ES2, cap.bloomStrengthSummaryKey(false))
+
+        assertTrue(cap.optionalPostFxEnabled)
+        assertNull(cap.optionalPostFxBadgeKey)
+        assertTrue(cap.godRaysEnabled)
+        assertTrue(cap.effectiveGodRaysChecked(true))
+        assertNull(cap.godRaysBadgeKey)
+        assertEquals(OptionalPostFxSummaryKey.AVAILABLE, cap.godRaysSummaryKey)
+        assertTrue(cap.skyAuroraEnabled)
+        assertTrue(cap.effectiveSkyAuroraChecked(true))
+        assertNull(cap.skyAuroraBadgeKey)
+        assertEquals(OptionalPostFxSummaryKey.AVAILABLE, cap.skyAuroraSummaryKey)
     }
 }

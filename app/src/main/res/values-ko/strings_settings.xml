@@ -553,6 +553,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">OpenGL ES 3.0 이상이 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">발열 보호가 활성화된 동안 일시 중지됨</string>

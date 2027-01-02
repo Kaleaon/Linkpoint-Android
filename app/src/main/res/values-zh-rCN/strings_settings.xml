@@ -553,6 +553,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">省电模式开启时已暂停</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">受限设备已关闭泛光，因此不可调节</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">帧率调控器处于节能模式期间已暂停</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">请先在上方开启发光 / 泛光以应用泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">温控保护生效期间已暂停</string>

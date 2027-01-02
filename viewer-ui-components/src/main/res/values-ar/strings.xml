@@ -3021,6 +3021,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
+    <string name="settings_graphics_glow_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
     <string name="settings_graphics_glow_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>
     <string name="settings_graphics_glow_summary_on">تتوهج الأسطح المضيئة — تنعّم الانبعاثات الساطعة داخل المشهد</string>

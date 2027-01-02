@@ -2511,6 +2511,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
+    <string name="settings_graphics_glow_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
     <string name="settings_graphics_glow_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>
     <string name="settings_graphics_glow_summary_on">发光表面呈现泛光 — 明亮自发光会柔和融入场景</string>

@@ -2619,6 +2619,7 @@
     </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
+    <string name="settings_graphics_glow_summary_es2">Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_glow_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>
     <string name="settings_graphics_glow_summary_on">Glowing faces bloom — bright emissives soften into the scene</string>

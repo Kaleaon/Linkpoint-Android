@@ -553,6 +553,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">OpenGL ES 3.0以降が必要です（OpenGL ES 2.0では利用不可）</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">熱保護が有効な間は一時停止しています</string>

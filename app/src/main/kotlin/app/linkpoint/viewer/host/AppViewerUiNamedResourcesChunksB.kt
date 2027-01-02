@@ -419,6 +419,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_es2" -> R.string.settings_graphics_bloom_strength_summary_es2
     "settings_graphics_bloom_strength_summary_governor_conserve" -> R.string.settings_graphics_bloom_strength_summary_governor_conserve
     "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
     "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal

@@ -619,6 +619,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">En pause lorsque l’économie d’énergie est active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Désactivé sur les appareils limités lorsque le bloom est plafonné</string>
+    <string name="settings_graphics_bloom_strength_summary_es2">Nécessite OpenGL ES 3.0+ (indisponible sur OpenGL ES 2.0)</string>
     <string name="settings_graphics_bloom_strength_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Activez Lueur / Bloom ci-dessus pour appliquer l’intensité du bloom</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">En pause lorsque la protection thermique est active</string>
