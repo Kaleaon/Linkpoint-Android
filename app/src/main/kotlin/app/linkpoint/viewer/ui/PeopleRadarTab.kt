@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundEffectiveSource
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
+import app.linkpoint.viewer.safetyWatchlist
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -90,6 +91,7 @@ internal fun countActiveRadarFilters(
     radarAlertsActive: Boolean,
     conferenceSelectMode: Boolean,
     freezeOrder: Boolean,
+    bouncerMode: Boolean = false,
 ): Int {
     var count = 0
     if (isObjectMode) {
@@ -100,6 +102,7 @@ internal fun countActiveRadarFilters(
         if (effectiveAvatarSort != RadarAvatarSort.DISTANCE) count++
         if (radarAlertsActive) count++
         if (conferenceSelectMode) count++
+        if (bouncerMode) count++
         if (freezeOrder) count++
     }
     return count
@@ -194,6 +197,9 @@ internal class RadarUiState(
         }
     var conferenceSelectMode by mutableStateOf(false)
     var selectedConferenceIds by mutableStateOf<Set<UUID>>(emptySet())
+    var bouncerMode by mutableStateOf(false)
+    var selectedBouncerIds by mutableStateOf<Set<UUID>>(emptySet())
+    var pendingBouncerAction by mutableStateOf<PendingBouncerBatchAction?>(null)
     var showAlertsSheet by mutableStateOf(false)
     var sortMenuExpanded by mutableStateOf(false)
     var listHasFocus by mutableStateOf(false)
@@ -332,6 +338,16 @@ internal fun RadarScreenContent(
         val nearbyComplexity by host.nearbyAvatarComplexity.collectAsStateWithLifecycle()
         val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
         val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+        val safetyWatchlistSnapshot by host.safetyWatchlist.collectAsStateWithLifecycle()
+        val activeWatchlistEntries = remember(safetyWatchlistSnapshot) {
+            val nowMs = System.currentTimeMillis()
+            safetyWatchlistSnapshot.entries
+                .filter { !it.isExpired(nowMs) }
+                .associateBy { it.avatarId }
+        }
+        val nearbyWatchlistCount = remember(nearby, activeWatchlistEntries, hideNames) {
+            if (hideNames) 0 else nearby.count { it.id in activeWatchlistEntries }
+        }
         val radarChimeState = UiSoundRowEffectiveState.resolve(
             effect = UiSoundEffect.RADAR_ALERT,
             settings = audioSettings,
@@ -357,6 +373,9 @@ internal fun RadarScreenContent(
                 if (isObjectMode) {
                     conferenceSelectMode = false
                     selectedConferenceIds = emptySet()
+                    bouncerMode = false
+                    selectedBouncerIds = emptySet()
+                    pendingBouncerAction = null
                     moderationAvatarId = null
                 } else {
                     moderationObjectLocalId = null
@@ -373,67 +392,22 @@ internal fun RadarScreenContent(
         val listState = rememberLazyListState()
         val objectListState = rememberLazyListState()
         val uiScope = rememberCoroutineScope()
-
-        pendingParcelBanTarget?.let { target ->
-            ParcelBanDurationDialog(
-                residentName = target.displayName,
-                onDismiss = { pendingParcelBanTarget = null },
-                onConfirm = { expiryEpochSeconds ->
-                    pendingParcelBanTarget = null
-                    val _ = runConnectedSessionAction(host.session) {
-                        val updated = upsertParcelBanEntry(
-                            existing = parcelBannedList,
-                            agentId = target.agentId,
-                            expiryEpochSeconds = expiryEpochSeconds,
-                            name = target.entryName,
-                        )
-                        val _ = host.session.updateParcelAccessList(
-                            isBanList = true,
-                            entries = updated,
-                        )
-                    }
-                },
-            )
-        }
-        confirmEstateBanTarget?.let { (targetId, targetName) ->
-            ConfirmDestructiveDialog(
-                title = stringResource(R.string.radar_estate_ban_confirm_title),
-                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
-                confirmLabel = stringResource(R.string.radar_action_estate_ban),
-                confirmTestTag = "radar_estate_ban_confirm_btn",
-                dismissTestTag = "radar_estate_ban_dismiss_btn",
-                onDismiss = { confirmEstateBanTarget = null },
-                onConfirm = {
-                    confirmEstateBanTarget = null
-                    val _ = runConnectedSessionAction(host.session) {
-                        host.session.updateEstateAccess(
-                            flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
-                            targetId = targetId,
-                        )
-                    }
-                },
-            )
-        }
-        confirmFreezeTarget?.let { (targetId, targetName) ->
-            ParcelFreezeConfirmDialog(
-                residentName = targetName,
-                isConnected = isConnected,
-                testTagPrefix = "radar_freeze",
-                onFreeze = {
-                    confirmFreezeTarget = null
-                    val _ = runConnectedSessionAction(host.session) {
-                        val _ = host.session.freezeParcelUser(targetId, unfreeze = false)
-                    }
-                },
-                onUnfreeze = {
-                    confirmFreezeTarget = null
-                    val _ = runConnectedSessionAction(host.session) {
-                        val _ = host.session.freezeParcelUser(targetId, unfreeze = true)
-                    }
-                },
-                onDismiss = { confirmFreezeTarget = null },
-            )
-        }
+        RadarBouncerConfirmHost(
+            host = host,
+            uiState = uiState,
+            nearby = nearby,
+            isConnected = isConnected,
+            canModerateParcelAvatars = canModerateParcelAvatars,
+            canModerateLand = canModerateLand,
+            canManageEstate = canManageEstate,
+            hideNames = hideNames,
+        )
+        RadarModerationConfirmDialogs(
+            host = host,
+            uiState = uiState,
+            parcelBannedList = parcelBannedList,
+            isConnected = isConnected,
+        )
         confirmEjectTarget?.let { (targetId, targetName) ->
             ParcelEjectConfirmDialog(
                 residentName = targetName,
@@ -490,7 +464,7 @@ internal fun RadarScreenContent(
         val friendIdSet = remember(friends) { friends.mapTo(HashSet()) { it.id } }
 
         val effectiveAvatarQuery = RadarFilterSortLogic.effectiveAvatarSearchQuery(searchQuery, hideNames)
-        val effectiveAvatarFilter = RadarFilterSortLogic.effectiveAvatarFilter(avatarFilter, hideLocation)
+        val effectiveAvatarFilter = RadarFilterSortLogic.effectiveAvatarFilter(avatarFilter, hideLocation, hideNames)
         val effectiveAvatarSort = RadarFilterSortLogic.effectiveAvatarSort(avatarSort, hideNames, hideLocation)
         val effectiveObjectSort = RadarFilterSortLogic.effectiveObjectSort(objectSort, hideLocation)
         val hasActiveAvatarFilter = effectiveAvatarQuery.isNotEmpty() || effectiveAvatarFilter != RadarAvatarFilter.ALL
@@ -567,6 +541,7 @@ internal fun RadarScreenContent(
             radarDefaultLocale,
             nearbyComplexity,
             maxAvatarComplexity,
+            activeWatchlistEntries,
         ) {
             RadarFilterSortLogic.filterAndSortAvatars(
                 avatars = nearby,
@@ -582,6 +557,7 @@ internal fun RadarScreenContent(
                 locale = radarDefaultLocale,
                 complexityReports = nearbyComplexity,
                 maxAvatarComplexity = maxAvatarComplexity,
+                watchlistEntries = activeWatchlistEntries,
             )
         }
 
@@ -689,6 +665,7 @@ internal fun RadarScreenContent(
                         hasActiveObjectFilter = hasActiveObjectFilter,
                         displayedNearby = displayedNearby,
                         displayedObjects = displayedObjects,
+                        nearbyWatchlistCount = nearbyWatchlistCount,
                         horizontalPadding = if (scrollableHeader) 4.dp else 16.dp,
                     )
                 }
@@ -748,6 +725,21 @@ internal fun RadarScreenContent(
                             youngAvatarAlertMaxDays = radarAlertYoungAvatarMaxDays,
                             headerContent = if (scrollableHeader) filterHeader else null,
                             canShowName = canShowNameFor,
+                            watchlistEntries = activeWatchlistEntries,
+                        )
+                    }
+                    if (!isObjectMode) {
+                        RadarBouncerDeckSlot(
+                            host = host,
+                            uiState = uiState,
+                            nearby = nearby,
+                            contactSetState = contactSetState,
+                            mutedIds = mutedIds,
+                            isConnected = isConnected,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
+                            canModerateLand = canModerateLand,
+                            canManageEstate = canManageEstate,
+                            hideNames = hideNames,
                         )
                     }
                     if (!isObjectMode && conferenceSelectMode) {
@@ -1016,6 +1008,7 @@ private fun RadarNearbyFilterHeader(
     hasActiveObjectFilter: Boolean,
     displayedNearby: List<NearbyAvatar>,
     displayedObjects: List<AreaSearchItem>,
+    nearbyWatchlistCount: Int = 0,
     horizontalPadding: Dp = 16.dp,
 ) {
     with(uiState) {
@@ -1288,6 +1281,22 @@ private fun RadarNearbyFilterHeader(
                         )
                     },
                     {
+                        RadarWatchlistFilterChip(
+                            nearbyWatchlistCount = nearbyWatchlistCount,
+                            hideNames = hideNames,
+                            selected = effectiveAvatarFilter == RadarAvatarFilter.WATCHLIST,
+                            onToggle = {
+                                onAvatarFilterChange(
+                                    if (effectiveAvatarFilter == RadarAvatarFilter.WATCHLIST) {
+                                        RadarAvatarFilter.ALL
+                                    } else {
+                                        RadarAvatarFilter.WATCHLIST
+                                    },
+                                )
+                            },
+                        )
+                    },
+                    {
                         ThemedChip(
                             selected = effectiveAvatarFilter == RadarAvatarFilter.CHAT_RANGE,
                             onClick = { onAvatarFilterChange(RadarAvatarFilter.CHAT_RANGE) },
@@ -1384,26 +1393,8 @@ private fun RadarNearbyFilterHeader(
                                 .testTag("radar_alerts_chip"),
                         )
                     },
-                    {
-                        ThemedChip(
-                            label = stringResource(
-                                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
-                            ),
-                            icon = LinkpointIcons.Avatar.NearbyGroup,
-                            checked = conferenceSelectMode,
-                            onClick = {
-                                conferenceSelectMode = !conferenceSelectMode
-                                selectedConferenceIds = emptySet()
-                                if (conferenceSelectMode) {
-                                    selectedAvatarId = null
-                                    moderationAvatarId = null
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("radar_conference_select_toggle"),
-                        )
-                    },
+                    { RadarBouncerModeChip(uiState = uiState) },
+                    { RadarConferenceSelectChip(uiState = uiState) },
                     {
                         ThemedChip(
                             selected = freezeOrder,
@@ -1425,6 +1416,7 @@ private fun RadarNearbyFilterHeader(
                 radarAlertsActive = radarAlertsActive,
                 conferenceSelectMode = conferenceSelectMode,
                 freezeOrder = freezeOrder,
+                bouncerMode = bouncerMode,
             )
             ThemedAccordionSection(
                 title = stringResource(R.string.radar_filters_and_utilities),
@@ -1460,5 +1452,105 @@ private fun RadarNearbyFilterHeader(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RadarModerationConfirmDialogs(
+    host: ViewerHost,
+    uiState: RadarUiState,
+    parcelBannedList: List<app.linkpoint.core.model.ParcelAccessEntry>,
+    isConnected: Boolean,
+) {
+    with(uiState) {
+        pendingParcelBanTarget?.let { target ->
+            ParcelBanDurationDialog(
+                residentName = target.displayName,
+                onDismiss = { pendingParcelBanTarget = null },
+                onConfirm = { expiryEpochSeconds ->
+                    pendingParcelBanTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val updated = upsertParcelBanEntry(
+                            existing = parcelBannedList,
+                            agentId = target.agentId,
+                            expiryEpochSeconds = expiryEpochSeconds,
+                            name = target.entryName,
+                        )
+                        val _ = host.session.updateParcelAccessList(
+                            isBanList = true,
+                            entries = updated,
+                        )
+                    }
+                },
+            )
+        }
+        confirmEstateBanTarget?.let { (targetId, targetName) ->
+            ConfirmDestructiveDialog(
+                title = stringResource(R.string.radar_estate_ban_confirm_title),
+                message = stringResource(R.string.radar_estate_ban_confirm_message, LocaleFormatters.isolateBidi(targetName)),
+                confirmLabel = stringResource(R.string.radar_action_estate_ban),
+                confirmTestTag = "radar_estate_ban_confirm_btn",
+                dismissTestTag = "radar_estate_ban_dismiss_btn",
+                onDismiss = { confirmEstateBanTarget = null },
+                onConfirm = {
+                    confirmEstateBanTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        host.session.updateEstateAccess(
+                            flags = EstateAccessDeltaFlags.BANNED_AGENT_ADD,
+                            targetId = targetId,
+                        )
+                    }
+                },
+            )
+        }
+        confirmFreezeTarget?.let { (targetId, targetName) ->
+            ParcelFreezeConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_freeze",
+                onFreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = false)
+                    }
+                },
+                onUnfreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = true)
+                    }
+                },
+                onDismiss = { confirmFreezeTarget = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RadarConferenceSelectChip(
+    uiState: RadarUiState,
+) {
+    with(uiState) {
+        ThemedChip(
+            label = stringResource(
+                if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
+            ),
+            icon = LinkpointIcons.Avatar.NearbyGroup,
+            checked = conferenceSelectMode,
+            onClick = {
+                conferenceSelectMode = !conferenceSelectMode
+                selectedConferenceIds = emptySet()
+                if (conferenceSelectMode) {
+                    bouncerMode = false
+                    selectedBouncerIds = emptySet()
+                    pendingBouncerAction = null
+                    selectedAvatarId = null
+                    moderationAvatarId = null
+                }
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("radar_conference_select_toggle"),
+        )
     }
 }

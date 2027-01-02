@@ -189,7 +189,7 @@
         <item quantity="other">Сохранено %1$d кадра в Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Подключитесь к гриду с поддержкой загрузки, чтобы отправить в фотоальбом SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Подключитесь к региону с поддержкой загрузки, чтобы загрузить в фотоальбом SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Контрольный лист загружен в фотоальбом SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Поменять</string>

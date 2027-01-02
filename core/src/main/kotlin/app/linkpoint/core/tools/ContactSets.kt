@@ -179,8 +179,6 @@ object ContactSets {
         .trim()
         .take(MAX_ALIAS_LENGTH)
 
-    fun sanitizeAltGroupLabel(raw: String?): String = ContactSetIdentityReducer.sanitizeLabel(raw)
-
     fun sanitizeNote(raw: String?): String = ContactSetIdentityReducer.sanitizeNote(raw)
 
     fun encode(state: ContactSetState): String = json.encodeToString(ContactSetState.serializer(), state)

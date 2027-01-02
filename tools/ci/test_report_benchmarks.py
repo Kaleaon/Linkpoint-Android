@@ -4406,6 +4406,7 @@ jobs:
                 "schemaVersion": 1,
                 "commit": {
                     "sha": "0123456789abcdef0123456789abcdef01234567",
+                    "ref": "main",
                 },
                 "defaults": {
                     "softThresholdPct": 15.0,
@@ -4463,7 +4464,7 @@ jobs:
                 baseline_path,
                 {
                     "schemaVersion": 1,
-                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
                     "defaults": {
                         "softThresholdPct": 35.0,
                         "hardThresholdPct": 50.0,
@@ -4534,7 +4535,7 @@ jobs:
                 baseline_path,
                 {
                     "schemaVersion": 1,
-                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                    "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
                     "defaults": {
                         "softThresholdPct": 35.0,
                         "hardThresholdPct": 50.0,
@@ -6360,7 +6361,7 @@ jobs:
 
             baseline_doc = {
                 "schemaVersion": 1,
-                "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"},
+                "commit": {"sha": "0123456789abcdef0123456789abcdef01234567", "ref": "main"},
                 "defaults": {
                     "softThresholdPct": 35.0,
                     "hardThresholdPct": 50.0,
@@ -8556,10 +8557,13 @@ jobs:
             )
 
         with self.subTest(case="exceeding staleness window via commit.timestampUtc fails closed"):
+            stale_doc = json.loads(json.dumps(base_doc))
+            stale_doc["workloadContract"]["pendingCalibration"].pop("createdAtUtc", None)
+            stale_doc["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
             stale_now = datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc)
             comp = report_benchmarks.compare_against_baseline(
                 records,
-                base_doc,
+                stale_doc,
                 suites={"heavy-combined"},
                 fail_on_new=True,
                 strict_pending_calibration=True,
@@ -8601,6 +8605,9 @@ jobs:
         with self.subTest(case="missing UTC timestamp fails closed under strict mode"):
             no_ts_doc = json.loads(json.dumps(base_doc))
             no_ts_doc["commit"]["timestampUtc"] = ""
+            no_ts_doc["workloadContract"]["pendingCalibration"].pop("createdAtUtc", None)
+            no_ts_doc["workloadContract"]["pendingCalibration"].pop("markedAtUtc", None)
+            no_ts_doc["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
             comp = report_benchmarks.compare_against_baseline(
                 records,
                 no_ts_doc,
@@ -8686,6 +8693,8 @@ jobs:
                 old_baseline_path = os.path.join(tmp, "stale_baseline.json")
                 old_doc = json.loads(json.dumps(base_doc))
                 old_doc["commit"]["timestampUtc"] = "2020-01-01T00:00:00Z"
+                old_doc["workloadContract"]["pendingCalibration"].pop("createdAtUtc", None)
+                old_doc["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
                 with open(old_baseline_path, "w", encoding="utf-8") as fh:
                     json.dump(old_doc, fh)
 
@@ -8703,7 +8712,10 @@ jobs:
 
                 fresh_baseline_path = os.path.join(tmp, "fresh_baseline.json")
                 fresh_doc = json.loads(json.dumps(base_doc))
-                fresh_doc["commit"]["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                fresh_doc["commit"]["timestampUtc"] = now_iso
+                fresh_doc["workloadContract"]["pendingCalibration"]["createdAtUtc"] = now_iso
+                fresh_doc["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
                 with open(fresh_baseline_path, "w", encoding="utf-8") as fh:
                     json.dump(fresh_doc, fh)
 
@@ -8769,15 +8781,14 @@ jobs:
         )
         self.assertIn("non_main_baseline_ref", [f["kind"] for f in comp_feature["failures"]])
 
-        # Legacy pre-calibration baseline (no workflow/runId) emits a warning rather than a hard failure.
+        # Feature-branch ref is also rejected when workflow and runId are absent in CI.
         legacy_feature = _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks")
         legacy_feature["commit"].pop("workflow", None)
         legacy_feature["commit"].pop("runId", None)
         comp_legacy = report_benchmarks.compare_against_baseline(
             records, legacy_feature, in_ci=True
         )
-        self.assertEqual(comp_legacy["failures"], [])
-        self.assertIn("non_main_baseline_ref", [w["kind"] for w in comp_legacy["warnings"]])
+        self.assertIn("non_main_baseline_ref", [f["kind"] for f in comp_legacy["failures"]])
 
         # Feature-branch ref is allowed for local non-CI comparisons.
         comp_local = report_benchmarks.compare_against_baseline(
@@ -8878,6 +8889,169 @@ jobs:
                 rc = report_benchmarks.main(["--validate-baseline", baseline_path])
             self.assertEqual(rc, 1)
             self.assertIn("below minDeltaAbsByUnit['ms']", stderr_buf.getvalue())
+
+    def test_validate_baseline_rejects_non_main_ref_without_run_provenance(self) -> None:
+        base_doc = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "0123456789abcdef0123456789abcdef01234567",
+                "ref": "stitch/feature-branch",
+            },
+            "defaults": {
+                "softThresholdPct": 35.0,
+                "hardThresholdPct": 50.0,
+                "minDeltaAbs": 0.05,
+                "maxP95ToMedianRatio": 4.0,
+            },
+            "benchmarks": {
+                "SampleSuite::op": {
+                    "suite": "SampleSuite",
+                    "metric": "op",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 1.0,
+                    "p95": 1.5,
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, r"commit\.ref must be a main-branch ref"):
+            report_benchmarks.validate_baseline_document(
+                base_doc,
+                require_commit=True,
+                require_run_provenance=False,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = os.path.join(tmp, "feature_baseline.json")
+            _write_json(bad_path, base_doc)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", bad_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("commit.ref", stderr_buf.getvalue())
+            self.assertIn("benchmark-baseline-refresh.yml", stderr_buf.getvalue())
+
+            good_doc = json.loads(json.dumps(base_doc))
+            good_doc["commit"]["ref"] = "main"
+            good_path = os.path.join(tmp, "main_baseline.json")
+            _write_json(good_path, good_doc)
+            stdout_buf = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_buf):
+                rc_good = report_benchmarks.main(["--validate-baseline", good_path])
+            self.assertEqual(rc_good, 0, stdout_buf.getvalue())
+
+    def test_validate_baseline_strict_pending_calibration_enforces_bounded_expiry(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        baseline_path = os.path.join(repo_root, "tools", "ci", "opensim_workload_baseline.json")
+        base_doc = report_benchmarks.load_baseline(
+            baseline_path,
+            require_commit=True,
+            require_max_spread=True,
+        )
+        assert base_doc is not None
+
+        fixed_now = datetime(2027, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
+
+        # Valid bounded window (10 days, unexpired) passes.
+        valid_doc = json.loads(json.dumps(base_doc))
+        valid_doc["workloadContract"]["pendingCalibration"]["createdAtUtc"] = "2026-12-30T00:00:00Z"
+        valid_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2027-01-09T00:00:00Z"
+        report_benchmarks.validate_baseline_document(
+            valid_doc,
+            require_commit=True,
+            strict_pending_calibration=True,
+            max_pending_calibration_age_days=14.0,
+            now_utc=fixed_now,
+        )
+
+        # Missing createdAtUtc, missing expiresAtUtc, window > 14 days, expires <= created, and expired all fail.
+        failure_cases = [
+            (
+                "missing_createdAtUtc",
+                lambda p: p.pop("createdAtUtc", None),
+                r"pendingCalibration\.createdAtUtc",
+            ),
+            (
+                "missing_expiresAtUtc",
+                lambda p: p.pop("expiresAtUtc", None),
+                r"pendingCalibration\.expiresAtUtc",
+            ),
+            (
+                "expires_not_after_created",
+                lambda p: p.update({
+                    "createdAtUtc": "2027-01-01T00:00:00Z",
+                    "expiresAtUtc": "2027-01-01T00:00:00Z",
+                }),
+                r"must be after createdAtUtc",
+            ),
+            (
+                "window_exceeds_14_days",
+                lambda p: p.update({
+                    "createdAtUtc": "2026-12-30T00:00:00Z",
+                    "expiresAtUtc": "2027-01-20T00:00:00Z",
+                }),
+                r"exceeds 14\.0-day limit",
+            ),
+            (
+                "expired_deadline",
+                lambda p: p.update({
+                    "createdAtUtc": "2026-12-20T00:00:00Z",
+                    "expiresAtUtc": "2027-01-01T00:00:00Z",
+                }),
+                r"expired at 2027-01-01T00:00:00Z",
+            ),
+        ]
+        for label, mutate, pattern in failure_cases:
+            with self.subTest(case=label):
+                mutated = json.loads(json.dumps(valid_doc))
+                mutate(mutated["workloadContract"]["pendingCalibration"])
+                with self.assertRaisesRegex(ValueError, pattern):
+                    report_benchmarks.validate_baseline_document(
+                        mutated,
+                        require_commit=True,
+                        strict_pending_calibration=True,
+                        max_pending_calibration_age_days=14.0,
+                        now_utc=fixed_now,
+                    )
+
+        # CLI --validate-baseline --strict-pending-calibration --max-pending-calibration-age-days 14
+        # accepts a live unexpired window and rejects missing/expired/unbounded entries.
+        with tempfile.TemporaryDirectory() as tmp:
+            now_dt = datetime.now(timezone.utc)
+            cli_valid = json.loads(json.dumps(base_doc))
+            cli_valid["workloadContract"]["pendingCalibration"]["createdAtUtc"] = (
+                now_dt - timedelta(days=1)
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            cli_valid["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = (
+                now_dt + timedelta(days=10)
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            cli_valid_path = os.path.join(tmp, "valid_pending.json")
+            _write_json(cli_valid_path, cli_valid)
+            stdout_ok = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_ok):
+                rc_ok = report_benchmarks.main([
+                    "--validate-baseline", cli_valid_path,
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_ok, 0, stdout_ok.getvalue())
+
+            cli_missing = json.loads(json.dumps(cli_valid))
+            cli_missing["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
+            cli_missing_path = os.path.join(tmp, "missing_expiry.json")
+            _write_json(cli_missing_path, cli_missing)
+            stderr_bad = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_bad):
+                rc_bad = report_benchmarks.main([
+                    "--validate-baseline", cli_missing_path,
+                    "--strict-pending-calibration",
+                    "--max-pending-calibration-age-days", "14",
+                ])
+            self.assertEqual(rc_bad, 1)
+            self.assertIn("expiresAtUtc", stderr_bad.getvalue())
 
     def test_is_macrobenchmark_cpu_fallback_numeric_and_legacy_cases(self) -> None:
         # 1) CPU-only fallback with synthetic frameOverrunMs present -> True
