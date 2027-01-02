@@ -65,6 +65,7 @@ fun resolveFloaterChromeInternal(
     val isEditorialPress = isPressEditorialLayout(layout)
     val isSwissGrid = isSwissGridLayout(layout)
     val isBrutalist = isBrutalistLayout(layout)
+    val chromeProfile = resolveChromeProfile(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
     val isStargateTacticalFrame = isStargateCommandLayout(layout)
     val isWinampClassicChrome = isWinampClassicLayout(layout)
@@ -334,35 +335,18 @@ fun resolveFloaterChromeInternal(
     } else {
         emptyList()
     }
-    val border: BorderStroke? = if (isBevelFrame || borderWidth <= 0.dp) {
-        null
-    } else if (isOrbitalHudChrome) {
-        val activeBorderColor = ColorContrast.ensureMinContrastAgainstAll(
-            fg = orbitalAccentColor,
-            backgrounds = orbitalWindowFrostedEnvelope,
-            minRatio = chromeFloor,
-        )
-        val resolvedBorderColor = if (isActive) {
-            activeBorderColor
-        } else {
-            resolveDistinctOrbitalInactiveBorderColor(
-                activeBorderColor = activeBorderColor,
-                orbitalAccentColor = orbitalAccentColor,
-                colorScheme = colorScheme,
-                backgrounds = orbitalWindowFrostedEnvelope,
-                chromeFloor = chromeFloor,
-            )
-        }
-        BorderStroke(borderWidth, resolvedBorderColor)
-    } else {
-        val rawBorderColor = if (isActive) colorScheme.primary else colorScheme.outlineVariant
-        val safeBorderColor = ColorContrast.ensureMinContrast(
-            fg = rawBorderColor,
-            bg = windowSurface,
-            minRatio = chromeFloor,
-        )
-        BorderStroke(borderWidth, safeBorderColor)
-    }
+    val border: BorderStroke? = resolveFloaterWindowBorder(
+        isBevelFrame = isBevelFrame,
+        borderWidth = borderWidth,
+        isOrbitalHudChrome = isOrbitalHudChrome,
+        isActive = isActive,
+        chromeProfile = chromeProfile,
+        orbitalAccentColor = orbitalAccentColor,
+        orbitalWindowFrostedEnvelope = orbitalWindowFrostedEnvelope,
+        colorScheme = colorScheme,
+        windowSurface = windowSurface,
+        chromeFloor = chromeFloor,
+    )
 
     val shadow: DesktopShadowSpec = when {
         isBevelFrame -> {
@@ -697,6 +681,7 @@ fun resolveFloaterChromeInternal(
         isGeometricStepped = isGeometricStepped,
         isSwissGrid = isSwissGrid,
         isBrutalist = isBrutalist,
+        chromeProfile = chromeProfile,
         isChamferFrame = isChamferFrame,
         isWinampClassicChrome = isWinampClassicChrome,
         isBorderlessTonal = isBorderlessTonal,
@@ -789,6 +774,7 @@ private fun resolveFloaterActionButtonChrome(
     isGeometricStepped: Boolean,
     isSwissGrid: Boolean,
     isBrutalist: Boolean,
+    chromeProfile: ChromeProfile,
     isChamferFrame: Boolean,
     isWinampClassicChrome: Boolean,
     isBorderlessTonal: Boolean,
@@ -835,8 +821,12 @@ private fun resolveFloaterActionButtonChrome(
     } else {
         titleBarForeground
     }
-    val borderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
-    val alpha = if (isBevelActionButton || isBrutalist) {
+    val borderWidth = if (isBevelActionButton || isBorderlessTonal) {
+        0.dp
+    } else {
+        resolveHighContrastHairlineWidth(highContrast = highContrast, baseWidth = 1.dp)
+    }
+    val alpha = if (isBevelActionButton || chromeProfile.usesWireframeChromePolicy) {
         1f
     } else {
         val targetBackgrounds = buildList {
@@ -863,6 +853,55 @@ private fun resolveFloaterActionButtonChrome(
         useBevel = isBevelActionButton,
         alpha = alpha,
     )
+}
+
+private fun resolveFloaterWindowBorder(
+    isBevelFrame: Boolean,
+    borderWidth: Dp,
+    isOrbitalHudChrome: Boolean,
+    isActive: Boolean,
+    chromeProfile: ChromeProfile,
+    orbitalAccentColor: Color,
+    orbitalWindowFrostedEnvelope: List<Color>,
+    colorScheme: ColorScheme,
+    windowSurface: Color,
+    chromeFloor: Double,
+): BorderStroke? = when {
+    isBevelFrame || borderWidth <= 0.dp -> null
+
+    isOrbitalHudChrome -> {
+        val activeBorderColor = ColorContrast.ensureMinContrastAgainstAll(
+            fg = orbitalAccentColor,
+            backgrounds = orbitalWindowFrostedEnvelope,
+            minRatio = chromeFloor,
+        )
+        val resolvedBorderColor = if (isActive) {
+            activeBorderColor
+        } else {
+            resolveDistinctOrbitalInactiveBorderColor(
+                activeBorderColor = activeBorderColor,
+                orbitalAccentColor = orbitalAccentColor,
+                colorScheme = colorScheme,
+                backgrounds = orbitalWindowFrostedEnvelope,
+                chromeFloor = chromeFloor,
+            )
+        }
+        BorderStroke(borderWidth, resolvedBorderColor)
+    }
+
+    else -> {
+        val rawBorderColor = if (isActive || chromeProfile == ChromeProfile.TERMINAL_CRT) {
+            colorScheme.primary
+        } else {
+            colorScheme.outlineVariant
+        }
+        val safeBorderColor = ColorContrast.ensureMinContrast(
+            fg = rawBorderColor,
+            bg = windowSurface,
+            minRatio = chromeFloor,
+        )
+        BorderStroke(borderWidth, safeBorderColor)
+    }
 }
 
 const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME

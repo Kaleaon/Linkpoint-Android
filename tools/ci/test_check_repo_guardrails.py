@@ -3426,12 +3426,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         payload["totalSeconds"] = round(sum(timings.values()), 3)
         timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+    def _register_synthetic_stranded_app_test(self, fixture: Path, rel_path: str) -> None:
+        # Synthetic app tests created by these fixture cases reference no :app
+        # declaration, so register them in the fixture's stranded allowlist;
+        # the cases exercise source-scraping rules, not stranded-test rules.
+        allowlist_path = fixture / "tools/ci/stranded_app_test_allowlist.txt"
+        allowlist_path.write_text(
+            allowlist_path.read_text(encoding="utf-8") + f"{rel_path}\n",
+            encoding="utf-8",
+        )
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3444,7 +3455,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             'import java.io.File\n'
             'class SyntheticAllowlistedScraperTest {\n'
             '    fun check() {\n'
-            '        LinkpointApp::class.java\n'
             '        val src = File("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()\n'
             '        src.contains("WorldScreen")\n'
             '    }\n'
@@ -3463,6 +3473,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
         )
+        self._register_synthetic_stranded_app_test(fixture, rel_path)
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3471,7 +3482,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target_test = fixture / rel_path
         target_test.parent.mkdir(parents=True, exist_ok=True)
         target_test.write_text(
-            "package app.linkpoint.viewer\nclass MigratedTest { fun ok() { LinkpointApp::class.java } }\n",
+            "package app.linkpoint.viewer\nclass MigratedTest { fun ok() {} }\n",
             encoding="utf-8",
         )
 
@@ -3483,6 +3494,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self._register_synthetic_app_test_timing(
             fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
         )
+        self._register_synthetic_stranded_app_test(
+            fixture,
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt",
+        )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
@@ -3490,7 +3505,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             'import java.nio.file.Files\n'
             'class XmlAndShaderAssetTest {\n'
             '    fun check() {\n'
-            '        LinkpointApp::class.java\n'
             '        File("src/main/res/values/strings.xml").readText()\n'
             '        File("build.gradle.kts").readLines()\n'
             '        Files.readString(File(".github/workflows/publish.yml").toPath())\n'
@@ -8235,11 +8249,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             fixture = self._create_repo_fixture(writable_dirs=(".github",))
             workflow = fixture / ".github/workflows/pr-audit.yml"
             content = workflow.read_text(encoding="utf-8")
+            # Anchor to the "Audit open pull requests" step's run block;
+            # earlier steps (e.g. the single-flight guard) also start with
+            # "run: |" + "set -euo pipefail".
             target = (
-                "          INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}\n"
-                "          GITHUB_EVENT_NAME: ${{ github.event_name }}\n"
-                "        run: |\n"
-                "          set -euo pipefail\n"
+                "        run: |\n          set -euo pipefail\n"
+                '          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"\n'
             )
             self.assertIn(target, content)
             workflow.write_text(

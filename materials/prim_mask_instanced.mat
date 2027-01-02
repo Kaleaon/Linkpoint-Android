@@ -98,7 +98,7 @@ fragment {
             emissive *= emissiveTex;
         }
         vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;
-        vec3 fragPos = getWorldPosition();
+        highp vec3 fragPos = getWorldPosition();
         if (fragPos.z > materialParams.uWaterHeight) {
 //!include pbr_aerial_fog.glsl
             finalColor = mix(finalColor, fogColor, fogFactor);

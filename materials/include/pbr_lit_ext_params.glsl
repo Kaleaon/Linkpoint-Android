@@ -117,7 +117,7 @@
         // uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, 0), where
         // isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax.
         { type : float,  name : uLocalProbeWeight },
-        { type : float3, name : uLocalProbeCenter },
+        { type : float3, name : uLocalProbeCenter, precision : high },
         { type : float3, name : uLocalProbeAxisX },
         { type : float3, name : uLocalProbeAxisY },
         { type : float3, name : uLocalProbeAxisZ },
@@ -135,7 +135,7 @@
         // atlas on sampler 9/9 uProjMap in place of uAnisotropyMap, while prim_lit_ext*
         // and prim_lit_ext_probe* evaluate untextured cones with zero added samplers).
         { type : float,  name : uUseProjector, default : 0.0 },
-        { type : float3, name : uProjOrigin },
+        { type : float3, name : uProjOrigin, precision : high },
         { type : float3, name : uProjAxis },
         { type : float3, name : uProjRight },
         { type : float3, name : uProjUp },
@@ -149,7 +149,7 @@
         { type : float3, name : uProjColor },
         { type : float,  name : uProjFalloff },
         { type : float,  name : uProjSize },
-        { type : float3, name : uProjCenter },
+        { type : float3, name : uProjCenter, precision : high },
         { type : float,  name : uProjShadow, default : 1.0 },
 //!ifndef PBR_PROJECTOR_NO_SHADOW_MAP
         { type : float,  name : uUseProjShadowMap },
@@ -165,7 +165,7 @@
         { type : float4, name : uProjUvRect1 },
 //!endif
         { type : float,  name : uUseProjector1, default : 0.0 },
-        { type : float3, name : uProjOrigin1 },
+        { type : float3, name : uProjOrigin1, precision : high },
         { type : float3, name : uProjAxis1 },
         { type : float3, name : uProjRight1 },
         { type : float3, name : uProjUp1 },
@@ -179,7 +179,7 @@
         { type : float3, name : uProjColor1 },
         { type : float,  name : uProjFalloff1 },
         { type : float,  name : uProjSize1 },
-        { type : float3, name : uProjCenter1 },
+        { type : float3, name : uProjCenter1, precision : high },
         // Analytic amblit term (zero extra samplers)
         { type : float,  name : uAmblitGrey },
         { type : float3, name : uAmblitLightDir },
