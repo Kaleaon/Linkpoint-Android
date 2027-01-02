@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -541,13 +542,10 @@ internal fun DesktopMenuButtonsRow(
                 .onFocusChanged { menuBarHasFocus = it.hasFocus }
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val result = DesktopMenuNavigationReducer.onKeyDown(
+                    val result = dispatchDesktopMenuNavigationKeyDown(
                         state = navState,
-                        key = keyEvent.key,
-                        floaters = desktopChrome.floaters,
-                        canUndo = desktopChrome.canUndoBuild,
-                        canRedo = desktopChrome.canRedoBuild,
-                        isConnected = desktopChrome.isConnected,
+                        keyEvent = keyEvent,
+                        desktopChrome = desktopChrome,
                         isRtl = isRtl,
                     )
                     if (result.consumed) {
@@ -733,13 +731,10 @@ internal fun DesktopMenuButtonsRow(
                                 ) {
                                     return@onPreviewKeyEvent true
                                 }
-                                val result = DesktopMenuNavigationReducer.onKeyDown(
+                                val result = dispatchDesktopMenuNavigationKeyDown(
                                     state = navState,
-                                    key = keyEvent.key,
-                                    floaters = desktopChrome.floaters,
-                                    canUndo = desktopChrome.canUndoBuild,
-                                    canRedo = desktopChrome.canRedoBuild,
-                                    isConnected = desktopChrome.isConnected,
+                                    keyEvent = keyEvent,
+                                    desktopChrome = desktopChrome,
                                     isRtl = isRtl,
                                 )
                                 if (result.consumed) {
@@ -939,3 +934,22 @@ internal fun DesktopMenuButtonsRow(
         }
     }
 }
+
+private fun dispatchDesktopMenuNavigationKeyDown(
+    state: DesktopMenuNavigationState,
+    keyEvent: KeyEvent,
+    desktopChrome: DesktopChromeState,
+    isRtl: Boolean,
+): DesktopMenuKeyResult = DesktopMenuNavigationReducer.onKeyDown(
+    state = state,
+    key = keyEvent.key,
+    floaters = desktopChrome.floaters,
+    canUndo = desktopChrome.canUndoBuild,
+    canRedo = desktopChrome.canRedoBuild,
+    isConnected = desktopChrome.isConnected,
+    isRtl = isRtl,
+    isCtrlPressed = keyEvent.isCtrlPressed,
+    isAltPressed = keyEvent.isAltPressed,
+    isMetaPressed = keyEvent.isMetaPressed,
+    isShiftPressed = keyEvent.isShiftPressed,
+)

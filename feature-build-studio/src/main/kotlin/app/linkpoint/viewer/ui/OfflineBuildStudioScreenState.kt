@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SitTargetGhostPreview
+import app.linkpoint.core.scene.SoundRadiusPreviewOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PrimforgeProject
@@ -44,6 +45,7 @@ internal class OfflineBuildStudioScreenState(
     arrayGhostPreviewState: MutableState<ProceduralArrayGhostPreview?>,
     sitTargetGhostPreviewState: MutableState<SitTargetGhostPreview?>,
     particlePreviewOverrideState: MutableState<ParticlePreviewOverride?>,
+    soundRadiusPreviewOverrideState: MutableState<SoundRadiusPreviewOverride?>,
     createPresetState: MutableState<OfflinePrimShapePreset>,
     showWeightBreakdownState: MutableState<Boolean>,
     showBudgetControlsState: MutableState<Boolean>,
@@ -82,6 +84,7 @@ internal class OfflineBuildStudioScreenState(
     var arrayGhostPreview by arrayGhostPreviewState
     var sitTargetGhostPreview by sitTargetGhostPreviewState
     var particlePreviewOverride by particlePreviewOverrideState
+    var soundRadiusPreviewOverride by soundRadiusPreviewOverrideState
     var createPreset by createPresetState
     var showWeightBreakdown by showWeightBreakdownState
     var showBudgetControls by showBudgetControlsState
@@ -151,6 +154,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val arrayGhostPreviewState = remember { mutableStateOf<ProceduralArrayGhostPreview?>(null) }
     val sitTargetGhostPreviewState = remember { mutableStateOf<SitTargetGhostPreview?>(null) }
     val particlePreviewOverrideState = remember { mutableStateOf<ParticlePreviewOverride?>(null) }
+    val soundRadiusPreviewOverrideState = remember { mutableStateOf<SoundRadiusPreviewOverride?>(null) }
     val createPresetState = rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     val showWeightBreakdownState = rememberSaveable { mutableStateOf(false) }
     val showBudgetControlsState = rememberSaveable { mutableStateOf(false) }
@@ -209,6 +213,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             arrayGhostPreviewState = arrayGhostPreviewState,
             sitTargetGhostPreviewState = sitTargetGhostPreviewState,
             particlePreviewOverrideState = particlePreviewOverrideState,
+            soundRadiusPreviewOverrideState = soundRadiusPreviewOverrideState,
             createPresetState = createPresetState,
             showWeightBreakdownState = showWeightBreakdownState,
             showBudgetControlsState = showBudgetControlsState,

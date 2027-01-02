@@ -48,6 +48,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -1669,5 +1670,98 @@ class DesktopChromeComposeRobolectricTest : DesktopChromeComposeRobolectricTestB
         composeRule.runOnIdle { focused = false }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_openDropdownForwardsCtrlTabChordsAndIgnoresModifiedEnter() {
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        var releaseMenuFocusCount = 0
+        var shortcutGating by mutableStateOf(DesktopShortcutGatingState())
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                shortcutGating = shortcutGating,
+                                onMenuAction = { dispatchedActions += it },
+                                onReleaseMenuFocus = { releaseMenuFocusCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Open File dropdown and verify modified Enter chords do not invoke the focused item or close the menu.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_file_upload").assertIsFocused()
+
+        val _ = dropdown.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        val _ = dropdown.performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.Enter) } }
+        composeRule.waitForIdle()
+        assertTrue("Modified Enter chords must not invoke menu items, got $dispatchedActions", dispatchedActions.isEmpty())
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        // 2. When shortcutGating blocks global shortcuts, Ctrl+Tab and Ctrl+Shift+Tab keep dropdown open.
+        composeRule.runOnIdle {
+            shortcutGating = DesktopShortcutGatingState(hasOpenShellModal = true)
+        }
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) } }
+        val _ = dropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Blocked Ctrl+Tab chords must not dispatch actions, got $dispatchedActions", dispatchedActions.isEmpty())
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+
+        // 3. Clearing shortcutGating lets Ctrl+Tab dispatch CycleWindowOrPaneForward and close the dropdown.
+        composeRule.runOnIdle {
+            shortcutGating = DesktopShortcutGatingState()
+        }
+        composeRule.waitForIdle()
+        val _ = dropdown.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) } }
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.CycleWindowOrPaneForward), dispatchedActions)
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        // 4. Re-open File dropdown and verify Ctrl+Shift+Tab dispatches CycleWindowOrPaneBackward.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val reopenedDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+        val _ = reopenedDropdown.performKeyInput {
+            withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.CycleWindowOrPaneForward,
+                DesktopMenuAction.CycleWindowOrPaneBackward,
+            ),
+            dispatchedActions,
+        )
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+
+        // 5. Re-open File dropdown and verify unmodified Shift+Tab dismisses it and releases menu focus.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val releaseBeforeShiftTab = releaseMenuFocusCount
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").performKeyInput {
+            withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertDoesNotExist()
+        assertEquals(releaseBeforeShiftTab + 1, releaseMenuFocusCount)
     }
 }

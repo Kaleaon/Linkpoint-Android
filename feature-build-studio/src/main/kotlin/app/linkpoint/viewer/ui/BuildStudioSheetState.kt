@@ -1123,6 +1123,7 @@ private fun buildStudioAvailableTabs(hasSelectedObject: Boolean): List<BuildStud
         BuildStudioTab.CONTENTS,
         BuildStudioTab.FEATURES,
         BuildStudioTab.PARTICLES,
+        BuildStudioTab.SOUND,
         BuildStudioTab.ALIGN,
         BuildStudioTab.ARRAY,
         BuildStudioTab.SIT_TARGET,

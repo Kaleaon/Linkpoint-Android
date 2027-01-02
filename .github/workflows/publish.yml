@@ -1,20 +1,27 @@
 name: Publish Android release
 
-# Linkpoint-Android publishes itself on a periodic schedule whenever main has
-# new non-docs changes since the latest v2.0.0.* release (batching rapid merge
-# bursts into a single consolidated release): the app, wear, core, and build are
-# tested across all modules, linted, built in parallel read-only jobs, attested
-# with SLSA build provenance, and published as a GitHub Release with the phone
-# APK, Wear OS companion APK, optional native symbol archive (when unstripped
-# .so libraries are present), and their SHA-256 checksums.
+# Linkpoint-Android publishes itself automatically when CI completes with a
+# green `verify / Verify Gate` on `main` (via `workflow_run`), with a periodic
+# 6-hour `schedule` safety-net check whenever `main` has new non-docs changes
+# since the latest v2.0.0.* release: the app, wear, core, and build are verified
+# via `ci.yml`, built in parallel read-only jobs, attested with SLSA build
+# provenance, and published as a GitHub Release with the phone APK, Wear OS
+# companion APK, optional native symbol archive (when unstripped .so libraries
+# are present), and their SHA-256 checksums.
 # Grab the newest APK any time from:
 # https://github.com/Kaleaon/Linkpoint-Android/releases/latest
 #
 # Docs-only changes (README/docs) do not publish — there is nothing new
-# to install. Use the "Run workflow" button (workflow_dispatch) to force
-# an immediate publish of the current main at any time.
+# to install. Scheduled runs never launch a duplicate 60-to-90-minute
+# `verify-full` fallback when `main` HEAD lacks a green `Verify Gate`; use the
+# "Run workflow" button (`workflow_dispatch`) to force full verification and an
+# immediate publish of the current `main` at any time.
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '0 */6 * * *'
   workflow_dispatch:
@@ -35,6 +42,13 @@ concurrency:
 jobs:
   check-changes:
     name: Check for Release-Worthy Changes
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.event != 'push'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,6 +68,11 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           OVERRIDE_INSTRUMENTATION_FAILURE: ${{ github.event_name == 'workflow_dispatch' && inputs.override_instrumentation_failure }}
+          TRIGGER_CI_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+          TRIGGER_CI_HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          TRIGGER_CI_HEAD_BRANCH: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || '' }}
+          TRIGGER_CI_EVENT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event || '' }}
+          TRIGGER_CI_CONCLUSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion || '' }}
         run: |
           set -euo pipefail
 
@@ -147,6 +166,41 @@ jobs:
             exit 0
           fi
 
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            if [ "${TRIGGER_CI_CONCLUSION:-}" != "success" ]; then
+              echo "Skipping workflow_run: triggering CI run ${TRIGGER_CI_RUN_ID:-none} concluded with '${TRIGGER_CI_CONCLUSION:-none}'."
+              write_summary "Skipped (workflow_run not green)" "Triggering ci.yml run ${TRIGGER_CI_RUN_ID:-none} concluded with '${TRIGGER_CI_CONCLUSION:-none}'." "${LATEST_TAG:-none}" "$HEAD_SHA" "${TRIGGER_CI_RUN_ID:-none}" "none"
+              emit_outputs "false" "" "none" "${TRIGGER_CI_RUN_ID:-}"
+              exit 0
+            fi
+            if [ "${TRIGGER_CI_HEAD_BRANCH:-}" != "main" ] || [ -z "${TRIGGER_CI_EVENT:-}" ] || [ "${TRIGGER_CI_EVENT:-}" = "pull_request" ] || [ "${TRIGGER_CI_EVENT:-}" = "push" ]; then
+              echo "Skipping workflow_run: triggering CI run ${TRIGGER_CI_RUN_ID:-none} is ineligible (branch=${TRIGGER_CI_HEAD_BRANCH:-missing}, event=${TRIGGER_CI_EVENT:-missing})."
+              write_summary "Skipped (ineligible workflow_run)" "Triggering ci.yml run ${TRIGGER_CI_RUN_ID:-none} is ineligible (branch=${TRIGGER_CI_HEAD_BRANCH:-missing}, event=${TRIGGER_CI_EVENT:-missing})." "${LATEST_TAG:-none}" "$HEAD_SHA" "${TRIGGER_CI_RUN_ID:-none}" "none"
+              emit_outputs "false" "" "none" "${TRIGGER_CI_RUN_ID:-}"
+              exit 0
+            fi
+            if ! [[ "${TRIGGER_CI_RUN_ID:-}" =~ ^[0-9]+$ ]]; then
+              echo "ERROR: Invalid or missing TRIGGER_CI_RUN_ID for workflow_run: '${TRIGGER_CI_RUN_ID:-}'." >&2
+              exit 1
+            fi
+            if ! [[ "${TRIGGER_CI_HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ERROR: Invalid or missing TRIGGER_CI_HEAD_SHA for workflow_run: '${TRIGGER_CI_HEAD_SHA:-}'." >&2
+              exit 1
+            fi
+            if [ "$TRIGGER_CI_HEAD_SHA" != "$HEAD_SHA" ]; then
+              echo "Deferring workflow_run: triggering CI run ${TRIGGER_CI_RUN_ID} verified ${TRIGGER_CI_HEAD_SHA}, but main HEAD is now ${HEAD_SHA} (SLSA OIDC commit parity requires target_sha == github.sha)."
+              write_summary "Deferred (main advanced)" "Triggering ci.yml run ${TRIGGER_CI_RUN_ID} verified ${TRIGGER_CI_HEAD_SHA}, but main HEAD is now ${HEAD_SHA}; deferring for SLSA OIDC commit parity." "${LATEST_TAG:-none}" "$HEAD_SHA" "$TRIGGER_CI_RUN_ID" "none"
+              emit_outputs "false" "" "none" "$TRIGGER_CI_RUN_ID"
+              exit 0
+            fi
+            if ! has_green_verify_gate "$TRIGGER_CI_RUN_ID"; then
+              echo "Skipping workflow_run: triggering CI run ${TRIGGER_CI_RUN_ID} did not complete verify / Verify Gate=success."
+              write_summary "Skipped (no Verify Gate)" "Triggering ci.yml run ${TRIGGER_CI_RUN_ID} did not complete verify / Verify Gate=success; skipping release." "${LATEST_TAG:-none}" "$HEAD_SHA" "$TRIGGER_CI_RUN_ID" "none"
+              emit_outputs "false" "" "none" "$TRIGGER_CI_RUN_ID"
+              exit 0
+            fi
+          fi
+
           LATEST_COMMIT=""
           if [ -z "$LATEST_TAG" ]; then
             echo "No existing v2.0.0.* release found; checking main HEAD (${HEAD_SHA}) for a green ci.yml run."
@@ -214,6 +268,14 @@ jobs:
               echo "Latest prior non-cancelled publish.yml run ${prior_publish_id} for ${target_sha} succeeded."
             fi
           }
+
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            check_prior_publish_runs "$HEAD_SHA" "$TRIGGER_CI_RUN_ID"
+            echo "Promoting main HEAD ${HEAD_SHA} directly from completed green ci.yml workflow_run ${TRIGGER_CI_RUN_ID}."
+            write_summary "Proceeding (workflow_run promotion)" "Triggered by completed green ci.yml run ${TRIGGER_CI_RUN_ID} on main with verify / Verify Gate=success." "${LATEST_TAG:-none}" "$HEAD_SHA" "$TRIGGER_CI_RUN_ID" "ci-run"
+            emit_outputs "true" "$HEAD_SHA" "ci-run" "$TRIGGER_CI_RUN_ID"
+            exit 0
+          fi
 
           # Scheduled releases strictly target main HEAD (github.sha) so SLSA
           # provenance OIDC claims always match the compiled commit and release tag.
@@ -301,13 +363,14 @@ jobs:
 
           check_prior_publish_runs "$HEAD_SHA" "none"
 
-          echo "No completed green or active ci.yml run found for main HEAD ${HEAD_SHA} since ${LATEST_TAG:-none} and HEAD has no failed ci.yml run; falling back to full reusable-verify.yml."
-          write_summary "Proceeding (scheduled verify fallback)" "No completed green or active ci.yml run found for main HEAD since ${LATEST_TAG:-none}; running full reusable-verify.yml on main HEAD." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "reusable-verify"
-          emit_outputs "true" "$HEAD_SHA" "reusable-verify" ""
+          echo "::warning title=Publish deferred (awaiting green Verify Gate)::No completed green ci.yml run with verify / Verify Gate=success found for main HEAD ${HEAD_SHA} since ${LATEST_TAG:-none}. Skipping automatic verify-full on schedule; publish will trigger automatically via workflow_run when CI completes on main, or run workflow_dispatch to force full verification."
+          write_summary "Deferred (awaiting green Verify Gate)" "No completed green ci.yml run with verify / Verify Gate=success found for main HEAD since ${LATEST_TAG:-none}; skipping automatic verify-full on schedule (use manual workflow_dispatch to force verification)." "${LATEST_TAG:-none}" "$HEAD_SHA" "none" "none"
+          emit_outputs "false" "" "none" ""
+          exit 0
 
   verify-full:
     needs: [check-changes]
-    if: needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'
+    if: github.event_name == 'workflow_dispatch' && needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'
     concurrency:
       group: publish-verify-full-${{ github.ref }}
       cancel-in-progress: false
@@ -372,8 +435,8 @@ jobs:
           fi
 
           if [ "${VERIFICATION_MODE:-}" = "reusable-verify" ]; then
-            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule" ]; then
-              echo "ERROR: verification_mode=reusable-verify is only allowed for workflow_dispatch or schedule runs (got event=${EVENT_NAME:-unknown})." >&2
+            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
+              echo "ERROR: verification_mode=reusable-verify is only allowed for workflow_dispatch runs (got event=${EVENT_NAME:-unknown})." >&2
               exit 1
             fi
             if [ "${VERIFY_FULL_RESULT:-}" != "success" ]; then

@@ -33,7 +33,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsTierComposeRobolectr
 app/src/test/kotlin/app/linkpoint/viewer/ui/Hud2dLayoutEditorComposeRobolectricTest.kt:2938
 app/src/test/kotlin/app/linkpoint/viewer/ui/HudLoupeAndMacrosComposeRobolectricTest.kt:2138
 app/src/test/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheetRobolectricTest.kt:2256
-app/src/test/kotlin/app/linkpoint/viewer/ui/LayoutInvariantChecker.kt:2788
 app/src/test/kotlin/app/linkpoint/viewer/ui/LcarsWorldFrameAndPillsRobolectricTest.kt:5068
 app/src/test/kotlin/app/linkpoint/viewer/ui/LiquidGlassShellOverlayComposeRobolectricTest.kt:4199
 app/src/test/kotlin/app/linkpoint/viewer/ui/LookCompareComposeTest.kt:2022
