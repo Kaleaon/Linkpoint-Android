@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -630,194 +633,20 @@ private fun OutfitsWornDetailContent(
             }
 
             selectedAttachment != null -> {
-                val resolvedSlotLabel = remember(selectedAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
-                    resolveMergedWornAttachmentLabel(
-                        entry = selectedAttachment,
-                        scene = host.session.scene,
-                        fallback = attachmentFallbackLabel,
-                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                        ownerLocalId = meObj?.localId,
-                        pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
-                    )
-                }
-                val resolvedPointId = remember(selectedAttachment, selfAttachmentRevision, meObj) {
-                    resolveWornAttachmentPointId(
-                        entry = selectedAttachment,
-                        scene = host.session.scene,
-                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                        ownerLocalId = meObj?.localId,
-                    )
-                }
-                val resolvedPointName = remember(resolvedPointId) {
-                    if (resolvedPointId > 0) {
-                        AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
-                    } else {
-                        ""
-                    }
-                }
-                val liveLocalId = remember(selectedAttachment, selfAttachmentRevision, meObj) {
-                    resolveLiveWornAttachmentLocalId(
-                        entry = selectedAttachment,
-                        scene = host.session.scene,
-                        ownerLocalId = meObj?.localId,
-                    )
-                }
-                val isHud = remember(selectedAttachment, selfAttachmentRevision, meObj) {
-                    isWornHudAttachment(
-                        entry = selectedAttachment,
-                        scene = host.session.scene,
-                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
-                        ownerLocalId = meObj?.localId,
-                    )
-                }
-                val gateState = rememberWornAttachmentRlvaGateState(
-                    session = host.session,
-                    context = ctx,
-                    canMutate = canMutateOutfit,
+                OutfitsWornAttachmentDetailSection(
+                    host = host,
+                    inv = inv,
+                    wornAttachmentIds = wornAttachmentIds,
+                    selectedAttachment = selectedAttachment,
+                    meObj = meObj,
+                    selfAttachmentRevision = selfAttachmentRevision,
                     rlvaEnabled = rlvaEnabled,
                     rlvaRestrictions = rlvaRestrictions,
-                    wornAttachmentIds = wornAttachmentIds,
-                    selfAttachmentRevision = selfAttachmentRevision,
+                    attachmentFallbackLabel = attachmentFallbackLabel,
                     activeLocaleTags = activeLocaleTags,
-                    liveLocalId = liveLocalId,
-                    detachItemId = selectedAttachment.detachItemId,
-                    isTemporary = selectedAttachment.isTemporary,
-                    resolvedPointName = resolvedPointName,
-                    hasDetachTarget = selectedAttachment.detachItemId != null || liveLocalId != null || selectedAttachment.localId != null,
+                    canMutateOutfit = canMutateOutfit,
+                    actionCoordinator = actionCoordinator,
                 )
-                ThemedCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("detail_outfit_worn_attachment"),
-                ) {
-                    val cardCs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = selectedAttachment.name.ifBlank { attachmentFallbackLabel },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("detail_outfit_name"),
-                        )
-                        if (isHud) {
-                            ThemedStatusBadge(
-                                label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_hud_badge")),
-                                tone = StatusBadgeTone.PRIMARY,
-                            )
-                        }
-                        DetailMetadataRow(
-                            label = stringResource(FeatureInventoryR.string.settings_outfits_appearance_attachment),
-                            value = resolvedSlotLabel,
-                        )
-                        if (gateState.detachBlockReason != null) {
-                            Text(
-                                text = gateState.detachBlockReason,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cardCs.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("detail_worn_detach_lock_reason"),
-                            )
-                        }
-                        if (liveLocalId != null && gateState.touchBlockReason != null && gateState.touchBlockReason != gateState.detachBlockReason) {
-                            Text(
-                                text = gateState.touchBlockReason,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cardCs.error,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("detail_worn_touch_lock_reason"),
-                            )
-                        }
-                    }
-                }
-                val performDetach: () -> Unit = {
-                    if (gateState.canDetach) {
-                        val detachId = selectedAttachment.detachItemId
-                        val res = when {
-                            selectedAttachment.isTemporary && liveLocalId != null ->
-                                host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
-
-                            detachId != null -> {
-                                val pointName = resolvedPointName.ifEmpty {
-                                    host.session.resolveAttachmentPointName(detachId).orEmpty()
-                                }
-                                host.session.detachInventoryItemResult(detachId, pointName)
-                            }
-
-                            liveLocalId != null ->
-                                host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
-
-                            else -> null
-                        }
-                        if (res != null) {
-                            val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
-                                ctx.getString(ViewerResourceBridge.stringResByName("outfits_item_detached"), selectedAttachment.name)
-                            }
-                            actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
-                        }
-                    }
-                }
-                val revealAction = resolveWornAttachmentRevealItemId(selectedAttachment)?.let { revealId ->
-                    OutfitsInspectorOverflowAction(
-                        label = stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")),
-                        testTag = "detail_worn_action_find_original",
-                        onClick = { host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name) },
-                    )
-                }
-                val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
-                val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach"))
-                val touchContentDescription = gateState.touchBlockReason?.let { reason -> "$touchLabel ($reason)" }
-                val detachContentDescription = gateState.detachBlockReason?.let { reason -> "$detachLabel ($reason)" }
-                if (liveLocalId != null) {
-                    OutfitsInspectorActionRow(
-                        primaryLabel = touchLabel,
-                        primaryTestTag = "detail_worn_action_touch",
-                        primaryEnabled = gateState.canTouch,
-                        primaryContentDescription = touchContentDescription,
-                        onPrimaryClick = {
-                            if (!gateState.canTouch) return@OutfitsInspectorActionRow
-                            val outcome = executeWornAttachmentTouch(
-                                session = host.session,
-                                context = ctx,
-                                attachmentName = selectedAttachment.name,
-                                localId = liveLocalId,
-                            )
-                            actionCoordinator.showOutcome(
-                                outcome.text,
-                                isError = outcome.isError,
-                            )
-                        },
-                        overflowActions = listOfNotNull(
-                            revealAction,
-                            OutfitsInspectorOverflowAction(
-                                label = detachLabel,
-                                testTag = "detail_worn_action_detach",
-                                enabled = gateState.canDetach,
-                                isDestructive = true,
-                                contentDescription = detachContentDescription,
-                                onClick = performDetach,
-                            ),
-                        ),
-                        overflowButtonTestTag = "detail_worn_action_overflow",
-                        overflowMenuTestTag = "detail_worn_overflow_menu",
-                    )
-                } else {
-                    OutfitsInspectorActionRow(
-                        primaryLabel = detachLabel,
-                        primaryTestTag = "detail_worn_action_detach",
-                        primaryEnabled = gateState.canDetach,
-                        primaryContentDescription = detachContentDescription,
-                        onPrimaryClick = performDetach,
-                        overflowActions = listOfNotNull(revealAction),
-                        overflowButtonTestTag = "detail_worn_action_overflow",
-                        overflowMenuTestTag = "detail_worn_overflow_menu",
-                    )
-                }
             }
 
             else -> {
@@ -1425,6 +1254,368 @@ private data class OutfitsInspectorOverflowAction(
     val contentDescription: String? = null,
     val onClick: () -> Unit,
 )
+
+@Composable
+private fun OutfitsWornAttachmentDetailSection(
+    host: ViewerHost,
+    inv: InventoryState,
+    wornAttachmentIds: Set<java.util.UUID>,
+    selectedAttachment: MergedWornAttachment,
+    meObj: SimObject?,
+    selfAttachmentRevision: Long,
+    rlvaEnabled: Boolean,
+    rlvaRestrictions: List<RlvaRestriction>,
+    attachmentFallbackLabel: String,
+    activeLocaleTags: String,
+    canMutateOutfit: Boolean,
+    actionCoordinator: DetailInspectorActionCoordinator,
+) {
+    val ctx = LocalContext.current
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    var pendingDropHudTarget by remember(selectedAttachment.key) {
+        mutableStateOf<Pair<MergedWornAttachment, String>?>(null)
+    }
+    val resolvedSlotLabel = remember(selectedAttachment, attachmentFallbackLabel, selfAttachmentRevision, meObj, activeLocaleTags) {
+        resolveMergedWornAttachmentLabel(
+            entry = selectedAttachment,
+            scene = host.session.scene,
+            fallback = attachmentFallbackLabel,
+            resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            ownerLocalId = meObj?.localId,
+            pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
+        )
+    }
+    val resolvedPointId = remember(selectedAttachment, selfAttachmentRevision, meObj) {
+        resolveWornAttachmentPointId(
+            entry = selectedAttachment,
+            scene = host.session.scene,
+            resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            ownerLocalId = meObj?.localId,
+        )
+    }
+    val resolvedPointName = remember(resolvedPointId) {
+        if (resolvedPointId > 0) {
+            AttachmentPoints.ALL.firstOrNull { it.first == resolvedPointId }?.second?.lowercase().orEmpty()
+        } else {
+            ""
+        }
+    }
+    val liveLocalId = remember(selectedAttachment, selfAttachmentRevision, meObj) {
+        resolveLiveWornAttachmentLocalId(
+            entry = selectedAttachment,
+            scene = host.session.scene,
+            ownerLocalId = meObj?.localId,
+        )
+    }
+    val isHud = remember(selectedAttachment, selfAttachmentRevision, meObj) {
+        isWornHudAttachment(
+            entry = selectedAttachment,
+            scene = host.session.scene,
+            resolveTrackedPointId = host.session::resolveAttachmentPointId,
+            ownerLocalId = meObj?.localId,
+        )
+    }
+    val policy = remember(
+        selectedAttachment,
+        liveLocalId,
+        isHud,
+        resolvedPointName,
+        canMutateOutfit,
+        rlvaEnabled,
+        rlvaRestrictions,
+        wornAttachmentIds,
+        selfAttachmentRevision,
+        activeLocaleTags,
+    ) {
+        evaluateWornAttachmentActionPolicyForMergedEntry(
+            session = host.session,
+            inv = inv,
+            ctx = ctx,
+            entry = selectedAttachment,
+            liveLocalId = liveLocalId,
+            isHud = isHud,
+            resolvedPointName = resolvedPointName,
+            canMutateOutfit = canMutateOutfit,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
+    val gateState = rememberWornAttachmentRlvaGateState(
+        session = host.session,
+        context = ctx,
+        canMutate = canMutateOutfit,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        liveLocalId = liveLocalId,
+        detachItemId = selectedAttachment.detachItemId,
+        isTemporary = selectedAttachment.isTemporary,
+        resolvedPointName = resolvedPointName,
+        hasDetachTarget = selectedAttachment.detachItemId != null || liveLocalId != null || selectedAttachment.localId != null,
+    )
+    val effectiveDetachBlockReason = gateState.detachBlockReason ?: policy.detachBlockReason
+    val effectiveCanDetach = policy.canDetach && gateState.canDetach
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_outfit_worn_attachment"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Text(
+                text = selectedAttachment.name.ifBlank { attachmentFallbackLabel },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("detail_outfit_name"),
+            )
+            if (isHud || selectedAttachment.isTemporary) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isHud) {
+                        ThemedStatusBadge(
+                            label = stringResource(ViewerResourceBridge.stringResByName("settings_outfits_hud_badge")),
+                            tone = StatusBadgeTone.PRIMARY,
+                            modifier = Modifier.testTag("detail_outfit_worn_hud_badge"),
+                        )
+                    }
+                    if (selectedAttachment.isTemporary) {
+                        TemporaryAttachmentBadge(
+                            modifier = Modifier.testTag("detail_outfit_worn_temp_badge"),
+                        )
+                    }
+                }
+            }
+            DetailMetadataRow(
+                label = stringResource(FeatureInventoryR.string.settings_outfits_appearance_attachment),
+                value = resolvedSlotLabel,
+            )
+            val cs = MaterialTheme.colorScheme
+            if (effectiveDetachBlockReason != null) {
+                Text(
+                    text = effectiveDetachBlockReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("detail_worn_rlva_lock_reason"),
+                )
+            } else if (policy.dropDisabledReason != null) {
+                Text(
+                    text = policy.dropDisabledReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("detail_worn_drop_disabled_reason"),
+                )
+            }
+            if (liveLocalId != null && gateState.touchBlockReason != null && gateState.touchBlockReason != effectiveDetachBlockReason) {
+                Text(
+                    text = gateState.touchBlockReason,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("detail_worn_touch_lock_reason"),
+                )
+            }
+        }
+    }
+    val performDetach: () -> Unit = {
+        if (effectiveCanDetach) {
+            val detachId = selectedAttachment.detachItemId
+            val res = when {
+                selectedAttachment.isTemporary && liveLocalId != null ->
+                    host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
+
+                detachId != null -> {
+                    val pointName = resolvedPointName.ifEmpty {
+                        host.session.resolveAttachmentPointName(detachId).orEmpty()
+                    }
+                    host.session.detachInventoryItemResult(detachId, pointName)
+                }
+
+                liveLocalId != null ->
+                    host.session.detachWornObjectResult(liveLocalId, resolvedPointName)
+
+                else -> null
+            }
+            if (res != null) {
+                val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                    ctx.getString(
+                        ViewerResourceBridge.stringResByName("outfits_item_detached"),
+                        LocaleFormatters.isolateBidi(selectedAttachment.name),
+                    )
+                }
+                actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
+            }
+        }
+    }
+    val performDrop: (MergedWornAttachment, String) -> Unit = { entry, pointNameArg ->
+        val currentLocalId = entry.localId ?: resolveLiveWornAttachmentLocalId(
+            entry = entry,
+            scene = host.session.scene,
+            ownerLocalId = meObj?.localId,
+        )
+        val detachId = entry.detachItemId
+        val res = when {
+            currentLocalId != null ->
+                host.session.dropWornObjectResult(currentLocalId, pointNameArg)
+
+            detachId != null -> {
+                val pointName = pointNameArg.ifEmpty {
+                    host.session.resolveAttachmentPointName(detachId).orEmpty()
+                }
+                host.session.dropInventoryItemResult(detachId, pointName)
+            }
+
+            else -> null
+        }
+        if (res != null) {
+            val msg = InventoryActionLogic.formatOutfitActionResult(ctx, res) {
+                ctx.getString(
+                    ViewerResourceBridge.stringResByName("world_hud_status_drop_requested", "Drop requested for %1\$s."),
+                    LocaleFormatters.isolateBidi(entry.name),
+                )
+            }
+            actionCoordinator.showOutcome(msg, isError = !res.isSuccess)
+        }
+    }
+    val revealAction = resolveWornAttachmentRevealItemId(selectedAttachment)?.let { revealId ->
+        OutfitsInspectorOverflowAction(
+            label = stringResource(ViewerResourceBridge.stringResByName("inventory_action_find_original")),
+            testTag = "detail_worn_action_find_original",
+            onClick = { host.requestInventoryReveal(revealId, fallbackName = selectedAttachment.name) },
+        )
+    }
+    val dropAction = if (policy.showDrop) {
+        OutfitsInspectorOverflowAction(
+            label = stringResource(ViewerResourceBridge.stringResByName("world_hud_action_drop", "Drop")),
+            testTag = "detail_worn_action_drop",
+            enabled = policy.canDrop,
+            onClick = {
+                if (!policy.canDrop) return@OutfitsInspectorOverflowAction
+                if (policy.requiresDropHudConfirm) {
+                    pendingDropHudTarget = selectedAttachment to resolvedPointName
+                } else {
+                    performDrop(selectedAttachment, resolvedPointName)
+                }
+            },
+        )
+    } else {
+        null
+    }
+    val touchLabel = stringResource(FeatureInventoryR.string.outfits_worn_attachment_touch)
+    val detachLabel = stringResource(ViewerResourceBridge.stringResByName("social_info_detach"))
+    val touchContentDescription = gateState.touchBlockReason?.let { reason -> "$touchLabel ($reason)" }
+    val detachContentDescription = effectiveDetachBlockReason?.let { reason -> "$detachLabel ($reason)" }
+    if (liveLocalId != null) {
+        OutfitsInspectorActionRow(
+            primaryLabel = touchLabel,
+            primaryTestTag = "detail_worn_action_touch",
+            primaryEnabled = gateState.canTouch,
+            primaryContentDescription = touchContentDescription,
+            onPrimaryClick = {
+                if (!gateState.canTouch) return@OutfitsInspectorActionRow
+                val outcome = executeWornAttachmentTouch(
+                    session = host.session,
+                    context = ctx,
+                    attachmentName = selectedAttachment.name,
+                    localId = liveLocalId,
+                )
+                actionCoordinator.showOutcome(
+                    outcome.text,
+                    isError = outcome.isError,
+                )
+            },
+            overflowActions = listOfNotNull(
+                revealAction,
+                dropAction,
+                OutfitsInspectorOverflowAction(
+                    label = detachLabel,
+                    testTag = "detail_worn_action_detach",
+                    enabled = effectiveCanDetach,
+                    isDestructive = true,
+                    contentDescription = detachContentDescription,
+                    onClick = performDetach,
+                ),
+            ),
+            overflowButtonTestTag = "detail_worn_action_overflow",
+            overflowMenuTestTag = "detail_worn_overflow_menu",
+        )
+    } else {
+        OutfitsInspectorActionRow(
+            primaryLabel = detachLabel,
+            primaryTestTag = "detail_worn_action_detach",
+            primaryEnabled = effectiveCanDetach,
+            primaryContentDescription = detachContentDescription,
+            onPrimaryClick = performDetach,
+            overflowActions = listOfNotNull(
+                revealAction,
+                dropAction,
+            ),
+            overflowButtonTestTag = "detail_worn_action_overflow",
+            overflowMenuTestTag = "detail_worn_overflow_menu",
+        )
+    }
+    pendingDropHudTarget?.let { (hudEntry, hudPointName) ->
+        val pendingHudLiveLocalId = remember(hudEntry, selfAttachmentRevision, meObj) {
+            resolveLiveWornAttachmentLocalId(hudEntry, host.session.scene, meObj?.localId)
+        }
+        val pendingPolicy = remember(
+            hudEntry,
+            pendingHudLiveLocalId,
+            hudPointName,
+            canMutateOutfit,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            evaluateWornAttachmentActionPolicyForMergedEntry(
+                session = host.session,
+                inv = inv,
+                ctx = ctx,
+                entry = hudEntry,
+                liveLocalId = pendingHudLiveLocalId,
+                isHud = true,
+                resolvedPointName = hudPointName,
+                canMutateOutfit = canMutateOutfit,
+                rlvaEnabled = rlvaEnabled,
+            )
+        }
+        DropHudConfirmDialog(
+            hudName = hudEntry.name,
+            confirmEnabled = pendingPolicy.canDrop,
+            confirmTestTag = "detail_worn_drop_hud_confirm",
+            cancelTestTag = "detail_worn_drop_hud_cancel",
+            onConfirm = {
+                val freshLocalId = resolveLiveWornAttachmentLocalId(hudEntry, host.session.scene, meObj?.localId)
+                val freshPolicy = evaluateWornAttachmentActionPolicyForMergedEntry(
+                    session = host.session,
+                    inv = inv,
+                    ctx = ctx,
+                    entry = hudEntry,
+                    liveLocalId = freshLocalId,
+                    isHud = true,
+                    resolvedPointName = hudPointName,
+                    canMutateOutfit = canMutateOutfit,
+                    rlvaEnabled = rlvaEnabled,
+                )
+                pendingDropHudTarget = null
+                if (freshPolicy.canDrop) {
+                    performDrop(hudEntry, hudPointName)
+                }
+            },
+            onDismiss = { pendingDropHudTarget = null },
+        )
+    }
+}
 
 @Composable
 private fun OutfitsInspectorActionRow(
