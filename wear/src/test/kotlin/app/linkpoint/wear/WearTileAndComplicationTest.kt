@@ -61,9 +61,13 @@ import app.linkpoint.wear.tile.buildLinkpointTileResources
 import app.linkpoint.wear.tile.handleLinkpointTileRequest
 import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
+import app.linkpoint.wear.ui.WEAR_LAYOUT_PACK_LCARS
+import app.linkpoint.wear.ui.WEAR_LAYOUT_PACK_SWEEP_ALIAS
 import app.linkpoint.wear.ui.WearDestination
 import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
+import app.linkpoint.wear.ui.WearSpacingTokens
+import app.linkpoint.wear.ui.WearStatusPalette
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import com.google.android.gms.wearable.DataMap
 import org.json.JSONObject
@@ -816,6 +820,103 @@ class WearTileAndComplicationTest {
         }
         assertTrue("Default tile must retain 20dp pill corners, found $defaultCornerRadii", defaultCornerRadii.contains(20f))
         assertFalse("Default tile must not use 4dp rule_rail corners, found $defaultCornerRadii", defaultCornerRadii.contains(4f))
+    }
+
+    @Test
+    fun `layoutPackKey lcars and sweep persist and render uppercase status, pill corners, and LCARS accent bar without rule_rail borders`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val deviceParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(225)
+            .setScreenHeightDp(225)
+            .setScreenDensity(2f)
+            .build()
+
+        listOf(
+            WEAR_LAYOUT_PACK_LCARS to "lcars",
+            WEAR_LAYOUT_PACK_SWEEP_ALIAS to "lcars_picard",
+        ).forEach { (layoutPackKey, paletteKey) ->
+            val snapshot = WearPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                presenceStatus = PresenceStatus.ONLINE,
+                voiceActive = false,
+                updatedAtMs = 1_000L,
+                paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
+            )
+            WearPresenceStore.update(context, snapshot)
+            assertEquals(layoutPackKey, WearPresenceStore.read(context).layoutPackKey)
+
+            val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(snapshot))
+            assertEquals(layoutPackKey, decoded.layoutPackKey)
+
+            val model = mapWearTileModel(snapshot, nowMs = 1_000L + 20 * 60_000L)
+            assertEquals(layoutPackKey, model.layoutPackKey)
+
+            val layout = buildLinkpointTileLayout(context, model, deviceParams)
+            val expectedPalette = WearStatusPalette.resolve(paletteKey)
+            val texts = collectTexts(layout)
+            val expectedUppercaseStatus = context.getString(R.string.wear_presence_online)
+                .uppercase(java.util.Locale.getDefault())
+            assertTrue(
+                "[$layoutPackKey] Expected uppercase status '$expectedUppercaseStatus' in tile texts $texts",
+                texts.contains(expectedUppercaseStatus),
+            )
+
+            val cornerRadii = mutableListOf<Float>()
+            var hasLcarsAccentBar = false
+            var hasRuleRailHairline = false
+            var hasRuleRailBorder = false
+            walkLayout(layout) { element ->
+                if (element is LayoutElementBuilders.Box) {
+                    val radius = element.modifiers?.background?.corner?.radius?.value
+                    if (radius != null) {
+                        cornerRadii += radius
+                    }
+                    val height = (element.height as? androidx.wear.protolayout.DimensionBuilders.DpProp)?.value
+                    val width = (element.width as? androidx.wear.protolayout.DimensionBuilders.DpProp)?.value
+                    val colorArgb = element.modifiers?.background?.color?.argb
+                    if (
+                        height == WearSpacingTokens.TileLcarsAccentBarHeight.value &&
+                        width == WearSpacingTokens.TileLcarsAccentBarWidth.value &&
+                        radius == WearSpacingTokens.TileLcarsAccentBarCornerRadius.value &&
+                        colorArgb == expectedPalette.primaryArgb
+                    ) {
+                        hasLcarsAccentBar = true
+                    }
+                    if (
+                        height == WearSpacingTokens.TileRuleRailHairlineThickness.value &&
+                        width == WearSpacingTokens.TileRuleRailHairlineWidth.value
+                    ) {
+                        hasRuleRailHairline = true
+                    }
+                    if (element.modifiers?.border?.width?.value == WearSpacingTokens.TileRuleRailHairlineThickness.value) {
+                        hasRuleRailBorder = true
+                    }
+                }
+            }
+
+            assertTrue(
+                "[$layoutPackKey] Expected pill-capped LCARS accent bar in tile layout",
+                hasLcarsAccentBar,
+            )
+            assertFalse(
+                "[$layoutPackKey] LCARS tile must not render a 1dp rule_rail hairline",
+                hasRuleRailHairline,
+            )
+            assertFalse(
+                "[$layoutPackKey] LCARS tile must not render 1dp rule_rail container borders",
+                hasRuleRailBorder,
+            )
+            assertTrue(
+                "[$layoutPackKey] LCARS tile must retain 20dp pill corners, found $cornerRadii",
+                cornerRadii.contains(WearSpacingTokens.TilePillCornerRadius.value),
+            )
+            assertFalse(
+                "[$layoutPackKey] LCARS tile must not use 4dp rule_rail corners, found $cornerRadii",
+                cornerRadii.contains(WearSpacingTokens.TileRuleRailCornerRadius.value),
+            )
+        }
     }
 
     @Test
