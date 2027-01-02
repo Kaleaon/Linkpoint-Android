@@ -8,11 +8,13 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -49,6 +51,8 @@ import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.NonShellSoftKeyBarHost
+import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -56,6 +60,7 @@ import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible
+import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.rememberKeypadMode
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.flow.collectLatest
@@ -63,6 +68,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Lightweight, embeddable floating chat bubble activity for Android 11+ (API 30+).
@@ -84,6 +90,12 @@ class BubbleChatActivity : ComponentActivity() {
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var screenRecordingActive = false
     private var screenCaptureHost: ViewerHost? = null
+
+    internal val softKeyHost = SoftKeyHost(
+        isInterceptBlocked = { hostState.value?.worldInput?.captureListener != null },
+        isExternalTextInputFocused = { hostState.value?.worldInput?.textInputFocused == true },
+        externalTextInputFocusedFlowProvider = { hostState.value?.worldInput?.textInputFocusedState },
+    )
 
     private val viewerServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -183,7 +195,7 @@ class BubbleChatActivity : ComponentActivity() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 ThemedButton(onClick = { openInMainApp(deepLink) }) {
-                                    Text(stringResource(R.string.bubble_chat_open_in_app))
+                                    Text(stringResource(FeatureSocialR.string.bubble_chat_open_in_app))
                                 }
                             }
                         }
@@ -234,7 +246,7 @@ class BubbleChatActivity : ComponentActivity() {
                     LocalReduceMotionPreference provides reduceMotionEnabled,
                     LocalLayoutDirection provides resolvedLayoutDirection,
                     LocalKeypadMode provides keypadMode,
-                    LocalSoftKeyRegistry provides host.softKeyHost,
+                    LocalSoftKeyRegistry provides softKeyHost,
                     LocalWorldInputController provides host.worldInput,
                 ) {
                     LinkpointTheme(
@@ -251,22 +263,33 @@ class BubbleChatActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .safeAreaChromePadding()
-                                    .imePadding(),
-                            ) {
-                                BubbleChatPanel(
-                                    host = host,
-                                    deepLink = deepLink,
-                                    deepLinkVersion = deepLinkVersion,
-                                    onOpenInFullApp = ::openInMainApp,
-                                    onActiveConversationChanged = { conversationKey ->
-                                        activeConversationKey = conversationKey
-                                        syncOpenBubbleConversation()
-                                    },
-                                )
+                            NonShellSoftKeyBarHost {
+                                val showSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberEffectiveImeVisible()
+                                val contentSafeAreaModifier = if (showSoftKeyBar) {
+                                    Modifier.safeAreaChromePadding(
+                                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                    )
+                                } else {
+                                    Modifier.safeAreaChromePadding()
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(contentSafeAreaModifier)
+                                        .imePadding(),
+                                ) {
+                                    BubbleChatPanel(
+                                        host = host,
+                                        deepLink = deepLink,
+                                        deepLinkVersion = deepLinkVersion,
+                                        onOpenInFullApp = ::openInMainApp,
+                                        onClose = ::finish,
+                                        onActiveConversationChanged = { conversationKey ->
+                                            activeConversationKey = conversationKey
+                                            syncOpenBubbleConversation()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -325,6 +348,7 @@ class BubbleChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        softKeyHost.clear()
         screenCaptureProtectionBridge?.unregister()
         screenCaptureProtectionBridge = null
         clearScreenRecordingState()
@@ -409,18 +433,22 @@ class BubbleChatActivity : ComponentActivity() {
         window?.decorView?.let(ViewCompat::getRootWindowInsets)
     }
 
-    private fun isImeVisible(): Boolean = rootWindowInsetsProvider()?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    private fun isImeVisible(): Boolean = isImeVisibleFromWindowInsets(rootWindowInsetsProvider())
 
     private fun installKeyInterceptingWindowCallback() {
         val baseCallback = window.callback ?: return
         window.callback = wrapKeyInterceptingWindowCallback(baseCallback = baseCallback) { event ->
             val host = hostState.value ?: return@wrapKeyInterceptingWindowCallback false
+            val imeVisible = isImeVisible()
+            if (imeVisible && event.action != KeyEvent.ACTION_UP) {
+                return@wrapKeyInterceptingWindowCallback false
+            }
             dispatchSoftKeyIfEligible(
                 event = event,
-                softKeyHost = host.softKeyHost,
+                softKeyHost = softKeyHost,
                 worldInput = host.worldInput,
                 currentFocus = currentFocus,
-                isImeVisible = isImeVisible(),
+                isImeVisible = imeVisible,
             )
         }
     }

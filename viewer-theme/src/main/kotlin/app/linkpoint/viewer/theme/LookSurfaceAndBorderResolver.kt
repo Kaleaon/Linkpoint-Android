@@ -416,6 +416,7 @@ fun resolveSurfaceAndBorderTokens(
             overlayOpacity = paletteOverlayOpacity,
             overlayBlendMode = paletteOverlayBlendMode,
             minTextContrast = textFloor,
+            accent = colorScheme.primary,
         )
     } else {
         emptyList()
