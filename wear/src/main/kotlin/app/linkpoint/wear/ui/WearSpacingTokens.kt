@@ -85,6 +85,9 @@ object WearSpacingTokens {
     val TileRuleRailHairlineWidth: DimensionBuilders.DpProp = DimensionBuilders.dp(72f)
     val TileRuleRailHairlineThickness: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.RULE_RAIL_HAIRLINE_DP)
+    val TileLcarsAccentBarWidth: DimensionBuilders.DpProp = DimensionBuilders.dp(64f)
+    val TileLcarsAccentBarHeight: DimensionBuilders.DpProp = DimensionBuilders.dp(4f)
+    val TileLcarsAccentBarCornerRadius: DimensionBuilders.DpProp = DimensionBuilders.dp(2f)
     val TilePillHorizontalPadding: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_PILL_HORIZONTAL_PADDING_DP)
     val TilePillVerticalPadding: DimensionBuilders.DpProp =
@@ -98,5 +101,9 @@ object WearSpacingTokens {
     val RuleRailContainerCornerRadius: Dp = GeneratedWearDesignTokens.TILE_RULE_RAIL_CORNER_RADIUS_DP.dp
     val DefaultContainerCornerRadius: Dp = GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP.dp
     val RuleRailHeaderRuleGap: Dp = 3.dp
+    const val LcarsHeaderAccentWidthFraction: Float = 0.6f
+    val LcarsHeaderAccentGap: Dp = 3.dp
+    val LcarsHeaderAccentHeight: Dp = 4.dp
+    val LcarsAccentBarCornerRadius: Dp = 2.dp
     val ZeroDp: Dp = 0.dp
 }
