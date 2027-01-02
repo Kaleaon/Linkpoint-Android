@@ -1209,6 +1209,7 @@ data class ResolvedLook(
     val hudChipInactiveAlpha: Float,
     val hudChipLabelFontFamily: FontFamily,
     val hudChipLabelLetterSpacing: TextUnit,
+    val chipLabelLetterSpacing: TextUnit = hudChipLabelLetterSpacing,
     val hudOverlayBorderWidth: Dp,
     val hudOverlaySurfaceAlpha: Float,
     val hudBannerSurfaceAlpha: Float,

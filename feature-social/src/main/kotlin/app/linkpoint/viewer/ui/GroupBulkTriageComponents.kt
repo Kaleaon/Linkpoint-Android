@@ -59,12 +59,12 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.time.Instant
@@ -702,7 +702,6 @@ fun ScheduledNoticesQueueCard(
         scheduledNotices.filter { it.status != ScheduledNoticeStatus.CANCELLED }
     }
     if (visible.isEmpty()) return
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     Column(
@@ -711,14 +710,9 @@ fun ScheduledNoticesQueueCard(
             .testTag("group_scheduled_notices_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Text(
-            text = stringResource(ViewerResourceBridge.stringResByName("group_scheduled_notices_section_title")),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-            modifier = Modifier
-                .linkpointHeading()
-                .testTag("group_scheduled_notices_heading"),
+        ThemedSectionTitle(
+            title = stringResource(ViewerResourceBridge.stringResByName("group_scheduled_notices_section_title")),
+            modifier = Modifier.testTag("group_scheduled_notices_heading"),
         )
         Column(
             modifier = Modifier.fillMaxWidth(),

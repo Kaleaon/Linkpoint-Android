@@ -294,7 +294,6 @@
     <string name="transactions_buy_portal_launched">%1$s の通貨ポータルを開いています。</string>
     <string name="transactions_category_events_tips">イベント・チップ</string>
     <string name="transactions_category_filter_active">カテゴリ：%1$s</string>
-    <string name="transactions_category_filter_clear">解除</string>
     <string name="transactions_category_gifts_transfers">ギフト・送金</string>
     <string name="transactions_category_other">その他</string>
     <string name="transactions_category_rent_land">家賃・土地</string>
@@ -452,7 +451,9 @@
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">個別料金見積りのため %1$d 個のサウンドチャンクをキューに追加しました。</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%2$d 個中 %1$d 個のチャンク UUID が連携済みです。先にアップロードするか、チャンク名のままスクリプトを保存できます。</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="other">%2$d 個中 %1$d 個のチャンク UUID が連携済みです。先にアップロードするか、チャンク名のままスクリプトを保存できます。</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">連携 LSL プレイヤー · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL スクリプト %1$s をクリップボードにコピーしました。</string>
     <string name="upload_sound_studio_lsl_save_failed">LSL スクリプトをインベントリに保存できませんでした。</string>

@@ -185,6 +185,33 @@ fun resolveHeadStyleTitleTypography(
 }
 
 /**
+ * Shared [HeadStyle] -> subtitle [TextStyle] mapping used by both [resolveScreenHeaderStyle]
+ * and `ThemedToolPanelChromeStyle`.
+ */
+fun resolveHeadStyleSubtitleTypography(
+    layout: LayoutPack,
+    typography: Typography,
+    useEditorialMastheadStyle: Boolean = false,
+    lcarsSubtitleLetterSpacing: TextUnit = TextUnit.Unspecified,
+): TextStyle {
+    val look = layout.look
+    return when {
+        look.head == HeadStyle.EDITORIAL -> if (useEditorialMastheadStyle) {
+            LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+        } else {
+            typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
+        }
+
+        look.head == HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
+
+        look.card == CardStyle.CAP && lcarsSubtitleLetterSpacing != TextUnit.Unspecified ->
+            typography.labelSmall.copy(letterSpacing = lcarsSubtitleLetterSpacing)
+
+        else -> typography.labelSmall
+    }
+}
+
+/**
  * Shared [HeadStyle] -> title casing transform used by both [resolveScreenHeaderStyle]
  * and `ThemedToolPanelChromeStyle`.
  */
@@ -343,11 +370,10 @@ fun resolveScreenHeaderStyle(
         else -> titleStyle
     }
 
-    val subtitleStyle = when (look.head) {
-        HeadStyle.EDITORIAL -> typography.bodySmall.copy(fontFamily = layout.bodyFontFamily)
-        HeadStyle.RULE -> typography.labelSmall.copy(letterSpacing = 0.16.em)
-        else -> typography.labelSmall
-    }
+    val subtitleStyle = resolveHeadStyleSubtitleTypography(
+        layout = layout,
+        typography = typography,
+    )
 
     // Art Deco RULE headers draw ArtDecoRuleHeaderDivider at the top (when showTopRule is true)
     // and a single contrast-verified outlineVariant hairline at the bottom, while tool panels keep

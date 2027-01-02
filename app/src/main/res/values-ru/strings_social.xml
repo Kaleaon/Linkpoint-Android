@@ -680,7 +680,6 @@
     <string name="social_contacts_add_dialog_title">Добавить контакт</string>
     <string name="social_contacts_add_error_empty_name">Введите имя жителя.</string>
     <string name="social_contacts_add_error_invalid_uuid">Введите корректный UUID жителя.</string>
-    <string name="social_contacts_add_manual_section">Или введите данные жителя</string>
     <string name="social_contacts_add_name_label">Имя жителя</string>
     <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
     <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
