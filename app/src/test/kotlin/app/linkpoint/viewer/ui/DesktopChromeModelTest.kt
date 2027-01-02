@@ -1283,8 +1283,7 @@ class DesktopChromeModelTest {
             viewport = LpViewport(widthDp = 1440, heightDp = 900),
         )
 
-        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0;
-        // canonical focus resolves to the last tied floater ("friends").
+        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0; canonical focus resolves to the last tied floater ("friends").
         assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
 
         // Forward cycling wraps from friends -> radar; reverse cycling steps friends -> chat.

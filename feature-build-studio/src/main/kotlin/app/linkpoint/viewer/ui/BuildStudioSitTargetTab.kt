@@ -86,8 +86,8 @@ fun BuildStudioSitTargetTab(
     onSnapToTop: () -> Unit,
     onCopyLsl: () -> Unit,
     onDeployScript: () -> Unit,
-    host: ViewerHost? = null,
     modifier: Modifier = Modifier,
+    host: ViewerHost? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val listSpacing = density.listSpacing
@@ -437,6 +437,7 @@ fun BuildStudioSitTargetTab(
                     val monoFont = LocalLinkpointLook.current.monoFontFamily
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
+                        useDefaultBorder = false,
                         containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
