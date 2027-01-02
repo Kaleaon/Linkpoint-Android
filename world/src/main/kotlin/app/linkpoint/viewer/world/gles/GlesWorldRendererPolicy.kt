@@ -116,6 +116,8 @@ internal fun GlesWorldRenderer.shouldAllowEs2WindowMsaa(): Boolean = GlesAntiAli
         batterySaverEnabled = batterySaverEnabled,
         telemetry = displayPowerMonitor.telemetry.value,
     ),
+    thermalThrottling = effectiveThermalThrottling,
+    conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
 )
 
 internal fun GlesWorldRenderer.objectSignature(

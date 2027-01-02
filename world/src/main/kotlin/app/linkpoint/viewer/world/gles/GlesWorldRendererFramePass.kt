@@ -214,6 +214,8 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         secondaryProjector = secondaryProjector,
         cubemapActive = activeFrameCubemapToken.pose != null,
         stereoActive = isEffectiveStereoPreviewActive(),
+        studioOverride = studioOverride,
+        godRaysStrength = aurora.godRaysStrength,
     )
     val sunShadowOpaqueItems = reflectionCulling.filterSunShadowOpaque(buckets.opaque)
     env.renderSunShadowMap(
@@ -523,6 +525,8 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     secondaryProjector: app.linkpoint.core.scene.SpotProjector?,
     cubemapActive: Boolean,
     stereoActive: Boolean,
+    studioOverride: Boolean,
+    godRaysStrength: Float,
 ): OffscreenPassFramePlan {
     val thermalThrottling = isThermalThrottling
     val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
@@ -570,6 +574,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
     var localProbeMissingTarget = false
     var mirrorEligible = false
     var mirrorMissingTarget = false
+    var godRaysEligible = false
 
     if (!cubemapActive && !stereoActive) {
         val allowOptionalPostForViewport =
@@ -704,6 +709,22 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
                 )
             }
         }
+
+        godRaysEligible = post != null &&
+            softwareRendererCaps.allowOffscreenPostProcessing &&
+            shouldDrawGlesGodRays(
+                allowScreenSpaceOverlays = true,
+                showSky = effectiveFilter.showSky,
+                studioOverride = studioOverride,
+                showGodRays = effectiveFilter.showGodRays,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                godRaysStrength = godRaysStrength,
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = thermalThrottling,
+            )
     }
 
     return offscreenPassCoordinator.planFrame(
@@ -726,6 +747,7 @@ private fun GlesWorldRenderer.planGlesOffscreenPassesForFrame(
             localProbeMissingTarget = localProbeMissingTarget,
             planarMirrorEligible = mirrorEligible,
             planarMirrorMissingTarget = mirrorMissingTarget,
+            godRaysEligible = godRaysEligible,
         ),
     )
 }

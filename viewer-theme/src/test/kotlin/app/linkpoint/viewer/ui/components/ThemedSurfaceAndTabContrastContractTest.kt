@@ -9,8 +9,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -19,6 +21,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
+import app.linkpoint.viewer.theme.subtleContainerTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1970,5 +1973,199 @@ class ThemedSurfaceAndTabContrastContractTest {
             stateTokens = null,
         )
         assertEquals(hcCs.primary, hcStyle.borderColor)
+    }
+
+    @Test
+    fun sharpBevelSurfacesAndCardsPreserveContrastCompliantSemanticBordersWhileSuppressingNeutralOutlinesAcrossAllPalettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val sharpPacks = listOf(
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC },
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC },
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in sharpPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}×${pack.key}(hc=$highContrast)"
+                    val dangerBg = cs.subtleContainerTint(
+                        tone = ContainerTone.ERROR,
+                        highContrast = highContrast,
+                        brutalist = look.usesWireframeChromePolicy,
+                    )
+                    val dangerContrastBg = if (dangerBg.alpha < 1f) {
+                        dangerBg.compositeOver(cs.surface)
+                    } else {
+                        dangerBg
+                    }
+                    val rawErrorStroke = BorderStroke(1.dp, cs.error)
+                    val neutralOutlineStroke = BorderStroke(1.dp, cs.outline)
+                    val neutralOutlineVariantStroke = BorderStroke(1.dp, cs.outlineVariant)
+
+                    if (
+                        !shouldSuppressSharpBevelSurfaceBorder(
+                            look = look,
+                            border = null,
+                            containerColor = look.cardSurface,
+                            borderColor = null,
+                            colorScheme = cs,
+                        )
+                    ) {
+                        failures += "$tag resting neutral sharp bevel surface must suppress border"
+                    }
+                    if (
+                        !shouldSuppressSharpBevelSurfaceBorder(
+                            look = look,
+                            border = neutralOutlineStroke,
+                            containerColor = look.cardSurface,
+                            colorScheme = cs,
+                        ) || !shouldSuppressSharpBevelSurfaceBorder(
+                            look = look,
+                            border = null,
+                            containerColor = look.cardSurface,
+                            borderColor = cs.outlineVariant,
+                            colorScheme = cs,
+                        )
+                    ) {
+                        failures += "$tag neutral outline/outlineVariant border must remain suppressed"
+                    }
+                    if (
+                        shouldSuppressSharpBevelSurfaceBorder(
+                            look = look,
+                            border = null,
+                            containerColor = dangerBg,
+                            borderColor = cs.error,
+                            colorScheme = cs,
+                        ) || shouldSuppressSharpBevelSurfaceBorder(
+                            look = look,
+                            border = rawErrorStroke,
+                            containerColor = look.cardSurface,
+                            colorScheme = cs,
+                        )
+                    ) {
+                        failures += "$tag semantic error borderColor/BorderStroke must not be suppressed"
+                    }
+
+                    // Resting neutral surfaces and neutral outline strokes stay borderless.
+                    val (_, restingSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                    )
+                    if (restingSurfacePolicy.surfaceBorder != null) {
+                        failures += "$tag resting sharp bevel surface must have surfaceBorder == null"
+                    }
+                    val (_, outlineSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        borderColor = cs.outline,
+                    )
+                    if (outlineSurfacePolicy.surfaceBorder != null) {
+                        failures += "$tag cs.outline sharp bevel surface must have surfaceBorder == null"
+                    }
+                    val restingCardPolicy = resolveThemedCardSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                    )
+                    if (restingCardPolicy.surfaceBorder != null) {
+                        failures += "$tag resting sharp bevel card must have surfaceBorder == null"
+                    }
+                    val outlineVariantCardPolicy = resolveThemedCardSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        border = neutralOutlineVariantStroke,
+                    )
+                    if (outlineVariantCardPolicy.surfaceBorder != null) {
+                        failures += "$tag cs.outlineVariant sharp bevel card must have surfaceBorder == null"
+                    }
+
+                    // Explicit semantic error borders (both borderColor and BorderStroke) must be preserved
+                    // and calibrated to meet look.chromeFloor against the resolved container color.
+                    val (_, dangerSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = dangerBg,
+                        borderColor = cs.error,
+                    )
+                    val dangerSurfaceBorder = dangerSurfacePolicy.surfaceBorder
+                    val dangerSurfaceBorderColor = (dangerSurfaceBorder?.brush as? SolidColor)?.value
+                    if (dangerSurfaceBorderColor == null) {
+                        failures += "$tag danger sharp bevel surface must preserve non-null SolidColor surfaceBorder"
+                    } else {
+                        val ratio = ColorContrast.compositedContrastRatio(dangerSurfaceBorderColor, dangerContrastBg)
+                        if (ratio < look.chromeFloor - epsilon) {
+                            failures += "$tag danger surface border contrast ${"%.2f".format(ratio)} < ${look.chromeFloor}"
+                        }
+                    }
+
+                    val (_, strokeSurfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        border = rawErrorStroke,
+                    )
+                    val strokeSurfaceColor = (strokeSurfacePolicy.surfaceBorder?.brush as? SolidColor)?.value
+                    if (strokeSurfaceColor == null) {
+                        failures += "$tag semantic BorderStroke sharp bevel surface must preserve surfaceBorder"
+                    } else {
+                        val ratio = ColorContrast.compositedContrastRatio(strokeSurfaceColor, look.cardSurface)
+                        if (ratio < look.chromeFloor - epsilon) {
+                            failures += "$tag semantic BorderStroke surface contrast ${"%.2f".format(ratio)} < ${look.chromeFloor}"
+                        }
+                    }
+
+                    val cardColorPolicy = resolveThemedCardSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        containerColor = dangerBg,
+                        borderColor = cs.error,
+                    )
+                    val cardColorBorder = (cardColorPolicy.surfaceBorder?.brush as? SolidColor)?.value
+                    if (cardColorBorder == null) {
+                        failures += "$tag danger sharp bevel card borderColor must preserve surfaceBorder"
+                    } else {
+                        val ratio = ColorContrast.compositedContrastRatio(cardColorBorder, dangerContrastBg)
+                        if (ratio < look.chromeFloor - epsilon) {
+                            failures += "$tag danger card borderColor contrast ${"%.2f".format(ratio)} < ${look.chromeFloor}"
+                        }
+                    }
+
+                    val cardStrokePolicy = resolveThemedCardSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        border = rawErrorStroke,
+                    )
+                    val cardStrokeColor = (cardStrokePolicy.surfaceBorder?.brush as? SolidColor)?.value
+                    if (cardStrokeColor == null) {
+                        failures += "$tag semantic BorderStroke sharp bevel card must preserve surfaceBorder"
+                    } else {
+                        val ratio = ColorContrast.compositedContrastRatio(cardStrokeColor, look.cardSurface)
+                        if (ratio < look.chromeFloor - epsilon) {
+                            failures += "$tag semantic BorderStroke card contrast ${"%.2f".format(ratio)} < ${look.chromeFloor}"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Sharp bevel semantic border contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }
