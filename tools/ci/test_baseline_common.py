@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -567,6 +568,171 @@ class BaselineCommonTest(unittest.TestCase):
             context="metric=jankPercent",
         )
         self.assertAlmostEqual(opt_out_floor, 5.0)
+
+    def test_parse_utc_timestamp_and_get_pending_uncalibrated_tiers(self) -> None:
+        self.assertEqual(
+            baseline_common.parse_utc_timestamp("2027-01-02T00:00:00Z"),
+            datetime(2027, 1, 2, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(
+            baseline_common.parse_utc_timestamp("2027-01-02T00:00:00+00:00"),
+            datetime(2027, 1, 2, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNone(baseline_common.parse_utc_timestamp("2027-01-02T00:00:00-08:00"))
+        self.assertIsNone(baseline_common.parse_utc_timestamp("not-a-timestamp"))
+        self.assertIsNone(baseline_common.parse_utc_timestamp(None))
+
+        canonical = baseline_common.load_canonical_workload_contract()
+        doc = _sample_baseline_header(
+            workloadContract={
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "manifestSha256": "a" * 64,
+                "tierFingerprints": {
+                    "teleport-churn": "b" * 64,
+                },
+                "pendingCalibration": {
+                    "reason": "Pending region-crossing calibration",
+                    "targetManifestSha256": canonical["manifestSha256"],
+                    "targetTierFingerprints": {
+                        "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                        "region-crossing": canonical["tierFingerprints"]["region-crossing"],
+                    },
+                },
+            }
+        )
+        self.assertEqual(baseline_common.get_pending_uncalibrated_tiers(doc), {"region-crossing"})
+        self.assertEqual(baseline_common.get_pending_uncalibrated_tiers(None), set())
+
+    def test_evaluate_pending_calibration_strict_bounds_and_targets(self) -> None:
+        canonical = baseline_common.load_canonical_workload_contract()
+        base_doc = _sample_baseline_header(
+            workloadContract={
+                "manifest": canonical["manifest"],
+                "schemaVersion": canonical["schemaVersion"],
+                "manifestSha256": "a" * 64,
+                "tierFingerprints": {
+                    "teleport-churn": "b" * 64,
+                },
+                "pendingCalibration": {
+                    "reason": "Pending measured region-crossing calibration.",
+                    "createdAtUtc": "2027-01-01T00:00:00Z",
+                    "expiresAtUtc": "2027-01-15T00:00:00Z",
+                    "targetManifestSha256": canonical["manifestSha256"],
+                    "targetTierFingerprints": {
+                        "teleport-churn": canonical["tierFingerprints"]["teleport-churn"],
+                        "region-crossing": canonical["tierFingerprints"]["region-crossing"],
+                    },
+                },
+            }
+        )
+
+        # Active within window passes.
+        self.assertIsNone(
+            baseline_common.evaluate_pending_calibration_strict(
+                base_doc,
+                "region-crossing",
+                max_age_days=14.0,
+                now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+            )
+        )
+
+        # Expired expiresAtUtc fails closed even within age window.
+        expired_doc = json.loads(json.dumps(base_doc))
+        expired_doc["workloadContract"]["pendingCalibration"]["expiresAtUtc"] = "2027-01-03T00:00:00Z"
+        err = baseline_common.evaluate_pending_calibration_strict(
+            expired_doc,
+            "region-crossing",
+            max_age_days=14.0,
+            now_utc=datetime(2027, 1, 4, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(err)
+        self.assertIn("expired", err or "")
+
+        # Exceeding max_age_days fails closed via createdAtUtc.
+        stale_err = baseline_common.evaluate_pending_calibration_strict(
+            base_doc,
+            "region-crossing",
+            max_age_days=14.0,
+            now_utc=datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(stale_err)
+        self.assertIn("expired", stale_err or "")
+
+        no_exp_doc = json.loads(json.dumps(base_doc))
+        no_exp_doc["workloadContract"]["pendingCalibration"].pop("expiresAtUtc", None)
+        age_err = baseline_common.evaluate_pending_calibration_strict(
+            no_exp_doc,
+            "region-crossing",
+            max_age_days=14.0,
+            now_utc=datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(age_err)
+        self.assertIn("stale", age_err or "")
+
+        # Falls back to markedAtUtc and provenance.timestampUtc when createdAtUtc is omitted.
+        prov_fallback_doc = json.loads(json.dumps(no_exp_doc))
+        prov_fallback_doc["workloadContract"]["pendingCalibration"].pop("createdAtUtc", None)
+        self.assertIsNone(
+            baseline_common.evaluate_pending_calibration_strict(
+                prov_fallback_doc,
+                "region-crossing",
+                max_age_days=14.0,
+                now_utc=datetime(2027, 1, 2, 0, 0, 0, tzinfo=timezone.utc),
+            )
+        )
+        prov_stale_err = baseline_common.evaluate_pending_calibration_strict(
+            prov_fallback_doc,
+            "region-crossing",
+            max_age_days=14.0,
+            now_utc=datetime(2027, 1, 20, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(prov_stale_err)
+        self.assertIn("stale", prov_stale_err or "")
+
+        # Missing reason fails closed.
+        no_reason_doc = json.loads(json.dumps(base_doc))
+        no_reason_doc["workloadContract"]["pendingCalibration"]["reason"] = "   "
+        reason_err = baseline_common.evaluate_pending_calibration_strict(
+            no_reason_doc,
+            "region-crossing",
+            now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(reason_err)
+        self.assertIn("reason", reason_err or "")
+
+        # Mismatched targetManifestSha256 fails closed.
+        bad_manifest_doc = json.loads(json.dumps(base_doc))
+        bad_manifest_doc["workloadContract"]["pendingCalibration"]["targetManifestSha256"] = "0" * 64
+        manifest_err = baseline_common.evaluate_pending_calibration_strict(
+            bad_manifest_doc,
+            "region-crossing",
+            now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(manifest_err)
+        self.assertIn("targetManifestSha256", manifest_err or "")
+
+        # Mismatched targetTierFingerprints[tier_id] fails closed.
+        bad_tier_doc = json.loads(json.dumps(base_doc))
+        bad_tier_doc["workloadContract"]["pendingCalibration"]["targetTierFingerprints"]["region-crossing"] = "1" * 64
+        tier_err = baseline_common.evaluate_pending_calibration_strict(
+            bad_tier_doc,
+            "region-crossing",
+            now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(tier_err)
+        self.assertIn("targetTierFingerprints", tier_err or "")
+
+        # Missing UTC timestamp fails closed.
+        no_ts_doc = json.loads(json.dumps(prov_fallback_doc))
+        no_ts_doc["provenance"]["timestampUtc"] = ""
+        ts_err = baseline_common.evaluate_pending_calibration_strict(
+            no_ts_doc,
+            "region-crossing",
+            now_utc=datetime(2027, 1, 5, 0, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertIsNotNone(ts_err)
+        self.assertIn("no valid UTC timestamp", ts_err or "")
 
 
 if __name__ == "__main__":

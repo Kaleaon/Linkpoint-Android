@@ -565,7 +565,7 @@ android {
         }
     }
     // Keep Robolectric unit test workers inside an 8 GB container memory budget
-    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx6g) daemons. On <= 10 GiB
+    // alongside the Gradle (-Xmx5120m) and Kotlin (-Xmx4g) daemons. On <= 10 GiB
     // containers, two parallel -Xmx2g Robolectric workers exceeded 5.4 GiB RSS
     // alone (6.81 GiB container cgroup peak with swap thrashing). Default to 1
     // worker fork on memory-constrained hosts (evaluated at execution time so
@@ -1222,6 +1222,7 @@ if (!isImportBuild) {
             "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        skinContractsV2File.set(skinContractsV2Snapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)

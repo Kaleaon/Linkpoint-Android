@@ -478,9 +478,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 ),
             ),
             "ParcelBoundsSelector.kt": BrutalistUiWashCanvasExemption(
-                line_ranges=((387, 394),),
+                line_ranges=((388, 395),),
                 rationale=(
-                    "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
+                    "L388-L395: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
                     "partial alpha keeps parcel grid lines and map terrain legible."
                 ),
             ),

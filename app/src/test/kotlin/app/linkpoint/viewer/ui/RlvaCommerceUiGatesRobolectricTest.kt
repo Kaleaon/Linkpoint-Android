@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Behavioral Robolectric Compose tests verifying that [WorldActionSheet], [WorldRadialPieMenu],
@@ -158,8 +159,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val payBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
         val interactBlockedMsg = app.getString(R.string.core_notice_rlva_interact_restricted)
 
         val _ = composeRule.onNodeWithTag("world_action_buy").performScrollTo().assertIsEnabled()
@@ -246,8 +247,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val payBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
 
         val _ = composeRule.onNodeWithTag("object_dialog_buy").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("object_dialog_pay").performScrollTo().assertIsEnabled()
@@ -287,8 +288,8 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
-        val buyBlockedMsg = app.getString(R.string.core_notice_rlva_buy_restricted)
+        val payBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_pay_restricted)
+        val buyBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_buy_restricted)
 
         val _ = composeRule.onNodeWithTag("area_search_buy_200")
             .assertIsNotEnabled()
@@ -323,7 +324,7 @@ class RlvaCommerceUiGatesRobolectricTest {
             }
         }
 
-        val payBlockedMsg = app.getString(R.string.core_notice_rlva_pay_restricted)
+        val payBlockedMsg = app.getString(FeatureWorldToolsR.string.core_notice_rlva_pay_restricted)
         val interactBlockedMsg = app.getString(R.string.core_notice_rlva_interact_restricted)
 
         composeRule.onNodeWithTag("payment_rlva_blocked_banner").assertDoesNotExist()

@@ -263,6 +263,18 @@ class InWorldColladaExportCoordinator(
                 )
             }
 
+            // Retain transform-only ancestor records for blocked prims so permitted children
+            // keep exact world placement and shared linkset_root framing without exporting
+            // blocked geometry, materials, textures, or names.
+            val ancestorTransforms = buildMap {
+                for (entry in audit.blockedPrims) {
+                    val localId = entry.prim.localId
+                    if (localId != 0L) {
+                        this[localId] = PrimToColladaExporter.AncestorTransform.fromSimObject(entry.prim)
+                    }
+                }
+            }
+
             // Strictly resolve only permitted, successfully decoded textures.
             val textureFileResolver: ((UUID) -> String?)? = if (decodedPngByAssetId.isNotEmpty()) {
                 { textureId ->
@@ -285,6 +297,7 @@ class InWorldColladaExportCoordinator(
                 assetName = safeBaseName,
                 timestampIso = Instant.now().toString(),
                 textureFileResolver = textureFileResolver,
+                ancestorTransforms = ancestorTransforms,
             )
 
             when {
