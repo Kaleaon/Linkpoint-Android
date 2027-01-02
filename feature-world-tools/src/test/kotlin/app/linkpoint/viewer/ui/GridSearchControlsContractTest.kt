@@ -15,7 +15,7 @@ class GridSearchControlsContractTest {
 
     @Test
     fun gridSearchScreenWiresKeyboardSubmitClearFiltersPaginationAndZeroResults() {
-        val src = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui", symbolName = "GridSearchScreen")
+        val src = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui", symbolName = "GridSearchScreen")
 
         // Keyboard Search IME submit and trailing Clear button
         assertTrue("Search input must configure ImeAction.Search", src.contains("ImeAction.Search"))
