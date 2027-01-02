@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChamferMode
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -34,8 +35,18 @@ private fun DrawScope.drawChamferedRect(
     fillColor: Color,
     strokeColor: Color,
     strokeWidth: Float,
+    chamferMode: ChamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
 ) {
-    path.setChamferedRect(left = left, top = top, width = width, height = height, cut = cut)
+    path.setChamferedRect(
+        left = left,
+        top = top,
+        width = width,
+        height = height,
+        cut = cut,
+        chamferMode = chamferMode,
+        layoutDirection = layoutDirection,
+    )
     drawPath(path = path, color = fillColor)
     drawPath(path = path, color = strokeColor, style = Stroke(width = strokeWidth))
 }
@@ -89,13 +100,28 @@ fun LayoutWireframePreview(
         val h = size.height
         val r = wireframeOuterCornerRadius(chrome, density)
         when {
-            chrome == NavChrome.CYBERPUNK || chrome == NavChrome.STARGATE_COMMAND -> {
+            chrome == NavChrome.CYBERPUNK -> {
                 reusablePath.setChamferedRect(
                     left = 0f,
                     top = 0f,
                     width = w,
                     height = h,
                     cut = 3.5f,
+                    chamferMode = ChamferMode.ASYMMETRIC_TWO_CORNER,
+                    layoutDirection = layoutDirection,
+                )
+                drawPath(path = reusablePath, color = frameBg)
+            }
+
+            chrome == NavChrome.STARGATE_COMMAND -> {
+                reusablePath.setChamferedRect(
+                    left = 0f,
+                    top = 0f,
+                    width = w,
+                    height = h,
+                    cut = 3.5f,
+                    chamferMode = ChamferMode.SYMMETRIC_FOUR_CORNER,
+                    layoutDirection = layoutDirection,
                 )
                 drawPath(path = reusablePath, color = frameBg)
             }
@@ -784,39 +810,50 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.CYBERPUNK -> {
-                // Chamfered telemetry left rail + wireframe top HUD bar + main viewport
+                // Asymmetric 2-corner chamfered telemetry start rail + top HUD bar + main viewport (RTL-mirrored)
+                val geometry = computeCyberpunkWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    layoutDirection = layoutDirection,
+                )
                 drawChamferedRect(
                     path = reusablePath,
-                    left = 2f,
-                    top = 2f,
-                    width = 8f,
-                    height = h - 4f,
-                    cut = 2.5f,
+                    left = geometry.rail.left,
+                    top = geometry.rail.top,
+                    width = geometry.rail.width,
+                    height = geometry.rail.height,
+                    cut = geometry.rail.cut,
                     fillColor = accent.copy(alpha = 0.25f),
                     strokeColor = accent,
                     strokeWidth = 1.2f,
+                    chamferMode = geometry.chamferMode,
+                    layoutDirection = geometry.layoutDirection,
                 )
                 drawChamferedRect(
                     path = reusablePath,
-                    left = 12f,
-                    top = 2f,
-                    width = w - 14f,
-                    height = 5.5f,
-                    cut = 2f,
+                    left = geometry.header.left,
+                    top = geometry.header.top,
+                    width = geometry.header.width,
+                    height = geometry.header.height,
+                    cut = geometry.header.cut,
                     fillColor = cs.secondary.copy(alpha = 0.22f),
                     strokeColor = cs.secondary,
                     strokeWidth = 1f,
+                    chamferMode = geometry.chamferMode,
+                    layoutDirection = geometry.layoutDirection,
                 )
                 drawChamferedRect(
                     path = reusablePath,
-                    left = 12f,
-                    top = 9.5f,
-                    width = w - 14f,
-                    height = h - 11.5f,
-                    cut = 3.5f,
+                    left = geometry.viewport.left,
+                    top = geometry.viewport.top,
+                    width = geometry.viewport.width,
+                    height = geometry.viewport.height,
+                    cut = geometry.viewport.cut,
                     fillColor = surface,
                     strokeColor = muted,
                     strokeWidth = 1f,
+                    chamferMode = geometry.chamferMode,
+                    layoutDirection = geometry.layoutDirection,
                 )
             }
         }
