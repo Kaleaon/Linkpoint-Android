@@ -359,7 +359,7 @@ internal fun OrbitalHudShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val floatOverWorld = state.selectedDestination == NavDestination.WORLD
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val windowWidthDp = currentLinkpointWindowClass().widthDp.dp
     val keypadActive = LocalKeypadMode.current.isKeypadActive

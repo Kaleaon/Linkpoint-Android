@@ -228,6 +228,7 @@ class GlesWorldRenderer(
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
+    internal val sitTargetGhostOverlayRenderer = GlesSitTargetGhostOverlayRenderer()
     internal val parcelHighlightOverlayRenderer = GlesParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
     internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
@@ -291,7 +292,17 @@ class GlesWorldRenderer(
     internal var currentTexAnimFrameIndex = 0L
     internal var currentTexAnimStepDivisor = app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy.FULL_STEP_DIVISOR
     internal var currentMaxTexAnimDistanceMeters = Float.POSITIVE_INFINITY
-    internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
+    internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader {
+            buf,
+            vertexCount,
+            positions,
+            normals,
+            uvs,
+            boundsMinMax,
+            indices,
+            tangentsScratch,
+            bitangentsScratch,
+        ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
             buffer = buf,
             vertexCount = vertexCount,
@@ -300,6 +311,9 @@ class GlesWorldRenderer(
             uvs = uvs,
             outBoundsMinMax = boundsMinMax,
             scratchPool = sharedPool.geometryScratchPool,
+            indices = indices,
+            tangentsScratch = tangentsScratch,
+            bitangentsScratch = bitangentsScratch,
         )
     }
     internal var readyAttachmentsVersion: Long = 0L
@@ -787,9 +801,11 @@ class GlesWorldRenderer(
     internal val currentVSyncDecision: VSyncDecision get() = framePacing.currentVSyncDecision
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
-    internal val isThermalThrottling: Boolean get() = appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal val isThermalThrottling: Boolean get() = appliedThermalTier == ThermalHeadroomTier.THROTTLED
     internal val effectiveThermalThrottling: Boolean
         get() = isThermalThrottling || displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+    internal val isThermalPreThrottle: Boolean
+        get() = !effectiveThermalThrottling && appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
 
     internal val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
@@ -1138,6 +1154,9 @@ class GlesWorldRenderer(
                 normals: FloatArray,
                 uvs: FloatArray,
                 boundsMinMax: FloatArray,
+                indices: IntArray?,
+                tangentsScratch: FloatArray?,
+                bitangentsScratch: FloatArray?,
             )
         }
 

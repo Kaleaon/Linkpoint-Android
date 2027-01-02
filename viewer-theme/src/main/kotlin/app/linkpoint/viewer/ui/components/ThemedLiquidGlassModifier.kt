@@ -254,6 +254,7 @@ class ThemedLiquidGlassNode(
             isLight = isLight,
             refractionStrength = refractionStrength,
             minTextContrast = look.textFloor,
+            accent = cs.primary,
         )
         val resolvedBorderColor = drawCache.resolvedLiquidGlassBorderColor(
             explicitBorderColor = borderColor,
@@ -264,6 +265,7 @@ class ThemedLiquidGlassNode(
             isLight = isLight,
             refractionStrength = refractionStrength,
             minChromeContrast = look.chromeFloor,
+            accent = cs.primary,
         )
 
         val (agslShader, shaderBrush) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

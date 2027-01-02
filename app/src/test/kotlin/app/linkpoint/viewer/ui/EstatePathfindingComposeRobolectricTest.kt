@@ -79,6 +79,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1179,7 +1180,7 @@ class EstatePathfindingComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val expectedBanner = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val expectedBanner = app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted)
         val _ = composeRule.onNodeWithTag("pathfinding_rlva_warning_banner")
             .assertIsDisplayed()
             .assertTextContains(expectedBanner)
@@ -1297,7 +1298,7 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_rebake_confirm_btn").performClick()
         composeRule.waitForIdle()
 
-        val expectedError = app.getString(R.string.core_notice_rlva_edit_restricted)
+        val expectedError = app.getString(FeatureWorldToolsR.string.core_notice_rlva_edit_restricted)
         assertEquals(listOf(expectedError), statuses)
         assertFalse(app.host.session.pathfindingState.value.rebaking)
         val _ = composeRule.onNodeWithTag("pathfinding_status_banner")

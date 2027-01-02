@@ -1159,6 +1159,130 @@ class ParcelFlagsAndCapabilityUpdateTest {
         }
     }
 
+    @Test
+    fun updateParcelPropertiesSendsAvatarSoundsInLlsdCapabilityPayload() = runBlocking {
+        FakeSim().use { sim ->
+            val eqQueue = ScriptedEventQueue()
+            eqQueue.enqueue(
+                mapOf(
+                    "message" to "ParcelProperties",
+                    "body" to mapOf(
+                        "ParcelData" to listOf(
+                            mapOf(
+                                "LocalID" to 87,
+                                "Name" to "Live Stage",
+                                "Desc" to "Avatar sound test",
+                                "Area" to 2048,
+                                "OwnerID" to sim.agent,
+                                "OwnerIsGroup" to false,
+                                "ParcelFlags" to ParcelFlags.ALLOW_FLY.toInt(),
+                                "SalePrice" to 0,
+                                "MusicURL" to "https://stream.example/live",
+                                "MediaURL" to "",
+                                "SeeAVs" to true,
+                                "AnyAVSounds" to true,
+                                "GroupAVSounds" to true,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val postedCapBody = CompletableDeferred<ByteArray>()
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://cap.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "https://cap.test/eq",
+                                "ParcelPropertiesUpdate" to "https://cap.test/parcel-update",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                    "https://cap.test/parcel-update" -> {
+                        val _ = postedCapBody.complete(body)
+                        HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = createTestViewerSession(http = http, scope = scope)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 110,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = "https://cap.test/seed",
+                        firstName = "Audio",
+                        lastName = "Host",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    ),
+                )
+
+                val loaded = session.parcel.awaitStateValue(what = "parcel 87") { it?.takeIf { p -> p.localId == 87 } }
+                assertTrue(loaded.haveNewParcelLimitData)
+                assertTrue(loaded.anyAvSounds)
+                assertTrue(loaded.groupAvSounds)
+
+                assertTrue(
+                    session.updateParcelProperties(
+                        name = loaded.name,
+                        description = loaded.description,
+                        musicUrl = loaded.musicUrl,
+                        mediaUrl = loaded.mediaUrl,
+                        parcelFlags = loaded.parcelFlags,
+                        updateFlags = ParcelUpdateFlags.MUSIC_URL or ParcelUpdateFlags.PARCEL_FLAGS,
+                        anyAvSounds = false,
+                        groupAvSounds = true,
+                    ),
+                )
+
+                val body = withTimeout(5_000L) { postedCapBody.await() }
+                val map = Llsd.parseXml(body).asLlsdMap()
+                assertNotNull(map)
+                assertEquals(87, map!!["local_id"])
+                assertEquals(false, map["any_av_sounds"])
+                assertEquals(true, map["group_av_sounds"])
+            } finally {
+                session.logout()
+                eqQueue.close()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
     private fun decodeBigEndianU32(bytes: ByteArray): Long {
         assertEquals(4, bytes.size)
         return ((bytes[0].toLong() and 0xFFL) shl 24) or

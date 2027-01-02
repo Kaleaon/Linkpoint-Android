@@ -93,7 +93,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 deviceTier = deviceTier,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
 
     // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
@@ -162,7 +163,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 presetLevel = basePresetLevel,
                 deviceTier = deviceTier,
                 batterySaverEnabled = effectiveBatterySaver,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
                 gpuOverloaded = framePacing.isGpuOverloaded,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 postProcessingSupported = softwareRendererCaps.allowOffscreenPostProcessing,
@@ -177,16 +178,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             shaderTimeSeconds,
             aurora,
             directToneMap = directToneMap,
-            allowAurora =
-            softwareRendererCaps.allowOffscreenPostProcessing &&
-                isGlesOptionalPostAllowed(
-                    batterySaverEnabled = effectiveBatterySaver,
-                    deviceTier = deviceTier,
-                    allowOptionalPostFx = currentBudget.allowOptionalPostFx,
-                    gpuOverloaded = framePacing.isGpuOverloaded,
-                    thermalThrottling = isThermalThrottling,
-                ) &&
-                !pictureInPictureMode,
+            allowAurora = allowOptionalPostForViewport && !pictureInPictureMode,
             counters = frameCounters,
             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
             cloudsPaused = auroraSettings.cloudsPaused,
@@ -460,26 +452,26 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
     offscreenPlan: OffscreenPassFramePlan,
 ) {
     var waterDepthCapturedInPass = initialWaterDepthCapturedInPass
-    // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
-    val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
-    val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
-    val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
-    parcelOverlayRenderer.syncAndDraw(
-        program = lib[GlesShaderProgramId.PARTICLE],
-        viewProj = viewProjMat,
-        whiteTextureId = tex.whiteTextureId,
-        overlay = session.parcelOverlayState,
-        heightmap = session.heightmap,
-        showPropertyLines = effectivePropertyLines,
-        showLandOwners = effectiveLandOwners,
-        banLineMode = effectiveBanMode,
-        avatarPos = session.agentPosition.value,
-        linearOutput = linearSceneOutput,
-        counters = frameCounters,
-    )
+    if (shouldRenderGlesWorldOverlays(cubemapPoseOverride)) {
+        // 5b. 3D terrain-draped parcel overlays (property lines, land ownership tints, 40m ban lines)
+        val effectivePropertyLines = showPropertyLines || effectiveFilter.showPropertyLines
+        val effectiveLandOwners = showLandOwners || effectiveFilter.showLandOwners
+        val effectiveBanMode = if (banLineMode != BanLineMode.HIDE) banLineMode else effectiveFilter.banLineMode
+        parcelOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PARTICLE],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            overlay = session.parcelOverlayState,
+            heightmap = session.heightmap,
+            showPropertyLines = effectivePropertyLines,
+            showLandOwners = effectiveLandOwners,
+            banLineMode = effectiveBanMode,
+            avatarPos = session.agentPosition.value,
+            linearOutput = linearSceneOutput,
+            counters = frameCounters,
+        )
 
-    // 5c. On-demand Physics Shapes collision debug overlay (GL_TRIANGLES fill + GL_LINES outline)
-    if (cubemapPoseOverride == null) {
+        // 5c. On-demand Physics Shapes collision debug overlay (GL_TRIANGLES fill + GL_LINES outline)
         physicsOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
@@ -492,14 +484,12 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
-        arrayGhostOverlayRenderer.syncAndDraw(
+        renderBuildStudioGhostOverlaysPass(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
             viewProj = viewProjMat,
             whiteTextureId = tex.whiteTextureId,
-            preview = arrayGhostPreview,
             isEs3 = es3Pipeline,
             directToneMap = directToneMap,
-            counters = frameCounters,
         )
         parcelHighlightOverlayRenderer.syncAndDraw(
             program = lib[GlesShaderProgramId.PRIM_UNLIT],
@@ -557,7 +547,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
         val candidateDepthTexId = post?.waterRefractionDepthTexId ?: 0
         val particleDepthPlan =
@@ -657,7 +648,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
             deviceTier = deviceTier,
             allowOptionalPostFx = currentBudget.allowOptionalPostFx,
             gpuOverloaded = framePacing.isGpuOverloaded,
-            thermalThrottling = isThermalThrottling,
+            thermalThrottling = effectiveThermalThrottling,
+            thermalPreThrottle = isThermalPreThrottle,
         )
     when (resolveGlesGodRaysFrameAction(godRaysEligible = godRaysEligible, offscreenPlan = offscreenPlan)) {
         GlesGodRaysFrameAction.EXECUTE -> {
@@ -674,7 +666,8 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
                 allowOptionalPostFx = currentBudget.allowOptionalPostFx,
                 gpuOverloaded = framePacing.isGpuOverloaded,
-                thermalThrottling = isThermalThrottling,
+                thermalThrottling = effectiveThermalThrottling,
+                thermalPreThrottle = isThermalPreThrottle,
             )
             val candidateGodRaysDepthTexId = post?.waterRefractionDepthTexId ?: 0
             val godRaysDepthPlan = resolveGlesGodRaysDepthPlan(
@@ -744,3 +737,40 @@ private fun GlesWorldRenderer.renderViewportOverlaysAndEffects(
         }
     }
 }
+
+private fun GlesWorldRenderer.renderBuildStudioGhostOverlaysPass(
+    program: GlesProgram?,
+    viewProj: FloatArray,
+    whiteTextureId: Int,
+    isEs3: Boolean,
+    directToneMap: Boolean,
+) {
+    arrayGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = arrayGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
+    )
+    sitTargetGhostOverlayRenderer.syncAndDraw(
+        program = program,
+        viewProj = viewProj,
+        whiteTextureId = whiteTextureId,
+        preview = sitTargetGhostPreview,
+        isEs3 = isEs3,
+        directToneMap = directToneMap,
+        counters = frameCounters,
+    )
+}
+
+/**
+ * Returns `true` when world-space overlays (parcel property lines/tints/ban lines, physics shapes,
+ * array ghost preview, sit-target ghost preview, parcel highlight, and render metadata) should run
+ * in the current pass.
+ *
+ * 360-degree cubemap face captures provide a non-null [cubemapPoseOverride] and skip these passes
+ * without clearing cached GPU overlay buffers.
+ */
+internal fun shouldRenderGlesWorldOverlays(cubemapPoseOverride: CameraPose?): Boolean = cubemapPoseOverride == null

@@ -38,6 +38,7 @@ internal object LocalUiSoundSynthesizer {
 
         UiSoundEffect.FRIEND_ONLINE,
         UiSoundEffect.FRIEND_OFFLINE,
+        UiSoundEffect.CHAT_TYPING,
         UiSoundEffect.MONEY_DECREASE,
         UiSoundEffect.INVENTORY_UNPACKED,
         UiSoundEffect.TELEPORT,
@@ -48,6 +49,7 @@ internal object LocalUiSoundSynthesizer {
 
     fun cooldownMsFor(effect: UiSoundEffect): Long = when (effect) {
         UiSoundEffect.CHAT_MESSAGE -> 150L
+        UiSoundEffect.CHAT_TYPING -> 300L
         UiSoundEffect.SNAPSHOT_SHUTTER -> 150L
         UiSoundEffect.IM_RECEIVED -> 200L
         UiSoundEffect.VIP_FRIEND_IM -> 200L
@@ -73,6 +75,7 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.GROUP_CHAT_MESSAGE -> 220L
         UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> 250L
         UiSoundEffect.CHAT_MESSAGE -> 45L
+        UiSoundEffect.CHAT_TYPING -> 35L
         UiSoundEffect.GROUP_NOTICE -> 260L
         UiSoundEffect.OFFER_RECEIVED -> 280L
         UiSoundEffect.MONEY_INCREASE -> 205L
@@ -96,6 +99,7 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.GROUP_CHAT_MESSAGE -> UiSoundWaveforms.twoToneChime(493.88, 659.25, 0.09, 0.13, gain * 0.78f)
         UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> UiSoundWaveforms.twoToneChime(523.25, 783.99, 0.10, 0.15, gain * 0.85f)
         UiSoundEffect.CHAT_MESSAGE -> UiSoundWaveforms.singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+        UiSoundEffect.CHAT_TYPING -> UiSoundWaveforms.singleTone(620.0, 0.035, gain * 0.42f, decay = 65.0)
         UiSoundEffect.GROUP_NOTICE -> UiSoundWaveforms.twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
         UiSoundEffect.OFFER_RECEIVED -> UiSoundWaveforms.chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
         UiSoundEffect.MONEY_INCREASE -> UiSoundWaveforms.twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
