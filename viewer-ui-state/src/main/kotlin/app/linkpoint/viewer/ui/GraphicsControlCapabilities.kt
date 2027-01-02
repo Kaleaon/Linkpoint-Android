@@ -842,15 +842,35 @@ data class GraphicsControlCapabilities(
 
     fun effectiveSkyAuroraChecked(rawEnabled: Boolean): Boolean = skyAuroraEnabled && rawEnabled
 
-    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean = when {
+    /**
+     * Returns `true` when Filament's spatial upscaler (SGSR 1.0 / FSR1) is active for
+     * [dynamicResolutionEnabled] under the current device tier, power, and governor policy,
+     * matching `WorldRenderOptimization.resolveRenderResolutionProfile`.
+     *
+     * When active, Filament suppresses FXAA to prevent spatial-upscaler edge ringing and keeps
+     * single-sample rendering (`msaaSampleCount = 1`).
+     */
+    fun isFilamentSpatialUpscalingActive(dynamicResolutionEnabled: Boolean): Boolean {
+        if (!filamentQualityEnabled) return false
+        if (batterySaverEnabled || thermalProtectionActive) return false
+        if (!tierPolicy.allowHighQualityUpscaling) return false
+        if (governorBudgetTier == BudgetTier.CONSERVE) return false
+        return effectiveDynamicResolutionChecked(dynamicResolutionEnabled) ||
+            governorBudgetTier == BudgetTier.BALANCED
+    }
+
+    fun isAntiAliasingModeEnabled(
+        mode: AntiAliasingMode,
+        spatialUpscalingActive: Boolean = false,
+    ): Boolean = when {
         filamentQualityEnabled -> when (mode) {
             AntiAliasingMode.TAA,
             AntiAliasingMode.MSAA_4X,
             -> heavyPostAndAaEnabled
 
-            AntiAliasingMode.NONE,
-            AntiAliasingMode.FXAA,
-            -> true
+            AntiAliasingMode.FXAA -> !spatialUpscalingActive
+
+            AntiAliasingMode.NONE -> true
         }
 
         backend.isGles2Only -> when (mode) {
@@ -875,15 +895,18 @@ data class GraphicsControlCapabilities(
         }
     }
 
-    fun effectiveAntiAliasingMode(rawMode: AntiAliasingMode): AntiAliasingMode = when {
+    fun effectiveAntiAliasingMode(
+        rawMode: AntiAliasingMode,
+        spatialUpscalingActive: Boolean = false,
+    ): AntiAliasingMode = when {
         !filamentQualityEnabled && !backend.isGles2Only && rawMode == AntiAliasingMode.TAA ->
-            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA)) {
+            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA, spatialUpscalingActive)) {
                 AntiAliasingMode.FXAA
             } else {
                 AntiAliasingMode.NONE
             }
 
-        !isAntiAliasingModeEnabled(rawMode) -> AntiAliasingMode.NONE
+        !isAntiAliasingModeEnabled(rawMode, spatialUpscalingActive) -> AntiAliasingMode.NONE
 
         else -> rawMode
     }

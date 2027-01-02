@@ -953,6 +953,7 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 dpadButtonSize = dpadButtonSize,
                 movementButtonSize = movementButtonSize,
                 movementSpacing = movementSpacing,
+                movementPadScale = hudOverlayLayout.movementPadScale,
                 onTouchJoystickStateChange = { touchJoystickState = it },
                 onPulseForwardStep = ::pulseForwardStep,
                 onPulseTurnStep = ::pulseTurnStep,
@@ -979,7 +980,6 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                 onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
                 onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
                 onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
-                movementPadScale = hudOverlayLayout.movementPadScale,
                 vehicleCockpitBudget = vehicleCockpitBudget,
             )
         }

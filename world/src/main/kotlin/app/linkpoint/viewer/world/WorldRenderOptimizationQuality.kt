@@ -46,34 +46,39 @@ internal fun WorldRenderOptimization.resolveAnisotropyLevelImpl(
     }
 }
 
+private val SHADOW_CASTER_THRESHOLDS_CONSERVE = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_CONSTRAINED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_BALANCED = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
+)
+
+private val SHADOW_CASTER_THRESHOLDS_FULL = ShadowCasterThresholds(
+    maxDistanceMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+    tinyObjectRadiusMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_RADIUS,
+    tinyObjectMaxDistanceMeters = WorldRenderOptimization.SHADOW_TINY_OBJECT_MAX_DISTANCE,
+)
+
 internal fun WorldRenderOptimization.resolveShadowCasterThresholdsImpl(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     batterySaverEnabled: Boolean = false,
 ): ShadowCasterThresholds = when {
-    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSERVE_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSERVE_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSERVE_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    deviceTier == DeviceTier.CONSTRAINED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_CONSTRAINED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_CONSTRAINED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_CONSTRAINED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_BALANCED_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_BALANCED_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_BALANCED_TINY_OBJECT_MAX_DISTANCE,
-    )
-
-    else -> ShadowCasterThresholds(
-        maxDistanceMeters = SHADOW_MAX_CASTER_DISTANCE,
-        tinyObjectRadiusMeters = SHADOW_TINY_OBJECT_RADIUS,
-        tinyObjectMaxDistanceMeters = SHADOW_TINY_OBJECT_MAX_DISTANCE,
-    )
+    batterySaverEnabled || budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> SHADOW_CASTER_THRESHOLDS_CONSERVE
+    deviceTier == DeviceTier.CONSTRAINED -> SHADOW_CASTER_THRESHOLDS_CONSTRAINED
+    budgetTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> SHADOW_CASTER_THRESHOLDS_BALANCED
+    else -> SHADOW_CASTER_THRESHOLDS_FULL
 }
 
 internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
@@ -169,8 +174,8 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     // (Publish #645), so callers pass fxaaSupported = false there and the view
     // falls back to AntiAliasing.NONE instead of crashing. Filament Options.h also
     // warns against pairing FXAA with SGSR/FSR1 spatial upscaling (edge ringing),
-    // so suppress FXAA whenever spatial upscaling is active and promote unthrottled
-    // FXAA presets to lightweight 2x MSAA for noise-free upscaler input.
+    // so suppress FXAA whenever spatial upscaling is active and keep single-sample
+    // rendering (msaaSampleCount = 1) to avoid silent 2x MSAA bandwidth overhead.
     val fxaaEnabled = fxaaSupported &&
         postProcessingSupported &&
         !effectiveSpatialUpscalingActive &&
@@ -179,7 +184,6 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         throttled -> 1
         antiAliasingMode == AntiAliasingMode.MSAA_4X -> 4
         wantTaa && !postProcessingActive -> 4
-        effectiveSpatialUpscalingActive && antiAliasingMode == AntiAliasingMode.FXAA -> 2
         else -> 1
     }
 

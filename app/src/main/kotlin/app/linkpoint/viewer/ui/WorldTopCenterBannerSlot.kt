@@ -102,6 +102,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     topBannerBoundsDp: HudRect? = null,
     dockedTrailingDrawerActive: Boolean = false,
     movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val performHaptic = rememberHapticPerformer()
     val scope = rememberCoroutineScope()
@@ -400,6 +401,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                         DecoupledCameraResetPill(
                             camMode = camMode,
                             focusTarget = camFocusTarget,
+                            hudScale = hudScale,
                             onReset = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 renderer.cameraRig.resetToDefault(host.session.bodyYawRadians)

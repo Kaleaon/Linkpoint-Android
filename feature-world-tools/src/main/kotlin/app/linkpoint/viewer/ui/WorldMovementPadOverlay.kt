@@ -116,6 +116,7 @@ fun BoxScope.WorldMovementPadOverlay(
     dpadButtonSize: Dp,
     movementButtonSize: Dp,
     movementSpacing: Dp,
+    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     onTouchJoystickStateChange: (TouchJoystickState) -> Unit,
     onPulseForwardStep: (Int) -> Unit,
     onPulseTurnStep: (Int) -> Unit,
@@ -139,7 +140,6 @@ fun BoxScope.WorldMovementPadOverlay(
     onToggleVehicleAutoSlow: () -> Unit = {},
     onSetVehiclePreferStandardPad: (Boolean) -> Unit = {},
     onReleaseVehicleScriptControls: () -> Unit = {},
-    movementPadScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     vehicleCockpitBudget: VehicleCockpitBudget? = null,
 ) {
     if (LocalKeypadMode.current.isKeypadActive && !hud2dEditLayoutMode) {
@@ -196,39 +196,18 @@ fun BoxScope.WorldMovementPadOverlay(
                 verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
             ) {
                 if (bottomSlots.autoHideWhenIdle && !movementPadRevealed && !vehicleCaps.cockpitActive) {
-                    val revealBorderModifier = if (drawExplicitBorder) {
-                        Modifier.themedBorder(
-                            color = padBorderColor,
-                            width = look.controlBorderWidth,
-                            shape = look.buttonShape,
-                        )
-                    } else {
-                        Modifier
-                    }
-                    ThemedFilledTonalIconButton(
-                        onClick = {
+                    MovementPadRevealButton(
+                        drawExplicitBorder = drawExplicitBorder,
+                        padBorderColor = padBorderColor,
+                        padSurfaceColor = padSurfaceColor,
+                        padContentColor = padContentColor,
+                        movementButtonSize = movementButtonSize,
+                        inputEnabled = inputEnabled,
+                        onReveal = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onMovementPadRevealedChange(true)
                         },
-                        enabled = inputEnabled,
-                        shape = look.buttonShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = padSurfaceColor,
-                            contentColor = padContentColor,
-                        ),
-                        drawBevelRim = !drawExplicitBorder,
-                        modifier = Modifier
-                            .size(movementButtonSize)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                            .then(revealBorderModifier)
-                            .testTag("world_movement_reveal_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.Gamepad,
-                            contentDescription = stringResource(FeatureWorldToolsR.string.world_movement_reveal_cd),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    )
                 } else if (vehicleCaps.cockpitActive) {
                     VehicleCockpitOverlay(
                         controlState = vehicleCockpitState,
@@ -254,11 +233,10 @@ fun BoxScope.WorldMovementPadOverlay(
                 } else {
                     if (vehicleCaps.vehicleControlActive) {
                         VehicleCockpitReturnChip(
-                            accent = cs.primary,
+                            movementPadScale = movementPadScale,
                             inputEnabled = inputEnabled,
                             isRecessed = isRecessed,
-                            movementPadScale = movementPadScale,
-                            onClick = {
+                            onReturn = {
                                 performHaptic(HapticEffect.CHIP_TAP)
                                 onSetVehiclePreferStandardPad(false)
                             },
@@ -886,6 +864,32 @@ fun DirectionalPadButton(
 }
 
 @Composable
+private fun VehicleCockpitReturnChip(
+    movementPadScale: Float,
+    inputEnabled: Boolean,
+    isRecessed: Boolean,
+    onReturn: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(movementPadScale)
+    val returnChipMinSize = computeScaledTouchTargetDp(scale = clampedScale)
+    ThemedHudChip(
+        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
+        icon = LinkpointIcons.System.Gamepad,
+        active = true,
+        accent = cs.primary,
+        enabled = inputEnabled,
+        recessed = isRecessed,
+        allowHairlineTab = false,
+        scale = clampedScale,
+        onClick = onReturn,
+        modifier = Modifier
+            .defaultMinSize(minWidth = returnChipMinSize, minHeight = returnChipMinSize)
+            .testTag("world_vehicle_cockpit_return_button"),
+    )
+}
+
+@Composable
 private fun WorldMovementPadContainer(
     hardwareActiveFlow: StateFlow<Boolean>,
     hudEditLayoutMode: Boolean,
@@ -932,27 +936,46 @@ private fun computeMovementPadPlacementModifier(
 }
 
 @Composable
-private fun VehicleCockpitReturnChip(
-    accent: Color,
+private fun MovementPadRevealButton(
+    drawExplicitBorder: Boolean,
+    padBorderColor: Color,
+    padSurfaceColor: Color,
+    padContentColor: Color,
+    movementButtonSize: Dp,
     inputEnabled: Boolean,
-    isRecessed: Boolean,
-    movementPadScale: Float,
-    onClick: () -> Unit,
+    onReveal: () -> Unit,
 ) {
-    ThemedHudChip(
-        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_return_to_cockpit),
-        icon = LinkpointIcons.System.Gamepad,
-        active = true,
-        accent = accent,
+    val look = LocalLinkpointLook.current
+    val revealBorderModifier = if (drawExplicitBorder) {
+        Modifier.themedBorder(
+            color = padBorderColor,
+            width = look.controlBorderWidth,
+            shape = look.buttonShape,
+        )
+    } else {
+        Modifier
+    }
+    ThemedFilledTonalIconButton(
+        onClick = onReveal,
         enabled = inputEnabled,
-        recessed = isRecessed,
-        allowHairlineTab = false,
-        scale = movementPadScale,
-        onClick = onClick,
+        shape = look.buttonShape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = padSurfaceColor,
+            contentColor = padContentColor,
+        ),
+        drawBevelRim = !drawExplicitBorder,
         modifier = Modifier
+            .size(movementButtonSize)
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .testTag("world_vehicle_cockpit_return_button"),
-    )
+            .then(revealBorderModifier)
+            .testTag("world_movement_reveal_button"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.System.Gamepad,
+            contentDescription = stringResource(FeatureWorldToolsR.string.world_movement_reveal_cd),
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 private const val DPAD_HOLD_THRESHOLD_MS = 220L

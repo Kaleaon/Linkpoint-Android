@@ -826,9 +826,11 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             cascades = sunCascades,
         )
         if (sunShadowsActive) {
-            val sunShadowRange = resolveSunShadowFar(
+            val sunShadowRange = WorldRenderOptimization.resolveFilamentSunShadowFar(
                 drawDistanceMeters = effectiveDrawDist,
-                casterCeilingMeters = WorldRenderOptimization.SHADOW_MAX_CASTER_DISTANCE,
+                deviceTier = deviceTier,
+                budgetTier = currentBudget.tier,
+                batterySaverEnabled = effectiveBatterySaver,
                 cameraFar = CAMERA_FAR,
             )
             volumes.setSunShadow(

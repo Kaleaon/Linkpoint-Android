@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberBevelRaised
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.usesFlatThemedAccordionBody
 import java.util.UUID
@@ -455,14 +458,23 @@ fun AoDanceDeckPane(
                     danceDeck.queue.forEachIndexed { index, dance ->
                         val isPlaying = danceDeck.activePlayingAssetId == dance.assetId
                         val isPreviewing = activePreviewAnimId == dance.assetId
+                        val look = LocalLinkpointLook.current
+                        val rowInteractionSource = remember(dance.assetId) { MutableInteractionSource() }
+                        val rowBevelRaised = rememberBevelRaised(
+                            look = look,
+                            interactionSource = rowInteractionSource,
+                            selectedOrActive = isPlaying,
+                        )
                         ThemedAccordionBodyContainer(
-                            shape = LocalLinkpointLook.current.tileShape,
+                            shape = look.tileShape,
                             containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
+                            contentColor = if (isPlaying) playingColors.content else cs.onSurface,
                             borderColor = when {
                                 isPlaying -> cs.primary
                                 isPreviewing -> cs.tertiary
                                 else -> null
                             },
+                            bevelRaised = rowBevelRaised,
                             boxedContentPadding = PaddingValues(
                                 start = tokens.listSpacing,
                                 end = 2.dp,
@@ -482,6 +494,7 @@ fun AoDanceDeckPane(
                                     .themedAudioClickable(
                                         drawBorder = false,
                                         role = Role.Button,
+                                        interactionSource = rowInteractionSource,
                                         onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
                                     ) { onPlayDanceNow(dance.assetId) }
                                     .padding(contentPadding)
