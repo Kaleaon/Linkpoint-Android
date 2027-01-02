@@ -3662,6 +3662,8 @@ jobs:
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/pss_soak_baseline.json \
             --fail-on-new \
+            --strict-pending-calibration \
+            --max-pending-calibration-age-days 14 \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload thermal stability and SceneDiagnostics reports
@@ -3686,6 +3688,8 @@ jobs:
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
             --baseline tools/ci/thermal_stability_baseline.json \
             --fail-on-new \
+            --strict-pending-calibration \
+            --max-pending-calibration-age-days 14 \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Publish emulator hardware coverage notice
