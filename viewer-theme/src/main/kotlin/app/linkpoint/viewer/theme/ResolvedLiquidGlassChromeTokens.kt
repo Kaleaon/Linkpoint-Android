@@ -43,12 +43,14 @@ fun resolveLiquidGlassChromeTokens(
                     isLight = extra.isLight,
                     refractionStrength = 0.85f,
                     minTextContrast = textFloor,
+                    accent = colorScheme.primary,
                 )
                 val sectionEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
                     tint = sectionTint,
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
                     refractionStrength = 0.85f,
+                    accent = colorScheme.primary,
                 )
                 addAll(sectionEnvelope)
                 val insetOverlay = resolveFrostedInsetContainerColor(
@@ -57,6 +59,24 @@ fun resolveLiquidGlassChromeTokens(
                 )
                 addAll(sectionEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
                 addAll(frostedCardEnvelope.map { ColorContrast.compositeOver(insetOverlay, it) })
+                val polishedShellTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = liquidGlassChromeBaseTint,
+                    alpha = 0.82f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                    minTextContrast = textFloor,
+                    accent = colorScheme.primary,
+                )
+                addAll(
+                    ColorContrast.liquidGlassCompositeEnvelope(
+                        tint = polishedShellTint,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = 0.95f,
+                        accent = colorScheme.primary,
+                    ),
+                )
             }
             val railTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = liquidGlassChromeBaseTint,
@@ -65,6 +85,7 @@ fun resolveLiquidGlassChromeTokens(
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             )
             addAll(
                 ColorContrast.liquidGlassCompositeEnvelope(
@@ -72,6 +93,7 @@ fun resolveLiquidGlassChromeTokens(
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
                     refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+                    accent = colorScheme.primary,
                 ),
             )
             val topBarTint = ColorContrast.resolveLiquidGlassTint(
@@ -81,6 +103,7 @@ fun resolveLiquidGlassChromeTokens(
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             )
             addAll(
                 ColorContrast.liquidGlassCompositeEnvelope(
@@ -88,6 +111,7 @@ fun resolveLiquidGlassChromeTokens(
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
                     refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                    accent = colorScheme.primary,
                 ),
             )
             val dockTint = ColorContrast.resolveLiquidGlassTint(
@@ -97,6 +121,7 @@ fun resolveLiquidGlassChromeTokens(
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             )
             addAll(
                 ColorContrast.liquidGlassCompositeEnvelope(
@@ -104,6 +129,7 @@ fun resolveLiquidGlassChromeTokens(
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
                     refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                    accent = colorScheme.primary,
                 ),
             )
         }

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InventoryActionQuickActionsStrip(
     target: InventoryTarget,

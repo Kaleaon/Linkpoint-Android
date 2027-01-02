@@ -14,6 +14,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import glob
 import json
 import math
@@ -25,8 +26,10 @@ _CI_DIR = os.path.dirname(os.path.abspath(__file__))
 if _CI_DIR not in sys.path:
     sys.path.insert(0, _CI_DIR)
 from baseline_common import (
+    CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
     DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
@@ -34,7 +37,9 @@ from baseline_common import (
     SCHEMA_VERSION,
     build_baseline_provenance,
     build_baseline_workload_contract,
+    evaluate_pending_calibration_strict,
     extract_provenance_kwargs,
+    get_pending_uncalibrated_tiers,
     is_metric_uncapped_noise_floor,
     load_baseline as _load_baseline_common,
     require_finite_number as _require_finite_number,
@@ -578,8 +583,29 @@ def compare_against_baseline(
     hard_threshold_pct: float | None = None,
     fail_on_new: bool = False,
     require_hardware_soak: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
 ) -> dict[str, Any]:
     """Compare measured soak metrics per backend against a baseline with soft and hard thresholds."""
+    effective_strict_pending = strict_pending_calibration or (
+        max_pending_calibration_age_days is not None
+    )
+    resolved_max_pending_age_days = (
+        float(max_pending_calibration_age_days)
+        if max_pending_calibration_age_days is not None
+        else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+    )
+    if effective_strict_pending and (
+        not math.isfinite(resolved_max_pending_age_days)
+        or resolved_max_pending_age_days < 0.0
+    ):
+        raise ValueError(
+            "max_pending_calibration_age_days must be a non-negative finite number "
+            f"(got {max_pending_calibration_age_days!r})"
+        )
+    pending_uncalibrated_tiers = get_pending_uncalibrated_tiers(baseline)
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
     default_soft = (
         float(soft_threshold_pct)
@@ -719,16 +745,53 @@ def compare_against_baseline(
             if not has_base_val:
                 new_status = STATUS_NEW
                 if fail_on_new:
-                    new_status = STATUS_FAIL
-                    failures.append({
-                        "key": key,
-                        "kind": "unbaselined",
-                        "message": (
-                            f"Unbaselined PSS soak metric {key} "
-                            f"(actual={_fmt_num(actual, unit)}) is missing from the baseline file; "
-                            "add a calibrated baseline entry before merging."
-                        ),
-                    })
+                    report_tier_id = str(report.get("workloadTierId") or "").strip()
+                    if report_tier_id and report_tier_id in pending_uncalibrated_tiers:
+                        strict_failure_reason: str | None = None
+                        if effective_strict_pending and isinstance(baseline, dict):
+                            strict_failure_reason = evaluate_pending_calibration_strict(
+                                baseline,
+                                report_tier_id,
+                                max_age_days=resolved_max_pending_age_days,
+                                now_utc=now_utc,
+                                manifest_path=manifest_path,
+                            )
+                        if strict_failure_reason is not None:
+                            new_status = STATUS_FAIL
+                            failures.append({
+                                "key": key,
+                                "kind": "unbaselined_stale_pending_calibration",
+                                "message": (
+                                    f"Unbaselined PSS soak metric {key} "
+                                    f"(actual={_fmt_num(actual, unit)}) cannot downgrade --fail-on-new "
+                                    f"under strict pendingCalibration enforcement: {strict_failure_reason}; "
+                                    "promote a calibrated baseline before merging."
+                                ),
+                            })
+                        else:
+                            new_status = STATUS_WARN
+                            warnings.append({
+                                "key": key,
+                                "kind": "unbaselined_pending_calibration",
+                                "message": (
+                                    f"Unbaselined PSS soak metric {key} "
+                                    f"(actual={_fmt_num(actual, unit)}) belongs to canonical workload tier "
+                                    f"{report_tier_id!r} listed in "
+                                    "workloadContract.pendingCalibration.targetTierFingerprints; "
+                                    "warning until a calibrated baseline is promoted."
+                                ),
+                            })
+                    else:
+                        new_status = STATUS_FAIL
+                        failures.append({
+                            "key": key,
+                            "kind": "unbaselined",
+                            "message": (
+                                f"Unbaselined PSS soak metric {key} "
+                                f"(actual={_fmt_num(actual, unit)}) is missing from the baseline file; "
+                                "add a calibrated baseline entry before merging."
+                            ),
+                        })
                 rows.append({
                     "key": key,
                     "backend": report_id,
@@ -1301,6 +1364,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--strict-pending-calibration",
+        action="store_true",
+        help=(
+            "When used with --fail-on-new, reject unbaselined tiers instead of downgrading to a "
+            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
+            "or lacks an active canonical promotion target."
+        ),
+    )
+    ap.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=None,
+        help=(
+            "Maximum allowed age in days for workloadContract.pendingCalibration before "
+            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
+            "--strict-pending-calibration is set)."
+        ),
+    )
+    ap.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help="Do not exit non-zero on baseline comparison regressions (evaluation failures and parse errors still fail).",
@@ -1373,6 +1456,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         ap.error("--allow-ceiling-breach-candidate requires --write-baseline.")
 
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        ap.error("--max-pending-calibration-age-days must be a non-negative finite number.")
+
     result_inputs = list(args.results) + list(args.paths)
     reports, parse_errors, file_count = parse_soak_reports(result_inputs)
 
@@ -1390,6 +1479,8 @@ def main(argv: list[str] | None = None) -> int:
         hard_threshold_pct=args.hard_threshold_pct,
         fail_on_new=args.fail_on_new,
         require_hardware_soak=args.require_hardware_soak,
+        strict_pending_calibration=args.strict_pending_calibration,
+        max_pending_calibration_age_days=args.max_pending_calibration_age_days,
     )
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
