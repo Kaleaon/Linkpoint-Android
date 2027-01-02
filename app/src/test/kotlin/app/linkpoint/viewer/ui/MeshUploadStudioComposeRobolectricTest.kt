@@ -49,7 +49,6 @@ import app.linkpoint.core.scene.MeshPhysicsDecompositionMode
 import app.linkpoint.core.scene.MeshPhysicsShapeMode
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.PendingInboundUpload
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -68,6 +67,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -359,8 +359,8 @@ class MeshUploadStudioComposeRobolectricTest {
     @Test
     fun meshStudioExposesDropdownRadioHeadingAndLiveRegionSemantics() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val expandedState = context.getString(R.string.a11y_state_expanded)
-        val collapsedState = context.getString(R.string.a11y_state_collapsed)
+        val expandedState = context.getString(UiComponentsR.string.a11y_state_expanded)
+        val collapsedState = context.getString(UiComponentsR.string.a11y_state_collapsed)
         var mesh by mutableStateOf(
             AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
                 daeBytes = sampleColladaBytes,
