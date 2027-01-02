@@ -157,6 +157,7 @@ internal fun RootMainChromeShellHost(
     hasOpenModal: Boolean,
     hasOpenModalState: State<Boolean>,
     hasOpenWorldOverlay: Boolean,
+    suppressWorldFloatingOverlays: Boolean = false,
     desktopMenuBarActivationNonce: Int,
     subscreenHeaderController: ShellSubscreenHeaderController,
     onSetDesktopTaskbarActive: (Boolean) -> Unit,
@@ -433,6 +434,7 @@ internal fun RootMainChromeShellHost(
                 shellHeight = shellHeight,
                 splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
                 isSplitCockpitOpen = isSplitCockpitOpen,
+                suppressWorldFloatingOverlays = suppressWorldFloatingOverlays,
                 content = { activeContent(destination, false, onToggleZenMode) },
             )
         }

@@ -66,20 +66,28 @@ fun GridSearchScreenState.EventInspectorSheetSection(
             landmarkFeedback = landmarkFeedback,
             landmarkFeedbackIsError = landmarkFeedbackIsError,
             onCreateLandmark = {
-                val created = host.session.createLandmarkForEvent(
-                    eventId = info.eventId,
-                    name = info.name,
-                )
-                if (created) {
-                    landmarkFeedbackIsError = false
-                    landmarkFeedback = landmarkSavedMsg
-                    statusIsError = false
-                    statusMessage = landmarkSavedMsg
-                } else {
+                try {
+                    val created = host.session.createLandmarkForEvent(
+                        eventId = info.eventId,
+                        name = info.name,
+                    )
+                    if (created) {
+                        landmarkFeedbackIsError = false
+                        landmarkFeedback = landmarkSavedMsg
+                        statusIsError = false
+                        statusMessage = landmarkSavedMsg
+                    } else {
+                        landmarkFeedbackIsError = true
+                        landmarkFeedback = landmarkFailedMsg
+                        statusIsError = true
+                        statusMessage = landmarkFailedMsg
+                    }
+                } catch (e: IllegalArgumentException) {
+                    val errorMsg = e.message?.takeIf { it.isNotBlank() } ?: landmarkFailedMsg
                     landmarkFeedbackIsError = true
-                    landmarkFeedback = landmarkFailedMsg
+                    landmarkFeedback = errorMsg
                     statusIsError = true
-                    statusMessage = landmarkFailedMsg
+                    statusMessage = errorMsg
                 }
             },
             onSaveCalendar = {
