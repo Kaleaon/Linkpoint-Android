@@ -33,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class VoiceActionFeedbackComposeRobolectricTest {
@@ -118,7 +119,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         val _ = composeRule.onNodeWithText(expectedError).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("voice_moderate_mute_all").assertIsEnabled()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.social_info_dismiss)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("voice_moderation_feedback_banner").assertDoesNotExist()
 
@@ -281,7 +282,7 @@ class VoiceActionFeedbackComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("chat_voice_bar_feedback_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText(app.getString(R.string.voice_error_listen_only_fallback)).assertIsDisplayed()
 
-        val _ = composeRule.onNodeWithText(app.getString(R.string.social_info_dismiss)).performClick()
+        val _ = composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.social_info_dismiss)).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_voice_bar_feedback_banner").assertDoesNotExist()
 

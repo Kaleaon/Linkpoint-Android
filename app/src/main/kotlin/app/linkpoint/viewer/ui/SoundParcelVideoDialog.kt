@@ -30,7 +30,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import app.linkpoint.core.audio.MediaFilterSource
-import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -227,11 +226,6 @@ internal fun ParcelVideoPlayerDialog(
             }
         }
     }
-}
-
-internal fun validatedExternalParcelMediaUrl(url: String): String? {
-    val trimmed = url.trim()
-    return if (StreamUrlResolver.isPlayableHttpUrl(trimmed)) trimmed else null
 }
 
 internal fun isLikelyVideoUrl(
