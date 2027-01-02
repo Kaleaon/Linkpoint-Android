@@ -48,7 +48,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudFrostedContrastTest.kt:309
 app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudShellOverlayComposeRobolectricTest.kt:5771
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryConcreteEntries.kt:4827
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryEmbeddedEntries.kt:2057
-app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminalUiTest.kt:3522
+app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminalUiTest.kt:3762
 app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyVisualSnapshotTest.kt:2332
 app/src/test/kotlin/app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricTest.kt:5210
 app/src/test/kotlin/app/linkpoint/viewer/ui/PoserDrawerPublishAndCaptureComposeRobolectricTest.kt:2024
@@ -111,7 +111,7 @@ core/src/test/kotlin/app/linkpoint/core/MobileNetworkRecoveryTest.kt:2788
 core/src/test/kotlin/app/linkpoint/core/MultiLayerBomWearablesTest.kt:2210
 core/src/test/kotlin/app/linkpoint/core/NotecardSafetyAndInventoryActionsTest.kt:2131
 core/src/test/kotlin/app/linkpoint/core/OutfitWearablesAndAttachmentTest.kt:7343
-core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt:4124
+core/src/test/kotlin/app/linkpoint/core/OutfitsSearchSaveAndQuickStripTest.kt:4116
 core/src/test/kotlin/app/linkpoint/core/PerGridCacheIsolationTest.kt:2083
 core/src/test/kotlin/app/linkpoint/core/RegionSwitchTest.kt:2837
 core/src/test/kotlin/app/linkpoint/core/RezAndDeRezTest.kt:2508
@@ -134,7 +134,7 @@ core/src/test/kotlin/app/linkpoint/core/scene/OxpExportImportCoordinatorTest.kt:
 core/src/test/kotlin/app/linkpoint/core/scene/PrimToColladaExporterTest.kt:2464
 core/src/test/kotlin/app/linkpoint/core/scene/StudioPlanRezzerTest.kt:11781
 core/src/test/kotlin/app/linkpoint/core/voice/VoiceSessionTest.kt:3651
-feature-settings/src/test/kotlin/app/linkpoint/viewer/theme/ThemeAndLayoutTest.kt:5044
+feature-settings/src/test/kotlin/app/linkpoint/viewer/theme/ThemeAndLayoutTest.kt:5045
 media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinatorTest.kt:4144
 media-audio/src/test/kotlin/app/linkpoint/viewer/media/HudSharedMediaWebViewProducerTest.kt:2172
 media-audio/src/test/kotlin/app/linkpoint/viewer/voice/VoiceAudioFocusControllerTest.kt:2438

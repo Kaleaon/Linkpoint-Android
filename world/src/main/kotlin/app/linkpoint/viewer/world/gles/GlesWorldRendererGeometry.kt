@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.Sculpt
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -52,719 +53,35 @@ internal fun GlesWorldRenderer.buildDrawnObject(
 
     val retainWireframe = renderDebugFilter.showWireframe
     if (o.isAvatar) {
-        val isSelfAv = o.localId == selfLocalId
-        val isJellyAv = forceJellyDoll || (!isSelfAv && avatarTracker.isJellyDolled(o.localId))
-        if (isJellyAv) {
-            val silhouetteBufs = DeferredSharedBufferRetirement.resolveOrUpload(
-                current = jellyDollSilhouetteBufs,
-                pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
-                canReuse = { existing ->
-                    !retainWireframe || existing.all { it.wireframeTriangleIndices != null }
-                },
-                setCurrent = { jellyDollSilhouetteBufs = it },
-                upload = {
-                    GlesGeometryBuilder.uploadStaticFaces(
-                        face = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
-                        dynamicUsage = false,
-                        isEs3 = isEs3,
-                        supportsUintIndices = supportsUintIndices,
-                        retainWireframeIndices = retainWireframe,
-                    )
-                },
-            )
-            if (silhouetteBufs.isEmpty()) return null
-            val pos = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE.positions
-            var hx = 0.25f
-            var hy = 0.25f
-            var hz = 0.5f
-            var idx = 0
-            while (idx + 2 < pos.size) {
-                val ax = kotlin.math.abs(pos[idx])
-                val ay = kotlin.math.abs(pos[idx + 1])
-                val az = kotlin.math.abs(pos[idx + 2])
-                if (ax > hx) hx = ax
-                if (ay > hy) hy = ay
-                if (az > hz) hz = az
-                idx += 3
-            }
-            val silhouetteHalf = Vec3(hx, hy, hz)
-            return GlesDrawnObject(
-                localId = o.localId,
-                signature = sig,
-                faces = silhouetteBufs,
-                apps = listOf(null),
-                ownsFaces = false,
-                ownerAvatarLocalId = o.localId,
-                isGpuSkinned = false,
-                boneCount = 0,
-                isSelfAvatar = false,
-                geometryKind = "AvatarJellyDoll",
-                localHalfExtents = silhouetteHalf,
-            ).also {
-                it.appliedJellyDoll = true
-            }
-        }
-        val avatarState = avatarTracker.stateFor(o.localId)
-        val pose = avatarState?.pose ?: AvatarRig.computePose(o.scale.z)
-        val skin = AvatarBodyMesh.SKIN
-        val poseRev = avatarState?.poseRevision ?: -1L
-        val vertexMorphs = if (isSelfAv) {
-            avatarState?.cachedBodyMorphWeights ?: ClassicVertexMorphWeights.NEUTRAL
-        } else {
-            avatarState?.effectiveVertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
-        }
-        val morphRev = avatarState?.vertexMorphRevision ?: 0L
-        val needsDedicatedGpuBody = isSelfAv || !vertexMorphs.isNeutral
-        val bindFaces = if (needsDedicatedGpuBody) {
-            AvatarBodyMesh.bindFacesFor(vertexMorphs)
-        } else {
-            AvatarBodyMesh.FACES
-        }
-        when (val bodyPlan = planGlesAvatarBodySkinning(canGpuSkin, maxBonesSupported, faces = bindFaces)) {
-            is GlesRiggedSkinningPlan.DirectGpu -> {
-                val cacheKey = GlesRiggedMeshCacheKey(
-                    assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                    lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                    maxBoneIndex = bodyPlan.boneCount - 1,
-                    maxBonesLimit = maxBonesSupported,
-                    isEs3 = isEs3,
-                )
-                val sharedNeutralBufs = riggedMeshCache.getOrPut(cacheKey) {
-                    uploadRiggedShared(
-                        assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                        lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                        faces = AvatarBodyMesh.FACES,
-                        maxBoneIndex = bodyPlan.boneCount - 1,
-                        maxBonesLimit = maxBonesSupported,
-                        isEs3 = isEs3,
-                    )
-                } ?: emptyList()
-                val bufs: List<GlesMeshBuffer>
-                var ownedFacesMask: BooleanArray? = null
-                if (needsDedicatedGpuBody) {
-                    val maxBoneIdx = (bodyPlan.boneCount - 1).coerceAtLeast(0)
-                    val dedicatedMorphBufs = bodyPlan.faces
-                        .filter { AvatarBodyMesh.isMorphableFaceIndex(it.faceIndex) }
-                        .flatMap { f ->
-                            GlesGeometryBuilder.uploadRiggedFaces(
-                                face = f,
-                                maxBoneIndex = maxBoneIdx,
-                                dynamicUsage = true,
-                                isEs3 = isEs3,
-                                scratchPool = sharedPool.geometryScratchPool,
-                                supportsUintIndices = supportsUintIndices,
-                                retainWireframeIndices = retainWireframe,
-                            )
-                        }
-                    val split = SplitAvatarBodyOwnership.assembleSplitBody(
-                        sharedNeutralFaces = sharedNeutralBufs,
-                        dedicatedMorphableFaces = dedicatedMorphBufs,
-                        faceIndexOf = { it.faceIndex },
-                    )
-                    if (split != null) {
-                        bufs = split.faces
-                        ownedFacesMask = split.ownedFaces
-                    } else {
-                        for (b in dedicatedMorphBufs) b.destroy()
-                        bufs = bodyPlan.faces.flatMap { f ->
-                            GlesGeometryBuilder.uploadRiggedFaces(
-                                face = f,
-                                maxBoneIndex = maxBoneIdx,
-                                dynamicUsage = true,
-                                isEs3 = isEs3,
-                                scratchPool = sharedPool.geometryScratchPool,
-                                supportsUintIndices = supportsUintIndices,
-                                retainWireframeIndices = retainWireframe,
-                            )
-                        }
-                    }
-                } else {
-                    bufs = sharedNeutralBufs
-                }
-                if (bufs.isNotEmpty()) {
-                    val hasRiggedFace = bufs.any { it.isRigged }
-                    val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
-                    val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
-                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
-                        skin = skin,
-                        pose = pose,
-                        flattenBonePalette = { s, p ->
-                            avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
-                        },
-                        boundsScratch = posedBoundsScratch,
-                        fallback = fallbackAvatarHalf,
-                    )
-                    return GlesDrawnObject(
-                        localId = o.localId,
-                        signature = sig,
-                        faces = bufs,
-                        apps = bufs.map { o.textures?.face(it.faceIndex) },
-                        ownsFaces = needsDedicatedGpuBody && ownedFacesMask == null,
-                        ownedFaces = ownedFacesMask,
-                        ownerAvatarLocalId = o.localId,
-                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
-                        isGpuSkinned = hasRiggedFace,
-                        boneCount = if (hasRiggedFace) bodyPlan.boneCount else 0,
-                        isSelfAvatar = isSelfAv,
-                        geometryKind = "AvatarBody",
-                        localHalfExtents = initialAvatarHalf,
-                    ).also { drawnObj ->
-                        val _ = updateRiggedPose(drawnObj, skin, pose, bindFaces)
-                        drawnObj.appliedPoseRevision = poseRev
-                        drawnObj.appliedVertexMorphRevision = morphRev
-                        drawnObj.appliedVertexMorphs = vertexMorphs
-                    }
-                }
-            }
-
-            is GlesRiggedSkinningPlan.PerFaceCompacted -> {
-                if (bodyPlan.allFacesCompacted) {
-                    val compactedFaces = bodyPlan.compactedFaces.map { it!! }
-                    val maxCompactedIdx =
-                        ((compactedFaces.maxOfOrNull { it.activeJointIndices.size } ?: 1) - 1)
-                            .coerceAtLeast(
-                                0,
-                            )
-                    val cacheKey = GlesRiggedMeshCacheKey(
-                        assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                        lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                        maxBoneIndex = maxCompactedIdx,
-                        maxBonesLimit = maxBonesSupported,
-                        isEs3 = isEs3,
-                    )
-                    val cachedBufs = riggedMeshCache[cacheKey]
-                    val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
-                    val sharedNeutralBufs: List<GlesMeshBuffer>
-                    val sharedNeutralActiveJoints: List<IntArray?>
-                    if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
-                        sharedNeutralBufs = cachedBufs
-                        sharedNeutralActiveJoints = cachedActiveJoints
-                    } else {
-                        val neutralPlan = if (bindFaces === AvatarBodyMesh.FACES) {
-                            compactedFaces
-                        } else {
-                            val neutralCompactedPlan = planGlesAvatarBodySkinning(
-                                canGpuSkin = canGpuSkin,
-                                maxBonesSupported = maxBonesSupported,
-                                faces = AvatarBodyMesh.FACES,
-                            ) as? GlesRiggedSkinningPlan.PerFaceCompacted
-                            neutralCompactedPlan?.compactedFaces?.mapNotNull { it } ?: compactedFaces
-                        }
-                        sharedNeutralBufs =
-                            uploadRiggedShared(
-                                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
-                                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
-                                faces = neutralPlan.map { it.face },
-                                maxBoneIndex = maxCompactedIdx,
-                                maxBonesLimit = maxBonesSupported,
-                                isEs3 = isEs3,
-                            )
-                        sharedNeutralActiveJoints =
-                            sharedNeutralBufs.map { b ->
-                                neutralPlan
-                                    .firstOrNull { it.face.faceIndex == b.faceIndex }
-                                    ?.activeJointIndices
-                            }
-                        if (sharedNeutralBufs.isNotEmpty()) {
-                            riggedMeshCache[cacheKey] = sharedNeutralBufs
-                            riggedCompactedActiveJoints[cacheKey] = sharedNeutralActiveJoints
-                        }
-                    }
-                    val bufs: List<GlesMeshBuffer>
-                    val activeJoints: List<IntArray?>
-                    var ownedFacesMask: BooleanArray? = null
-                    if (needsDedicatedGpuBody) {
-                        val dedicatedMorphBufs = compactedFaces
-                            .filter { AvatarBodyMesh.isMorphableFaceIndex(it.face.faceIndex) }
-                            .flatMap { cf ->
-                                GlesGeometryBuilder.uploadRiggedFaces(
-                                    face = cf.face,
-                                    maxBoneIndex = maxCompactedIdx,
-                                    dynamicUsage = true,
-                                    isEs3 = isEs3,
-                                    scratchPool = sharedPool.geometryScratchPool,
-                                    supportsUintIndices = supportsUintIndices,
-                                    retainWireframeIndices = retainWireframe,
-                                )
-                            }
-                        val split = SplitAvatarBodyOwnership.assembleSplitBody(
-                            sharedNeutralFaces = sharedNeutralBufs,
-                            dedicatedMorphableFaces = dedicatedMorphBufs,
-                            faceIndexOf = { it.faceIndex },
-                        )
-                        if (split != null && split.faces.size == sharedNeutralActiveJoints.size) {
-                            bufs = split.faces
-                            ownedFacesMask = split.ownedFaces
-                            activeJoints = List(bufs.size) { idx ->
-                                if (split.ownedFaces[idx]) {
-                                    compactedFaces
-                                        .firstOrNull { it.face.faceIndex == bufs[idx].faceIndex }
-                                        ?.activeJointIndices
-                                        ?: sharedNeutralActiveJoints[idx]
-                                } else {
-                                    sharedNeutralActiveJoints[idx]
-                                }
-                            }
-                        } else {
-                            for (b in dedicatedMorphBufs) b.destroy()
-                            bufs = compactedFaces.flatMap { cf ->
-                                GlesGeometryBuilder.uploadRiggedFaces(
-                                    face = cf.face,
-                                    maxBoneIndex = maxCompactedIdx,
-                                    dynamicUsage = true,
-                                    isEs3 = isEs3,
-                                    scratchPool = sharedPool.geometryScratchPool,
-                                    supportsUintIndices = supportsUintIndices,
-                                    retainWireframeIndices = retainWireframe,
-                                )
-                            }
-                            activeJoints = bufs.map { b ->
-                                compactedFaces
-                                    .firstOrNull { it.face.faceIndex == b.faceIndex }
-                                    ?.activeJointIndices
-                            }
-                        }
-                    } else {
-                        bufs = sharedNeutralBufs
-                        activeJoints = sharedNeutralActiveJoints
-                    }
-                    if (bufs.isNotEmpty()) {
-                        val boneCounts = IntArray(bufs.size) { idx -> activeJoints[idx]?.size ?: 0 }
-                        val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
-                        val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
-                            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
-                            skin = skin,
-                            pose = pose,
-                            flattenBonePalette = { s, p ->
-                                avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
-                            },
-                            boundsScratch = posedBoundsScratch,
-                            fallback = fallbackAvatarHalf,
-                        )
-                        return GlesDrawnObject(
-                            localId = o.localId,
-                            signature = sig,
-                            faces = bufs,
-                            apps = bufs.map { o.textures?.face(it.faceIndex) },
-                            ownsFaces = needsDedicatedGpuBody && ownedFacesMask == null,
-                            ownedFaces = ownedFacesMask,
-                            ownerAvatarLocalId = o.localId,
-                            jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
-                            isGpuSkinned = bufs.any { it.isRigged },
-                            boneCount = boneCounts.maxOrNull() ?: 0,
-                            faceActiveJoints = activeJoints,
-                            faceBoneCounts = boneCounts,
-                            isSelfAvatar = isSelfAv,
-                            geometryKind = "AvatarBody",
-                            localHalfExtents = initialAvatarHalf,
-                        ).also { drawnObj ->
-                            val _ = updateRiggedPose(drawnObj, skin, pose, bindFaces)
-                            drawnObj.appliedPoseRevision = poseRev
-                            drawnObj.appliedVertexMorphRevision = morphRev
-                            drawnObj.appliedVertexMorphs = vertexMorphs
-                        }
-                    }
-                }
-            }
-
-            is GlesRiggedSkinningPlan.MeshCompacted,
-            GlesRiggedSkinningPlan.CpuOnly,
-            -> Unit
-        }
-        val bufs =
-            AvatarBodyMesh.skinFor(pose, vertexMorphs).flatMap {
-                GlesGeometryBuilder.uploadStaticFaces(
-                    it,
-                    dynamicUsage = true,
-                    isEs3 = isEs3,
-                    supportsUintIndices = supportsUintIndices,
-                    retainWireframeIndices = retainWireframe,
-                )
-            }
-        if (bufs.isEmpty()) return null
-        val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
-        var initialPosedCenter: Vec3? = null
-        val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
-            jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
-            skin = AvatarBodyMesh.SKIN,
-            pose = pose,
-            flattenBonePalette = { s, p ->
-                avatarTracker.flattenCompactedBonePalette(
-                    s,
-                    p,
-                    AvatarBodyMesh.COMPACTED_MESH.activeJointIndices,
-                    initialPaletteScratch,
-                ).also { initialPaletteScratch = it }
-            },
-            boundsScratch = posedBoundsScratch,
-            fallback = fallbackAvatarHalf,
-            onPosedBoundsEvaluated = { cx, cy, cz, _, _, _ ->
-                if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
-                    initialPosedCenter = Vec3(cx, cy, cz)
-                }
-            },
+        return buildAvatarDrawnObject(
+            o = o,
+            sig = sig,
+            selfLocalId = selfLocalId,
+            canGpuSkin = canGpuSkin,
+            maxBonesSupported = maxBonesSupported,
+            forceJellyDoll = forceJellyDoll,
+            isEs3 = isEs3,
+            supportsUintIndices = supportsUintIndices,
+            retainWireframe = retainWireframe,
         )
-        return GlesDrawnObject(
-            localId = o.localId,
-            signature = sig,
-            faces = bufs,
-            apps = bufs.map { o.textures?.face(it.faceIndex) },
-            ownsFaces = true,
-            ownerAvatarLocalId = o.localId,
-            jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
-            isSelfAvatar = isSelfAv,
-            geometryKind = "AvatarBody",
-            localHalfExtents = initialAvatarHalf,
-        ).also {
-            initialPosedCenter?.let { c ->
-                it.localPosedCenter[0] = c.x
-                it.localPosedCenter[1] = c.y
-                it.localPosedCenter[2] = c.z
-                it.hasLocalPosedCenter = true
-            }
-            it.appliedPoseRevision = poseRev
-            it.appliedVertexMorphRevision = morphRev
-            it.appliedVertexMorphs = vertexMorphs
-        }
     }
 
     val s = o.sculpt
     if (s != null && s.kind == SculptKind.MESH) {
-        val chosenLod = lod ?: "high_lod"
-        val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-        val animeshRoot = session.scene.animeshRoot(o)
-        val isAnimesh = animeshRoot != null
-        val animeshRootId = animeshRoot?.localId
-        // Pure static world meshes (non-attachment, non-Animesh) can upload straight from
-        // local/shared pool without touching MeshFetcher or disk cache.
-        if (ownerAv == null && !isAnimesh) {
-            val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
-            val bufs =
-                uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
-                    meshes.request(s.assetId, preferredLod = chosenLod, highPriority = false)
-                    meshes.peekNonBlocking(s.assetId, chosenLod)?.faces?.let { raw ->
-                        val mirrored = if (mask != 0) raw.map { Geometry.mirrorFace(it, mask) } else raw
-                        PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
-                    }
-                } ?: return null
-            if (bufs.isEmpty()) return null
-            return GlesDrawnObject(
-                localId = o.localId,
-                signature = sig,
-                faces = bufs,
-                apps = bufs.map { o.textures?.face(it.faceIndex) },
-                ownsFaces = false,
-                ownerAvatarLocalId = null,
-                isBodyAttachment = attachRoot != null,
-                isSelfAttachment = isSelfAtt,
-                attachmentPointName = attName,
-                meshAssetId = s.assetId.toString(),
-                meshLod = chosenLod,
-                geometryKind = "LLMesh",
-            )
-        }
-        val highPrio = auroraSettings.progressiveAvatarStreaming && ownerAv != null
-        meshes.request(s.assetId, preferredLod = chosenLod, highPriority = highPrio)
-        val decoded = meshes.peekNonBlocking(s.assetId, chosenLod) ?: return null
-        val skin = decoded.skin
-        if (skin != null && decoded.faces.any { it.isRigged }) {
-            val boneCount = skin.jointNames.size
-            val skinningPlan =
-                planGlesRiggedMeshSkinning(
-                    faces = decoded.faces,
-                    skinJointCount = boneCount,
-                    canGpuSkin = canGpuSkin,
-                    maxBonesSupported = maxBonesSupported,
-                )
-            val initialPose =
-                if (isAnimesh) {
-                    avatarTracker.animeshPoseFor(animeshRootId!!)
-                        ?: AvatarRig.computeAnimeshPose()
-                } else {
-                    avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
-                }
-            val initialPoseRev =
-                if (isAnimesh) {
-                    avatarTracker.animeshPoseRevision(animeshRootId!!)
-                } else {
-                    avatarTracker.stateFor(ownerAv!!.localId)?.poseRevision ?: -1L
-                }
-
-            val bufs: List<GlesMeshBuffer>
-            var meshActiveJoints: IntArray? = null
-            var faceActiveJoints: List<IntArray?>? = null
-            var faceBoneCounts: IntArray? = null
-            var cpuSkinningFaces: List<MeshFace?>? = null
-            var effectiveBoneCount = 0
-            var ownsFaces = true
-
-            when (skinningPlan) {
-                is GlesRiggedSkinningPlan.DirectGpu -> {
-                    val cacheKey = GlesRiggedMeshCacheKey(
-                        assetId = s.assetId,
-                        lod = chosenLod,
-                        maxBoneIndex = skinningPlan.boneCount - 1,
-                        maxBonesLimit = maxBonesSupported,
-                        isEs3 = isEs3,
-                    )
-                    bufs = riggedMeshCache.getOrPut(cacheKey) {
-                        uploadRiggedShared(
-                            s.assetId,
-                            chosenLod,
-                            skinningPlan.faces,
-                            skinningPlan.boneCount - 1,
-                            maxBonesSupported,
-                            isEs3,
-                        )
-                    } ?: emptyList()
-                    effectiveBoneCount = skinningPlan.boneCount
-                    ownsFaces = false
-                }
-
-                is GlesRiggedSkinningPlan.MeshCompacted -> {
-                    val compactedMesh = skinningPlan.compacted
-                    val maxCompactedIdx = (compactedMesh.boneCount - 1).coerceAtLeast(0)
-                    val cacheKey = GlesRiggedMeshCacheKey(
-                        assetId = s.assetId,
-                        lod = chosenLod,
-                        maxBoneIndex = maxCompactedIdx,
-                        maxBonesLimit = maxBonesSupported,
-                        isEs3 = isEs3,
-                        meshLevelCompacted = true,
-                    )
-                    val cachedBufs = riggedMeshCache[cacheKey]
-                    val cachedMeshJoints = riggedMeshCompactedActiveJoints[cacheKey]
-                    val activeJoints: IntArray
-                    if (cachedBufs != null && cachedMeshJoints != null) {
-                        bufs = cachedBufs
-                        activeJoints = cachedMeshJoints
-                    } else {
-                        bufs =
-                            uploadRiggedShared(
-                                assetId = s.assetId,
-                                lod = chosenLod,
-                                faces = compactedMesh.faces,
-                                maxBoneIndex = maxCompactedIdx,
-                                maxBonesLimit = maxBonesSupported,
-                                isEs3 = isEs3,
-                            )
-                        activeJoints = compactedMesh.activeJointIndices
-                        if (bufs.isNotEmpty()) {
-                            riggedMeshCache[cacheKey] = bufs
-                            riggedMeshCompactedActiveJoints[cacheKey] = activeJoints
-                        }
-                    }
-                    meshActiveJoints = activeJoints
-                    effectiveBoneCount = activeJoints.size
-                    ownsFaces = false
-                }
-
-                is GlesRiggedSkinningPlan.PerFaceCompacted -> {
-                    val compacted = skinningPlan.compactedFaces
-                    if (skinningPlan.allFacesCompacted) {
-                        val compactedFaces = compacted.map { it!! }
-                        val maxCompactedIdx =
-                            ((compactedFaces.maxOfOrNull { it.activeJointIndices.size } ?: 1) - 1)
-                                .coerceAtLeast(
-                                    0,
-                                )
-                        val cacheKey = GlesRiggedMeshCacheKey(
-                            assetId = s.assetId,
-                            lod = chosenLod,
-                            maxBoneIndex = maxCompactedIdx,
-                            maxBonesLimit = maxBonesSupported,
-                            isEs3 = isEs3,
-                        )
-                        val cachedBufs = riggedMeshCache[cacheKey]
-                        val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
-                        val activeList: List<IntArray?>
-                        if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
-                            bufs = cachedBufs
-                            activeList = cachedActiveJoints
-                        } else {
-                            bufs =
-                                uploadRiggedShared(
-                                    assetId = s.assetId,
-                                    lod = chosenLod,
-                                    faces = compactedFaces.map { it.face },
-                                    maxBoneIndex = maxCompactedIdx,
-                                    maxBonesLimit = maxBonesSupported,
-                                    isEs3 = isEs3,
-                                )
-                            activeList =
-                                bufs.map { b ->
-                                    compactedFaces
-                                        .firstOrNull { it.face.faceIndex == b.faceIndex }
-                                        ?.activeJointIndices
-                                }
-                            if (bufs.isNotEmpty()) {
-                                riggedMeshCache[cacheKey] = bufs
-                                riggedCompactedActiveJoints[cacheKey] = activeList
-                            }
-                        }
-                        faceActiveJoints = activeList
-                        faceBoneCounts = IntArray(bufs.size) { idx -> activeList[idx]?.size ?: 0 }
-                        effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
-                        ownsFaces = false
-                    } else {
-                        val pal = MeshSkinner.palette(skin, initialPose)
-                        val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
-                        val activeList = ArrayList<IntArray?>(decoded.faces.size)
-                        val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
-                        for (idx in decoded.faces.indices) {
-                            val comp = compacted[idx]
-                            if (comp != null) {
-                                val uploaded =
-                                    GlesGeometryBuilder.uploadRiggedFaces(
-                                        comp.face,
-                                        (comp.activeJointIndices.size - 1).coerceAtLeast(0),
-                                        isEs3 = isEs3,
-                                        supportsUintIndices = supportsUintIndices,
-                                        retainWireframeIndices = retainWireframe,
-                                    )
-                                for (buf in uploaded) {
-                                    builtBufs += buf
-                                    activeList += comp.activeJointIndices
-                                    cpuFaces += null
-                                }
-                            } else {
-                                for (subFace in GlesGeometryBuilder.prepareFacesForUpload(decoded.faces[idx], supportsUintIndices)) {
-                                    val uploaded =
-                                        GlesGeometryBuilder.uploadStatic(
-                                            MeshSkinner.skinFace(subFace, skin, initialPose, pal),
-                                            dynamicUsage = true,
-                                            isEs3 = isEs3,
-                                            supportsUintIndices = supportsUintIndices,
-                                            retainWireframeIndices = retainWireframe,
-                                        )
-                                    if (uploaded != null) {
-                                        builtBufs += uploaded
-                                        activeList += null
-                                        cpuFaces += subFace
-                                    }
-                                }
-                            }
-                        }
-                        bufs = builtBufs
-                        faceActiveJoints = activeList
-                        faceBoneCounts = IntArray(builtBufs.size) { idx -> activeList[idx]?.size ?: 0 }
-                        cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
-                        effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
-                    }
-                }
-
-                GlesRiggedSkinningPlan.CpuOnly -> {
-                    val pal = MeshSkinner.palette(skin, initialPose)
-                    val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
-                    val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
-                    for (rawFace in decoded.faces) {
-                        for (face in GlesGeometryBuilder.prepareFacesForUpload(rawFace, supportsUintIndices)) {
-                            val uploaded =
-                                GlesGeometryBuilder.uploadStatic(
-                                    MeshSkinner.skinFace(face, skin, initialPose, pal),
-                                    dynamicUsage = true,
-                                    isEs3 = isEs3,
-                                    supportsUintIndices = supportsUintIndices,
-                                    retainWireframeIndices = retainWireframe,
-                                )
-                            if (uploaded != null) {
-                                builtBufs += uploaded
-                                cpuFaces += face
-                            }
-                        }
-                    }
-                    bufs = builtBufs
-                    cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
-                }
-            }
-            if (bufs.isEmpty()) return null
-            val hasGpuSkinnedFace = bufs.any { it.isRigged }
-            val jointBounds = decoded.jointBounds
-            var initialPosedCullRadius = 0f
-            var initialPosedCenter: Vec3? = null
-            val initialHalfExtents = computeGlesInitialPosedHalfExtents(
-                jointBounds = jointBounds,
-                skin = skin,
-                pose = initialPose,
-                flattenBonePalette = { sk, p ->
-                    avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
-                },
-                boundsScratch = posedBoundsScratch,
-                onPosedBoundsEvaluated = { cx, cy, cz, hx, hy, hz ->
-                    if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
-                        initialPosedCenter = Vec3(cx, cy, cz)
-                    }
-                    if (isAnimesh) {
-                        initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
-                            cx,
-                            cy,
-                            cz,
-                            hx,
-                            hy,
-                            hz,
-                        )
-                    }
-                },
-            )
-            return GlesDrawnObject(
-                localId = o.localId,
-                signature = sig,
-                faces = bufs,
-                apps = bufs.map { o.textures?.face(it.faceIndex) },
-                ownsFaces = ownsFaces,
-                isRiggedAttachment = ownerAv != null && !isAnimesh,
-                isAnimesh = isAnimesh,
-                animeshRootLocalId = animeshRootId,
-                ownerAvatarLocalId = ownerAv?.localId,
-                riggedSkin = skin,
-                jointBounds = jointBounds,
-                cpuSkinningFaces = cpuSkinningFaces,
-                isGpuSkinned = hasGpuSkinnedFace,
-                boneCount = if (hasGpuSkinnedFace) effectiveBoneCount else 0,
-                meshActiveJoints = meshActiveJoints,
-                faceActiveJoints = faceActiveJoints,
-                faceBoneCounts = faceBoneCounts,
-                isBodyAttachment = attachRoot != null,
-                isSelfAttachment = isSelfAtt,
-                attachmentPointName = attName,
-                meshAssetId = s.assetId.toString(),
-                meshLod = chosenLod,
-                geometryKind = "LLMesh",
-                localHalfExtents = initialHalfExtents,
-            ).also { drawnObj ->
-                drawnObj.posedCullRadius = initialPosedCullRadius
-                initialPosedCenter?.let { c ->
-                    drawnObj.localPosedCenter[0] = c.x
-                    drawnObj.localPosedCenter[1] = c.y
-                    drawnObj.localPosedCenter[2] = c.z
-                    drawnObj.hasLocalPosedCenter = true
-                }
-                if (hasGpuSkinnedFace) {
-                    val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
-                }
-                drawnObj.appliedPoseRevision = initialPoseRev
-            }
-        }
-        val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
-        val bufs =
-            uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
-                val mirrored = if (mask != 0) decoded.faces.map { Geometry.mirrorFace(it, mask) } else decoded.faces
-                PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
-            } ?: return null
-        if (bufs.isEmpty()) return null
-        return GlesDrawnObject(
-            localId = o.localId,
-            signature = sig,
-            faces = bufs,
-            apps = bufs.map { o.textures?.face(it.faceIndex) },
-            ownsFaces = false,
-            ownerAvatarLocalId = ownerAv?.localId,
-            isBodyAttachment = attachRoot != null,
-            isSelfAttachment = isSelfAtt,
-            attachmentPointName = attName,
-            meshAssetId = s.assetId.toString(),
-            meshLod = chosenLod,
-            geometryKind = "LLMesh",
+        return buildMeshDrawnObject(
+            o = o,
+            s = s,
+            sig = sig,
+            lod = lod,
+            ownerAv = ownerAv,
+            attachRoot = attachRoot,
+            canGpuSkin = canGpuSkin,
+            maxBonesSupported = maxBonesSupported,
+            isEs3 = isEs3,
+            supportsUintIndices = supportsUintIndices,
+            attName = attName,
+            isSelfAtt = isSelfAtt,
+            retainWireframe = retainWireframe,
         )
     }
 
@@ -897,6 +214,746 @@ internal fun GlesWorldRenderer.buildDrawnObject(
         attachmentPointName = attName,
         meshLod = lod,
         geometryKind = "Prim",
+    )
+}
+
+private fun GlesWorldRenderer.buildAvatarDrawnObject(
+    o: SimObject,
+    sig: Int,
+    selfLocalId: Long?,
+    canGpuSkin: Boolean,
+    maxBonesSupported: Int,
+    forceJellyDoll: Boolean,
+    isEs3: Boolean,
+    supportsUintIndices: Boolean,
+    retainWireframe: Boolean,
+): GlesDrawnObject? {
+    val isSelfAv = o.localId == selfLocalId
+    val isJellyAv = forceJellyDoll || (!isSelfAv && avatarTracker.isJellyDolled(o.localId))
+    if (isJellyAv) {
+        val silhouetteBufs = DeferredSharedBufferRetirement.resolveOrUpload(
+            current = jellyDollSilhouetteBufs,
+            pendingRetirement = pendingRetiredJellyDollSilhouetteBufs,
+            canReuse = { existing ->
+                !retainWireframe || existing.all { it.wireframeTriangleIndices != null }
+            },
+            setCurrent = { jellyDollSilhouetteBufs = it },
+            upload = {
+                GlesGeometryBuilder.uploadStaticFaces(
+                    face = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+                    dynamicUsage = false,
+                    isEs3 = isEs3,
+                    supportsUintIndices = supportsUintIndices,
+                    retainWireframeIndices = retainWireframe,
+                )
+            },
+        )
+        if (silhouetteBufs.isEmpty()) return null
+        val pos = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE.positions
+        var hx = 0.25f
+        var hy = 0.25f
+        var hz = 0.5f
+        var idx = 0
+        while (idx + 2 < pos.size) {
+            val ax = kotlin.math.abs(pos[idx])
+            val ay = kotlin.math.abs(pos[idx + 1])
+            val az = kotlin.math.abs(pos[idx + 2])
+            if (ax > hx) hx = ax
+            if (ay > hy) hy = ay
+            if (az > hz) hz = az
+            idx += 3
+        }
+        val silhouetteHalf = Vec3(hx, hy, hz)
+        return GlesDrawnObject(
+            localId = o.localId,
+            signature = sig,
+            faces = silhouetteBufs,
+            apps = listOf(null),
+            ownsFaces = false,
+            ownerAvatarLocalId = o.localId,
+            isGpuSkinned = false,
+            boneCount = 0,
+            isSelfAvatar = false,
+            geometryKind = "AvatarJellyDoll",
+            localHalfExtents = silhouetteHalf,
+        ).also {
+            it.appliedJellyDoll = true
+        }
+    }
+    val avatarState = avatarTracker.stateFor(o.localId)
+    val pose = avatarState?.pose ?: AvatarRig.computePose(o.scale.z)
+    val skin = AvatarBodyMesh.SKIN
+    val poseRev = avatarState?.poseRevision ?: -1L
+    val vertexMorphs = if (isSelfAv) {
+        avatarState?.cachedBodyMorphWeights ?: ClassicVertexMorphWeights.NEUTRAL
+    } else {
+        avatarState?.effectiveVertexMorphs ?: ClassicVertexMorphWeights.NEUTRAL
+    }
+    val morphRev = avatarState?.vertexMorphRevision ?: 0L
+    val needsDedicatedGpuBody = isSelfAv || !vertexMorphs.isNeutral
+    val bindFaces = if (needsDedicatedGpuBody) {
+        AvatarBodyMesh.bindFacesFor(vertexMorphs)
+    } else {
+        AvatarBodyMesh.FACES
+    }
+    when (val bodyPlan = planGlesAvatarBodySkinning(canGpuSkin, maxBonesSupported, faces = bindFaces)) {
+        is GlesRiggedSkinningPlan.DirectGpu -> {
+            val cacheKey = GlesRiggedMeshCacheKey(
+                assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                maxBoneIndex = bodyPlan.boneCount - 1,
+                maxBonesLimit = maxBonesSupported,
+                isEs3 = isEs3,
+            )
+            val sharedNeutralBufs = riggedMeshCache.getOrPut(cacheKey) {
+                uploadRiggedShared(
+                    assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                    lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                    faces = AvatarBodyMesh.FACES,
+                    maxBoneIndex = bodyPlan.boneCount - 1,
+                    maxBonesLimit = maxBonesSupported,
+                    isEs3 = isEs3,
+                )
+            } ?: emptyList()
+            val bufs: List<GlesMeshBuffer>
+            var ownedFacesMask: BooleanArray? = null
+            if (needsDedicatedGpuBody) {
+                val maxBoneIdx = (bodyPlan.boneCount - 1).coerceAtLeast(0)
+                val dedicatedMorphBufs = bodyPlan.faces
+                    .filter { AvatarBodyMesh.isMorphableFaceIndex(it.faceIndex) }
+                    .flatMap { f ->
+                        GlesGeometryBuilder.uploadRiggedFaces(
+                            face = f,
+                            maxBoneIndex = maxBoneIdx,
+                            dynamicUsage = true,
+                            isEs3 = isEs3,
+                            scratchPool = sharedPool.geometryScratchPool,
+                            supportsUintIndices = supportsUintIndices,
+                            retainWireframeIndices = retainWireframe,
+                        )
+                    }
+                val split = SplitAvatarBodyOwnership.assembleSplitBody(
+                    sharedNeutralFaces = sharedNeutralBufs,
+                    dedicatedMorphableFaces = dedicatedMorphBufs,
+                    faceIndexOf = { it.faceIndex },
+                )
+                if (split != null) {
+                    bufs = split.faces
+                    ownedFacesMask = split.ownedFaces
+                } else {
+                    for (b in dedicatedMorphBufs) b.destroy()
+                    bufs = bodyPlan.faces.flatMap { f ->
+                        GlesGeometryBuilder.uploadRiggedFaces(
+                            face = f,
+                            maxBoneIndex = maxBoneIdx,
+                            dynamicUsage = true,
+                            isEs3 = isEs3,
+                            scratchPool = sharedPool.geometryScratchPool,
+                            supportsUintIndices = supportsUintIndices,
+                            retainWireframeIndices = retainWireframe,
+                        )
+                    }
+                }
+            } else {
+                bufs = sharedNeutralBufs
+            }
+            if (bufs.isNotEmpty()) {
+                val hasRiggedFace = bufs.any { it.isRigged }
+                val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+                val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
+                    jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                    skin = skin,
+                    pose = pose,
+                    flattenBonePalette = { s, p ->
+                        avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                    },
+                    boundsScratch = posedBoundsScratch,
+                    fallback = fallbackAvatarHalf,
+                )
+                return GlesDrawnObject(
+                    localId = o.localId,
+                    signature = sig,
+                    faces = bufs,
+                    apps = bufs.map { o.textures?.face(it.faceIndex) },
+                    ownsFaces = needsDedicatedGpuBody && ownedFacesMask == null,
+                    ownedFaces = ownedFacesMask,
+                    ownerAvatarLocalId = o.localId,
+                    jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                    isGpuSkinned = hasRiggedFace,
+                    boneCount = if (hasRiggedFace) bodyPlan.boneCount else 0,
+                    isSelfAvatar = isSelfAv,
+                    geometryKind = "AvatarBody",
+                    localHalfExtents = initialAvatarHalf,
+                ).also { drawnObj ->
+                    val _ = updateRiggedPose(drawnObj, skin, pose, bindFaces)
+                    drawnObj.appliedPoseRevision = poseRev
+                    drawnObj.appliedVertexMorphRevision = morphRev
+                    drawnObj.appliedVertexMorphs = vertexMorphs
+                }
+            }
+        }
+
+        is GlesRiggedSkinningPlan.PerFaceCompacted -> {
+            if (bodyPlan.allFacesCompacted) {
+                val compactedFaces = bodyPlan.compactedFaces.map { it!! }
+                val maxCompactedIdx =
+                    ((compactedFaces.maxOfOrNull { it.activeJointIndices.size } ?: 1) - 1)
+                        .coerceAtLeast(
+                            0,
+                        )
+                val cacheKey = GlesRiggedMeshCacheKey(
+                    assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                    lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                    maxBoneIndex = maxCompactedIdx,
+                    maxBonesLimit = maxBonesSupported,
+                    isEs3 = isEs3,
+                )
+                val cachedBufs = riggedMeshCache[cacheKey]
+                val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                val sharedNeutralBufs: List<GlesMeshBuffer>
+                val sharedNeutralActiveJoints: List<IntArray?>
+                if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
+                    sharedNeutralBufs = cachedBufs
+                    sharedNeutralActiveJoints = cachedActiveJoints
+                } else {
+                    val neutralPlan = if (bindFaces === AvatarBodyMesh.FACES) {
+                        compactedFaces
+                    } else {
+                        val neutralCompactedPlan = planGlesAvatarBodySkinning(
+                            canGpuSkin = canGpuSkin,
+                            maxBonesSupported = maxBonesSupported,
+                            faces = AvatarBodyMesh.FACES,
+                        ) as? GlesRiggedSkinningPlan.PerFaceCompacted
+                        neutralCompactedPlan?.compactedFaces?.mapNotNull { it } ?: compactedFaces
+                    }
+                    sharedNeutralBufs =
+                        uploadRiggedShared(
+                            assetId = SharedGeometryKey.RiggedMesh.AVATAR_BODY_MESH_ASSET_ID,
+                            lod = SharedGeometryKey.RiggedMesh.AVATAR_BODY_LOD,
+                            faces = neutralPlan.map { it.face },
+                            maxBoneIndex = maxCompactedIdx,
+                            maxBonesLimit = maxBonesSupported,
+                            isEs3 = isEs3,
+                        )
+                    sharedNeutralActiveJoints =
+                        sharedNeutralBufs.map { b ->
+                            neutralPlan
+                                .firstOrNull { it.face.faceIndex == b.faceIndex }
+                                ?.activeJointIndices
+                        }
+                    if (sharedNeutralBufs.isNotEmpty()) {
+                        riggedMeshCache[cacheKey] = sharedNeutralBufs
+                        riggedCompactedActiveJoints[cacheKey] = sharedNeutralActiveJoints
+                    }
+                }
+                val bufs: List<GlesMeshBuffer>
+                val activeJoints: List<IntArray?>
+                var ownedFacesMask: BooleanArray? = null
+                if (needsDedicatedGpuBody) {
+                    val dedicatedMorphBufs = compactedFaces
+                        .filter { AvatarBodyMesh.isMorphableFaceIndex(it.face.faceIndex) }
+                        .flatMap { cf ->
+                            GlesGeometryBuilder.uploadRiggedFaces(
+                                face = cf.face,
+                                maxBoneIndex = maxCompactedIdx,
+                                dynamicUsage = true,
+                                isEs3 = isEs3,
+                                scratchPool = sharedPool.geometryScratchPool,
+                                supportsUintIndices = supportsUintIndices,
+                                retainWireframeIndices = retainWireframe,
+                            )
+                        }
+                    val split = SplitAvatarBodyOwnership.assembleSplitBody(
+                        sharedNeutralFaces = sharedNeutralBufs,
+                        dedicatedMorphableFaces = dedicatedMorphBufs,
+                        faceIndexOf = { it.faceIndex },
+                    )
+                    if (split != null && split.faces.size == sharedNeutralActiveJoints.size) {
+                        bufs = split.faces
+                        ownedFacesMask = split.ownedFaces
+                        activeJoints = List(bufs.size) { idx ->
+                            if (split.ownedFaces[idx]) {
+                                compactedFaces
+                                    .firstOrNull { it.face.faceIndex == bufs[idx].faceIndex }
+                                    ?.activeJointIndices
+                                    ?: sharedNeutralActiveJoints[idx]
+                            } else {
+                                sharedNeutralActiveJoints[idx]
+                            }
+                        }
+                    } else {
+                        for (b in dedicatedMorphBufs) b.destroy()
+                        bufs = compactedFaces.flatMap { cf ->
+                            GlesGeometryBuilder.uploadRiggedFaces(
+                                face = cf.face,
+                                maxBoneIndex = maxCompactedIdx,
+                                dynamicUsage = true,
+                                isEs3 = isEs3,
+                                scratchPool = sharedPool.geometryScratchPool,
+                                supportsUintIndices = supportsUintIndices,
+                                retainWireframeIndices = retainWireframe,
+                            )
+                        }
+                        activeJoints = bufs.map { b ->
+                            compactedFaces
+                                .firstOrNull { it.face.faceIndex == b.faceIndex }
+                                ?.activeJointIndices
+                        }
+                    }
+                } else {
+                    bufs = sharedNeutralBufs
+                    activeJoints = sharedNeutralActiveJoints
+                }
+                if (bufs.isNotEmpty()) {
+                    val boneCounts = IntArray(bufs.size) { idx -> activeJoints[idx]?.size ?: 0 }
+                    val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+                    val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
+                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                        skin = skin,
+                        pose = pose,
+                        flattenBonePalette = { s, p ->
+                            avatarTracker.flattenBonePalette(s, p, initialPaletteScratch).also { initialPaletteScratch = it }
+                        },
+                        boundsScratch = posedBoundsScratch,
+                        fallback = fallbackAvatarHalf,
+                    )
+                    return GlesDrawnObject(
+                        localId = o.localId,
+                        signature = sig,
+                        faces = bufs,
+                        apps = bufs.map { o.textures?.face(it.faceIndex) },
+                        ownsFaces = needsDedicatedGpuBody && ownedFacesMask == null,
+                        ownedFaces = ownedFacesMask,
+                        ownerAvatarLocalId = o.localId,
+                        jointBounds = AvatarBodyMesh.JOINT_BOUNDS,
+                        isGpuSkinned = bufs.any { it.isRigged },
+                        boneCount = boneCounts.maxOrNull() ?: 0,
+                        faceActiveJoints = activeJoints,
+                        faceBoneCounts = boneCounts,
+                        isSelfAvatar = isSelfAv,
+                        geometryKind = "AvatarBody",
+                        localHalfExtents = initialAvatarHalf,
+                    ).also { drawnObj ->
+                        val _ = updateRiggedPose(drawnObj, skin, pose, bindFaces)
+                        drawnObj.appliedPoseRevision = poseRev
+                        drawnObj.appliedVertexMorphRevision = morphRev
+                        drawnObj.appliedVertexMorphs = vertexMorphs
+                    }
+                }
+            }
+        }
+
+        is GlesRiggedSkinningPlan.MeshCompacted,
+        GlesRiggedSkinningPlan.CpuOnly,
+        -> Unit
+    }
+    val bufs =
+        AvatarBodyMesh.skinFor(pose, vertexMorphs).flatMap {
+            GlesGeometryBuilder.uploadStaticFaces(
+                it,
+                dynamicUsage = true,
+                isEs3 = isEs3,
+                supportsUintIndices = supportsUintIndices,
+                retainWireframeIndices = retainWireframe,
+            )
+        }
+    if (bufs.isEmpty()) return null
+    val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+    var initialPosedCenter: Vec3? = null
+    val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
+        jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
+        skin = AvatarBodyMesh.SKIN,
+        pose = pose,
+        flattenBonePalette = { s, p ->
+            avatarTracker.flattenCompactedBonePalette(
+                s,
+                p,
+                AvatarBodyMesh.COMPACTED_MESH.activeJointIndices,
+                initialPaletteScratch,
+            ).also { initialPaletteScratch = it }
+        },
+        boundsScratch = posedBoundsScratch,
+        fallback = fallbackAvatarHalf,
+        onPosedBoundsEvaluated = { cx, cy, cz, _, _, _ ->
+            if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                initialPosedCenter = Vec3(cx, cy, cz)
+            }
+        },
+    )
+    return GlesDrawnObject(
+        localId = o.localId,
+        signature = sig,
+        faces = bufs,
+        apps = bufs.map { o.textures?.face(it.faceIndex) },
+        ownsFaces = true,
+        ownerAvatarLocalId = o.localId,
+        jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
+        isSelfAvatar = isSelfAv,
+        geometryKind = "AvatarBody",
+        localHalfExtents = initialAvatarHalf,
+    ).also {
+        initialPosedCenter?.let { c ->
+            it.localPosedCenter[0] = c.x
+            it.localPosedCenter[1] = c.y
+            it.localPosedCenter[2] = c.z
+            it.hasLocalPosedCenter = true
+        }
+        it.appliedPoseRevision = poseRev
+        it.appliedVertexMorphRevision = morphRev
+        it.appliedVertexMorphs = vertexMorphs
+    }
+}
+
+private fun GlesWorldRenderer.buildMeshDrawnObject(
+    o: SimObject,
+    s: SculptInfo,
+    sig: Int,
+    lod: String?,
+    ownerAv: SimObject?,
+    attachRoot: SimObject?,
+    canGpuSkin: Boolean,
+    maxBonesSupported: Int,
+    isEs3: Boolean,
+    supportsUintIndices: Boolean,
+    attName: String?,
+    isSelfAtt: Boolean,
+    retainWireframe: Boolean,
+): GlesDrawnObject? {
+    val chosenLod = lod ?: "high_lod"
+    val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
+    val animeshRoot = session.scene.animeshRoot(o)
+    val isAnimesh = animeshRoot != null
+    val animeshRootId = animeshRoot?.localId
+    // Pure static world meshes (non-attachment, non-Animesh) can upload straight from
+    // local/shared pool without touching MeshFetcher or disk cache.
+    if (ownerAv == null && !isAnimesh) {
+        val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+        val bufs =
+            uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
+                meshes.request(s.assetId, preferredLod = chosenLod, highPriority = false)
+                meshes.peekNonBlocking(s.assetId, chosenLod)?.faces?.let { raw ->
+                    val mirrored = if (mask != 0) raw.map { Geometry.mirrorFace(it, mask) } else raw
+                    PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
+                }
+            } ?: return null
+        if (bufs.isEmpty()) return null
+        return GlesDrawnObject(
+            localId = o.localId,
+            signature = sig,
+            faces = bufs,
+            apps = bufs.map { o.textures?.face(it.faceIndex) },
+            ownsFaces = false,
+            ownerAvatarLocalId = null,
+            isBodyAttachment = attachRoot != null,
+            isSelfAttachment = isSelfAtt,
+            attachmentPointName = attName,
+            meshAssetId = s.assetId.toString(),
+            meshLod = chosenLod,
+            geometryKind = "LLMesh",
+        )
+    }
+    val highPrio = auroraSettings.progressiveAvatarStreaming && ownerAv != null
+    meshes.request(s.assetId, preferredLod = chosenLod, highPriority = highPrio)
+    val decoded = meshes.peekNonBlocking(s.assetId, chosenLod) ?: return null
+    val skin = decoded.skin
+    if (skin != null && decoded.faces.any { it.isRigged }) {
+        val boneCount = skin.jointNames.size
+        val skinningPlan =
+            planGlesRiggedMeshSkinning(
+                faces = decoded.faces,
+                skinJointCount = boneCount,
+                canGpuSkin = canGpuSkin,
+                maxBonesSupported = maxBonesSupported,
+            )
+        val initialPose =
+            if (isAnimesh) {
+                avatarTracker.animeshPoseFor(animeshRootId!!)
+                    ?: AvatarRig.computeAnimeshPose()
+            } else {
+                avatarTracker.poseFor(ownerAv!!.localId) ?: AvatarRig.computePose(ownerAv.scale.z)
+            }
+        val initialPoseRev =
+            if (isAnimesh) {
+                avatarTracker.animeshPoseRevision(animeshRootId!!)
+            } else {
+                avatarTracker.stateFor(ownerAv!!.localId)?.poseRevision ?: -1L
+            }
+
+        val bufs: List<GlesMeshBuffer>
+        var meshActiveJoints: IntArray? = null
+        var faceActiveJoints: List<IntArray?>? = null
+        var faceBoneCounts: IntArray? = null
+        var cpuSkinningFaces: List<MeshFace?>? = null
+        var effectiveBoneCount = 0
+        var ownsFaces = true
+
+        when (skinningPlan) {
+            is GlesRiggedSkinningPlan.DirectGpu -> {
+                val cacheKey = GlesRiggedMeshCacheKey(
+                    assetId = s.assetId,
+                    lod = chosenLod,
+                    maxBoneIndex = skinningPlan.boneCount - 1,
+                    maxBonesLimit = maxBonesSupported,
+                    isEs3 = isEs3,
+                )
+                bufs = riggedMeshCache.getOrPut(cacheKey) {
+                    uploadRiggedShared(
+                        s.assetId,
+                        chosenLod,
+                        skinningPlan.faces,
+                        skinningPlan.boneCount - 1,
+                        maxBonesSupported,
+                        isEs3,
+                    )
+                } ?: emptyList()
+                effectiveBoneCount = skinningPlan.boneCount
+                ownsFaces = false
+            }
+
+            is GlesRiggedSkinningPlan.MeshCompacted -> {
+                val compactedMesh = skinningPlan.compacted
+                val maxCompactedIdx = (compactedMesh.boneCount - 1).coerceAtLeast(0)
+                val cacheKey = GlesRiggedMeshCacheKey(
+                    assetId = s.assetId,
+                    lod = chosenLod,
+                    maxBoneIndex = maxCompactedIdx,
+                    maxBonesLimit = maxBonesSupported,
+                    isEs3 = isEs3,
+                    meshLevelCompacted = true,
+                )
+                val cachedBufs = riggedMeshCache[cacheKey]
+                val cachedMeshJoints = riggedMeshCompactedActiveJoints[cacheKey]
+                val activeJoints: IntArray
+                if (cachedBufs != null && cachedMeshJoints != null) {
+                    bufs = cachedBufs
+                    activeJoints = cachedMeshJoints
+                } else {
+                    bufs =
+                        uploadRiggedShared(
+                            assetId = s.assetId,
+                            lod = chosenLod,
+                            faces = compactedMesh.faces,
+                            maxBoneIndex = maxCompactedIdx,
+                            maxBonesLimit = maxBonesSupported,
+                            isEs3 = isEs3,
+                        )
+                    activeJoints = compactedMesh.activeJointIndices
+                    if (bufs.isNotEmpty()) {
+                        riggedMeshCache[cacheKey] = bufs
+                        riggedMeshCompactedActiveJoints[cacheKey] = activeJoints
+                    }
+                }
+                meshActiveJoints = activeJoints
+                effectiveBoneCount = activeJoints.size
+                ownsFaces = false
+            }
+
+            is GlesRiggedSkinningPlan.PerFaceCompacted -> {
+                val compacted = skinningPlan.compactedFaces
+                if (skinningPlan.allFacesCompacted) {
+                    val compactedFaces = compacted.map { it!! }
+                    val maxCompactedIdx =
+                        ((compactedFaces.maxOfOrNull { it.activeJointIndices.size } ?: 1) - 1)
+                            .coerceAtLeast(
+                                0,
+                            )
+                    val cacheKey = GlesRiggedMeshCacheKey(
+                        assetId = s.assetId,
+                        lod = chosenLod,
+                        maxBoneIndex = maxCompactedIdx,
+                        maxBonesLimit = maxBonesSupported,
+                        isEs3 = isEs3,
+                    )
+                    val cachedBufs = riggedMeshCache[cacheKey]
+                    val cachedActiveJoints = riggedCompactedActiveJoints[cacheKey]
+                    val activeList: List<IntArray?>
+                    if (cachedBufs != null && cachedActiveJoints != null && cachedActiveJoints.size == cachedBufs.size) {
+                        bufs = cachedBufs
+                        activeList = cachedActiveJoints
+                    } else {
+                        bufs =
+                            uploadRiggedShared(
+                                assetId = s.assetId,
+                                lod = chosenLod,
+                                faces = compactedFaces.map { it.face },
+                                maxBoneIndex = maxCompactedIdx,
+                                maxBonesLimit = maxBonesSupported,
+                                isEs3 = isEs3,
+                            )
+                        activeList =
+                            bufs.map { b ->
+                                compactedFaces
+                                    .firstOrNull { it.face.faceIndex == b.faceIndex }
+                                    ?.activeJointIndices
+                            }
+                        if (bufs.isNotEmpty()) {
+                            riggedMeshCache[cacheKey] = bufs
+                            riggedCompactedActiveJoints[cacheKey] = activeList
+                        }
+                    }
+                    faceActiveJoints = activeList
+                    faceBoneCounts = IntArray(bufs.size) { idx -> activeList[idx]?.size ?: 0 }
+                    effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
+                    ownsFaces = false
+                } else {
+                    val pal = MeshSkinner.palette(skin, initialPose)
+                    val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
+                    val activeList = ArrayList<IntArray?>(decoded.faces.size)
+                    val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
+                    for (idx in decoded.faces.indices) {
+                        val comp = compacted[idx]
+                        if (comp != null) {
+                            val uploaded =
+                                GlesGeometryBuilder.uploadRiggedFaces(
+                                    comp.face,
+                                    (comp.activeJointIndices.size - 1).coerceAtLeast(0),
+                                    isEs3 = isEs3,
+                                    supportsUintIndices = supportsUintIndices,
+                                    retainWireframeIndices = retainWireframe,
+                                )
+                            for (buf in uploaded) {
+                                builtBufs += buf
+                                activeList += comp.activeJointIndices
+                                cpuFaces += null
+                            }
+                        } else {
+                            for (subFace in GlesGeometryBuilder.prepareFacesForUpload(decoded.faces[idx], supportsUintIndices)) {
+                                val uploaded =
+                                    GlesGeometryBuilder.uploadStatic(
+                                        MeshSkinner.skinFace(subFace, skin, initialPose, pal),
+                                        dynamicUsage = true,
+                                        isEs3 = isEs3,
+                                        supportsUintIndices = supportsUintIndices,
+                                        retainWireframeIndices = retainWireframe,
+                                    )
+                                if (uploaded != null) {
+                                    builtBufs += uploaded
+                                    activeList += null
+                                    cpuFaces += subFace
+                                }
+                            }
+                        }
+                    }
+                    bufs = builtBufs
+                    faceActiveJoints = activeList
+                    faceBoneCounts = IntArray(builtBufs.size) { idx -> activeList[idx]?.size ?: 0 }
+                    cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
+                    effectiveBoneCount = faceBoneCounts.maxOrNull() ?: 0
+                }
+            }
+
+            GlesRiggedSkinningPlan.CpuOnly -> {
+                val pal = MeshSkinner.palette(skin, initialPose)
+                val builtBufs = ArrayList<GlesMeshBuffer>(decoded.faces.size)
+                val cpuFaces = ArrayList<MeshFace?>(decoded.faces.size)
+                for (rawFace in decoded.faces) {
+                    for (face in GlesGeometryBuilder.prepareFacesForUpload(rawFace, supportsUintIndices)) {
+                        val uploaded =
+                            GlesGeometryBuilder.uploadStatic(
+                                MeshSkinner.skinFace(face, skin, initialPose, pal),
+                                dynamicUsage = true,
+                                isEs3 = isEs3,
+                                supportsUintIndices = supportsUintIndices,
+                                retainWireframeIndices = retainWireframe,
+                            )
+                        if (uploaded != null) {
+                            builtBufs += uploaded
+                            cpuFaces += face
+                        }
+                    }
+                }
+                bufs = builtBufs
+                cpuSkinningFaces = selectGlesCpuSkinningFaces(cpuFaces)
+            }
+        }
+        if (bufs.isEmpty()) return null
+        val hasGpuSkinnedFace = bufs.any { it.isRigged }
+        val jointBounds = decoded.jointBounds
+        var initialPosedCullRadius = 0f
+        var initialPosedCenter: Vec3? = null
+        val initialHalfExtents = computeGlesInitialPosedHalfExtents(
+            jointBounds = jointBounds,
+            skin = skin,
+            pose = initialPose,
+            flattenBonePalette = { sk, p ->
+                avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
+            },
+            boundsScratch = posedBoundsScratch,
+            onPosedBoundsEvaluated = { cx, cy, cz, hx, hy, hz ->
+                if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                    initialPosedCenter = Vec3(cx, cy, cz)
+                }
+                if (isAnimesh) {
+                    initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                        cx,
+                        cy,
+                        cz,
+                        hx,
+                        hy,
+                        hz,
+                    )
+                }
+            },
+        )
+        return GlesDrawnObject(
+            localId = o.localId,
+            signature = sig,
+            faces = bufs,
+            apps = bufs.map { o.textures?.face(it.faceIndex) },
+            ownsFaces = ownsFaces,
+            isRiggedAttachment = ownerAv != null && !isAnimesh,
+            isAnimesh = isAnimesh,
+            animeshRootLocalId = animeshRootId,
+            ownerAvatarLocalId = ownerAv?.localId,
+            riggedSkin = skin,
+            jointBounds = jointBounds,
+            cpuSkinningFaces = cpuSkinningFaces,
+            isGpuSkinned = hasGpuSkinnedFace,
+            boneCount = if (hasGpuSkinnedFace) effectiveBoneCount else 0,
+            meshActiveJoints = meshActiveJoints,
+            faceActiveJoints = faceActiveJoints,
+            faceBoneCounts = faceBoneCounts,
+            isBodyAttachment = attachRoot != null,
+            isSelfAttachment = isSelfAtt,
+            attachmentPointName = attName,
+            meshAssetId = s.assetId.toString(),
+            meshLod = chosenLod,
+            geometryKind = "LLMesh",
+            localHalfExtents = initialHalfExtents,
+        ).also { drawnObj ->
+            drawnObj.posedCullRadius = initialPosedCullRadius
+            initialPosedCenter?.let { c ->
+                drawnObj.localPosedCenter[0] = c.x
+                drawnObj.localPosedCenter[1] = c.y
+                drawnObj.localPosedCenter[2] = c.z
+                drawnObj.hasLocalPosedCenter = true
+            }
+            if (hasGpuSkinnedFace) {
+                val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
+            }
+            drawnObj.appliedPoseRevision = initialPoseRev
+        }
+    }
+    val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
+    val bufs =
+        uploadCachedMesh(s.assetId, chosenLod, mask, planarKey, isEs3) {
+            val mirrored = if (mask != 0) decoded.faces.map { Geometry.mirrorFace(it, mask) } else decoded.faces
+            PlanarUvProjector.applyIfNeeded(mirrored, o.scale, o.textures)
+        } ?: return null
+    if (bufs.isEmpty()) return null
+    return GlesDrawnObject(
+        localId = o.localId,
+        signature = sig,
+        faces = bufs,
+        apps = bufs.map { o.textures?.face(it.faceIndex) },
+        ownsFaces = false,
+        ownerAvatarLocalId = ownerAv?.localId,
+        isBodyAttachment = attachRoot != null,
+        isSelfAttachment = isSelfAtt,
+        attachmentPointName = attName,
+        meshAssetId = s.assetId.toString(),
+        meshLod = chosenLod,
+        geometryKind = "LLMesh",
     )
 }
 
