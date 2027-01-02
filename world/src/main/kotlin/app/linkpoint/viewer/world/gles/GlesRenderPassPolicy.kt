@@ -191,13 +191,14 @@ internal fun resolveGlesAdaptiveExposureEnabled(
     deviceTier: DeviceTier,
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = FilamentRenderPolicy.resolveAdaptiveExposureEnabled(
     requestedEnabled = requestedEnabled,
     es3Supported = isEs3,
     batterySaverEnabled = batterySaverEnabled,
     thermalThrottling = thermalThrottling,
     capOptionalPostFx = RenderTierPolicy.forTier(deviceTier).capOptionalPostFx,
-    allowOptionalPostFx = allowOptionalPostFx && !gpuOverloaded,
+    allowOptionalPostFx = allowOptionalPostFx && !gpuOverloaded && !thermalPreThrottle,
 )
 
 /**
@@ -361,13 +362,15 @@ internal fun resolveGlesOffscreenPostProgram(
     visionSphereActive: Boolean = false,
     postProcessingSupported: Boolean = true,
     fxaaActive: Boolean = false,
+    allowCoreAntiAliasing: Boolean = allowOptionalPost,
 ): GlesProgram? {
     val visionSphereDepthActive = visionSphereActive && postProcessingSupported && !depthTexUnsupported
     val depthPostActive = (ssaoActive || ssrEnabled) && !depthTexUnsupported
     val exposureActive =
         adaptiveExposureActive || (adaptiveExposureEv.isFinite() && abs(adaptiveExposureEv) > 1e-4f)
     val anyOptionalPostActive =
-        allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive || fxaaActive)
+        (allowOptionalPost && (bloomEnabled || gradeActive || toneMapperActive || exposureActive || depthPostActive)) ||
+            (allowCoreAntiAliasing && fxaaActive)
     if (!isEs3 || fboBroken || !postProcessingSupported || !(anyOptionalPostActive || visionSphereDepthActive)) {
         return null
     }
@@ -386,11 +389,13 @@ internal fun isGlesOptionalPostAllowed(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = !batterySaverEnabled &&
     deviceTier != DeviceTier.CONSTRAINED &&
     allowOptionalPostFx &&
     !gpuOverloaded &&
-    !thermalThrottling
+    !thermalThrottling &&
+    !thermalPreThrottle
 
 /**
  * Pure-Kotlin gate deciding whether OpenGL ES dynamic weather precipitation, shelter queries,
@@ -599,6 +604,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = isEs3 &&
     !fboBroken &&
     !depthTexUnsupported &&
@@ -612,7 +618,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         hasSceneDepthTexture = true,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
-        allowOptionalPostFx = allowOptionalPostFx,
+        allowOptionalPostFx = allowOptionalPostFx && !thermalPreThrottle,
     ) &&
     isGlesOptionalPostAllowed(
         batterySaverEnabled = batterySaverEnabled,
@@ -620,6 +626,7 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         allowOptionalPostFx = allowOptionalPostFx,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     )
 
 /**
@@ -671,6 +678,7 @@ fun shouldDrawGlesGodRays(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = allowScreenSpaceOverlays &&
     showSky &&
     !studioOverride &&
@@ -682,6 +690,7 @@ fun shouldDrawGlesGodRays(
         allowOptionalPostFx = allowOptionalPostFx,
         gpuOverloaded = gpuOverloaded,
         thermalThrottling = thermalThrottling,
+        thermalPreThrottle = thermalPreThrottle,
     ) &&
     godRaysStrength > GLES_GOD_RAYS_MIN_STRENGTH
 
@@ -702,6 +711,7 @@ internal fun shouldUseGlesGodRaysDepthOcclusion(
     allowOptionalPostFx: Boolean = true,
     gpuOverloaded: Boolean = false,
     thermalThrottling: Boolean = false,
+    thermalPreThrottle: Boolean = false,
 ): Boolean = shouldUseGlesParticleSoftDepthFade(
     isEs3 = isEs3,
     fboBroken = fboBroken,
@@ -715,6 +725,7 @@ internal fun shouldUseGlesGodRaysDepthOcclusion(
     allowOptionalPostFx = allowOptionalPostFx,
     gpuOverloaded = gpuOverloaded,
     thermalThrottling = thermalThrottling,
+    thermalPreThrottle = thermalPreThrottle,
 )
 
 /**

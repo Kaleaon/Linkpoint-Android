@@ -61,6 +61,8 @@ class FrostedNativeControlsContrastSweepTest {
         if (direct.isFile) return direct
         val nested = File("app/src/main/design-tokens/canonical-tokens.json")
         if (nested.isFile) return nested
+        val sibling = File("../app/src/main/design-tokens/canonical-tokens.json")
+        if (sibling.isFile) return sibling
         error("Could not locate canonical-tokens.json from ${File(".").absolutePath}")
     }
 
