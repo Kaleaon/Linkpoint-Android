@@ -152,19 +152,13 @@ class ProtectedFoldersLogicAndUiTest {
     @Test
     fun protectedFoldersSheetContent_filtersNavigatesAndUnprotects() {
         var state by mutableStateOf(sampleState())
-        var query by mutableStateOf("")
         var openedFolder: InventoryFolder? = null
         var dismissed = false
 
         composeRule.setContent {
-            val all = InventoryActionLogic.filterProtectedFolders(state)
-            val filtered = InventoryActionLogic.filterProtectedFolders(state, query = query)
             LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
-                ProtectedFoldersSheetContent(
-                    entries = filtered,
-                    totalProtectedCount = all.size,
-                    query = query,
-                    onQueryChange = { query = it },
+                ProtectedFoldersSheet(
+                    inv = state,
                     onOpenFolder = { openedFolder = it },
                     onUnprotectFolder = { folder ->
                         state = state.copy(userProtectedFolderIds = state.userProtectedFolderIds - folder.id)

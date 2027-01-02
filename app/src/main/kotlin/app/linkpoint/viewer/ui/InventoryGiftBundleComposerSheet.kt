@@ -339,11 +339,14 @@ internal fun InventoryGiftBundleComposerSheet(
                 onDismiss()
             }
         },
+        title = stringResource(R.string.inventory_gift_bundle_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(R.string.inventory_gift_bundle_title),
+        closeTestTag = "gift_bundle_close",
+        closeContentDescription = stringResource(R.string.action_close),
         canDismiss = !isDelivering,
+        scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp,
+        compactBodyHeaderReserve = 140.dp,
         modifier = Modifier.testTag("inventory_gift_bundle_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -605,46 +608,22 @@ internal fun InventoryGiftBundleComposerContent(
     val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // 1. Header Bar
-        Row(
+        // 1. Live items-ready summary
+        Text(
+            text = pluralStringResource(
+                R.plurals.inventory_gift_bundle_items_ready,
+                visibleEntries.size,
+                includedEntries.size,
+                visibleEntries.size,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = density.controlHorizontalPadding)
-                .padding(top = density.microSpacing, bottom = density.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.inventory_gift_bundle_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_gift_bundle_items_ready,
-                        visibleEntries.size,
-                        includedEntries.size,
-                        visibleEntries.size,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("gift_bundle_items_ready_subtitle"),
-                )
-            }
-            ThemedIconButton(
-                onClick = onCancel,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("gift_bundle_close"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+                .padding(top = density.microSpacing, bottom = density.compactSpacing)
+                .testTag("gift_bundle_items_ready_subtitle"),
+        )
 
         if (!mutationGate.isConnected || (!isDelivering && mutationGate.isBusy)) {
             InventoryMutationGateNotice(

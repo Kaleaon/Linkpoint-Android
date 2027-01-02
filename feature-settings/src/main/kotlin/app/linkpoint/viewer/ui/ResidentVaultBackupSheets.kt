@@ -143,8 +143,9 @@ fun ExportResidentVaultSheet(
             confirmPassphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_export_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -160,11 +161,6 @@ fun ExportResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -433,8 +429,9 @@ fun UnlockResidentVaultSheet(
             passphrase = ""
             onDismiss()
         },
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_vault_unlock_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -450,11 +447,6 @@ fun UnlockResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_desc),
                 style = MaterialTheme.typography.bodySmall,
@@ -549,8 +541,15 @@ fun RestoreResidentVaultSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        subtitle = stringResource(
+            FeatureSettingsR.string.settings_backup_restore_sheet_meta,
+            preview.appVersion.ifBlank { "—" },
+            preview.exportedAtUtc.ifBlank { "—" },
+            preview.settingsDocument?.schemaVersion ?: 1,
+        ),
         sheetState = sheetState,
-        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -566,21 +565,6 @@ fun RestoreResidentVaultSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(
-                    FeatureSettingsR.string.settings_backup_restore_sheet_meta,
-                    preview.appVersion.ifBlank { "—" },
-                    preview.exportedAtUtc.ifBlank { "—" },
-                    preview.settingsDocument?.schemaVersion ?: 1,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
             Text(
                 text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_desc),
                 style = MaterialTheme.typography.bodySmall,
