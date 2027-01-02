@@ -5,6 +5,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.audioDopplerFactor
 import app.linkpoint.viewer.data.audioRolloffFactor
 import app.linkpoint.viewer.data.audioUnderwaterRolloffFactor
+import app.linkpoint.viewer.data.chatTypingSoundOn
 import app.linkpoint.viewer.data.damageAlertSoundOn
 import app.linkpoint.viewer.data.earsAtCamera
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
@@ -80,6 +81,7 @@ internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
     prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
     prefs.damageAlertSoundOn = n.damageAlertSoundOn
+    prefs.chatTypingSoundOn = n.chatTypingSoundOn
     prefs.radarAlertSound = n.radarAlertSoundOn
     prefs.friendPresenceSound = n.friendPresenceSoundOn
     prefs.healthReductionThreshold = n.effectiveHealthReductionThreshold

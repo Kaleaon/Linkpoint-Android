@@ -741,6 +741,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Resposta automática para não amigos</string>
     <string name="social_presence_non_friends_auto_response_summary">Responde automaticamente a MIs ao vivo de residentes fora da sua lista de amigos</string>
     <string name="social_presence_non_friends_auto_response_title">Resposta automática para não amigos</string>
+    <string name="social_presence_reset_confirm_message">Redefinir respostas automáticas de Ausente e Ocupado e regras de presença para o padrão de %1$s em %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Redefinir configurações de presença?</string>
     <string name="social_presence_standalone_auto_reply_label">Resposta automática independente</string>
     <string name="social_presence_standalone_auto_response_summary">Responde automaticamente a MIs ao vivo enquanto permanece Online</string>
     <string name="social_presence_status_chip_action">Status de presença %1$s. Toque para alterar.</string>
@@ -1029,7 +1031,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Abrir chat local recente</string>
     <string name="world_minimap_about_land">Sobre o terreno</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspecionar terreno na mira</string>
     <string name="world_minimap_action_inspect_target">Inspecionar %1$s</string>
+    <string name="world_minimap_action_open_pin">Abrir pin %1$s</string>
     <string name="world_minimap_action_teleport_center">Teleportar para o centro da região</string>
     <string name="world_minimap_action_teleport_target">Teleportar para %1$s</string>
     <string name="world_minimap_action_walk_center">Caminhar até o centro da região</string>
@@ -1044,6 +1048,11 @@
     <string name="world_minimap_callout_walk">Andar</string>
     <string name="world_minimap_chat_rings">Anéis de alcance do chat</string>
     <string name="world_minimap_clear_all_marks">Limpar todas as marcas</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d marcação de avatar removida</item>
+        <item quantity="many">%1$d marcações de avatar removidas</item>
+        <item quantity="other">%1$d marcações de avatar removidas</item>
+    </plurals>
     <string name="world_minimap_close_cd">Fechar minimapa</string>
     <string name="world_minimap_masked_resident_name">Um residente</string>
     <string name="world_minimap_menu_cd">Opções do minimapa</string>
@@ -1064,7 +1073,12 @@
     <string name="world_minimap_show_objects">Mostrar objetos</string>
     <string name="world_minimap_show_parcels_for_sale">Mostrar lotes à venda</string>
     <string name="world_minimap_show_property_lines">Mostrar limites de propriedade</string>
+    <string name="world_minimap_soft_key_inspect">Inspecionar</string>
+    <string name="world_minimap_soft_key_open_pin">Abrir pin</string>
     <string name="world_minimap_state_camera_up">Câmera para cima</string>
+    <string name="world_minimap_state_crosshair_coords">mira %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">posição da mira oculta</string>
+    <string name="world_minimap_state_crosshair_pin">marcador %1$s</string>
     <string name="world_minimap_state_north_up">Norte para cima</string>
     <string name="world_minimap_state_with_waypoint">%1$s, ponto de passagem %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, ponto de passagem ativo</string>
