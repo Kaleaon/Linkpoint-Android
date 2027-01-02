@@ -286,12 +286,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
-            ime_branch_swaps_allowlist_path.write_text(
-                "# Stub IME branch swaps allowlist for fixture tests.\n",
-                encoding="utf-8",
-            )
-
             composable_size_allowlist_path = (
                 root / "tools/ci/composable_function_size_allowlist.txt"
             )
