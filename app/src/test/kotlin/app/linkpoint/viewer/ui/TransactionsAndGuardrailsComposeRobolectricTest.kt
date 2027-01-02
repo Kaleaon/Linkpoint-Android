@@ -78,6 +78,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TransactionsAndGuardrailsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -86,7 +87,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsScreenScrollsUnifiedLazyColumnOnCompactPortraitViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val stateField = app.host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
@@ -215,7 +215,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsHeroRowsStayUntruncatedScrollableAndAboveFoldAcrossDensitiesOn360dpPhone() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
@@ -757,7 +756,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionSwitchesBetweenInflowOutflowAndNetModesWithTopPayersAndActions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()
@@ -835,13 +833,11 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalStandardMode() {
         assertTerminalTransactionsInsightsSection(highContrast = false)
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalHighContrastMode() {
         assertTerminalTransactionsInsightsSection(highContrast = true)
     }
@@ -929,7 +925,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsInsightsSectionReflowsToSingleColumnWithoutEllipsisAt320dpAnd200PercentFontScale() {
         val todayInflow = 1_200
         val sevenDayInflow = 4_500
@@ -1351,7 +1346,6 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun transactionsScreenCategoryRowTapFiltersLedgerRows() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val accountKey = app.host.activeAccountKey()

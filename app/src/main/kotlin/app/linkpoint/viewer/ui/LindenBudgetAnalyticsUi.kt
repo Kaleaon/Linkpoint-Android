@@ -343,6 +343,7 @@ internal fun SpendByCategoryCard(
                     shape = look.tileShape,
                     containerColor = rowBg,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     border = if (isSelected) {
                         look.borderStroke(
                             color = contentCs.themedBorderTint(contentCs.primary, alpha = 0.65f),

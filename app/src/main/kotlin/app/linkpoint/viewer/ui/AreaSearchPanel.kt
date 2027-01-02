@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -524,17 +527,6 @@ fun AreaSearchPanel(
         }
     }
 
-    // Prefetch missing object names so rows resolve from placeholders to real names.
-    LaunchedEffect(Unit) {
-        try {
-            val _ = session.prefetchMissingObjectNames { remaining -> resolvingCount = remaining }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // Keep Area Search usable if prefetch fails transiently.
-        }
-        resolvingCount = 0
-    }
     val cs = MaterialTheme.colorScheme
 
     var queryText by rememberSaveable { mutableStateOf("") }
@@ -563,77 +555,25 @@ fun AreaSearchPanel(
     var sceneVersionTick by remember { mutableIntStateOf(0) }
     val requestedCreatorLocalIds = remember { mutableSetOf<Long>() }
 
-    // Slow fallback refresh while visible in search mode: only triggers re-search when scene.version advances
-    // (for example, moving objects or avatars that do not bump structuralRevision).
-    LaunchedEffect(showInlineInspect) {
-        if (!showInlineInspect) {
-            while (true) {
-                delay(AREA_SEARCH_FALLBACK_POLL_MS)
-                val currentVersion = session.scene.version
-                if (currentVersion != observedSceneVersion) {
-                    observedSceneVersion = currentVersion
-                    sceneVersionTick++
-                }
-            }
-        }
-    }
-
-    // Hydrate full ObjectProperties (which includes creatorId) in bounded batches when creatorQuery is active.
-    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected, canShowNames) {
-        if (!canShowNames || filterDraft.creatorQuery.isBlank() || !isConnected) {
-            hydratingCreatorCount = 0
-            return@LaunchedEffect
-        }
-        val alreadyRequestedSnapshot = requestedCreatorLocalIds.toSet()
-        val candidates = withContext(Dispatchers.Default) {
-            collectCreatorHydrationCandidates(
-                scene = session.scene,
-                referencePos = refPos,
-                onlyAttachments = filterDraft.onlyAttachments,
-                inspectLookup = { localId, fullId ->
-                    resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
-                        ?: session.objectPropertiesFor(localId, fullId)
-                },
-                alreadyRequested = alreadyRequestedSnapshot,
-                maxCount = AREA_SEARCH_CREATOR_HYDRATION_MAX,
-            )
-        }
-        if (candidates.isEmpty()) {
-            hydratingCreatorCount = 0
-            return@LaunchedEffect
-        }
-        var remaining = candidates.size
-        hydratingCreatorCount = remaining
-        try {
-            val batches = candidates.chunked(AREA_SEARCH_CREATOR_HYDRATION_BATCH_SIZE)
-            for ((index, batch) in batches.withIndex()) {
-                for ((localId, fullId) in batch) {
-                    val _ = requestedCreatorLocalIds.add(localId)
-                    resolvedActions.onRequestObjectProperties(localId, fullId, true)
-                    remaining--
-                }
-                hydratingCreatorCount = remaining.coerceAtLeast(0)
-                if (index < batches.lastIndex) {
-                    delay(AREA_SEARCH_CREATOR_HYDRATION_BATCH_DELAY_MS)
-                }
-            }
-        } finally {
-            hydratingCreatorCount = 0
-        }
-    }
-
-    // Request missing group names when filtering by group so group UUIDs resolve to names.
-    LaunchedEffect(filterDraft.groupQuery, debouncedObjectProperties, isConnected) {
-        if (filterDraft.groupQuery.isNotBlank() && isConnected) {
-            val missingGroupIds = collectMissingGroupNameIds(
-                objectProperties = debouncedObjectProperties,
-                knownGroupNameLookup = session::knownGroupName,
-            )
-            if (missingGroupIds.isNotEmpty()) {
-                session.requestGroupNames(missingGroupIds)
-            }
-        }
-    }
+    AreaSearchHydrationEffects(
+        session = session,
+        resolvedActions = resolvedActions,
+        showInlineInspect = showInlineInspect,
+        filterDraft = filterDraft,
+        structuralRevision = structuralRevision,
+        isConnected = isConnected,
+        canShowNames = canShowNames,
+        refPos = refPos,
+        debouncedObjectProperties = debouncedObjectProperties,
+        requestedCreatorLocalIds = requestedCreatorLocalIds,
+        onResolvingCountChange = { resolvingCount = it },
+        onHydratingCreatorCountChange = { hydratingCreatorCount = it },
+        getObservedSceneVersion = { observedSceneVersion },
+        onSceneVersionAdvance = { nextVersion ->
+            observedSceneVersion = nextVersion
+            sceneVersionTick++
+        },
+    )
 
     val debouncedQueryText by rememberDebouncedValue(queryText, AREA_SEARCH_DEBOUNCE_MS)
 
@@ -818,566 +758,102 @@ fun AreaSearchPanel(
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
-            val inspectHit = detailsHit
-            if (inspectHit == null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
-                        .testTag("area_search_inspect_empty"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_area_search_empty_selection),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+            AreaSearchInlineInspectPane(
+                host = host,
+                session = session,
+                cs = cs,
+                inspectHit = detailsHit,
+                displayedResults = displayedResults,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                teleportStatus = teleportStatus,
+                sitStandStatus = sitStandStatus,
+                canShowNames = canShowNames,
+                residentFallbackLabel = residentFallbackLabel,
+                onDetailsHitChange = { detailsHit = it },
+                onUpdateStatus = { sitStandStatus = it },
+                onPerformLocalTeleport = performLocalTeleport,
+                onFocusTarget = onFocusTarget,
+                onRequestBuy = { item ->
+                    pendingBulkAction = PendingAreaSearchBulkAction(
+                        action = AreaSearchBulkAction.BUY,
+                        targets = listOf(item),
                     )
-                    val nearestObject = displayedResults.firstOrNull { !it.isAvatar }
-                    ThemedFlowActionRow(
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    ) {
-                        ThemedButton(
-                            onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(stringResource(R.string.world_area_search_browse_nearby))
-                        }
-                        if (nearestObject != null) {
-                            ThemedButton(
-                                onClick = {
-                                    session.scene.get(nearestObject.localId)?.let { obj ->
-                                        detailsHit = PickHit(
-                                            obj = obj,
-                                            distance = nearestObject.distanceMeters,
-                                            worldPoint = nearestObject.worldPos,
-                                            localPoint = Vec3.ZERO,
-                                            faceIndex = 0,
-                                            uv = Vec3.ZERO,
-                                            isAvatar = false,
-                                            fullId = nearestObject.fullId,
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.world_area_search_inspect_nearest))
-                            }
-                        }
-                    }
-                }
-            } else {
-                AreaSearchInlineInspectContent(
-                    host = host,
-                    inspectHit = inspectHit,
-                    isConnected = isConnected,
-                    disconnectedMsg = disconnectedMsg,
-                    teleportStatus = teleportStatus,
-                    sitStandStatus = sitStandStatus,
-                    canShowNames = canShowNames,
-                    residentFallback = residentFallbackLabel,
-                    onUpdateStatus = { sitStandStatus = it },
-                    onPerformLocalTeleport = performLocalTeleport,
-                    onFocusTarget = onFocusTarget,
-                    onBackToNearby = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
-                    onRequestBuy = { item ->
-                        pendingBulkAction = PendingAreaSearchBulkAction(
-                            action = AreaSearchBulkAction.BUY,
-                            targets = listOf(item),
-                        )
-                    },
-                )
-            }
-        } else {
-            val isAllPrimarySelected = !onlyScripted &&
-                !filterDraft.onlyMine &&
-                !filterDraft.onlyPhysical &&
-                !filterDraft.onlyPhantom &&
-                !filterDraft.onlyTemporary
-            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            val look = LocalLinkpointLook.current
-            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (unifiedScroll) {
-                            Modifier.heightIn(max = 360.dp)
-                        } else {
-                            Modifier.weight(1f, fill = onClose == null)
-                        },
-                    )
-                    .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
-                    .testTag("area_search_results_list"),
-                contentPadding = if (hasShellOverlayBottom && selectedItems.isEmpty()) {
-                    PaddingValues(bottom = 12.dp).withShellOverlayBottom()
-                } else {
-                    PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-            ) {
-                item(key = "area_search_query") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = controlExtraSpacing),
-                    ) {
-                        AreaSearchQueryField(
-                            queryText = queryText,
-                            onQueryChange = { queryText = it },
-                            host = host,
-                        )
+            )
+        } else {
+            AreaSearchResultsList(
+                host = host,
+                session = session,
+                context = context,
+                cs = cs,
+                resolvedActions = resolvedActions,
+                listState = listState,
+                onClose = onClose,
+                onEditObjects = onEditObjects,
+                onFocusTarget = onFocusTarget,
+                queryText = queryText,
+                onQueryTextChange = { queryText = it },
+                includeObjects = includeObjects,
+                includeAvatars = includeAvatars,
+                onlyScripted = onlyScripted,
+                onOnlyScriptedChange = { onlyScripted = it },
+                onlyHoverText = onlyHoverText,
+                onlyLights = onlyLights,
+                selectedRange = selectedRange,
+                filterDraft = filterDraft,
+                onFilterDraftChange = { filterDraft = it },
+                activeFilterCount = activeFilterCount,
+                selectMode = selectMode,
+                onToggleSelectMode = {
+                    selectMode = !selectMode
+                    if (!selectMode) {
+                        selectedLocalIds = emptySet()
                     }
-                }
-
-                item(key = "area_search_filters") {
-                    AreaSearchFilterStrip(
-                        isAllPrimarySelected = isAllPrimarySelected,
-                        onlyScripted = onlyScripted,
-                        filterDraft = filterDraft,
-                        activeFilterCount = activeFilterCount,
-                        selectMode = selectMode,
-                        controlExtraSpacing = controlExtraSpacing,
-                        onSelectAllPrimary = {
-                            onlyScripted = false
-                            filterDraft = filterDraft.copy(
-                                onlyMine = false,
-                                onlyPhysical = false,
-                                onlyPhantom = false,
-                                onlyTemporary = false,
-                            )
-                        },
-                        onToggleScripted = { onlyScripted = !onlyScripted },
-                        onToggleMine = { filterDraft = filterDraft.copy(onlyMine = !filterDraft.onlyMine) },
-                        onTogglePhysical = {
-                            val next = !filterDraft.onlyPhysical
-                            filterDraft = filterDraft.copy(
-                                onlyPhysical = next,
-                                excludePhysical = if (next) false else filterDraft.excludePhysical,
-                            )
-                        },
-                        onTogglePhantom = { filterDraft = filterDraft.copy(onlyPhantom = !filterDraft.onlyPhantom) },
-                        onToggleTemporary = {
-                            val next = !filterDraft.onlyTemporary
-                            filterDraft = filterDraft.copy(
-                                onlyTemporary = next,
-                                excludeTemporary = if (next) false else filterDraft.excludeTemporary,
-                            )
-                        },
-                        onOpenFilterSheet = { showFilterSheet = true },
-                        onToggleSelectMode = {
-                            selectMode = !selectMode
-                            if (!selectMode) {
-                                selectedLocalIds = emptySet()
-                            }
-                        },
-                    )
-                }
-
-                if (selectMode) {
-                    item(key = "area_search_selection_controls") {
-                        AdaptiveContentActionRow(
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_selection_controls"),
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            content = {
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.world_area_search_selected_count,
-                                        selectedItems.size,
-                                        selectedItems.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cs.primary,
-                                    modifier = Modifier.testTag("area_search_selected_count"),
-                                )
-                            },
-                            actions = {
-                                ThemedButton(
-                                    onClick = {
-                                        selectedLocalIds = selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId }
-                                    },
-                                    enabled = selectableDisplayedItems.isNotEmpty(),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("area_search_select_all"),
-                                ) {
-                                    Text(stringResource(R.string.inventory_multi_select_select_all))
-                                }
-                                ThemedButton(
-                                    onClick = { selectedLocalIds = emptySet() },
-                                    enabled = selectedLocalIds.isNotEmpty(),
-                                    variant = ThemedButtonVariant.TEXT,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("area_search_clear_selection"),
-                                ) {
-                                    Text(stringResource(R.string.world_build_studio_clear_selection))
-                                }
-                            },
-                        )
-                    }
-                }
-
-                if (activeBeacon != null) {
-                    item(key = "area_search_beacon_banner") {
-                        ThemedChip(
-                            label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon!!.label),
-                            icon = LinkpointIcons.Action.ClearInput,
-                            active = true,
-                            accent = cs.tertiary,
-                            onClick = { host.setActiveBeacon(null) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_clear_beacon"),
-                        )
-                    }
-                }
-
-                // Resolving object names status while region name replies arrive
-                if (resolvingCount > 0) {
-                    item(key = "area_search_resolving_banner") {
-                        ThemedInlineStatusBanner(
-                            message = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
-                            tone = StatusBadgeTone.NEUTRAL,
-                            textStyle = MaterialTheme.typography.labelSmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_resolving_status"),
-                        )
-                    }
-                }
-
-                if (hydratingCreatorCount > 0) {
-                    item(key = "area_search_creator_hydrating_banner") {
-                        ThemedInlineStatusBanner(
-                            message = pluralStringResource(
-                                R.plurals.world_area_search_hydrating_creator,
-                                hydratingCreatorCount,
-                                hydratingCreatorCount,
-                            ),
-                            tone = StatusBadgeTone.NEUTRAL,
-                            textStyle = MaterialTheme.typography.labelSmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_creator_hydrating_status"),
-                        )
-                    }
-                }
-
-                bulkActionStatus?.let { status ->
-                    item(key = "area_search_bulk_status_banner") {
-                        ThemedInlineStatusBanner(
-                            message = status,
-                            tone = StatusBadgeTone.PRIMARY,
-                            textStyle = MaterialTheme.typography.labelSmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_bulk_status"),
-                        )
-                    }
-                }
-
-                sitStandStatus?.let { status ->
-                    item(key = "area_search_sit_stand_banner") {
-                        ThemedInlineStatusBanner(
-                            message = status,
-                            tone = StatusBadgeTone.PRIMARY,
-                            textStyle = MaterialTheme.typography.labelSmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_sit_stand_status"),
-                        )
-                    }
-                }
-
-                teleportStatus?.let { status ->
-                    item(key = "area_search_teleport_banner") {
-                        ThemedInlineStatusBanner(
-                            message = status,
-                            tone = StatusBadgeTone.ERROR,
-                            textStyle = MaterialTheme.typography.labelSmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier
-                                .padding(bottom = controlExtraSpacing)
-                                .testTag("area_search_teleport_status"),
-                        )
-                    }
-                }
-
-                if (displayedResults.isEmpty()) {
-                    val hasActiveSearchOrFilters = queryText.isNotBlank() ||
-                        activeFilterCount > 0 ||
-                        !includeObjects ||
-                        !includeAvatars ||
-                        onlyScripted ||
-                        (canShowWorldHoverText && onlyHoverText) ||
-                        onlyLights ||
-                        selectedRange != AreaSearchRange.REGION
-                    item(key = "area_search_empty") {
-                        AreaSearchEmptyState(
-                            isConnected = isConnected,
-                            hasActiveSearchOrFilters = hasActiveSearchOrFilters,
-                            onResetFilters = {
-                                queryText = ""
-                                includeObjects = true
-                                includeAvatars = true
-                                onlyScripted = false
-                                onlyHoverText = false
-                                onlyLights = false
-                                selectedRange = AreaSearchRange.REGION
-                                resetStructuredFilters()
-                            },
-                            onRefresh = { sceneVersionTick++ },
-                        )
-                    }
-                } else {
-                    items(visibleResults, key = { it.localId }) { item ->
-                        val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
-                        val isSelectableObject = !item.isAvatar && !isSelfAvatar
-                        val isSelected = isSelectableObject && item.localId in selectedLocalIds
-                        val canPay = item.fullId != null && !isSelfAvatar
-                        val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
-                        val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
-                        val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
-                            residentFallbackLabel
-                        } else {
-                            item.name
-                        }
-                        val profileTarget = when {
-                            item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
-                                item.fullId!! to displayName
-
-                            !item.isAvatar && sceneOwnerId != null -> {
-                                val resolvedOwnerLabel = if (canShowNames || isOwnerSelf) {
-                                    item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel
-                                } else {
-                                    residentFallbackLabel
-                                }
-                                sceneOwnerId to resolvedOwnerLabel
-                            }
-
-                            else -> null
-                        }
-                        AreaSearchResultRow(
-                            item = item,
-                            isBeaconActive = activeBeacon?.localId == item.localId,
-                            canShowNames = canShowNames,
-                            canShowLocation = canShowLocation,
-                            selfId = session.selfId,
-                            residentFallback = residentFallbackLabel,
-                            selectMode = selectMode,
-                            isSelectable = isSelectableObject,
-                            isSelected = isSelected,
-                            onToggleSelect = if (isSelectableObject) {
-                                {
-                                    selectedLocalIds = if (item.localId in selectedLocalIds) {
-                                        selectedLocalIds - item.localId
-                                    } else {
-                                        selectedLocalIds + item.localId
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            onToggleBeacon = {
-                                if (activeBeacon?.localId == item.localId) {
-                                    host.setActiveBeacon(null)
-                                } else {
-                                    host.setActiveBeacon(WorldBeacon(displayName, item.worldPos, item.localId))
-                                }
-                            },
-                            onFocus = {
-                                onFocusTarget(
-                                    CameraFocusTarget(
-                                        fallbackPosition = item.worldPos,
-                                        localId = item.localId,
-                                        fullId = item.fullId,
-                                        displayName = displayName,
-                                    ),
-                                )
-                            },
-                            onTeleport = if (!isSelfAvatar) {
-                                { performLocalTeleport(item.worldPos) }
-                            } else {
-                                null
-                            },
-                            onTouch = {
-                                if (runConnectedSessionAction(session, disconnectedMsg, { sitStandStatus = it }) {
-                                        val _ = session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
-                                    }
-                                ) {
-                                    sitStandStatus = null
-                                }
-                            },
-                            onBuy = if (isSelectableObject && item.isForSale) {
-                                {
-                                    if (commerceRlva.canBuy) {
-                                        pendingBulkAction = PendingAreaSearchBulkAction(
-                                            action = AreaSearchBulkAction.BUY,
-                                            targets = listOf(item),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            buyEnabled = isConnected && commerceRlva.canBuy,
-                            buyDisabledState = commerceRlva.buyBlockedMessage,
-                            onPinWishlist = if (isSelectableObject && item.isForSale) {
-                                {
-                                    val _ = host.pinVendorToWishlist(
-                                        title = displayName,
-                                        creatorName = item.creatorName ?: item.ownerName.orEmpty(),
-                                        priceLinden = item.salePrice,
-                                        worldX = item.worldPos.x,
-                                        worldY = item.worldPos.y,
-                                        worldZ = item.worldPos.z,
-                                        vendorObjectId = item.fullId?.toString(),
-                                    )
-                                    sitStandStatus = context.getString(
-                                        R.string.commerce_wishlist_pinned_feedback,
-                                        displayName,
-                                        LocaleFormatters.formatLinden(item.salePrice),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
-                            onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
-                                {
-                                    item.fullId?.let { id ->
-                                        val ok = session.sitOn(id)
-                                        sitStandStatus = if (ok) null else sitBlockedRlvaMessage
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            onStand = {
-                                val ok = session.standUp()
-                                sitStandStatus = if (ok) null else standBlockedRlvaMessage
-                            },
-                            onInspect = {
-                                if (splitSelection?.isSplitDetailPaneActive == true) {
-                                    splitSelection.selectObject(item)
-                                    resolvedActions.onRequestObjectProperties(item.localId, item.fullId, false)
-                                } else {
-                                    session.scene.get(item.localId)?.let { obj ->
-                                        detailsHit = PickHit(
-                                            obj = obj,
-                                            distance = item.distanceMeters,
-                                            worldPoint = item.worldPos,
-                                            localPoint = Vec3.ZERO,
-                                            faceIndex = 0,
-                                            uv = Vec3.ZERO,
-                                            isAvatar = item.isAvatar,
-                                            fullId = item.fullId,
-                                        )
-                                        if (onClose == null) {
-                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
-                                        }
-                                    }
-                                }
-                            },
-                            onTake = if (isOwnerSelf) {
-                                {
-                                    pendingBulkAction = PendingAreaSearchBulkAction(
-                                        action = AreaSearchBulkAction.TAKE,
-                                        targets = listOf(item),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onDerez = if (isOwnerSelf) {
-                                {
-                                    pendingBulkAction = PendingAreaSearchBulkAction(
-                                        action = AreaSearchBulkAction.DELETE,
-                                        targets = listOf(item),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            onOpenProfile = profileTarget?.let { (pid, pname) ->
-                                { host.openProfile(pid, pname) }
-                            },
-                            onPay = if (canPay) {
-                                {
-                                    if (commerceRlva.canPay) {
-                                        val fid = item.fullId ?: return@AreaSearchResultRow
-                                        val target = if (item.isAvatar) {
-                                            PaymentTarget.Resident(fid, displayName)
-                                        } else {
-                                            PaymentTarget.InWorldObject(
-                                                id = fid,
-                                                name = displayName,
-                                                localId = item.localId,
-                                                ownerId = sceneOwnerId,
-                                            )
-                                        }
-                                        host.openPaymentModal(target)
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            payEnabled = commerceRlva.canPay,
-                            payDisabledState = commerceRlva.payBlockedMessage,
-                        )
-                    }
-                }
-            }
-
-            if (selectedItems.isNotEmpty()) {
-                AreaSearchBulkActionBar(
-                    selectedItems = selectedItems,
-                    isConnected = isConnected,
-                    buyEnabled = isConnected && commerceRlva.canBuy,
-                    buyDisabledState = commerceRlva.buyBlockedMessage,
-                    onReturn = {
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.RETURN, selectedItems)
-                    },
-                    onDelete = {
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.DELETE, selectedItems)
-                    },
-                    onTake = {
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.TAKE, selectedItems)
-                    },
-                    onBuy = {
-                        if (!commerceRlva.canBuy) return@AreaSearchBulkActionBar
-                        val single = selectedItems.singleOrNull()?.takeIf { it.isForSale } ?: return@AreaSearchBulkActionBar
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BUY, listOf(single))
-                    },
-                    onEdit = {
-                        val ids = selectedItems.map { it.localId }
-                        if (onEditObjects != null) {
-                            onEditObjects(ids)
-                        } else {
-                            editStudioLocalIds = ids
-                        }
-                    },
-                    onBlacklist = {
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BLACKLIST, selectedItems)
-                    },
-                    onMute = {
-                        pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.MUTE, selectedItems)
-                    },
-                )
-            }
+                },
+                selectedLocalIds = selectedLocalIds,
+                onSelectedLocalIdsChange = { selectedLocalIds = it },
+                selectableDisplayedItems = selectableDisplayedItems,
+                selectedItems = selectedItems,
+                displayedResults = displayedResults,
+                visibleResults = visibleResults,
+                activeBeacon = activeBeacon,
+                resolvingCount = resolvingCount,
+                hydratingCreatorCount = hydratingCreatorCount,
+                bulkActionStatus = bulkActionStatus,
+                sitStandStatus = sitStandStatus,
+                onSitStandStatusChange = { sitStandStatus = it },
+                teleportStatus = teleportStatus,
+                isConnected = isConnected,
+                isSeated = isSeated,
+                seatedObjectLocalId = seatedObjectLocalId,
+                canShowNames = canShowNames,
+                canShowLocation = canShowLocation,
+                canShowWorldHoverText = canShowWorldHoverText,
+                commerceRlva = commerceRlva,
+                disconnectedMsg = disconnectedMsg,
+                residentFallbackLabel = residentFallbackLabel,
+                sitBlockedRlvaMessage = sitBlockedRlvaMessage,
+                standBlockedRlvaMessage = standBlockedRlvaMessage,
+                splitSelection = splitSelection,
+                onListHasFocusChange = { listHasFocus = it },
+                onOpenFilterSheet = { showFilterSheet = true },
+                onResetAllFilters = {
+                    queryText = ""
+                    includeObjects = true
+                    includeAvatars = true
+                    onlyScripted = false
+                    onlyHoverText = false
+                    onlyLights = false
+                    selectedRange = AreaSearchRange.REGION
+                    resetStructuredFilters()
+                },
+                onRefresh = { sceneVersionTick++ },
+                onPerformLocalTeleport = performLocalTeleport,
+                onPendingBulkActionChange = { pendingBulkAction = it },
+                onEditStudioLocalIdsChange = { editStudioLocalIds = it },
+                onDetailsHitChange = { detailsHit = it },
+            )
         }
     }
 
@@ -1425,6 +901,805 @@ fun AreaSearchPanel(
         onBulkActionStatus = { bulkActionStatus = it },
         onEditStudioLocalIdsChange = { editStudioLocalIds = it },
         onDismissDetailsHit = { detailsHit = null },
+    )
+}
+
+@Composable
+private fun AreaSearchHydrationEffects(
+    session: ViewerSession,
+    resolvedActions: AreaSearchActionCallbacks,
+    showInlineInspect: Boolean,
+    filterDraft: AreaSearchFilterDraft,
+    structuralRevision: Long,
+    isConnected: Boolean,
+    canShowNames: Boolean,
+    refPos: Vec3,
+    debouncedObjectProperties: Map<UUID, ObjectInspectInfo>,
+    requestedCreatorLocalIds: MutableSet<Long>,
+    onResolvingCountChange: (Int) -> Unit,
+    onHydratingCreatorCountChange: (Int) -> Unit,
+    getObservedSceneVersion: () -> Long,
+    onSceneVersionAdvance: (Long) -> Unit,
+) {
+    // Prefetch missing object names so rows resolve from placeholders to real names.
+    LaunchedEffect(Unit) {
+        try {
+            val _ = session.prefetchMissingObjectNames { remaining -> onResolvingCountChange(remaining) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Keep Area Search usable if prefetch fails transiently.
+        }
+        onResolvingCountChange(0)
+    }
+
+    // Slow fallback refresh while visible in search mode: only triggers re-search when scene.version advances.
+    LaunchedEffect(showInlineInspect) {
+        if (!showInlineInspect) {
+            while (true) {
+                delay(AREA_SEARCH_FALLBACK_POLL_MS)
+                val currentVersion = session.scene.version
+                if (currentVersion != getObservedSceneVersion()) {
+                    onSceneVersionAdvance(currentVersion)
+                }
+            }
+        }
+    }
+
+    // Hydrate full ObjectProperties (which includes creatorId) in bounded batches when creatorQuery is active.
+    LaunchedEffect(filterDraft.creatorQuery, filterDraft.onlyAttachments, structuralRevision, isConnected, canShowNames) {
+        if (!canShowNames || filterDraft.creatorQuery.isBlank() || !isConnected) {
+            onHydratingCreatorCountChange(0)
+            return@LaunchedEffect
+        }
+        val alreadyRequestedSnapshot = requestedCreatorLocalIds.toSet()
+        val candidates = withContext(Dispatchers.Default) {
+            collectCreatorHydrationCandidates(
+                scene = session.scene,
+                referencePos = refPos,
+                onlyAttachments = filterDraft.onlyAttachments,
+                inspectLookup = { localId, fullId ->
+                    resolvedActions.inspectLookupOverride?.invoke(localId, fullId)
+                        ?: session.objectPropertiesFor(localId, fullId)
+                },
+                alreadyRequested = alreadyRequestedSnapshot,
+                maxCount = AREA_SEARCH_CREATOR_HYDRATION_MAX,
+            )
+        }
+        if (candidates.isEmpty()) {
+            onHydratingCreatorCountChange(0)
+            return@LaunchedEffect
+        }
+        var remaining = candidates.size
+        onHydratingCreatorCountChange(remaining)
+        try {
+            val batches = candidates.chunked(AREA_SEARCH_CREATOR_HYDRATION_BATCH_SIZE)
+            for ((index, batch) in batches.withIndex()) {
+                for ((localId, fullId) in batch) {
+                    val _ = requestedCreatorLocalIds.add(localId)
+                    resolvedActions.onRequestObjectProperties(localId, fullId, true)
+                    remaining--
+                }
+                onHydratingCreatorCountChange(remaining.coerceAtLeast(0))
+                if (index < batches.lastIndex) {
+                    delay(AREA_SEARCH_CREATOR_HYDRATION_BATCH_DELAY_MS)
+                }
+            }
+        } finally {
+            onHydratingCreatorCountChange(0)
+        }
+    }
+
+    // Request missing group names when filtering by group so group UUIDs resolve to names.
+    LaunchedEffect(filterDraft.groupQuery, debouncedObjectProperties, isConnected) {
+        if (filterDraft.groupQuery.isNotBlank() && isConnected) {
+            val missingGroupIds = collectMissingGroupNameIds(
+                objectProperties = debouncedObjectProperties,
+                knownGroupNameLookup = session::knownGroupName,
+            )
+            if (missingGroupIds.isNotEmpty()) {
+                session.requestGroupNames(missingGroupIds)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AreaSearchInlineInspectPane(
+    host: ViewerHost,
+    session: ViewerSession,
+    cs: ColorScheme,
+    inspectHit: PickHit?,
+    displayedResults: List<AreaSearchItem>,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    teleportStatus: String?,
+    sitStandStatus: String?,
+    canShowNames: Boolean,
+    residentFallbackLabel: String,
+    onDetailsHitChange: (PickHit?) -> Unit,
+    onUpdateStatus: (String?) -> Unit,
+    onPerformLocalTeleport: (Vec3) -> Unit,
+    onFocusTarget: (CameraFocusTarget) -> Unit,
+    onRequestBuy: (AreaSearchItem) -> Unit,
+) {
+    if (inspectHit == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = LocalLinkpointDensity.current.cardPadding)
+                .testTag("area_search_inspect_empty"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.world_area_search_empty_selection),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+            val nearestObject = displayedResults.firstOrNull { !it.isAvatar }
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) {
+                ThemedButton(
+                    onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.world_area_search_browse_nearby))
+                }
+                if (nearestObject != null) {
+                    ThemedButton(
+                        onClick = {
+                            session.scene.get(nearestObject.localId)?.let { obj ->
+                                onDetailsHitChange(
+                                    PickHit(
+                                        obj = obj,
+                                        distance = nearestObject.distanceMeters,
+                                        worldPoint = nearestObject.worldPos,
+                                        localPoint = Vec3.ZERO,
+                                        faceIndex = 0,
+                                        uv = Vec3.ZERO,
+                                        isAvatar = false,
+                                        fullId = nearestObject.fullId,
+                                    ),
+                                )
+                            }
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.world_area_search_inspect_nearest))
+                    }
+                }
+            }
+        }
+    } else {
+        AreaSearchInlineInspectContent(
+            host = host,
+            inspectHit = inspectHit,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            teleportStatus = teleportStatus,
+            sitStandStatus = sitStandStatus,
+            canShowNames = canShowNames,
+            residentFallback = residentFallbackLabel,
+            onUpdateStatus = onUpdateStatus,
+            onPerformLocalTeleport = onPerformLocalTeleport,
+            onFocusTarget = onFocusTarget,
+            onBackToNearby = { host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby") },
+            onRequestBuy = onRequestBuy,
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.AreaSearchResultsList(
+    host: ViewerHost,
+    session: ViewerSession,
+    context: android.content.Context,
+    cs: ColorScheme,
+    resolvedActions: AreaSearchActionCallbacks,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onClose: (() -> Unit)?,
+    onEditObjects: ((List<Long>) -> Unit)?,
+    onFocusTarget: (CameraFocusTarget) -> Unit,
+    queryText: String,
+    onQueryTextChange: (String) -> Unit,
+    includeObjects: Boolean,
+    includeAvatars: Boolean,
+    onlyScripted: Boolean,
+    onOnlyScriptedChange: (Boolean) -> Unit,
+    onlyHoverText: Boolean,
+    onlyLights: Boolean,
+    selectedRange: AreaSearchRange,
+    filterDraft: AreaSearchFilterDraft,
+    onFilterDraftChange: (AreaSearchFilterDraft) -> Unit,
+    activeFilterCount: Int,
+    selectMode: Boolean,
+    onToggleSelectMode: () -> Unit,
+    selectedLocalIds: Set<Long>,
+    onSelectedLocalIdsChange: (Set<Long>) -> Unit,
+    selectableDisplayedItems: List<AreaSearchItem>,
+    selectedItems: List<AreaSearchItem>,
+    displayedResults: List<AreaSearchItem>,
+    visibleResults: List<AreaSearchItem>,
+    activeBeacon: WorldBeacon?,
+    resolvingCount: Int,
+    hydratingCreatorCount: Int,
+    bulkActionStatus: String?,
+    sitStandStatus: String?,
+    onSitStandStatusChange: (String?) -> Unit,
+    teleportStatus: String?,
+    isConnected: Boolean,
+    isSeated: Boolean,
+    seatedObjectLocalId: Long?,
+    canShowNames: Boolean,
+    canShowLocation: Boolean,
+    canShowWorldHoverText: Boolean,
+    commerceRlva: WorldCommerceRlvaUiState,
+    disconnectedMsg: String,
+    residentFallbackLabel: String,
+    sitBlockedRlvaMessage: String,
+    standBlockedRlvaMessage: String,
+    splitSelection: NonWorldSplitSelectionState?,
+    onListHasFocusChange: (Boolean) -> Unit,
+    onOpenFilterSheet: () -> Unit,
+    onResetAllFilters: () -> Unit,
+    onRefresh: () -> Unit,
+    onPerformLocalTeleport: (Vec3) -> Unit,
+    onPendingBulkActionChange: (PendingAreaSearchBulkAction?) -> Unit,
+    onEditStudioLocalIdsChange: (List<Long>?) -> Unit,
+    onDetailsHitChange: (PickHit?) -> Unit,
+) {
+    val isAllPrimarySelected = !onlyScripted &&
+        !filterDraft.onlyMine &&
+        !filterDraft.onlyPhysical &&
+        !filterDraft.onlyPhantom &&
+        !filterDraft.onlyTemporary
+    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val look = LocalLinkpointLook.current
+    val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (unifiedScroll) {
+                    Modifier.heightIn(max = 360.dp)
+                } else {
+                    Modifier.weight(1f, fill = onClose == null)
+                },
+            )
+            .onFocusChanged { focusState -> onListHasFocusChange(focusState.hasFocus) }
+            .testTag("area_search_results_list"),
+        contentPadding = if (hasShellOverlayBottom && selectedItems.isEmpty()) {
+            PaddingValues(bottom = 12.dp).withShellOverlayBottom()
+        } else {
+            PaddingValues()
+        },
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+    ) {
+        item(key = "area_search_query") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = controlExtraSpacing),
+            ) {
+                AreaSearchQueryField(
+                    queryText = queryText,
+                    onQueryChange = onQueryTextChange,
+                    host = host,
+                )
+            }
+        }
+
+        item(key = "area_search_filters") {
+            AreaSearchFilterStrip(
+                isAllPrimarySelected = isAllPrimarySelected,
+                onlyScripted = onlyScripted,
+                filterDraft = filterDraft,
+                activeFilterCount = activeFilterCount,
+                selectMode = selectMode,
+                controlExtraSpacing = controlExtraSpacing,
+                onSelectAllPrimary = {
+                    onOnlyScriptedChange(false)
+                    onFilterDraftChange(
+                        filterDraft.copy(
+                            onlyMine = false,
+                            onlyPhysical = false,
+                            onlyPhantom = false,
+                            onlyTemporary = false,
+                        ),
+                    )
+                },
+                onToggleScripted = { onOnlyScriptedChange(!onlyScripted) },
+                onToggleMine = { onFilterDraftChange(filterDraft.copy(onlyMine = !filterDraft.onlyMine)) },
+                onTogglePhysical = {
+                    val next = !filterDraft.onlyPhysical
+                    onFilterDraftChange(
+                        filterDraft.copy(
+                            onlyPhysical = next,
+                            excludePhysical = if (next) false else filterDraft.excludePhysical,
+                        ),
+                    )
+                },
+                onTogglePhantom = { onFilterDraftChange(filterDraft.copy(onlyPhantom = !filterDraft.onlyPhantom)) },
+                onToggleTemporary = {
+                    val next = !filterDraft.onlyTemporary
+                    onFilterDraftChange(
+                        filterDraft.copy(
+                            onlyTemporary = next,
+                            excludeTemporary = if (next) false else filterDraft.excludeTemporary,
+                        ),
+                    )
+                },
+                onOpenFilterSheet = onOpenFilterSheet,
+                onToggleSelectMode = onToggleSelectMode,
+            )
+        }
+
+        if (selectMode) {
+            item(key = "area_search_selection_controls") {
+                AdaptiveContentActionRow(
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_selection_controls"),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    content = {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.world_area_search_selected_count,
+                                selectedItems.size,
+                                selectedItems.size,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                            modifier = Modifier.testTag("area_search_selected_count"),
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = {
+                                onSelectedLocalIdsChange(selectableDisplayedItems.mapTo(LinkedHashSet()) { it.localId })
+                            },
+                            enabled = selectableDisplayedItems.isNotEmpty(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_select_all"),
+                        ) {
+                            Text(stringResource(R.string.inventory_multi_select_select_all))
+                        }
+                        ThemedButton(
+                            onClick = { onSelectedLocalIdsChange(emptySet()) },
+                            enabled = selectedLocalIds.isNotEmpty(),
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("area_search_clear_selection"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_clear_selection))
+                        }
+                    },
+                )
+            }
+        }
+
+        if (activeBeacon != null) {
+            item(key = "area_search_beacon_banner") {
+                ThemedChip(
+                    label = stringResource(R.string.world_area_search_clear_active_beacon, activeBeacon.label),
+                    icon = LinkpointIcons.Action.ClearInput,
+                    active = true,
+                    accent = cs.tertiary,
+                    onClick = { host.setActiveBeacon(null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_clear_beacon"),
+                )
+            }
+        }
+
+        if (resolvingCount > 0) {
+            item(key = "area_search_resolving_banner") {
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_resolving_status"),
+                )
+            }
+        }
+
+        if (hydratingCreatorCount > 0) {
+            item(key = "area_search_creator_hydrating_banner") {
+                ThemedInlineStatusBanner(
+                    message = pluralStringResource(
+                        R.plurals.world_area_search_hydrating_creator,
+                        hydratingCreatorCount,
+                        hydratingCreatorCount,
+                    ),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_creator_hydrating_status"),
+                )
+            }
+        }
+
+        bulkActionStatus?.let { status ->
+            item(key = "area_search_bulk_status_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_bulk_status"),
+                )
+            }
+        }
+
+        sitStandStatus?.let { status ->
+            item(key = "area_search_sit_stand_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_sit_stand_status"),
+                )
+            }
+        }
+
+        teleportStatus?.let { status ->
+            item(key = "area_search_teleport_banner") {
+                ThemedInlineStatusBanner(
+                    message = status,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .padding(bottom = controlExtraSpacing)
+                        .testTag("area_search_teleport_status"),
+                )
+            }
+        }
+
+        if (displayedResults.isEmpty()) {
+            val hasActiveSearchOrFilters = queryText.isNotBlank() ||
+                activeFilterCount > 0 ||
+                !includeObjects ||
+                !includeAvatars ||
+                onlyScripted ||
+                (canShowWorldHoverText && onlyHoverText) ||
+                onlyLights ||
+                selectedRange != AreaSearchRange.REGION
+            item(key = "area_search_empty") {
+                AreaSearchEmptyState(
+                    isConnected = isConnected,
+                    hasActiveSearchOrFilters = hasActiveSearchOrFilters,
+                    onResetFilters = onResetAllFilters,
+                    onRefresh = onRefresh,
+                )
+            }
+        } else {
+            items(visibleResults, key = { it.localId }) { item ->
+                AreaSearchResultRowHost(
+                    host = host,
+                    session = session,
+                    context = context,
+                    resolvedActions = resolvedActions,
+                    item = item,
+                    activeBeacon = activeBeacon,
+                    canShowNames = canShowNames,
+                    canShowLocation = canShowLocation,
+                    residentFallbackLabel = residentFallbackLabel,
+                    selectMode = selectMode,
+                    selectedLocalIds = selectedLocalIds,
+                    onSelectedLocalIdsChange = onSelectedLocalIdsChange,
+                    isConnected = isConnected,
+                    isSeated = isSeated,
+                    seatedObjectLocalId = seatedObjectLocalId,
+                    commerceRlva = commerceRlva,
+                    disconnectedMsg = disconnectedMsg,
+                    sitBlockedRlvaMessage = sitBlockedRlvaMessage,
+                    standBlockedRlvaMessage = standBlockedRlvaMessage,
+                    splitSelection = splitSelection,
+                    onClose = onClose,
+                    onFocusTarget = onFocusTarget,
+                    onPerformLocalTeleport = onPerformLocalTeleport,
+                    onSitStandStatusChange = onSitStandStatusChange,
+                    onPendingBulkActionChange = onPendingBulkActionChange,
+                    onDetailsHitChange = onDetailsHitChange,
+                )
+            }
+        }
+    }
+
+    if (selectedItems.isNotEmpty()) {
+        AreaSearchBulkActionBar(
+            selectedItems = selectedItems,
+            isConnected = isConnected,
+            buyEnabled = isConnected && commerceRlva.canBuy,
+            buyDisabledState = commerceRlva.buyBlockedMessage,
+            onReturn = {
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.RETURN, selectedItems))
+            },
+            onDelete = {
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.DELETE, selectedItems))
+            },
+            onTake = {
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.TAKE, selectedItems))
+            },
+            onBuy = {
+                if (!commerceRlva.canBuy) return@AreaSearchBulkActionBar
+                val single = selectedItems.singleOrNull()?.takeIf { it.isForSale } ?: return@AreaSearchBulkActionBar
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.BUY, listOf(single)))
+            },
+            onEdit = {
+                val ids = selectedItems.map { it.localId }
+                if (onEditObjects != null) {
+                    onEditObjects(ids)
+                } else {
+                    onEditStudioLocalIdsChange(ids)
+                }
+            },
+            onBlacklist = {
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.BLACKLIST, selectedItems))
+            },
+            onMute = {
+                onPendingBulkActionChange(PendingAreaSearchBulkAction(AreaSearchBulkAction.MUTE, selectedItems))
+            },
+        )
+    }
+}
+
+@Composable
+private fun AreaSearchResultRowHost(
+    host: ViewerHost,
+    session: ViewerSession,
+    context: android.content.Context,
+    resolvedActions: AreaSearchActionCallbacks,
+    item: AreaSearchItem,
+    activeBeacon: WorldBeacon?,
+    canShowNames: Boolean,
+    canShowLocation: Boolean,
+    residentFallbackLabel: String,
+    selectMode: Boolean,
+    selectedLocalIds: Set<Long>,
+    onSelectedLocalIdsChange: (Set<Long>) -> Unit,
+    isConnected: Boolean,
+    isSeated: Boolean,
+    seatedObjectLocalId: Long?,
+    commerceRlva: WorldCommerceRlvaUiState,
+    disconnectedMsg: String,
+    sitBlockedRlvaMessage: String,
+    standBlockedRlvaMessage: String,
+    splitSelection: NonWorldSplitSelectionState?,
+    onClose: (() -> Unit)?,
+    onFocusTarget: (CameraFocusTarget) -> Unit,
+    onPerformLocalTeleport: (Vec3) -> Unit,
+    onSitStandStatusChange: (String?) -> Unit,
+    onPendingBulkActionChange: (PendingAreaSearchBulkAction?) -> Unit,
+    onDetailsHitChange: (PickHit?) -> Unit,
+) {
+    val isSelfAvatar = item.isAvatar && item.fullId == session.selfId
+    val isSelectableObject = !item.isAvatar && !isSelfAvatar
+    val isSelected = isSelectableObject && item.localId in selectedLocalIds
+    val canPay = item.fullId != null && !isSelfAvatar
+    val sceneOwnerId = session.scene.get(item.localId)?.ownerId?.takeUnless { it == Messages.NULL_UUID }
+    val isOwnerSelf = !item.isAvatar && session.selfId != null && (item.ownerId ?: sceneOwnerId) == session.selfId
+    val displayName = if (item.isAvatar && !isSelfAvatar && !canShowNames) {
+        residentFallbackLabel
+    } else {
+        item.name
+    }
+    val profileTarget = when {
+        item.isAvatar && item.fullId != null && item.fullId != Messages.NULL_UUID ->
+            item.fullId!! to displayName
+
+        !item.isAvatar && sceneOwnerId != null -> {
+            val resolvedOwnerLabel = if (canShowNames || isOwnerSelf) {
+                item.ownerName ?: session.knownName(sceneOwnerId) ?: residentFallbackLabel
+            } else {
+                residentFallbackLabel
+            }
+            sceneOwnerId to resolvedOwnerLabel
+        }
+
+        else -> null
+    }
+    AreaSearchResultRow(
+        item = item,
+        isBeaconActive = activeBeacon?.localId == item.localId,
+        canShowNames = canShowNames,
+        canShowLocation = canShowLocation,
+        selfId = session.selfId,
+        residentFallback = residentFallbackLabel,
+        selectMode = selectMode,
+        isSelectable = isSelectableObject,
+        isSelected = isSelected,
+        onToggleSelect = if (isSelectableObject) {
+            {
+                onSelectedLocalIdsChange(
+                    if (item.localId in selectedLocalIds) {
+                        selectedLocalIds - item.localId
+                    } else {
+                        selectedLocalIds + item.localId
+                    },
+                )
+            }
+        } else {
+            null
+        },
+        onToggleBeacon = {
+            if (activeBeacon?.localId == item.localId) {
+                host.setActiveBeacon(null)
+            } else {
+                host.setActiveBeacon(WorldBeacon(displayName, item.worldPos, item.localId))
+            }
+        },
+        onFocus = {
+            onFocusTarget(
+                CameraFocusTarget(
+                    fallbackPosition = item.worldPos,
+                    localId = item.localId,
+                    fullId = item.fullId,
+                    displayName = displayName,
+                ),
+            )
+        },
+        onTeleport = if (!isSelfAvatar) {
+            { onPerformLocalTeleport(item.worldPos) }
+        } else {
+            null
+        },
+        onTouch = {
+            if (runConnectedSessionAction(session, disconnectedMsg, { onSitStandStatusChange(it) }) {
+                    val _ = session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
+                }
+            ) {
+                onSitStandStatusChange(null)
+            }
+        },
+        onBuy = if (isSelectableObject && item.isForSale) {
+            {
+                if (commerceRlva.canBuy) {
+                    onPendingBulkActionChange(
+                        PendingAreaSearchBulkAction(
+                            action = AreaSearchBulkAction.BUY,
+                            targets = listOf(item),
+                        ),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        buyEnabled = isConnected && commerceRlva.canBuy,
+        buyDisabledState = commerceRlva.buyBlockedMessage,
+        onPinWishlist = if (isSelectableObject && item.isForSale) {
+            {
+                val _ = host.pinVendorToWishlist(
+                    title = displayName,
+                    creatorName = item.creatorName ?: item.ownerName.orEmpty(),
+                    priceLinden = item.salePrice,
+                    worldX = item.worldPos.x,
+                    worldY = item.worldPos.y,
+                    worldZ = item.worldPos.z,
+                    vendorObjectId = item.fullId?.toString(),
+                )
+                onSitStandStatusChange(
+                    context.getString(
+                        R.string.commerce_wishlist_pinned_feedback,
+                        displayName,
+                        LocaleFormatters.formatLinden(item.salePrice),
+                    ),
+                )
+            }
+        } else {
+            null
+        },
+        isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
+        onSit = if (!item.isAvatar && !item.isAttachment && (session.scene.get(item.localId)?.let { session.scene.canSitOn(it) } ?: true)) {
+            {
+                item.fullId?.let { id ->
+                    val ok = session.sitOn(id)
+                    onSitStandStatusChange(if (ok) null else sitBlockedRlvaMessage)
+                }
+            }
+        } else {
+            null
+        },
+        onStand = {
+            val ok = session.standUp()
+            onSitStandStatusChange(if (ok) null else standBlockedRlvaMessage)
+        },
+        onInspect = {
+            if (splitSelection?.isSplitDetailPaneActive == true) {
+                splitSelection.selectObject(item)
+                resolvedActions.onRequestObjectProperties(item.localId, item.fullId, false)
+            } else {
+                session.scene.get(item.localId)?.let { obj ->
+                    onDetailsHitChange(
+                        PickHit(
+                            obj = obj,
+                            distance = item.distanceMeters,
+                            worldPoint = item.worldPos,
+                            localPoint = Vec3.ZERO,
+                            faceIndex = 0,
+                            uv = Vec3.ZERO,
+                            isAvatar = item.isAvatar,
+                            fullId = item.fullId,
+                        ),
+                    )
+                    if (onClose == null) {
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
+                    }
+                }
+            }
+        },
+        onTake = if (isOwnerSelf) {
+            {
+                onPendingBulkActionChange(
+                    PendingAreaSearchBulkAction(
+                        action = AreaSearchBulkAction.TAKE,
+                        targets = listOf(item),
+                    ),
+                )
+            }
+        } else {
+            null
+        },
+        onDerez = if (isOwnerSelf) {
+            {
+                onPendingBulkActionChange(
+                    PendingAreaSearchBulkAction(
+                        action = AreaSearchBulkAction.DELETE,
+                        targets = listOf(item),
+                    ),
+                )
+            }
+        } else {
+            null
+        },
+        onOpenProfile = profileTarget?.let { (pid, pname) ->
+            { host.openProfile(pid, pname) }
+        },
+        onPay = if (canPay) {
+            {
+                if (commerceRlva.canPay) {
+                    val fid = item.fullId ?: return@AreaSearchResultRow
+                    val target = if (item.isAvatar) {
+                        PaymentTarget.Resident(fid, displayName)
+                    } else {
+                        PaymentTarget.InWorldObject(
+                            id = fid,
+                            name = displayName,
+                            localId = item.localId,
+                            ownerId = sceneOwnerId,
+                        )
+                    }
+                    host.openPaymentModal(target)
+                }
+            }
+        } else {
+            null
+        },
+        payEnabled = commerceRlva.canPay,
+        payDisabledState = commerceRlva.payBlockedMessage,
     )
 }
 

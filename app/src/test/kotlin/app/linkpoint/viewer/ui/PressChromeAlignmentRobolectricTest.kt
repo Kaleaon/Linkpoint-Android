@@ -112,6 +112,7 @@ import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PressChromeAlignmentRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -437,7 +438,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressWideRailContentsHeaderRemainsSingleLineAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -472,7 +472,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressCompactScrollableUnderlineScalesBeyond32DpAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
@@ -2355,7 +2354,40 @@ class PressChromeAlignmentRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Main-shell GroupsChat on 1024dp tablet expands SubViewBarHost to FULL_WORKSPACE.
+            // Main-shell GroupsChat on 1024dp tablet starts with roster closed, so all chrome stays at READING width.
+            assertNull(
+                "Expected CHAT width policy override to remain null while roster is closed",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val closedRosterBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT roster closed) width (${closedRosterBar.width}) <= 524dp",
+                closedRosterBar.width <= 524.dp,
+            )
+            val closedRosterHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster closed) width (${closedRosterHeader.width}) <= 524dp",
+                closedRosterHeader.width <= 524.dp,
+            )
+            val closedRosterComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val closedRosterComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val closedRosterComposerSpan = closedRosterComposerSend.right - closedRosterComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster closed) span ($closedRosterComposerSpan) <= 524dp",
+                closedRosterComposerSpan <= 524.dp,
+            )
+
+            // Opening the roster pane on 1024dp activates two-pane mode and expands all Group Chat chrome to FULL_WORKSPACE.
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
             assertEquals(
                 SubViewBarWidthPolicy.FULL_WORKSPACE,
                 host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
@@ -2367,8 +2399,26 @@ class PressChromeAlignmentRobolectricTest {
                 "Expected Press SubViewBarHost(CHAT two-pane) width (${wideChatBar.width}) >= 900dp",
                 wideChatBar.width >= 900.dp,
             )
+            val wideHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster open) width (${wideHeader.width}) >= 900dp",
+                wideHeader.width >= 900.dp,
+            )
+            val wideComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val wideComposerSpan = wideComposerSend.right - wideComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster open) span ($wideComposerSpan) >= 700dp",
+                wideComposerSpan >= 700.dp,
+            )
 
-            // Narrowing viewport to single-pane width clears the override and restores READING width.
+            // Narrowing viewport to single-pane width while roster is open clears the override and restores READING width.
             composeRule.runOnIdle {
                 containerWidthDp = 500.dp
                 layoutClass = classifyWindowLayout(500f, 768f, WindowPostureState.FLAT)
@@ -2379,11 +2429,51 @@ class PressChromeAlignmentRobolectricTest {
                 host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
             )
 
-            // Restoring 1024dp re-applies FULL_WORKSPACE; closing the group thread clears it.
+            // Restoring 1024dp with roster still open re-applies FULL_WORKSPACE; closing the roster restores READING width.
             composeRule.runOnIdle {
                 containerWidthDp = 1024.dp
                 layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
             }
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.FULL_WORKSPACE,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected CHAT width policy override to clear when closing roster",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val reclosedRosterBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT roster re-closed) width (${reclosedRosterBar.width}) <= 524dp",
+                reclosedRosterBar.width <= 524.dp,
+            )
+            val reclosedRosterHeader = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press GroupSessionHeader(roster re-closed) width (${reclosedRosterHeader.width}) <= 524dp",
+                reclosedRosterHeader.width <= 524.dp,
+            )
+            val reclosedComposerInput = composeRule.onNodeWithTag("chat_composer_input", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val reclosedComposerSend = composeRule.onNodeWithTag("chat_composer_send", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val reclosedComposerSpan = reclosedComposerSend.right - reclosedComposerInput.left
+            assertTrue(
+                "Expected Press GroupChat Composer(roster re-closed) span ($reclosedComposerSpan) <= 524dp",
+                reclosedComposerSpan <= 524.dp,
+            )
+
+            // Re-opening the roster and closing the group thread clears the override and restores READING width.
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
             composeRule.waitForIdle()
             assertEquals(
                 SubViewBarWidthPolicy.FULL_WORKSPACE,
@@ -2406,11 +2496,13 @@ class PressChromeAlignmentRobolectricTest {
                 closedThreadBar.width <= 524.dp,
             )
 
-            // Opening bubble chat (consumeHostTargets = false) on a wide viewport must NOT widen main shell bar.
+            // Opening bubble chat (consumeHostTargets = false) on a wide viewport, even with roster open, must NOT widen main shell bar.
             composeRule.runOnIdle {
                 showMainGroupsChat = false
                 showBubbleGroupsChat = true
             }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("group_roster_toggle", useUnmergedTree = true).performClick()
             composeRule.waitForIdle()
             assertNull(
                 "Expected bubble GroupsChat (consumeHostTargets=false) not to overwrite main shell CHAT width policy",
@@ -2603,7 +2695,6 @@ class PressChromeAlignmentRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressEditorialShellWrapsLongSubtitleWithin46ChCapAndHidesInCompactHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -2932,7 +3023,6 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pressInlineSubscreenHeaderRendersHairlineReturnToTabActionAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
