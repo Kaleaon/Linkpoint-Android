@@ -1070,7 +1070,7 @@
     <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
         <item quantity="zero">حد %1$d أفاتار</item>
         <item quantity="one">حد أفاتار واحد (%1$d)</item>
-        <item quantity="two">حد أفاتارين (%1$d)</item>
+        <item quantity="two">حد أفاتارَين (%1$d)</item>
         <item quantity="few">حد %1$d أفاتارات</item>
         <item quantity="many">حد %1$d أفاتارًا</item>
         <item quantity="other">حد %1$d أفاتار</item>

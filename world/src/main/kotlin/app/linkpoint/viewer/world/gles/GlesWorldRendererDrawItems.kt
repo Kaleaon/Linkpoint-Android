@@ -27,6 +27,8 @@ import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.baseTextureUsageForFace
+import app.linkpoint.viewer.world.shared.isKnownAlphaMaskedFace
 import app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps
 import java.util.UUID
 import kotlin.math.sqrt
@@ -258,6 +260,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             val destroyEpochBeforeFace = textureDestroyEpoch
             faceTexState.isInvisibleTex = isInvisibleTex
             faceTexState.effectiveTexId = effectiveTexId
+            val isBaseAlphaMasked = isKnownAlphaMaskedFace(
+                pbrAlphaMode = pbr?.alphaMode,
+                legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+                isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, buf.faceIndex),
+            )
             faceTexState.glesTex =
                 resolveGlesFaceBaseTexture(
                     textures = tex,
@@ -270,6 +277,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     targetMaxDimension = targetDim,
                     highPriority = highPrioTex,
                     colorSpace = TextureColorSpace.SRGB,
+                    usage = baseTextureUsageForFace(TextureColorSpace.SRGB, isBaseAlphaMasked),
                     onPendingTexture = {
                         anyPendingTextures = true
                         if (effectiveTexId != null) pendingTextureIndex.record(effectiveTexId, objectKey)
