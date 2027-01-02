@@ -193,6 +193,7 @@ interface OxpExportSession {
     fun requestObjectProperties(localId: Long, fullId: UUID? = null, force: Boolean = false)
     fun requestTaskInventory(localId: Long)
     suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray?
+    suspend fun fetchRawMeshBytes(meshId: UUID): ByteArray? = null
     suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray?
     suspend fun fetchTaskAssetBytes(
         taskId: UUID,
@@ -234,6 +235,8 @@ class ViewerSessionOxpExportAdapter(
     }
 
     override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? = session.fetchRawTextureBytesForExport(textureId)
+
+    override suspend fun fetchRawMeshBytes(meshId: UUID): ByteArray? = session.fetchRawMeshBytesForExport(meshId)
 
     override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = session.fetchRawAssetBytesForExport(assetId, assetType)
 
@@ -590,6 +593,17 @@ class OxpExportCoordinator(
             for (texId in textures) {
                 if (texId == Llsd.NIL_UUID) continue
                 val _ = auditTextureAsset(texId, entry.eligibility)
+            }
+            session.scene.overridesFor(prim.localId)?.values?.forEach { override ->
+                for (texId in override.textures) {
+                    if (texId != null && !isUnfetchableTextureId(texId)) {
+                        val _ = auditTextureAsset(
+                            texId = texId,
+                            primEligibility = entry.eligibility,
+                            fallbackPrefix = "Material Texture",
+                        )
+                    }
+                }
             }
             for (matId in prim.materialIds) {
                 if (isSentinelMaterialId(matId)) continue

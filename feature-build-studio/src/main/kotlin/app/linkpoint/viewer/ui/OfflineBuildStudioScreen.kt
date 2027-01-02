@@ -153,6 +153,9 @@ fun OfflineBuildStudioScreen(
         accountScope = accountScope,
         gridKey = gridKey,
     )
+    DisposableEffect(screenState.sectionState) {
+        onDispose { screenState.sectionState.reset() }
+    }
     val persistenceState = rememberOfflineBuildStudioPersistenceState(
         controller = controller,
         state = state,
@@ -626,6 +629,7 @@ fun OfflineBuildStudioScreen(
             isExportingCollada = fileLaunchers.isExportingCollada,
             activeTab = screenState.activeTab,
             onActiveTabChange = { screenState.activeTab = it },
+            sectionState = screenState.sectionState,
             createPreset = screenState.createPreset,
             onCreatePresetChange = { screenState.createPreset = it },
             showWeightBreakdown = screenState.showWeightBreakdown,
@@ -688,22 +692,7 @@ fun OfflineBuildStudioScreen(
                 )
             },
             resolveSubObjectMeshForPrim = { obj ->
-                val sculpt = obj.sculpt
-                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
-                    val assetId = sculpt.assetId
-                    val rawBytes = exportMeshBytesProvider(assetId)
-                    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
-                        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
-                    }
-                    if (decoded != null && decoded.faces.isNotEmpty()) {
-                        val isRigged = EditableStudioMesh.isRigged(decoded)
-                        (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
-                    } else {
-                        null to false
-                    }
-                } else {
-                    null to false
-                }
+                resolveOfflineSubObjectMesh(obj, exportMeshBytesProvider)
             },
         )
     }
@@ -1749,4 +1738,19 @@ private fun rememberStudioAssetResolver(
         deviceTierProvider = deviceTierProvider,
         memoryBudgetProfile = memoryBudgetProfile,
     )
+}
+
+private fun resolveOfflineSubObjectMesh(
+    obj: SimObject,
+    exportMeshBytesProvider: (UUID) -> ByteArray?,
+): Pair<PrimMesh?, Boolean> {
+    val sculpt = obj.sculpt
+    if (sculpt == null || sculpt.kind != SculptKind.MESH) return null to false
+    val rawBytes = exportMeshBytesProvider(sculpt.assetId)
+    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
+    }
+    if (decoded == null || decoded.faces.isEmpty()) return null to false
+    val isRigged = EditableStudioMesh.isRigged(decoded)
+    return (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
 }

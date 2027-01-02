@@ -52,6 +52,19 @@ data class CrossGridHopStopPrompt(
     val activeGridScope: String,
 )
 
+/** Auto-armed Area Search preset derived from an active hunt stop arrival or Hunt Prim tap. */
+data class HuntAreaSearchRequest(
+    val itineraryId: String,
+    val stopId: String,
+    val stopTitle: String,
+    val regionName: String,
+    val keyword: String,
+    val maxPriceLinden: Int? = null,
+    val clueText: String? = null,
+    val explicitTrigger: Boolean = false,
+    val requestNonce: Long = 0L,
+)
+
 /** Immutable UI state exposed by [HopItineraryController] to Places, Calendar, HUD pill, and Teleport banner. */
 data class HopItineraryUiState(
     val itineraries: List<HopItinerary> = emptyList(),
@@ -60,12 +73,24 @@ data class HopItineraryUiState(
     val hudCollapsed: Boolean = false,
     val activeTargetStopId: String? = null,
     val pendingCrossGridStop: CrossGridHopStopPrompt? = null,
+    val arrivedStopId: String? = null,
+    val armedHuntSearch: HuntAreaSearchRequest? = null,
 ) {
     val activeItinerary: HopItinerary?
         get() = activeItineraryId?.let { id -> itineraries.firstOrNull { it.id == id } }
 
     val nextActionableStop: HopItineraryStop?
         get() = activeItinerary?.nextActionableStop()
+
+    val arrivedStop: HopItineraryStop?
+        get() = arrivedStopId?.let { id -> activeItinerary?.stops?.firstOrNull { it.id == id } }
+
+    /**
+     * Stop to display in the HUD pill and use for active hunt actions: prefers the stop the avatar
+     * just arrived at when it belongs to the active itinerary, falling back to [nextActionableStop].
+     */
+    val activeDisplayStop: HopItineraryStop?
+        get() = arrivedStop ?: nextActionableStop
 
     val isHudVisible: Boolean
         get() = activeItinerary != null
@@ -87,6 +112,7 @@ class HopItineraryController(
 ) {
     private var openPanelCount: Int = 0
     private var lastCompletedAttemptId: Long = -1L
+    private var nextHuntSearchNonce: Long = 1L
     private val pendingPreLoginTours = ArrayDeque<DecodedHopTour>()
 
     private val _state = MutableStateFlow(HopItineraryUiState())
@@ -253,18 +279,33 @@ class HopItineraryController(
         snapshotStore.clearGridAndAwait(gridCacheKey)
     }
 
-    fun createItinerary(name: String): HopItinerary {
+    fun createItinerary(
+        name: String,
+        eventEndsAtMs: Long? = null,
+    ): HopItinerary {
         val id = UUID.randomUUID().toString()
         val now = clock()
         var created: HopItinerary? = null
         val _ = mutateSnapshot { snap ->
-            val (next, item) = HopItineraryReducer.createItinerary(snap, name, nowMs = now, id = id)
+            val (next, item) = HopItineraryReducer.createItinerary(
+                snapshot = snap,
+                name = name,
+                nowMs = now,
+                id = id,
+                eventEndsAtMs = eventEndsAtMs,
+            )
             if (created == null) {
                 created = item
             }
             next
         }
-        return created ?: HopItineraryReducer.createItinerary(HopItinerarySnapshot(), name, nowMs = now, id = id).second
+        return created ?: HopItineraryReducer.createItinerary(
+            snapshot = HopItinerarySnapshot(),
+            name = name,
+            nowMs = now,
+            id = id,
+            eventEndsAtMs = eventEndsAtMs,
+        ).second
     }
 
     fun renameItinerary(itineraryId: String, newName: String) {
@@ -496,6 +537,78 @@ class HopItineraryController(
         }
     }
 
+    /** Toggles the hunt prize-claimed state for [stopId] inside [itineraryId]. */
+    fun toggleStopPrizeClaimed(itineraryId: String, stopId: String) {
+        val now = clock()
+        val _ = mutateSnapshot { snap ->
+            HopItineraryReducer.toggleStopPrizeClaimed(snap, itineraryId, stopId, nowMs = now)
+        }
+    }
+
+    /** Explicitly sets the hunt prize-claimed state for [stopId] inside [itineraryId]. */
+    fun markStopPrizeClaimed(
+        itineraryId: String,
+        stopId: String,
+        claimed: Boolean = true,
+    ) {
+        val now = clock()
+        val _ = mutateSnapshot { snap ->
+            HopItineraryReducer.setStopPrizeClaimed(
+                snapshot = snap,
+                itineraryId = itineraryId,
+                stopId = stopId,
+                claimed = claimed,
+                nowMs = now,
+            )
+        }
+    }
+
+    /** Marks the matching stop ID's hunt prize claimed across all itineraries when [stopId] is found. */
+    fun markHuntStopPrizeClaimedByStopId(
+        stopId: String,
+        claimed: Boolean = true,
+    ): Boolean {
+        val cleanId = stopId.trim()
+        if (cleanId.isEmpty()) return false
+        val targetItinerary = _state.value.itineraries.firstOrNull { itinerary ->
+            itinerary.stops.any { it.id == cleanId }
+        } ?: return false
+        markStopPrizeClaimed(targetItinerary.id, cleanId, claimed = claimed)
+        return true
+    }
+
+    /**
+     * Arms an Area Search hunt preset for [stopId] (or the current [HopItineraryUiState.activeDisplayStop]).
+     * Returns the armed [HuntAreaSearchRequest], or `null` when no active itinerary stop is available.
+     */
+    fun armHuntPrimSearch(
+        stopId: String? = null,
+        explicitTrigger: Boolean = true,
+    ): HuntAreaSearchRequest? {
+        val current = _state.value
+        val active = current.activeItinerary ?: return null
+        val stop = stopId?.let { id -> active.stops.firstOrNull { it.id == id } }
+            ?: current.activeDisplayStop
+            ?: return null
+        val request = buildHuntSearchRequest(
+            itineraryId = active.id,
+            stop = stop,
+            explicitTrigger = explicitTrigger,
+        )
+        _state.update {
+            it.copy(
+                arrivedStopId = stop.id,
+                armedHuntSearch = request,
+            )
+        }
+        return request
+    }
+
+    /** Clears the currently armed hunt Area Search request. */
+    fun clearArmedHuntSearch() {
+        _state.update { it.copy(armedHuntSearch = null) }
+    }
+
     fun startItinerary(itineraryId: String) {
         if (snapshotStore.isBoundAccountHydrated() && _state.value.itineraries.none { it.id == itineraryId }) return
         var started = false
@@ -587,7 +700,14 @@ class HopItineraryController(
 
     fun exitActiveItinerary() {
         if (mutateSnapshot { snap -> snap.copy(activeItineraryId = null, activePaused = false) }) {
-            _state.update { it.copy(activeTargetStopId = null, pendingCrossGridStop = null) }
+            _state.update {
+                it.copy(
+                    activeTargetStopId = null,
+                    pendingCrossGridStop = null,
+                    arrivedStopId = null,
+                    armedHuntSearch = null,
+                )
+            }
         }
     }
 
@@ -642,6 +762,7 @@ class HopItineraryController(
         if (current.activePaused) {
             resumeActiveItinerary()
         }
+        _state.update { it.copy(arrivedStopId = null) }
         return dispatchStopTeleport(active.id, stop)
     }
 
@@ -768,10 +889,47 @@ class HopItineraryController(
                 markedStop = marked
                 nextSnap
             }
-            if (markedStop != null && markedStop?.id == preferredStopId) {
-                _state.update { it.copy(activeTargetStopId = null) }
+            if (markedStop != null) {
+                val arrived = markedStop!!
+                val activeItinerary = _state.value.itineraries.firstOrNull { it.id == activeId }
+                val shouldAutoArm = arrived.hasHuntHint || activeItinerary?.isHunt == true
+                val armedRequest = if (shouldAutoArm) {
+                    buildHuntSearchRequest(
+                        itineraryId = activeId,
+                        stop = arrived,
+                        explicitTrigger = false,
+                    )
+                } else {
+                    null
+                }
+                _state.update { current ->
+                    current.copy(
+                        activeTargetStopId = if (arrived.id == preferredStopId) null else current.activeTargetStopId,
+                        arrivedStopId = if (shouldAutoArm) arrived.id else current.arrivedStopId,
+                        armedHuntSearch = armedRequest ?: current.armedHuntSearch,
+                    )
+                }
             }
         }
+    }
+
+    private fun buildHuntSearchRequest(
+        itineraryId: String,
+        stop: HopItineraryStop,
+        explicitTrigger: Boolean,
+    ): HuntAreaSearchRequest {
+        val nonce = synchronized(snapshotStore.lock) { nextHuntSearchNonce++ }
+        return HuntAreaSearchRequest(
+            itineraryId = itineraryId,
+            stopId = stop.id,
+            stopTitle = stop.title,
+            regionName = stop.regionName,
+            keyword = stop.primSearchKeyword?.trim().orEmpty(),
+            maxPriceLinden = stop.maxPriceLinden?.takeIf { it >= 0 },
+            clueText = stop.clueText?.trim()?.takeIf { it.isNotEmpty() },
+            explicitTrigger = explicitTrigger,
+            requestNonce = nonce,
+        )
     }
 
     fun confirmCrossGridStopTeleport() {

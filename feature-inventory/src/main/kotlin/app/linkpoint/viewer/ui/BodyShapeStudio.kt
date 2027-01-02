@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -91,8 +92,6 @@ import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberMovableHeaderSlot
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1327,10 +1326,9 @@ private fun BodyShapePrimaryHeaderBar(
                 .testTag("shape_sync_grid"),
         ) {
             if (isSyncInProgress) {
-                CrystalLoader(
+                ThemedCircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
+                    contentDescription = null,
                 )
             } else {
                 Icon(LinkpointIcons.Status.CloudSynced, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1496,10 +1494,9 @@ private fun BodyShapeStatusBanner(
                 .testTag("shape_hydrating_status")
                 .linkpointPoliteStatus(hydratingText, mergeDescendants = true),
         ) {
-            CrystalLoader(
+            ThemedCircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
-                variant = CrystalLoaderVariant.Inline,
-                bounded = true,
+                contentDescription = null,
             )
             Text(
                 text = hydratingText,
@@ -1522,10 +1519,9 @@ private fun BodyShapeStatusBanner(
                 tone = StatusBadgeTone.PRIMARY,
                 icon = null,
                 leadingContent = {
-                    CrystalLoader(
+                    ThemedCircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
+                        contentDescription = null,
                     )
                 },
                 liveRegionAnnouncement = progressText,
