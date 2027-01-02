@@ -47,42 +47,6 @@ internal class StudioPlanRezPrimPhaseRunner(
         val movedOrRotatedLiveParentIds = HashSet<Long>()
         val compensatedUnchangedLocalIds = HashSet<Long>()
 
-        fun hasMovedLiveAncestor(localId: Long): Boolean {
-            var depth = 0
-            val visited = HashSet<Long>()
-            val _ = visited.add(localId)
-            var parentId = session.scene.get(localId)?.parentId ?: 0L
-            while (parentId != 0L && visited.add(parentId) && depth < 8) {
-                if (parentId in movedOrRotatedLiveParentIds) return true
-                parentId = session.scene.get(parentId)?.parentId ?: 0L
-                depth += 1
-            }
-            return false
-        }
-
-        fun hasWorldTransformChanged(
-            previousPosition: Vec3,
-            previousRotation: Quat,
-            targetPosition: Vec3,
-            targetRotation: Quat,
-        ): Boolean {
-            val dx = targetPosition.x - previousPosition.x
-            val dy = targetPosition.y - previousPosition.y
-            val dz = targetPosition.z - previousPosition.z
-            if (dx * dx + dy * dy + dz * dz > 1e-10f) return true
-            val prevRot = previousRotation.normalized()
-            val nextRot = targetRotation.normalized()
-            val dot = prevRot.x * nextRot.x +
-                prevRot.y * nextRot.y +
-                prevRot.z * nextRot.z +
-                prevRot.w * nextRot.w
-            val sign = if (dot < 0f) -1f else 1f
-            return kotlin.math.abs(prevRot.x - nextRot.x * sign) > 1e-5f ||
-                kotlin.math.abs(prevRot.y - nextRot.y * sign) > 1e-5f ||
-                kotlin.math.abs(prevRot.z - nextRot.z * sign) > 1e-5f ||
-                kotlin.math.abs(prevRot.w - nextRot.w * sign) > 1e-5f
-        }
-
         val failedMaterialPrimIds = LinkedHashSet<Long>()
         val failedMediaPrimIds = LinkedHashSet<Long>()
         val phase3Items = linksetReconciler.orderPhase3Items(
@@ -96,7 +60,7 @@ internal class StudioPlanRezPrimPhaseRunner(
             when (item.kind) {
                 StudioBuildReconcileActionKind.SKIP_UNCHANGED -> {
                     item.existingLocalId?.let { existingId ->
-                        if (hasMovedLiveAncestor(existingId)) {
+                        if (hasMovedLiveAncestor(existingId, movedOrRotatedLiveParentIds)) {
                             currentCoroutineContext().ensureActive()
                             if (session.state.value != ConnectionState.CONNECTED) {
                                 return StudioPlanRezPrimPhaseResult.EarlyOutcome(
@@ -507,50 +471,12 @@ internal class StudioPlanRezPrimPhaseRunner(
                     manifestDirty = true
                     persistManifestSnapshot()
 
-                    if (isReplacement &&
-                        session.state.value == ConnectionState.CONNECTED &&
-                        canonicalRegionIdentity(session.region.value) == regionId
-                    ) {
-                        val supersededFullId = item.existingFullId?.takeUnless { it == UUID(0L, 0L) }
-                        val supersededObj = supersededFullId?.let { fullId ->
-                            session.scene.findByFullId(fullId)
-                                ?.takeIf { it.fullId == fullId && session.scene.get(it.localId)?.fullId == fullId }
-                        } ?: session.scene.get(item.existingLocalId)?.takeIf {
-                            supersededFullId == null || it.fullId == supersededFullId
-                        }
-                        if (supersededObj != null && supersededObj.localId != assignedLocalId) {
-                            val oldLiveId = supersededObj.localId
-                            val expectedOldFullId = supersededObj.fullId
-                            val survivingLiveIds = buildSet {
-                                val _ = addAll(liveLocalIdsByProjectPrim.values)
-                                for (planItem in reconcilePlan.items) {
-                                    if (planItem.prim.localId != prim.localId && !planItem.requiresReplacement) {
-                                        planItem.existingLocalId?.let { val _ = add(it) }
-                                    }
-                                }
-                            }
-                            val liveChildren = linksetReconciler.findLiveChildren(oldLiveId)
-                            val isChild = supersededObj.parentId != 0L
-                            if (isChild || liveChildren.isNotEmpty()) {
-                                val idsToDelink = when {
-                                    isChild && liveChildren.isNotEmpty() -> listOf(oldLiveId) + liveChildren
-                                    isChild -> listOf(oldLiveId)
-                                    else -> liveChildren
-                                }
-                                if (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) {
-                                    session.delinkObjects(idsToDelink)
-                                    val _ = linksetReconciler.awaitPrimSafeToDelete(oldLiveId, survivingLiveIds)
-                                }
-                            }
-                            if (session.state.value == ConnectionState.CONNECTED &&
-                                canonicalRegionIdentity(session.region.value) == regionId &&
-                                (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) &&
-                                linksetReconciler.isPrimSafeToDelete(oldLiveId, survivingLiveIds)
-                            ) {
-                                session.deleteObject(oldLiveId)
-                                deletedCount += 1
-                            }
-                        }
+                    if (isReplacement) {
+                        deleteSupersededLiveObject(
+                            item = item,
+                            reconcilePlan = reconcilePlan,
+                            assignedLocalId = assignedLocalId,
+                        )
                     }
                 }
                 completedSteps += 1
@@ -568,5 +494,97 @@ internal class StudioPlanRezPrimPhaseRunner(
                 failedMediaPrimIds = failedMediaPrimIds,
             ),
         )
+    }
+
+    private fun hasMovedLiveAncestor(
+        localId: Long,
+        movedOrRotatedLiveParentIds: Set<Long>,
+    ): Boolean {
+        var depth = 0
+        val visited = HashSet<Long>()
+        val _ = visited.add(localId)
+        var parentId = session.scene.get(localId)?.parentId ?: 0L
+        while (parentId != 0L && visited.add(parentId) && depth < 8) {
+            if (parentId in movedOrRotatedLiveParentIds) return true
+            parentId = session.scene.get(parentId)?.parentId ?: 0L
+            depth += 1
+        }
+        return false
+    }
+
+    private fun hasWorldTransformChanged(
+        previousPosition: Vec3,
+        previousRotation: Quat,
+        targetPosition: Vec3,
+        targetRotation: Quat,
+    ): Boolean {
+        val dx = targetPosition.x - previousPosition.x
+        val dy = targetPosition.y - previousPosition.y
+        val dz = targetPosition.z - previousPosition.z
+        if (dx * dx + dy * dy + dz * dz > 1e-10f) return true
+        val prevRot = previousRotation.normalized()
+        val nextRot = targetRotation.normalized()
+        val dot = prevRot.x * nextRot.x +
+            prevRot.y * nextRot.y +
+            prevRot.z * nextRot.z +
+            prevRot.w * nextRot.w
+        val sign = if (dot < 0f) -1f else 1f
+        return kotlin.math.abs(prevRot.x - nextRot.x * sign) > 1e-5f ||
+            kotlin.math.abs(prevRot.y - nextRot.y * sign) > 1e-5f ||
+            kotlin.math.abs(prevRot.z - nextRot.z * sign) > 1e-5f ||
+            kotlin.math.abs(prevRot.w - nextRot.w * sign) > 1e-5f
+    }
+
+    private suspend fun StudioPlanRezExecutionContext.deleteSupersededLiveObject(
+        item: StudioBuildReconcileItem,
+        reconcilePlan: StudioBuildReconcilePlan,
+        assignedLocalId: Long,
+    ) {
+        val existingLocalId = item.existingLocalId ?: return
+        if (session.state.value != ConnectionState.CONNECTED ||
+            canonicalRegionIdentity(session.region.value) != regionId
+        ) {
+            return
+        }
+        val supersededFullId = item.existingFullId?.takeUnless { it == UUID(0L, 0L) }
+        val supersededObj = supersededFullId?.let { fullId ->
+            session.scene.findByFullId(fullId)
+                ?.takeIf { it.fullId == fullId && session.scene.get(it.localId)?.fullId == fullId }
+        } ?: session.scene.get(existingLocalId)?.takeIf {
+            supersededFullId == null || it.fullId == supersededFullId
+        }
+        if (supersededObj == null || supersededObj.localId == assignedLocalId) return
+
+        val oldLiveId = supersededObj.localId
+        val expectedOldFullId = supersededObj.fullId
+        val survivingLiveIds = buildSet {
+            val _ = addAll(liveLocalIdsByProjectPrim.values)
+            for (planItem in reconcilePlan.items) {
+                if (planItem.prim.localId != item.prim.localId && !planItem.requiresReplacement) {
+                    planItem.existingLocalId?.let { val _ = add(it) }
+                }
+            }
+        }
+        val liveChildren = linksetReconciler.findLiveChildren(oldLiveId)
+        val isChild = supersededObj.parentId != 0L
+        if (isChild || liveChildren.isNotEmpty()) {
+            val idsToDelink = when {
+                isChild && liveChildren.isNotEmpty() -> listOf(oldLiveId) + liveChildren
+                isChild -> listOf(oldLiveId)
+                else -> liveChildren
+            }
+            if (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) {
+                session.delinkObjects(idsToDelink)
+                val _ = linksetReconciler.awaitPrimSafeToDelete(oldLiveId, survivingLiveIds)
+            }
+        }
+        if (session.state.value == ConnectionState.CONNECTED &&
+            canonicalRegionIdentity(session.region.value) == regionId &&
+            (expectedOldFullId == null || session.scene.get(oldLiveId)?.fullId == expectedOldFullId) &&
+            linksetReconciler.isPrimSafeToDelete(oldLiveId, survivingLiveIds)
+        ) {
+            session.deleteObject(oldLiveId)
+            deletedCount += 1
+        }
     }
 }
