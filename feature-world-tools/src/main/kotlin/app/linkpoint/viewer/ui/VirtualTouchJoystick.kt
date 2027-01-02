@@ -64,8 +64,10 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadialHudPerimeterStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.drawArtDecoJoystickReticle
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
@@ -81,7 +84,10 @@ import app.linkpoint.viewer.ui.components.drawStargateJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveArtDecoJoystickKnobColors
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import app.linkpoint.viewer.ui.components.resolveStargateJoystickKnobColors
@@ -618,6 +624,8 @@ fun VirtualTouchJoystick(
         }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isArtDeco = look.radialHudChrome.perimeterStyle == RadialHudPerimeterStyle.ART_DECO_STEPPED
+        val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
         val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
         val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
@@ -637,6 +645,40 @@ fun VirtualTouchJoystick(
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
         val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
         val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
+        val artDecoInnerHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.2f) }
+        val artDecoInnerRuleStroke = remember(strokePx) { Stroke(width = (strokePx * 0.9f).coerceAtLeast(1f)) }
+        val artDecoColors = remember(isArtDeco, cs, lp, isRunDetent, reducedMotion, highContrast) {
+            if (isArtDeco) {
+                resolveArtDecoRadialHudColors(
+                    metallic = lp.metallic,
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
+                    alternateHalo = cs.surface,
+                    isRunDetent = isRunDetent,
+                    reducedMotion = reducedMotion,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
+        val artDecoKnobColors = remember(isArtDeco, cs, lp, look, isPressed, isRunDetent, reducedMotion, highContrast) {
+            if (isArtDeco) {
+                resolveArtDecoJoystickKnobColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    look = look,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    reducedMotion = reducedMotion,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
         val stargateChevronColors = remember(isStargate, cs, lp, isRunDetent, highContrast) {
             if (isStargate) {
                 resolveStargateRadialChevronColors(
@@ -740,6 +782,27 @@ fun VirtualTouchJoystick(
                     runDetentStroke = stargateRunStroke,
                     knobHaloStroke = pipBoyKnobHaloStroke,
                     knobRingStroke = pipBoyKnobRingStroke,
+                )
+                return@Canvas
+            }
+
+            if (isArtDeco && artDecoColors != null && artDecoKnobColors != null) {
+                drawArtDecoJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    colors = colors,
+                    artDecoColors = artDecoColors,
+                    knobColors = artDecoKnobColors,
+                    outerHaloStroke = pipBoyOuterHaloStroke,
+                    outerBorderStroke = pipBoyOuterBorderStroke,
+                    innerHaloStroke = artDecoInnerHaloStroke,
+                    innerRuleStroke = artDecoInnerRuleStroke,
+                    runDetentHaloStroke = stargateRunHaloStroke,
+                    runDetentStroke = stargateRunStroke,
                 )
                 return@Canvas
             }
