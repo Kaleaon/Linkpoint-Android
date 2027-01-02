@@ -404,7 +404,6 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
         setVolumetricCloudsEnabled(s.volumetricCloudsEnabled)
         setSoftShadowPcssEnabled(s.softShadowPcssEnabled)
         setEffectsBudgetTier(s.effectsBudgetTier)
-        setGovernorDegradationPriority(s.governorDegradationPriority)
     }
     if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
@@ -415,6 +414,9 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
         setAvatarDrawDistanceMeters(s.avatarDrawDistanceMeters)
         setMaxAttachmentsPerAvatar(s.maxAttachmentsPerAvatar)
         setAvatarPhysicsDetail(s.avatarPhysicsDetail)
+    }
+    if (scope == GraphicsPresetApplyScope.ALL) {
+        setGovernorDegradationPriority(s.governorDegradationPriority)
     }
 }
 

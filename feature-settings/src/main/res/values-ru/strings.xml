@@ -942,7 +942,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Только аватары</string>
     <string name="settings_graphics_preset_scope_summary_all">Ползунок и чипы профилей применяют сразу все настройки мира, приоритета нагрузки и аватаров.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Ползунок и чипы профилей обновляют только настройки аватаров, не меняя качество мира и приоритет нагрузки.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Ползунок и чипы профилей обновляют только качество мира и приоритет нагрузки, сохраняя пользовательские настройки аватаров.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Ползунок и чипы профилей обновляют только качество мира, не меняя настройки аватаров и приоритет нагрузки.</string>
     <string name="settings_graphics_preset_scope_title">Область применения профиля</string>
     <string name="settings_graphics_preset_scope_world_only">Только мир</string>
     <string name="settings_graphics_preset_texture_cap_notice">На этом устройстве текстуры остаются ограничены %1$dpx.</string>

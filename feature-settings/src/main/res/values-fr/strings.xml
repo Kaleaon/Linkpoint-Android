@@ -939,7 +939,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Avatar uniquement</string>
     <string name="settings_graphics_preset_scope_summary_all">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde, de priorité de charge et d’avatar.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Le curseur et les puces de préréglage mettent à jour uniquement les paramètres d’avatar, sans modifier la qualité du monde ni la priorité de charge.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Le curseur et les puces de préréglage mettent à jour uniquement la qualité du monde et la priorité de charge, tout en conservant vos paramètres d’avatar personnalisés.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Le curseur et les puces de préréglage mettent à jour uniquement la qualité du monde, sans modifier les paramètres d’avatar ni la priorité de charge.</string>
     <string name="settings_graphics_preset_scope_title">Portée des préréglages</string>
     <string name="settings_graphics_preset_scope_world_only">Monde uniquement</string>
     <string name="settings_graphics_preset_texture_cap_notice">Les textures restent plafonnées à %1$dpx sur cet appareil.</string>

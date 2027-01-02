@@ -933,7 +933,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">アバターのみ</string>
     <string name="settings_graphics_preset_scope_summary_all">プリセットスライダーとチップでワールド、負荷優先度、アバターの設定をすべてまとめて適用します。</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">プリセットスライダーとチップでアバター設定のみを更新し、ワールド品質と負荷優先度は維持します。</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">プリセットスライダーとチップでワールド品質と負荷優先度のみを更新し、カスタムアバター設定を保持します。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">プリセットスライダーとチップでワールド品質のみを更新し、アバター設定と負荷優先度は維持します。</string>
     <string name="settings_graphics_preset_scope_title">プリセット適用範囲</string>
     <string name="settings_graphics_preset_scope_world_only">ワールドのみ</string>
     <string name="settings_graphics_preset_texture_cap_notice">このデバイスではテクスチャは %1$dpx に制限されたままになります。</string>

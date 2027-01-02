@@ -936,7 +936,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Nur Avatar</string>
     <string name="settings_graphics_preset_scope_summary_all">Regler und Profil-Chips wenden alle Welt-, Lastprioritäts- und Avatar-Einstellungen gemeinsam an.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Regler und Profil-Chips aktualisieren nur Avatar-Einstellungen und lassen Weltqualität und Lastpriorität unverändert.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Regler und Profil-Chips aktualisieren nur Weltqualität und Lastpriorität und behalten benutzerdefinierte Avatar-Einstellungen bei.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Regler und Profil-Chips aktualisieren nur die Weltqualität und lassen Avatar-Einstellungen und Lastpriorität unverändert.</string>
     <string name="settings_graphics_preset_scope_title">Anwendungsbereich für Profile</string>
     <string name="settings_graphics_preset_scope_world_only">Nur Welt</string>
     <string name="settings_graphics_preset_texture_cap_notice">Texturen bleiben auf diesem Gerät auf %1$dpx begrenzt.</string>

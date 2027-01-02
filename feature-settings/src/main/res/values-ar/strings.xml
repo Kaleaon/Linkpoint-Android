@@ -948,7 +948,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">الأفاتار فقط</string>
     <string name="settings_graphics_preset_scope_summary_all">يطبق شريط التمرير وشرائح الإعدادات المسبقة جميع إعدادات العالم وأولوية الحمل والأفاتار معًا.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة إعدادات الأفاتار فقط، مع إبقاء جودة العالم وأولوية الحمل دون تغيير.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة جودة العالم وأولوية الحمل فقط، مع الاحتفاظ بإعدادات الأفاتار المخصصة.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">تحدّث أداة التمرير وشرائح الإعدادات المسبقة جودة العالم فقط، مع إبقاء إعدادات الأفاتار وأولوية الحمل دون تغيير.</string>
     <string name="settings_graphics_preset_scope_title">نطاق تطبيق الإعداد المسبق</string>
     <string name="settings_graphics_preset_scope_world_only">العالم فقط</string>
     <string name="settings_graphics_preset_texture_cap_notice">تبقى الأنسجة محدودة عند %1$d بكسل على هذا الجهاز.</string>

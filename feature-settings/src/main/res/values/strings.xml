@@ -938,9 +938,9 @@
     <string name="settings_graphics_preset_mid_high">Mid-High</string>
     <string name="settings_graphics_preset_scope_all">All</string>
     <string name="settings_graphics_preset_scope_avatar_only">Avatar Only</string>
-    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, load priority, and avatar settings together.</string>
+    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, avatar, and load priority settings together.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Preset slider and chips update avatar settings only, keeping world quality and load priority unchanged.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality and load priority only, keeping custom avatar settings.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality only, keeping avatar settings and load priority unchanged.</string>
     <string name="settings_graphics_preset_scope_title">Preset Apply Scope</string>
     <string name="settings_graphics_preset_scope_world_only">World Only</string>
     <string name="settings_graphics_preset_texture_cap_notice">Textures remain capped at %1$dpx on this device.</string>

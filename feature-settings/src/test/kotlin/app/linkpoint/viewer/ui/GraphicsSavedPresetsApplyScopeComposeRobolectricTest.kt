@@ -142,14 +142,14 @@ class GraphicsSavedPresetsApplyScopeComposeRobolectricTest {
         savedAvatarDiffersNotice.assertDoesNotExist()
         savedWorldDiffersNotice.assertDoesNotExist()
 
-        // Tap Photography under WORLD_ONLY: updates world settings + governor priority, preserves all 8 avatar settings,
+        // Tap Photography under WORLD_ONLY: updates world settings only, preserves governor priority and all 8 avatar settings,
         // highlights Photography chip, and shows the saved-preset avatar-differs notice.
         val _ = photographyChip.performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(256f, host.drawDistanceMeters.value, 0.01f)
         assertEquals(GraphicsPreset.HIGH.shadowDetail, host.shadowDetail.value)
-        assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+        assertEquals(GovernorDegradationPriority.BALANCED, host.governorDegradationPriority.value)
         assertFalse(host.gpuSkinningEnabled.value)
         assertEquals(115_000, host.maxAvatarComplexity.value)
         assertEquals(6, host.maxNonImpostorAvatars.value)
@@ -165,14 +165,14 @@ class GraphicsSavedPresetsApplyScopeComposeRobolectricTest {
             .assertTextContains("Photography", substring = true)
         savedWorldDiffersNotice.assertDoesNotExist()
 
-        // Tap Clubbing under WORLD_ONLY: switches world settings + governor priority, keeps all 8 custom avatar settings,
+        // Tap Clubbing under WORLD_ONLY: switches world settings only, keeps governor priority and all 8 custom avatar settings,
         // highlights Clubbing chip, and updates the notice to Clubbing.
         val _ = clubbingChip.performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(64f, host.drawDistanceMeters.value, 0.01f)
         assertEquals(GraphicsPreset.LOW.shadowDetail, host.shadowDetail.value)
-        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+        assertEquals(GovernorDegradationPriority.BALANCED, host.governorDegradationPriority.value)
         assertFalse(host.gpuSkinningEnabled.value)
         assertEquals(115_000, host.maxAvatarComplexity.value)
         assertEquals(6, host.maxNonImpostorAvatars.value)
@@ -197,7 +197,11 @@ class GraphicsSavedPresetsApplyScopeComposeRobolectricTest {
         savedWorldDiffersNotice.assertDoesNotExist()
 
         // Tap Photography under AVATAR_ONLY: updates all 8 avatar settings, leaves Clubbing world settings
-        // and PROTECT_AVATARS governor priority untouched, highlights Photography, and shows world-differs notice.
+        // and custom governor priority untouched, highlights Photography, and shows world-differs notice.
+        composeRule.runOnUiThread {
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+        }
+        composeRule.waitForIdle()
         val _ = photographyChip.performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -255,5 +259,42 @@ class GraphicsSavedPresetsApplyScopeComposeRobolectricTest {
         val _ = photographyChip.performScrollTo().assertIsSelected()
         savedAvatarDiffersNotice.assertDoesNotExist()
         savedWorldDiffersNotice.assertDoesNotExist()
+    }
+
+    @Test
+    fun worldOnlyBuiltInPresetKeepsGovernorPriorityAndDoesNotShowMisleadingAvatarDiffersNotice() {
+        val host = createHost("world_only_governor_priority_notice")
+        host.applyGraphicsPreset(GraphicsPreset.HIGH)
+        host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Under default WORLD_ONLY scope, HIGH matches world fields and avatar fields also match HIGH,
+        // so only governorDegradationPriority differs -> no avatar-differs notice should appear.
+        val highChip = composeRule.onNodeWithTag("settings_graphics_preset_high")
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = highChip.performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_graphics_world_differs_notice").assertDoesNotExist()
+
+        // Tapping LOW under WORLD_ONLY updates world fields to LOW while preserving PROTECT_AVATARS.
+        val _ = lowChip.performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.LOW.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+        val _ = lowChip.performScrollTo().assertIsSelected()
+        // Now avatar fields still match HIGH (differing from LOW), so avatar-differs notice accurately appears.
+        val _ = composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Avatar settings differ from", substring = true)
     }
 }

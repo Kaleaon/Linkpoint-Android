@@ -238,7 +238,7 @@ class ScopedGraphicsPresetApplyTest {
     }
 
     @Test
-    fun `governorDegradationPriority round-trips via snapshot and saved presets and is preserved under AVATAR_ONLY`() {
+    fun `governorDegradationPriority round-trips via snapshot and saved presets and applies only in ALL scope`() {
         val host = createHost("governor_priority_scope")
         try {
             host.applyGraphicsPreset(GraphicsPreset.HIGH)
@@ -247,13 +247,23 @@ class ScopedGraphicsPresetApplyTest {
                 GovernorDegradationPriority.PROTECT_AVATARS,
                 host.graphicsQualitySnapshot.value.governorDegradationPriority,
             )
-            assertNull(
-                "Changing governorDegradationPriority away from DEFAULT must no longer match built-in HIGH",
+            assertEquals(
+                "Changing governorDegradationPriority must still match built-in HIGH in WORLD_ONLY scope",
+                GraphicsPreset.HIGH,
                 WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value, GraphicsPresetApplyScope.WORLD_ONLY),
+            )
+            assertNull(
+                "Changing governorDegradationPriority away from DEFAULT must no longer match built-in HIGH in ALL scope",
+                WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value, GraphicsPresetApplyScope.ALL),
             )
             assertTrue(host.saveGraphicsPreset("Crowd"))
             val crowd = host.savedGraphicsPresets.value.single { it.name == "Crowd" }
             assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, crowd.snapshot.governorDegradationPriority)
+
+            // Applying built-in LOW with WORLD_ONLY must preserve PROTECT_AVATARS.
+            host.applyGraphicsPreset(GraphicsPreset.LOW, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+            assertEquals(GraphicsPreset.LOW.drawDistanceMeters, host.graphicsQualitySnapshot.value.drawDistanceMeters, 1e-4f)
 
             // Switch to LOW + PROTECT_WORLD with distinct avatar complexity.
             host.applyGraphicsPreset(GraphicsPreset.LOW)
@@ -268,15 +278,23 @@ class ScopedGraphicsPresetApplyTest {
             assertEquals(GraphicsPreset.LOW.drawDistanceMeters, avatarOnlySnap.drawDistanceMeters, 1e-4f)
             assertEquals(crowd.snapshot.maxAvatarComplexity, avatarOnlySnap.maxAvatarComplexity)
 
-            // WORLD_ONLY must restore PROTECT_AVATARS while keeping custom avatar complexity untouched.
+            // WORLD_ONLY must update world settings while keeping PROTECT_WORLD and custom avatar complexity untouched.
             host.setMaxAvatarComplexity(88_000)
             host.applyGraphicsSnapshot(crowd.snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
             val worldOnlySnap = host.graphicsQualitySnapshot.value
-            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
-            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, worldOnlySnap.governorDegradationPriority)
+            assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+            assertEquals(GovernorDegradationPriority.PROTECT_WORLD, worldOnlySnap.governorDegradationPriority)
+            assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, worldOnlySnap.drawDistanceMeters, 1e-4f)
             assertEquals(88_000, worldOnlySnap.maxAvatarComplexity)
 
-            // Reset to recommended restores governorDegradationPriority to DEFAULT.
+            // ALL scope must restore Crowd's PROTECT_AVATARS along with world and avatar fields.
+            host.applyGraphicsSnapshot(crowd.snapshot, scope = GraphicsPresetApplyScope.ALL)
+            val allSnap = host.graphicsQualitySnapshot.value
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, allSnap.governorDegradationPriority)
+            assertEquals(crowd.snapshot.maxAvatarComplexity, allSnap.maxAvatarComplexity)
+
+            // Reset to recommended (ALL scope) restores governorDegradationPriority to DEFAULT.
             host.resetGraphicsToRecommended()
             assertEquals(GovernorDegradationPriority.DEFAULT, host.governorDegradationPriority.value)
             assertEquals(GovernorDegradationPriority.DEFAULT, host.graphicsQualitySnapshot.value.governorDegradationPriority)

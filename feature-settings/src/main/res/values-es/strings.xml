@@ -939,7 +939,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
     <string name="settings_graphics_preset_scope_summary_all">El control deslizante y los chips de perfil aplican juntos todos los ajustes de mundo, prioridad de carga y avatar.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">El control deslizante y los chips de perfil actualizan solo los ajustes de avatar, sin cambiar la calidad del mundo ni la prioridad de carga.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">El control deslizante y los chips de perfil actualizan solo la calidad del mundo y la prioridad de carga, manteniendo tus ajustes personalizados de avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">El control deslizante y los chips de perfil actualizan solo la calidad del mundo, sin cambiar los ajustes de avatar ni la prioridad de carga.</string>
     <string name="settings_graphics_preset_scope_title">Alcance del perfil</string>
     <string name="settings_graphics_preset_scope_world_only">Solo mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Las texturas permanecen limitadas a %1$dpx en este dispositivo.</string>

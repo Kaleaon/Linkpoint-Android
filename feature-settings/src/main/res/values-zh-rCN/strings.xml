@@ -933,7 +933,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">仅虚拟形象</string>
     <string name="settings_graphics_preset_scope_summary_all">预设滑块和选项将同时应用所有世界、负载优先级与虚拟形象设置。</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">预设滑块和选项仅更新虚拟形象设置，保持世界画质和负载优先级不变。</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">预设滑块和选项仅更新世界画质和负载优先级，保留自定义虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">预设滑块和选项仅更新世界画质，保持虚拟形象设置和负载优先级不变。</string>
     <string name="settings_graphics_preset_scope_title">预设应用范围</string>
     <string name="settings_graphics_preset_scope_world_only">仅世界</string>
     <string name="settings_graphics_preset_texture_cap_notice">在此设备上，纹理仍会限制在 %1$dpx。</string>

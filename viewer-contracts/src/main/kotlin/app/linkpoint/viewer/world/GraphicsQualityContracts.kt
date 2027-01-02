@@ -441,12 +441,14 @@ fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMax
  * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
  * during preset switching and preset matching.
  *
- * - [ALL]: Applies or compares all 35 world and avatar fields.
- * - [WORLD_ONLY]: Applies or compares the 27 world/rendering fields while preserving the 8 avatar
+ * - [ALL]: Applies or compares all 35 fields (26 world/rendering fields, 8 avatar fields, and
+ *   `governorDegradationPriority`).
+ * - [WORLD_ONLY]: Applies or compares the 26 world/rendering fields while preserving the 8 avatar
  *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
  *   `avatarPhysicsDetail`, `avatarLodFactor`, `avatarPbrMaterialsMode`,
- *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`).
- * - [AVATAR_ONLY]: Applies or compares only the 8 avatar fields.
+ *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`) and `governorDegradationPriority`.
+ * - [AVATAR_ONLY]: Applies or compares only the 8 avatar fields, leaving world fields and
+ *   `governorDegradationPriority` unchanged.
  */
 enum class GraphicsPresetApplyScope {
     ALL,
@@ -550,8 +552,7 @@ data class GraphicsQualitySnapshot(
             terrainTriplanarEnabled == other.terrainTriplanarEnabled &&
             volumetricCloudsEnabled == other.volumetricCloudsEnabled &&
             softShadowPcssEnabled == other.softShadowPcssEnabled &&
-            effectsBudgetTier == other.effectsBudgetTier &&
-            governorDegradationPriority == other.governorDegradationPriority
+            effectsBudgetTier == other.effectsBudgetTier
     }
 
     fun approxEqualsAvatar(other: GraphicsQualitySnapshot): Boolean = gpuSkinningEnabled == other.gpuSkinningEnabled &&
@@ -584,7 +585,8 @@ data class GraphicsQualitySnapshot(
                 other,
                 excludeAntiAliasing = excludeAntiAliasing,
                 maxAllowedTextureDimension = maxAllowedTextureDimension,
-            ) && approxEqualsAvatar(other)
+            ) && approxEqualsAvatar(other) &&
+                governorDegradationPriority == other.governorDegradationPriority
 
         GraphicsPresetApplyScope.WORLD_ONLY -> approxEqualsWorld(
             other,

@@ -196,6 +196,7 @@ private data class ParcelVenueGraphicsSnapshotSurrogate(
     val avatarPbrMaterialsModeKey: String = AvatarPbrMaterialsMode.DEFAULT.key,
     val avatarDrawDistanceMeters: Float = RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS,
     val maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO,
+    val governorDegradationPriorityKey: String = GovernorDegradationPriority.DEFAULT.key,
 ) {
     fun toSnapshot(): GraphicsQualitySnapshot = GraphicsQualitySnapshot(
         drawDistanceMeters = drawDistanceMeters,
@@ -232,6 +233,7 @@ private data class ParcelVenueGraphicsSnapshotSurrogate(
         avatarPbrMaterialsMode = AvatarPbrMaterialsMode.byKey(avatarPbrMaterialsModeKey),
         avatarDrawDistanceMeters = avatarDrawDistanceMeters,
         maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        governorDegradationPriority = GovernorDegradationPriority.byKey(governorDegradationPriorityKey),
     ).sanitizedForVenue()
 
     companion object {
@@ -272,6 +274,7 @@ private data class ParcelVenueGraphicsSnapshotSurrogate(
                 avatarPbrMaterialsModeKey = s.avatarPbrMaterialsMode.key,
                 avatarDrawDistanceMeters = s.avatarDrawDistanceMeters,
                 maxAttachmentsPerAvatar = s.maxAttachmentsPerAvatar,
+                governorDegradationPriorityKey = s.governorDegradationPriority.key,
             )
         }
     }

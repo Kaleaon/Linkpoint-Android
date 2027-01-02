@@ -939,7 +939,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
     <string name="settings_graphics_preset_scope_summary_all">Il cursore e i chip dei profili applicano insieme tutte le impostazioni del mondo, della priorità di carico e degli avatar.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Il cursore e i chip dei profili aggiornano solo le impostazioni avatar, lasciando invariate qualità del mondo e priorità di carico.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Il cursore e i chip dei profili aggiornano solo la qualità del mondo e la priorità di carico, mantenendo le impostazioni avatar personalizzate.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Il cursore e i chip dei profili aggiornano solo la qualità del mondo, lasciando invariate impostazioni avatar e priorità di carico.</string>
     <string name="settings_graphics_preset_scope_title">Ambito di applicazione del profilo</string>
     <string name="settings_graphics_preset_scope_world_only">Solo mondo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Le texture restano limitate a %1$dpx su questo dispositivo.</string>

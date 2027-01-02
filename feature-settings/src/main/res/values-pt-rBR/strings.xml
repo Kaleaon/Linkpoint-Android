@@ -939,7 +939,7 @@
     <string name="settings_graphics_preset_scope_avatar_only">Somente avatar</string>
     <string name="settings_graphics_preset_scope_summary_all">O controle deslizante e os chips de predefinição aplicam juntas todas as configurações de mundo, prioridade de carga e avatar.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">O controle deslizante e os chips de predefinição atualizam apenas as configurações de avatar, mantendo inalteradas a qualidade do mundo e a prioridade de carga.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">O controle deslizante e os chips de predefinição atualizam apenas a qualidade do mundo e a prioridade de carga, mantendo suas configurações personalizadas de avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">O controle deslizante e os chips de predefinição atualizam apenas a qualidade do mundo, mantendo inalteradas as configurações de avatar e a prioridade de carga.</string>
     <string name="settings_graphics_preset_scope_title">Escopo da predefinição</string>
     <string name="settings_graphics_preset_scope_world_only">Somente mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">As texturas permanecem limitadas a %1$dpx neste dispositivo.</string>
