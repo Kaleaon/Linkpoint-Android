@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,12 +81,15 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeText
@@ -104,9 +108,11 @@ import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
+import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.requestFocusSafely
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
@@ -387,7 +393,8 @@ internal fun FloaterWindowFrame(
     val isGeometricSteppedChrome = chrome.isGeometricStepped &&
         !isSharpBevel &&
         !chrome.isStargateTacticalFrame &&
-        !chrome.isCyberpunkCornerTicksFrame
+        !chrome.isCyberpunkCornerTicksFrame &&
+        !chrome.isPipBoyBracketsFrame
 
     // Anchor to the physical top-left regardless of layout direction: a plain parent Box
     // aligns TopStart, which mirrors to the top-right in RTL, and the physical absoluteOffset
@@ -744,61 +751,24 @@ private fun FloaterWindowSurface(
                 ),
             )
             .then(
-                when {
-                    chrome.isStargateTacticalFrame -> {
-                        Modifier.stargateTacticalFrameForSurface(
-                            accentColor = stargateAccentColor,
-                            containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
-                            topSurfaceColor = titleBarBackground,
-                            colorScheme = cs,
-                            chamferSize = if (shaded) 4.dp else 6.dp,
-                            showChevronNotches = !shaded && clampedRect.widthDp >= 240,
-                            highContrast = LocalHighContrastEnabled.current || look.highContrast,
-                        )
-                    }
-
-                    isMacAquaChrome -> {
-                        Modifier.macAquaPorcelainSurface(
-                            cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
-                            containerColor = chrome.windowSurface,
-                            paintBaseFill = porcelainOwnsFill,
-                        )
-                    }
-
-                    chrome.isCyberpunkCornerTicksFrame -> {
-                        val tickColors = resolveCyberpunkFloaterTickColors(
-                            colorScheme = cs,
-                            windowSurface = chrome.windowSurface,
-                            titleBarBackground = titleBarBackground,
-                            isFocused = isFocused,
-                            shaded = shaded,
-                            highContrast = LocalLinkpointLook.current.highContrast,
-                        )
-                        Modifier
-                            .cyberpunkCornerTicks(
-                                color = tickColors.bottomColor,
-                                cutSize = if (shaded) 4.dp else 8.dp,
-                                topColor = tickColors.topColor,
-                            )
-                            .testTag("floater_cyberpunk_frame_$panelId")
-                    }
-
-                    isGeometricSteppedChrome -> {
-                        val effectiveTitleBarBackground = titleBarBackground.compositeOver(chrome.windowSurface)
-                        Modifier
-                            .artDecoSteppedFrame(
-                                fallbackAccent = artDecoAccentColor,
-                                outerStrokeWidth = chrome.borderWidth,
-                                isFocused = isFocused,
-                                surfaceBackground = if (shaded) effectiveTitleBarBackground else chrome.windowSurface,
-                                topSurfaceBackground = if (shaded) null else effectiveTitleBarBackground,
-                                topZoneHeight = if (shaded) 0.dp else headerHeightDp,
-                            )
-                            .testTag("floater_art_deco_frame_$panelId")
-                    }
-
-                    else -> Modifier
-                },
+                floaterCornerFrameModifier(
+                    panelId = panelId,
+                    chrome = chrome,
+                    layout = layout,
+                    look = look,
+                    colorScheme = cs,
+                    isFocused = isFocused,
+                    shaded = shaded,
+                    titleBarBackground = titleBarBackground,
+                    isMacAquaChrome = isMacAquaChrome,
+                    porcelainOwnsFill = porcelainOwnsFill,
+                    isGeometricSteppedChrome = isGeometricSteppedChrome,
+                    stargateAccentColor = stargateAccentColor,
+                    artDecoAccentColor = artDecoAccentColor,
+                    headerHeightDp = headerHeightDp,
+                    showStargateChevronNotches = !shaded && clampedRect.widthDp >= 240,
+                    highContrast = LocalHighContrastEnabled.current || look.highContrast,
+                ),
             ),
     ) {
         val compactActiveAccentColor = if (chrome.isCompactDockChrome && chrome.isActive) {
@@ -1427,6 +1397,95 @@ private fun FloaterTitleBarElbowBadge(
             )
         }
     }
+}
+
+@Composable
+private fun floaterCornerFrameModifier(
+    panelId: String,
+    chrome: ResolvedFloaterChrome,
+    layout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isFocused: Boolean,
+    shaded: Boolean,
+    titleBarBackground: Color,
+    isMacAquaChrome: Boolean,
+    porcelainOwnsFill: Boolean,
+    isGeometricSteppedChrome: Boolean,
+    stargateAccentColor: Color,
+    artDecoAccentColor: Color,
+    headerHeightDp: Dp,
+    showStargateChevronNotches: Boolean,
+    highContrast: Boolean,
+): Modifier = when {
+    chrome.isStargateTacticalFrame -> {
+        Modifier.stargateTacticalFrameForSurface(
+            accentColor = stargateAccentColor,
+            containerColor = if (shaded) titleBarBackground else chrome.windowSurface,
+            topSurfaceColor = titleBarBackground,
+            colorScheme = colorScheme,
+            chamferSize = if (shaded) 4.dp else 6.dp,
+            showChevronNotches = showStargateChevronNotches,
+            highContrast = highContrast,
+        )
+    }
+
+    isMacAquaChrome -> {
+        Modifier.macAquaPorcelainSurface(
+            cornerRadius = if (shaded) layout.cornerSmall else layout.cornerMedium,
+            containerColor = chrome.windowSurface,
+            paintBaseFill = porcelainOwnsFill,
+        )
+    }
+
+    chrome.isCyberpunkCornerTicksFrame -> {
+        val tickColors = resolveCyberpunkFloaterTickColors(
+            colorScheme = colorScheme,
+            windowSurface = chrome.windowSurface,
+            titleBarBackground = titleBarBackground,
+            isFocused = isFocused,
+            shaded = shaded,
+            highContrast = look.highContrast,
+        )
+        Modifier
+            .cyberpunkCornerTicks(
+                color = tickColors.bottomColor,
+                cutSize = if (shaded) 4.dp else 8.dp,
+                topColor = tickColors.topColor,
+            )
+            .testTag("floater_cyberpunk_frame_$panelId")
+    }
+
+    chrome.isPipBoyBracketsFrame -> {
+        val bracketColor = resolvePipBoyTacticalAccentColor(
+            accentColor = if (isFocused) colorScheme.primary else colorScheme.outlineVariant,
+            surfaceBackground = if (shaded) titleBarBackground else chrome.windowSurface,
+            highContrast = highContrast,
+        )
+        Modifier
+            .pipBoyCornerBrackets(
+                color = bracketColor,
+                armLength = if (shaded) 6.dp else 10.dp,
+                strokeWidth = if (highContrast) 2.dp else 1.5.dp,
+            )
+            .testTag("floater_pip_boy_frame_$panelId")
+    }
+
+    isGeometricSteppedChrome -> {
+        val effectiveTitleBarBackground = titleBarBackground.compositeOver(chrome.windowSurface)
+        Modifier
+            .artDecoSteppedFrame(
+                fallbackAccent = artDecoAccentColor,
+                outerStrokeWidth = chrome.borderWidth,
+                isFocused = isFocused,
+                surfaceBackground = if (shaded) effectiveTitleBarBackground else chrome.windowSurface,
+                topSurfaceBackground = if (shaded) null else effectiveTitleBarBackground,
+                topZoneHeight = if (shaded) 0.dp else headerHeightDp,
+            )
+            .testTag("floater_art_deco_frame_$panelId")
+    }
+
+    else -> Modifier
 }
 
 @Composable

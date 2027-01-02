@@ -8,10 +8,10 @@
     "runId": "52238761901"
   },
   "pendingCalibration": {
-    "targetInstrumentationSha256": "0bc3f6d8d98a646341f57767f84438499408711f9ffda8eff08027c7a3cbb66e",
+    "targetInstrumentationSha256": "0033fd05faf681b94490292992e9a32589ab320670a2c56d80bf6af8df556370",
     "createdAtUtc": "2027-01-01T00:00:00Z",
     "expiresAtUtc": "2027-01-15T00:00:00Z",
-    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing bounded pendingCalibration expiry, decoupled outlier guards, and per-request CapabilityTimingHttp tail budgets in OpenSimLiveTest.kt and OpenSimLiveSessionTest.kt (8 legacy stall/handshake outliers clamped to same-run peer medians in the interim)."
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing bounded pendingCalibration expiry, decoupled outlier guards, per-request CapabilityTimingHttp tail budgets in OpenSimLiveTest.kt and OpenSimLiveSessionTest.kt, and adding dedicated bom_bake budgets/P50/P95, post-transition GetTexture/EventQueueGet capture, region-crossing neighbor readiness diagnostics, and PBR pre-warm mode in LiveLatencyMetrics.kt and OpenSimWorkloadBenchmarkTest.kt."
   },
   "environment": {
     "os": "Linux",

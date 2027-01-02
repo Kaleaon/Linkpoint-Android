@@ -863,6 +863,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         hudMediaFrameCreatedThisFrame = false
         hudStreamPollAllowed = false
     }
+    maybeWarmUpDeferredShaders(lib)
+}
+
+private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(lib: GlesShaderLibrary) {
     if (shouldRunGlesShaderWarmup(
             allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
             pointerGestureActive = activeTouchController?.isPointerGestureActive == true,
@@ -1702,6 +1706,44 @@ internal fun GlesWorldRenderer.renderWorldViewport(
     }
 
     // 8. Sun & Moon crepuscular god rays (additive screen-space scattering)
+    renderGodRaysPass(
+        vx = vx,
+        vy = vy,
+        vw = vw,
+        vh = vh,
+        vpAspect = vpAspect,
+        lib = lib,
+        aurora = aurora,
+        post = post,
+        effectiveFilter = effectiveFilter,
+        studioOverride = studioOverride,
+        allowScreenSpaceOverlays = allowScreenSpaceOverlays,
+        offscreenPlan = offscreenPlan,
+        es3Pipeline = es3Pipeline,
+        waterDepthCapturedInPass = waterDepthCapturedInPass,
+        shaderTimeSeconds = shaderTimeSeconds,
+        linearSceneOutput = linearSceneOutput,
+    )
+}
+
+private fun GlesWorldRenderer.renderGodRaysPass(
+    vx: Int,
+    vy: Int,
+    vw: Int,
+    vh: Int,
+    vpAspect: Float,
+    lib: GlesShaderLibrary,
+    aurora: AuroraAtmosphereFrame,
+    post: GlesPostBloomPass?,
+    effectiveFilter: RenderDebugFilter,
+    studioOverride: Boolean,
+    allowScreenSpaceOverlays: Boolean,
+    offscreenPlan: OffscreenPassFramePlan,
+    es3Pipeline: Boolean,
+    waterDepthCapturedInPass: Boolean,
+    shaderTimeSeconds: Float,
+    linearSceneOutput: Boolean,
+) {
     val godRaysEligible = softwareRendererCaps.allowOffscreenPostProcessing &&
         shouldDrawGlesGodRays(
             allowScreenSpaceOverlays = allowScreenSpaceOverlays,
