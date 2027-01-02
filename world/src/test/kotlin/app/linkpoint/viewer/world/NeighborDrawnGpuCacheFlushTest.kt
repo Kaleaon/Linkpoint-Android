@@ -30,6 +30,7 @@ import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudPassCoordinator
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureDependencyIndex
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -229,6 +230,8 @@ class NeighborDrawnGpuCacheFlushTest {
         setField(renderer, "sceneRemoveBatch", EntityBatchBuffer())
         setField(renderer, "drawn", HashMap<Long, Drawn>())
         setField(renderer, "neighborDrawn", HashMap<RegionObjectKey, Drawn>())
+        setField(renderer, "textureDependencyIndex", SharedTextureDependencyIndex())
+        setField(renderer, "scratchAffectedTextureKeys", HashSet<RegionObjectKey>())
         setField(renderer, "multiFaceBlendDrawn", ArrayList<Drawn>())
         setField(renderer, "parcelOverlayEntities", ArrayList<Int>())
         setField(renderer, "categoryBeaconEntities", ArrayList<Int>())

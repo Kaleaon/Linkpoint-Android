@@ -12,8 +12,11 @@ import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -22,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class PathfindingManagerTest {
 
@@ -650,5 +654,315 @@ class PathfindingManagerTest {
         )
         assertFalse(session.pathfindingState.value.rebaking)
         assertEquals(rebakeError?.error, session.pathfindingState.value.lastErrorReason)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun refreshPathfindingFetchesAllSixCapabilitiesConcurrently() = runTest {
+        val objectId = UUID.fromString("42345678-1234-4234-8234-123456789abc")
+        val charId = UUID.fromString("52345678-1234-4234-8234-123456789abc")
+        val regionId = UUID.fromString("62345678-1234-4234-8234-123456789abc")
+        val requestDelayMs = 200L
+
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "http://sim1042.agni.lindenlab.com:12046/cap/retrieve-src-opaque",
+            Caps.CAP_AGENT_STATE to "http://sim1042.agni.lindenlab.com:12046/cap/agent-state-1",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim1042.agni.lindenlab.com:12043/cap/nav-status-2",
+            Caps.CAP_REGION_OBJECTS to "https://sim1042.agni.lindenlab.com:12043/cap/region-objects-3",
+            Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/obj-nav-4",
+            Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/terrain-nav-5",
+            Caps.CAP_CHARACTER_PROPERTIES to "https://sim1042.agni.lindenlab.com:12043/cap/char-props-6",
+        )
+
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val requestedUrls = mutableListOf<String>()
+        val requestedCapsByUrl = mutableMapOf<String, Int>()
+
+        val delayedHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val active = inFlight.incrementAndGet()
+                val _ = peakInFlight.accumulateAndGet(active, ::maxOf)
+                synchronized(requestedUrls) {
+                    val _ = requestedUrls.add(url)
+                    val _ = requestedCapsByUrl.put(url, maxResponseBytes)
+                }
+                try {
+                    delay(requestDelayMs)
+                    return when (url) {
+                        caps[Caps.CAP_AGENT_STATE] -> {
+                            HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+                        }
+
+                        caps[Caps.CAP_NAV_MESH_GENERATION_STATUS] -> {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("status" to "complete", "version" to 12, "region_id" to regionId)).toByteArray(),
+                            )
+                        }
+
+                        caps[Caps.CAP_REGION_OBJECTS] -> {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        objectId.toString() to mapOf(
+                                            "name" to "Harbor Pier",
+                                            "is_modifiable" to true,
+                                            "landimpact" to 9,
+                                        ),
+                                    ),
+                                ).toByteArray(),
+                            )
+                        }
+
+                        caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES] -> {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        objectId.toString() to mapOf(
+                                            "use_type" to 0,
+                                            "a" to 95,
+                                            "b" to 85,
+                                            "c" to 75,
+                                            "d" to 65,
+                                        ),
+                                    ),
+                                ).toByteArray(),
+                            )
+                        }
+
+                        caps[Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES] -> {
+                            HttpResponse(200, Llsd.toXml(mapOf("a" to 90, "b" to 80, "c" to 70, "d" to 60)).toByteArray())
+                        }
+
+                        caps[Caps.CAP_CHARACTER_PROPERTIES] -> {
+                            HttpResponse(
+                                200,
+                                Llsd.toXml(
+                                    mapOf(
+                                        charId.toString() to mapOf(
+                                            "name" to "Harbor Gull",
+                                            "cpu_time" to 320.0,
+                                            "horizontal" to true,
+                                            "length" to 0.6,
+                                            "radius" to 0.2,
+                                        ),
+                                    ),
+                                ).toByteArray(),
+                            )
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val session = createTestViewerSession(http = delayedHttp, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+
+        val startTime = testScheduler.currentTime
+        val refreshed = session.refreshPathfinding().getOrThrow()
+        val elapsedMs = testScheduler.currentTime - startTime
+
+        assertEquals(requestDelayMs, elapsedMs)
+        assertEquals(6, peakInFlight.get())
+        assertEquals(6, requestedUrls.size)
+        assertEquals(Caps.MAX_CAPABILITY_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_AGENT_STATE]])
+        assertEquals(Caps.MAX_CAPABILITY_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_NAV_MESH_GENERATION_STATUS]])
+        assertEquals(Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_REGION_OBJECTS]])
+        assertEquals(Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_OBJECT_NAV_MESH_PROPERTIES]])
+        assertEquals(Caps.MAX_CAPABILITY_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES]])
+        assertEquals(Caps.MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES, requestedCapsByUrl[caps[Caps.CAP_CHARACTER_PROPERTIES]])
+
+        assertTrue(refreshed.isAvailable)
+        assertTrue(refreshed.loaded)
+        assertFalse(refreshed.loading)
+        assertTrue(refreshed.canModifyNavMesh)
+        assertEquals(NavMeshStatusState.COMPLETE, refreshed.navMeshStatus.state)
+        assertEquals(12, refreshed.navMeshStatus.version)
+        assertEquals(regionId, refreshed.navMeshStatus.regionId)
+        assertEquals(1, refreshed.linksets.size)
+        assertEquals("Harbor Pier", refreshed.linksets.first().name)
+        assertEquals(PathfindingLinksetUseType.WALKABLE, refreshed.linksets.first().useType)
+        assertEquals(PathfindingWalkability(95, 85, 75, 65), refreshed.linksets.first().walkability)
+        assertEquals(PathfindingWalkability(90, 80, 70, 60), refreshed.terrainWalkability)
+        assertEquals(1, refreshed.characters.size)
+        assertEquals("Harbor Gull", refreshed.characters.first().name)
+    }
+
+    @Test
+    fun refreshPathfindingFailureCancelsSiblingRequestsAndClearsLoading() = runTest {
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+            Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav-status",
+            Caps.CAP_REGION_OBJECTS to "https://sim.example.org/cap/region-objects",
+            Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/obj-nav",
+            Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/terrain",
+            Caps.CAP_CHARACTER_PROPERTIES to "https://sim.example.org/cap/chars",
+        )
+
+        val startedCount = AtomicInteger(0)
+        val cancelledSiblings = AtomicInteger(0)
+        val allSixStarted = CompletableDeferred<Unit>()
+        val holdForever = CompletableDeferred<HttpResponse>()
+
+        val failingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == caps[Caps.CAP_REGION_OBJECTS]) {
+                    if (startedCount.incrementAndGet() == 6) {
+                        val _ = allSixStarted.complete(Unit)
+                    }
+                    allSixStarted.await()
+                    return HttpResponse(503, ByteArray(0))
+                }
+                return try {
+                    if (startedCount.incrementAndGet() == 6) {
+                        val _ = allSixStarted.complete(Unit)
+                    }
+                    holdForever.await()
+                } catch (e: CancellationException) {
+                    val _ = cancelledSiblings.incrementAndGet()
+                    throw e
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val session = createTestViewerSession(http = failingHttp, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+
+        val result = session.refreshPathfinding()
+        assertTrue(result.isFailure)
+        val error = result.exceptionOrNull() as? PathfindingException
+        assertEquals(
+            PathfindingError.HttpError(Caps.CAP_REGION_OBJECTS, 503),
+            error?.error,
+        )
+        assertEquals(5, cancelledSiblings.get())
+        assertFalse(session.pathfindingState.value.loading)
+        assertEquals(
+            PathfindingError.HttpError(Caps.CAP_REGION_OBJECTS, 503),
+            session.pathfindingState.value.lastErrorReason,
+        )
+    }
+
+    @Test
+    fun cancellingRefreshPathfindingCancelsChildRequestsAndResetsLoading() = runTest {
+        val caps = mapOf(
+            Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+            Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav-status",
+            Caps.CAP_REGION_OBJECTS to "https://sim.example.org/cap/region-objects",
+            Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/obj-nav",
+            Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/terrain",
+            Caps.CAP_CHARACTER_PROPERTIES to "https://sim.example.org/cap/chars",
+        )
+
+        val startedCount = AtomicInteger(0)
+        val cancelledChildren = AtomicInteger(0)
+        val allSixStarted = CompletableDeferred<Unit>()
+        val holdForever = CompletableDeferred<HttpResponse>()
+
+        val suspendingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (startedCount.incrementAndGet() == 6) {
+                    val _ = allSixStarted.complete(Unit)
+                }
+                return try {
+                    holdForever.await()
+                } catch (e: CancellationException) {
+                    val _ = cancelledChildren.incrementAndGet()
+                    throw e
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val session = createTestViewerSession(http = suspendingHttp, scope = backgroundScope)
+        session.setCapabilitiesForTest(caps)
+
+        val refreshJob = launch {
+            val _ = session.refreshPathfinding()
+        }
+        allSixStarted.await()
+        assertTrue(session.pathfindingState.value.loading)
+
+        refreshJob.cancelAndJoin()
+        assertTrue(refreshJob.isCancelled)
+        assertEquals(6, cancelledChildren.get())
+        assertFalse(session.pathfindingState.value.loading)
     }
 }
