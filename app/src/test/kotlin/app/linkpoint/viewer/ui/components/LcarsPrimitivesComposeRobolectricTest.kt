@@ -18,7 +18,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -32,6 +36,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LcarsChromeTokens
@@ -1786,5 +1792,124 @@ class LcarsPrimitivesComposeRobolectricTest {
         assertEquals("60dp slim badge must stay single-line", 1, result60.lineCount)
         assertFalse("48dp slim badge must not overflow vertically", result48.didOverflowHeight)
         assertFalse("60dp slim badge must not overflow vertically", result60.didOverflowHeight)
+    }
+
+    @Test
+    fun themedPopupResetsPanelSpineLocalsInsideParentPanelSpineContainer() {
+        val palette = Palettes.ALL.first()
+        var embeddedInsideParent: Boolean? = null
+        var reporterInsideParent: ((Int) -> Unit)? = null
+        var embeddedInsidePopup: Boolean? = null
+        var reporterInsidePopup: ((Int) -> Unit)? = { _ -> }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LCARS) {
+                PanelSpineContainer(
+                    spine = PanelSpineStyle.LCARS_ELBOW,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                ) { spineModifier ->
+                    embeddedInsideParent = LocalEmbeddedInPanelSpine.current
+                    reporterInsideParent = LocalPanelSpineHeaderHeightReporter.current
+                    Box(modifier = spineModifier.testTag("parent_spine_content")) {
+                        ThemedPopup(
+                            onDismissRequest = {},
+                            autoEmitOpen = false,
+                        ) {
+                            embeddedInsidePopup = LocalEmbeddedInPanelSpine.current
+                            reporterInsidePopup = LocalPanelSpineHeaderHeightReporter.current
+                            Box(modifier = Modifier.width(240.dp).testTag("popup_spine_host")) {
+                                PanelSpineContainer(
+                                    spine = PanelSpineStyle.LCARS_ELBOW,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                ) { nestedModifier ->
+                                    Text(
+                                        text = "POPUP BODY",
+                                        modifier = nestedModifier.testTag("popup_spine_body"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Parent PanelSpineContainer must set LocalEmbeddedInPanelSpine = true", true, embeddedInsideParent)
+        assertNotNull("Parent PanelSpineContainer must provide header height reporter", reporterInsideParent)
+        assertEquals("ThemedPopup must reset LocalEmbeddedInPanelSpine to false", false, embeddedInsidePopup)
+        assertNull("ThemedPopup must reset LocalPanelSpineHeaderHeightReporter to null", reporterInsidePopup)
+        composeRule.onNode(
+            hasTestTag(LCARS_PANEL_SPINE_TAG) and hasAnyAncestor(hasTestTag("popup_spine_host")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopWindowGeometryPopoverRendersLcarsPanelSpineWithinBounds() {
+        val palette = Palettes.ALL.first()
+        val panelId = "lcars_geo"
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LCARS) {
+                PanelSpineContainer(
+                    spine = PanelSpineStyle.LCARS_ELBOW,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                ) { spineModifier ->
+                    Box(modifier = spineModifier) {
+                        DesktopWindowGeometryPopover(
+                            panelId = panelId,
+                            windowTitle = "Chat",
+                            rect = LpRect(xDp = 40, yDp = 40, widthDp = 360, heightDp = 280),
+                            viewport = LpViewport(widthDp = 1280, heightDp = 800),
+                            onFocus = {},
+                            onRectChange = {},
+                            onReset = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popoverTag = "floater_geometry_popover_$panelId"
+        val popoverBounds = composeRule.onNodeWithTag(popoverTag)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "LCARS geometry popover width must stay within 240..320dp, was ${popoverBounds.width}",
+            popoverBounds.width in 240.dp..320.dp,
+        )
+
+        val spineBounds = composeRule.onNode(
+            hasTestTag(LCARS_PANEL_SPINE_TAG) and hasAnyAncestor(hasTestTag(popoverTag)),
+            useUnmergedTree = true,
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("LCARS geometry popover spine must have positive width", spineBounds.width > 0.dp)
+        assertTrue("LCARS geometry popover spine must have positive height", spineBounds.height > 0.dp)
+
+        val titleInteraction = composeRule.onNodeWithTag("floater_geometry_popover_title_$panelId")
+            .assertIsDisplayed()
+        val titleNode = titleInteraction.fetchSemanticsNode()
+        val titleLayouts = mutableListOf<TextLayoutResult>()
+        val gotLayout = titleNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(titleLayouts) == true
+        assertTrue("Expected TextLayoutResult for geometry popover title", gotLayout && titleLayouts.isNotEmpty())
+        assertEquals("LCARS geometry popover title must remain single-line", 1, titleLayouts.first().lineCount)
+        assertFalse("LCARS geometry popover title must not be ellipsized", titleLayouts.first().isLineEllipsized(0))
+        assertFalse("LCARS geometry popover title must not overflow height", titleLayouts.first().didOverflowHeight)
+
+        val titleBounds = titleInteraction.getUnclippedBoundsInRoot()
+        assertTrue(
+            "LCARS geometry popover title must fit within popover bounds",
+            titleBounds.right <= popoverBounds.right + 1.dp,
+        )
+        for (padTag in listOf("floater_move_pad_$panelId", "floater_resize_pad_$panelId")) {
+            val padBounds = composeRule.onNodeWithTag(padTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "$padTag must fit horizontally within LCARS geometry popover bounds",
+                padBounds.left >= popoverBounds.left - 1.dp && padBounds.right <= popoverBounds.right + 1.dp,
+            )
+        }
     }
 }
