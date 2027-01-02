@@ -19,7 +19,6 @@
     "tools/ci/strict_json.py",
     "tools/ci/thermal_stability_baseline.json",
     "tools/ci/thermal_stability_baseline_physical.json",
-    "tools/ci/ui_ratcheted_token_allowlists.json",
     "tools/ci/ui_token_exemption_manifest.json"
   ],
   "included_prefixes": [
@@ -64,7 +63,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "ed5a35062418c77210368b54c3adf41ea2dc9df0",
-  "tests_only_file_count": 9577,
-  "tests_only_total_files": 9578
+  "source_sha": "7967d2fa841133f60a2d5a736276b2eb23476899",
+  "tests_only_file_count": 9579,
+  "tests_only_total_files": 9580
 }

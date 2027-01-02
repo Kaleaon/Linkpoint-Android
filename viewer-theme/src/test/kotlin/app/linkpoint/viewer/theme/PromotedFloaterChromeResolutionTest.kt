@@ -37,7 +37,11 @@ class PromotedFloaterChromeResolutionTest {
 
         val pspXmb = LayoutPacks.PSP_XMB.desktopAdaptation
         assertEquals(999.dp, pspXmb.windowChrome.controlRadius)
-        assertEquals(0.dp, pspXmb.windowChrome.borderWidth)
+        assertEquals(1.dp, pspXmb.windowChrome.borderWidth)
+        assertEquals(
+            CanonicalLayoutPacks.PSP_XMB.desktopAdaptation.windowChrome.borderWidth,
+            LayoutPacks.PSP_XMB.desktopAdaptation.windowChrome.borderWidth,
+        )
     }
 
     @Test
@@ -182,6 +186,43 @@ class PromotedFloaterChromeResolutionTest {
                             "$tag titlebar text contrast $titleContrast < $textFloor",
                             titleContrast >= textFloor,
                         )
+
+                        if (chrome.isPspXmbChrome && !highContrast) {
+                            val sheenPeakStop = ColorContrast.WHITE.copy(alpha = 0.18f)
+                            val sheenOklab = ColorContrast.compositeOver(sheenPeakStop, opaqueTitleBg)
+                            val sheenSrgb = androidx.compose.ui.graphics.Color(
+                                red = opaqueTitleBg.red + (ColorContrast.WHITE.red - opaqueTitleBg.red) * 0.18f,
+                                green = opaqueTitleBg.green + (ColorContrast.WHITE.green - opaqueTitleBg.green) * 0.18f,
+                                blue = opaqueTitleBg.blue + (ColorContrast.WHITE.blue - opaqueTitleBg.blue) * 0.18f,
+                                alpha = 1f,
+                            )
+                            val titleSheenOklabContrast = ColorContrast.contrastRatio(chrome.titleBarForeground, sheenOklab)
+                            assertTrue(
+                                "$tag PSP XMB sheen (Oklab) titlebar text contrast $titleSheenOklabContrast < $textFloor",
+                                titleSheenOklabContrast >= textFloor,
+                            )
+                            val titleSheenSrgbContrast = ColorContrast.contrastRatio(chrome.titleBarForeground, sheenSrgb)
+                            assertTrue(
+                                "$tag PSP XMB sheen (sRGB) titlebar text contrast $titleSheenSrgbContrast < $textFloor",
+                                titleSheenSrgbContrast >= textFloor,
+                            )
+                            val translucentBtnFg = chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha)
+                            for ((label, sheenBg) in listOf("Oklab" to sheenOklab, "sRGB" to sheenSrgb)) {
+                                val btnOklabContrast = ColorContrast.contrastRatio(
+                                    ColorContrast.compositeOver(translucentBtnFg, sheenBg),
+                                    sheenBg,
+                                )
+                                assertTrue(
+                                    "$tag PSP XMB sheen ($label) caption button Oklab contrast $btnOklabContrast < $textFloor",
+                                    btnOklabContrast >= textFloor,
+                                )
+                                val btnSrgbContrast = ColorContrast.compositedContrastRatio(translucentBtnFg, sheenBg)
+                                assertTrue(
+                                    "$tag PSP XMB sheen ($label) caption button sRGB SrcOver contrast $btnSrgbContrast < $textFloor",
+                                    btnSrgbContrast >= textFloor,
+                                )
+                            }
+                        }
 
                         if (chrome.isWinampClassicChrome && !highContrast) {
                             val topGrad = ColorContrast.compositeOver(
