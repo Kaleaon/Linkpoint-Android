@@ -47,6 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WinampEqVisualizerComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -248,13 +249,11 @@ class WinampEqVisualizerComposeRobolectricTest {
         )
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun highContrastWinampEqVisualizerStaysStaticWithOpaqueColors() {
         assertHighContrastEqStaysStatic(levels = null)
     }
 
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun highContrastWinampEqVisualizerWithLiveLevelsStaysStaticWithOpaqueColors() {
         assertHighContrastEqStaysStatic(

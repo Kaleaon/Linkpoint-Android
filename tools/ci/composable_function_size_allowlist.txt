@@ -34,7 +34,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsole
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryInspectorPane.kt::PipBoyInventoryInspectorPane 595
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt::PipBoyInventoryTerminalBody 731
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
-app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
+app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 707
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 796
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 694
@@ -44,7 +44,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControls
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 760
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 703
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 591
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 552
@@ -100,7 +100,7 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubVie
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 924
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 750
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 740
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 887
@@ -109,14 +109,14 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.k
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt::FilterControlsSection 549
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 563
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 560
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 606
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScreen.kt::PerformanceDeckScreen 504
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt::WorldCamFlyActionCluster 778
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 560
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 569
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 567
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt::WorldToolsMenuSheetContent 837
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 834
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 636
@@ -131,7 +131,7 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinChec
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt::SkinRadioIndicatorContent 536
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt::SkinSlider 511
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt::SkinSwitchIndicatorContent 849
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 771
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 770
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 535
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 877

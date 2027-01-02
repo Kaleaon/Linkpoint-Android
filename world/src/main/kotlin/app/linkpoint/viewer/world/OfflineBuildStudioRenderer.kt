@@ -600,6 +600,7 @@ class OfflineBuildStudioRenderer(
     override fun selectInMarqueePixels(
         rect: app.linkpoint.viewer.world.shared.MarqueeSelectionRect,
         candidateFilter: ((app.linkpoint.core.scene.SimObject, app.linkpoint.core.scene.Vec3) -> Boolean)?,
+        selectBySurrounding: Boolean,
     ): List<Long> = session.selectInMarqueePixels(
         rect = rect,
         viewportWidth = width,
@@ -607,6 +608,7 @@ class OfflineBuildStudioRenderer(
         cameraState = cameraState,
         fovYDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
         candidateFilter = candidateFilter,
+        selectBySurrounding = selectBySurrounding,
     )
 
     override fun pickGroundPlaneAtPixels(xPx: Float, yPx: Float): app.linkpoint.core.scene.Vec3? = session.pickGroundPlaneAtPixels(

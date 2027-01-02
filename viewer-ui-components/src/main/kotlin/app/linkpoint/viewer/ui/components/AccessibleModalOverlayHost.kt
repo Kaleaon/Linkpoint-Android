@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
@@ -116,6 +117,7 @@ fun AccessibleModalOverlayHost(
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
+    val hostInputModeManager = LocalInputModeManager.current
     val hostImeVisible = rememberEffectiveImeVisible()
 
     RegisterBackdropBlurOverlay(enabled = blurBackdrop)
@@ -159,6 +161,7 @@ fun AccessibleModalOverlayHost(
                         restoreFocusRequester = restoreFocusRequester,
                         focusKey = focusKey,
                         panelHasFocus = { panelHasFocus },
+                        restoreInputModeManager = hostInputModeManager,
                     )
 
                     val imeVisible = rememberEffectiveImeVisible()

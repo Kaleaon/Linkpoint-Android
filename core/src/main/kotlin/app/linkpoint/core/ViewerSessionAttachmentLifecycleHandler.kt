@@ -1505,13 +1505,10 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     attachmentStateReconciler.markPendingOptimisticCofAdd(attachItemId)
                     appearanceBakeCoordinator.enqueueConditionalCofMutationAndSync {
                         try {
-                            var mutated = false
-                            val _ = cofCoordinator.syncAddItems(
+                            cofCoordinator.syncAddItems(
                                 itemsToLink = listOf(itemToLink),
                                 replacedItemIds = fallbackReplacedIds,
-                                onCofMutated = { mutated = true },
-                            )
-                            mutated
+                            ).serverStateChanged
                         } finally {
                             attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                         }

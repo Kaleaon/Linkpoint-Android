@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.ParcelAccessEntry
@@ -420,15 +418,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
                     }
                 if (safeUrl != null) {
-                    val _ =
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    safeUrl.toUri(),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
+                    val _ = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host)
                 }
             },
         )
