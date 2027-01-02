@@ -45,6 +45,7 @@ fun AutomationRuleCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onSimulate: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val triggerText = formatTriggerDescription(rule, availableContactSets)
@@ -110,6 +111,22 @@ fun AutomationRuleCard(
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onSimulate != null) {
+                    ThemedButton(
+                        onClick = onSimulate,
+                        variant = ThemedButtonVariant.TEXT,
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("automation_rule_simulate_${rule.id}"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Checklist, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(stringResource(UiComponentsR.string.automation_rule_simulate_button))
+                    }
+                }
                 ThemedButton(
                     onClick = onEdit,
                     variant = ThemedButtonVariant.TEXT,
