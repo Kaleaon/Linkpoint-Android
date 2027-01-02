@@ -617,7 +617,6 @@ internal fun PhototoolsLookTabContent(
                     }
                 },
             )
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             PhototoolsSceneLightsSection(
                 renderAttachedLights = renderAttachedLights,
                 maxLocalLights = maxLocalLights,
@@ -637,6 +636,7 @@ internal fun PhototoolsLookTabContent(
         ssaoQuality = ssaoQuality,
         ssrEnabled = ssrEnabled,
         dynamicSkyIbl = dynamicSkyIbl,
+        dofEnabled = cinematicLook.dofEnabled,
         controlCap = controlCap,
         governorBudget = governorBudget,
         expanded = "look_quality" in expandedAccordions,
@@ -714,6 +714,7 @@ private fun PhototoolsSceneLightsSection(
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedSectionTitle(stringResource(R.string.world_phototools_scene_lights_title))
     ThemedSwitchRow(
         title = stringResource(R.string.settings_graphics_render_attached_lights_title),
@@ -798,6 +799,7 @@ private fun PhototoolsQualityOverridesAccordion(
     ssaoQuality: SsaoQuality,
     ssrEnabled: Boolean,
     dynamicSkyIbl: Boolean,
+    dofEnabled: Boolean,
     controlCap: GraphicsControlCapabilities,
     governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
     expanded: Boolean,
@@ -965,6 +967,13 @@ private fun PhototoolsQualityOverridesAccordion(
                 modifier = Modifier.testTag("phototools_quality_overrides_note"),
             )
         }
+        val depthPostFxActive = controlCap.isGles3DepthPostFxActive(
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            dynamicSkyIbl = dynamicSkyIbl,
+            dofEnabled = dofEnabled,
+        )
+        val aaSummaryKey = controlCap.antiAliasingSummaryKey(depthPostFxActive)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -982,6 +991,7 @@ private fun PhototoolsQualityOverridesAccordion(
                 val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
                     rawMode = antiAliasingMode,
                     spatialUpscalingActive = spatialUpscalingActive,
+                    depthPostFxActive = depthPostFxActive,
                 )
                 for (mode in AntiAliasingMode.entries) {
                     ThemedChip(
@@ -989,12 +999,21 @@ private fun PhototoolsQualityOverridesAccordion(
                         enabled = controlCap.isAntiAliasingModeEnabled(
                             mode = mode,
                             spatialUpscalingActive = spatialUpscalingActive,
+                            depthPostFxActive = depthPostFxActive,
                         ),
                         onClick = { host.setAntiAliasingMode(mode) },
                         label = { Text(stringResource(mode.shortLabelRes)) },
                         modifier = Modifier.testTag("phototools_aa_${mode.key}"),
                     )
                 }
+            }
+            if (aaSummaryKey == AntiAliasingSummaryKey.GLES3_DEPTH_POSTFX_FALLBACK) {
+                Text(
+                    text = stringResource(antiAliasingSummaryRes(aaSummaryKey)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_aa_gles3_depth_fallback_note"),
+                )
             }
         }
         Column(
