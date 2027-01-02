@@ -4,6 +4,7 @@ import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
@@ -176,7 +177,7 @@ class BatchEmptyFolderDeleteTest {
                     },
                 )
 
-                val activeSession = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val activeSession = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session = activeSession
                 val skeleton = listOf(
                     InventoryFolder(id = rootId, parentId = UUID(0, 0), name = "My Inventory", typeDefault = 8, version = 1),
@@ -295,7 +296,7 @@ class BatchEmptyFolderDeleteTest {
                     },
                 )
 
-                val activeSession = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val activeSession = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session = activeSession
                 val skeleton = listOf(
                     InventoryFolder(id = rootId, parentId = UUID(0, 0), name = "My Inventory", typeDefault = 8, version = 1),

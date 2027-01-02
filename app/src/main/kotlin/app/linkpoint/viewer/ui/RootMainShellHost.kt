@@ -378,6 +378,7 @@ internal fun RootMainChromeShellHost(
             zenMode = zenMode,
             compactPolicy = compactPolicy,
         )
+        val headerActionController = rememberHeaderActionIconsController()
         val chromeState =
             ShellChromeState(
                 title = formattedTitle,
@@ -417,6 +418,8 @@ internal fun RootMainChromeShellHost(
                 renderedNavChromeMode = renderedNavChromeMode,
                 parcelStatus = parcelStatus,
                 onOpenParcelStatus = onOpenParcelStatusSheet,
+                onOpenSoundSheet = headerActionController::openSoundSheet,
+                onOpenAccountHub = headerActionController::openAccountHub,
             )
         val shellBody: @Composable () -> Unit = {
             ShellBodyWithOverlayInsets(
@@ -478,11 +481,18 @@ internal fun RootMainChromeShellHost(
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
             LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
+            LocalRootHeaderActionModalHostPresent provides true,
         ) {
             LinkpointNavChromeShell(
                 navChrome = layout.navChrome,
                 state = chromeState,
                 content = shellBody,
+            )
+            HeaderActionIcons(
+                state = chromeState,
+                slotVisibility = HeaderActionSlotVisibility.MODAL_HOST_ONLY,
+                controller = headerActionController,
+                isRootModalHost = true,
             )
         }
     }

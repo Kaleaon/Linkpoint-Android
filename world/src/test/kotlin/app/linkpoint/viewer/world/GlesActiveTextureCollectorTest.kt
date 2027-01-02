@@ -671,4 +671,58 @@ class GlesActiveTextureCollectorTest {
             harness.close()
         }
     }
+
+    @Test
+    fun glesTextureCacheScratchSetCollectorReusesSingleSetPerFrameAndClearsOnReset() {
+        val harness = createCacheHarness()
+        try {
+            val data = sampleRgbaTexture(size = 32)
+            val singleTexBytes = TextureEviction.gpuBytes(data)
+
+            val activeId = UUID.randomUUID()
+            val staleId1 = UUID.randomUUID()
+            val staleId2 = UUID.randomUUID()
+            val incoming1 = UUID.randomUUID()
+            val incoming2 = UUID.randomUUID()
+            for (id in listOf(activeId, staleId1, staleId2, incoming1, incoming2)) {
+                val _ = harness.pool.putTexture(id, data)
+            }
+
+            harness.cache.budgetBytes = singleTexBytes * 3L
+            var scratchCalls = 0
+            val seenScratchSets = ArrayList<MutableSet<UUID>>()
+            harness.cache.collectActiveTextureIdsInto = { out ->
+                scratchCalls++
+                seenScratchSets += out
+                out += activeId
+            }
+
+            harness.cache.beginFrame()
+            assertNotNull(harness.cache.get(activeId))
+            assertNotNull(harness.cache.get(staleId1))
+            assertNotNull(harness.cache.get(staleId2))
+            repeat(3) { harness.cache.beginFrame() }
+
+            // Two over-budget uploads within the same frame must invoke collectActiveTextureIdsInto only once.
+            assertNotNull(harness.cache.get(incoming1))
+            assertNotNull(harness.cache.get(incoming2))
+            assertEquals("Multiple over-budget GLES uploads in one frame must share cached active set", 1, scratchCalls)
+            assertNotNull("Active texture must survive eviction", harness.cache.peekResident(activeId))
+            assertNull(harness.cache.peekResident(staleId1))
+            assertNull(harness.cache.peekResident(staleId2))
+
+            // Next frame invalidates cache and reuses the same scratch set instance.
+            harness.cache.beginFrame()
+            harness.cache.budgetBytes = singleTexBytes
+            harness.cache.enforceBudget()
+            assertEquals(2, scratchCalls)
+            org.junit.Assert.assertSame(seenScratchSets[0], seenScratchSets[1])
+
+            harness.cache.resetAfterContextLoss()
+            assertNull(harness.cache.collectActiveTextureIds)
+            assertNull(harness.cache.collectActiveTextureIdsInto)
+        } finally {
+            harness.close()
+        }
+    }
 }
