@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -66,8 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -518,7 +517,7 @@ fun AddCustomGridDialog(
                     message = checkingLabel,
                     tone = StatusBadgeTone.NEUTRAL,
                     leadingContent = {
-                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                        ThemedCircularProgressIndicator(modifier = Modifier.size(16.dp), contentDescription = null)
                     },
                     textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Polite,

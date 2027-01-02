@@ -104,6 +104,7 @@ import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Persistent 56/44 (or tabletop/book-posture hinge-aligned) two-pane split host for non-world
@@ -634,8 +635,8 @@ private fun NonWorldSidePaneToggleControl(
             .themedAudioClickable(drawBorder = false, role = Role.Button, sound = toggleSound) { onToggleSidePaneVisible() }
             .linkpointExpandableState(
                 expanded = sidePaneVisible,
-                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+                expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed),
             )
             .testTag("non_world_side_pane_toggle"),
         contentAlignment = Alignment.Center,
@@ -765,7 +766,7 @@ internal fun SidePaneCollapseButton(
     ThemedIconButton(
         onClick = onCollapse,
         sound = UiInteractionSound.DRAWER_CLOSE,
-        stateDescription = stringResource(R.string.a11y_state_expanded),
+        stateDescription = stringResource(UiComponentsR.string.a11y_state_expanded),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("non_world_side_pane_toggle"),
@@ -942,7 +943,7 @@ internal fun NonWorldDetailSidePane(
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
     val privacy = rememberDetailInspectorPrivacyPolicy(host)
-    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val hiddenLocationLabel = stringResource(UiComponentsR.string.shell_root_location_hidden)
     val redactedRegionName = privacy.redactRegionName(
         rawRegionName = region?.name,
         hiddenFallback = hiddenLocationLabel,
@@ -1273,15 +1274,17 @@ internal fun PersistentRadarMapPane(
     }
     val effectiveMode = if (paneMode in allowedModes) paneMode else allowedModes.first()
 
+    val pack = LocalLinkpointLayout.current
     val radarLabel = stringResource(R.string.tab_radar)
     val mapLabel = stringResource(R.string.tab_map)
     val locale = Locale.getDefault()
+    val formattedRadarLabel = if (pack.uppercaseHeaders) radarLabel.uppercase(locale) else radarLabel
+    val formattedMapLabel = if (pack.uppercaseHeaders) mapLabel.uppercase(locale) else mapLabel
     val headerTitle = when (effectiveMode) {
-        PersistentSidePaneMode.BOTH -> "${radarLabel.uppercase(locale)} · ${mapLabel.uppercase(locale)}"
-        PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
-        PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
+        PersistentSidePaneMode.BOTH -> "$formattedRadarLabel · $formattedMapLabel"
+        PersistentSidePaneMode.RADAR -> formattedRadarLabel
+        PersistentSidePaneMode.MAP -> formattedMapLabel
     }
-    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val lp = LocalLinkpoint.current
