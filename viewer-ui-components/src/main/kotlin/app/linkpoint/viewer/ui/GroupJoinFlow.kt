@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,8 +24,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -309,11 +309,9 @@ private fun GroupJoinInlineLoaderContent(
     } else {
         Modifier
     }
-    CrystalLoader(
-        size = 16.dp,
-        variant = CrystalLoaderVariant.Inline,
+    ThemedCircularProgressIndicator(
+        modifier = loaderModifier.size(16.dp),
         contentDescription = null,
-        modifier = loaderModifier,
     )
     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
     Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_joining_group", "Joining…")))

@@ -747,6 +747,8 @@ private fun PathfindingTerrainWalkabilitySection(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("pathfinding_terrain_walkability_edit_btn"),
+                        // ui-audio-quiet: opens terrain walkability dialog which emits DRAWER_OPEN
+                        playInteractionSound = false,
                     ) {
                         Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
                     }

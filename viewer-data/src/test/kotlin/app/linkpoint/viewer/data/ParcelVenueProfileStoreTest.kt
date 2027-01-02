@@ -326,6 +326,7 @@ class ParcelVenueProfileStoreTest {
             avatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
             avatarDrawDistanceMeters = 52f,
             maxAttachmentsPerAvatar = 18,
+            governorDegradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
         )
 
         val profile = ParcelVenueProfile(
@@ -353,8 +354,29 @@ class ParcelVenueProfileStoreTest {
         val snap = loaded!!.snapshot
         assertNull(snap.graphicsPresetKey)
         assertEquals(customGraphics, snap.graphicsSnapshot)
+        assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, snap.graphicsSnapshot?.governorDegradationPriority)
         assertEquals(GovernorDegradationPriority.PROTECT_AVATARS.key, snap.governorDegradationPriorityKey)
         assertEquals(true, snap.renderFriendsOnly)
+
+        // Also verify PROTECT_WORLD round-trips through ParcelVenueProfileCodec inside graphicsSnapshot.
+        val protectWorldProfile = profile.copy(
+            snapshot = profile.snapshot.copy(
+                graphicsSnapshot = customGraphics.copy(
+                    governorDegradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+                ),
+                governorDegradationPriorityKey = GovernorDegradationPriority.PROTECT_WORLD.key,
+            ),
+        )
+        val encodedProtectWorld = ParcelVenueProfileCodec.encode(listOf(protectWorldProfile), "second_life")
+        val decodedProtectWorld = ParcelVenueProfileCodec.decode(encodedProtectWorld, "second_life").single()
+        assertEquals(
+            GovernorDegradationPriority.PROTECT_WORLD,
+            decodedProtectWorld.snapshot.graphicsSnapshot?.governorDegradationPriority,
+        )
+        assertEquals(
+            GovernorDegradationPriority.PROTECT_WORLD.key,
+            decodedProtectWorld.snapshot.governorDegradationPriorityKey,
+        )
     }
 
     @Test
@@ -460,5 +482,51 @@ class ParcelVenueProfileStoreTest {
         assertNull(profile.snapshot.graphicsSnapshot)
         assertNull(profile.snapshot.governorDegradationPriorityKey)
         assertNull(profile.snapshot.renderFriendsOnly)
+    }
+
+    @Test
+    fun decodeLegacyEmbeddedGraphicsSnapshotWithoutGovernorPriorityKeyDefaultsToBalanced() {
+        val legacyWithEmbeddedSnapshot = """
+            {
+              "version": 1,
+              "profiles": [
+                {
+                  "key": {
+                    "gridScope": "second_life",
+                    "parcelId": "22222222-3333-4444-5555-666666666666",
+                    "regionHandle": 1001,
+                    "parcelLocalId": 9
+                  },
+                  "parcelName": "Legacy Embedded Snapshot Venue",
+                  "regionName": "Classic Sim",
+                  "snapshot": {
+                    "graphicsPresetKey": "high",
+                    "drawDistanceMeters": 192.0,
+                    "maxAvatarComplexity": 250000,
+                    "musicOn": true,
+                    "musicVolume": 0.5,
+                    "mediaOn": false,
+                    "voiceMuted": false,
+                    "miniMapVisible": true,
+                    "graphicsSnapshot": {
+                      "drawDistanceMeters": 192.0,
+                      "maxDrawnObjects": 1800,
+                      "lodFactor": 1.5,
+                      "shadowDetail": 2
+                    }
+                  },
+                  "autoRevertOnExit": true,
+                  "paused": false,
+                  "updatedAtEpochMs": 1700000000000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = ParcelVenueProfileCodec.decode(legacyWithEmbeddedSnapshot, "second_life")
+        assertEquals(1, decoded.size)
+        val graphicsSnapshot = decoded.single().snapshot.graphicsSnapshot
+        assertNotNull(graphicsSnapshot)
+        assertEquals(GovernorDegradationPriority.BALANCED, graphicsSnapshot!!.governorDegradationPriority)
     }
 }

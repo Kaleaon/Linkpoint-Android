@@ -31,4 +31,4 @@ world/src/test/kotlin/app/linkpoint/viewer/world/TextureUsageRoutingTest.kt 1
 world/src/test/kotlin/app/linkpoint/viewer/world/TierFilteredMaterialLoadingTest.kt 1
 world/src/test/kotlin/app/linkpoint/viewer/world/shared/LocalTextureRendererResolutionTest.kt 3
 world/src/test/kotlin/app/linkpoint/viewer/world/shared/MeshOccluderProxyBoxTest.kt 1
-world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt 54
+world/src/test/kotlin/app/linkpoint/viewer/world/shared/SharedTextureCacheCoordinatorTest.kt 1

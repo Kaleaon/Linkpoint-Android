@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.TranslationResult
-import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
@@ -68,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun classifyVisualLensTranslationError(
     rawMessage: String? = null,
