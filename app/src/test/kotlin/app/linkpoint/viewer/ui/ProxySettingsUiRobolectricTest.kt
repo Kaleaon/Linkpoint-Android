@@ -63,8 +63,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ProxySettingsUiRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -259,7 +261,7 @@ class ProxySettingsUiRobolectricTest {
             composeRule.onNodeWithTag("proxy_http_port_input").performTextInput(closedHttpPort.toString())
             composeRule.onNodeWithTag("proxy_test_button").performClick()
 
-            val expectedOfflineReason = testApp.getString(app.linkpoint.viewer.R.string.core_error_offline)
+            val expectedOfflineReason = testApp.getString(app.linkpoint.feature.inventory.R.string.core_error_offline)
             val expectedUnreachable = testApp.getString(
                 app.linkpoint.viewer.R.string.settings_proxy_test_http_unreachable,
                 "127.0.0.1",

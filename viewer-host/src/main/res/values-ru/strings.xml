@@ -19,6 +19,7 @@
     <string name="enum_build_studio_tab_features">Функции</string>
     <string name="enum_build_studio_tab_particles">Частицы</string>
     <string name="enum_build_studio_tab_shape">Форма</string>
+    <string name="enum_build_studio_tab_sit_target">Точка посадки</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Камера SL и Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Левый стик: ход и поворот, D-Pad: орбита камеры, LT/RT: зум, LB: сесть/встать, RB: от 1-го лица, R3: сброс камеры</string>
     <string name="enum_gamepad_preset_sl_standard">Стандарт SL</string>
@@ -387,6 +388,7 @@
     <string name="shell_subview_build_particles_short">ЧСТ</string>
     <string name="shell_subview_build_perms_short">ПРАВ</string>
     <string name="shell_subview_build_shape_short">ФОРМ</string>
+    <string name="shell_subview_build_sit_target_short">ПОС</string>
     <string name="shell_subview_build_texture_short">ТЕКС</string>
     <string name="shell_subview_chat_local_short">МЕСТ</string>
     <string name="shell_subview_contacts_blocked_short">БЛК</string>
@@ -418,6 +420,8 @@
     <string name="shell_subview_search_events_short">СОБ</string>
     <string name="shell_subview_search_people_short">ЛЮДИ</string>
     <string name="shell_subview_search_places_short">МЕСТ</string>
+    <string name="shell_subview_search_web">Веб</string>
+    <string name="shell_subview_search_web_short">ВЕБ</string>
     <string name="shell_subview_settings_prefs">Настр.</string>
     <string name="shell_subview_transactions_payments">Платежи</string>
     <string name="shell_subview_transactions_receipts">Чеки</string>

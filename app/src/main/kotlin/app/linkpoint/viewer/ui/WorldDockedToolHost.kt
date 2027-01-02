@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun WorldScreenState.WorldDockedToolContent(
@@ -504,22 +505,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onClearMultiSelect = {
                                         buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
                                     },
-                                    onClose = {
-                                        renderer.arrayGhostPreview = null
-                                        renderer.particlePreviewOverride = null
-                                        activeTool = ActiveWorldTool.NONE
-                                        buildStudioTarget = null
-                                        buildMultiSelectMode = false
-                                        buildMultiSelectedIds = emptyList()
-                                        buildReferenceLocalId = null
-                                        buildEditLinkedMode = false
-                                        buildBoxSelectMode = false
-                                        buildMarqueeRect = null
-                                        buildCopySelectionMode = false
-                                        buildFaceDropperActive = false
-                                        buildFaceDropperSwatchSession = null
-                                        buildFaceDropperPreviousDetent = null
-                                    },
+                                    onClose = { closeBuildStudioTool() },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
                                     externalTransformSyncRevision = buildExternalTransformSyncRevision,
                                     embeddedInSheet = true,
@@ -547,6 +533,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     },
                                     externalStatusBanner = buildFaceDropperStatus,
                                     onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
+                                    onUpdateSitTargetGhostPreview = { renderer.sitTargetGhostPreview = it },
                                     onUpdateParticlePreview = { renderer.particlePreviewOverride = it },
                                     selectedReferenceLocalId = buildReferenceLocalId,
                                     onSelectReferenceLocalId = { buildReferenceLocalId = it },
@@ -586,6 +573,24 @@ internal fun WorldScreenState.WorldDockedToolContent(
             }
         }
     }
+}
+
+private fun WorldScreenState.closeBuildStudioTool() {
+    renderer.arrayGhostPreview = null
+    renderer.sitTargetGhostPreview = null
+    renderer.particlePreviewOverride = null
+    activeTool = ActiveWorldTool.NONE
+    buildStudioTarget = null
+    buildMultiSelectMode = false
+    buildMultiSelectedIds = emptyList()
+    buildReferenceLocalId = null
+    buildEditLinkedMode = false
+    buildBoxSelectMode = false
+    buildMarqueeRect = null
+    buildCopySelectionMode = false
+    buildFaceDropperActive = false
+    buildFaceDropperSwatchSession = null
+    buildFaceDropperPreviousDetent = null
 }
 
 internal fun worldDockedToolAccentColor(
@@ -644,8 +649,8 @@ internal fun WorldDockedViewportHostFrame(
         activeDragDeltaPx[0] += delta
         onDockedDragDeltaChange(delta)
     }
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    val selectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_close)
     RegisterSoftKeys(
         left = null,
         center = SoftKeyAction(

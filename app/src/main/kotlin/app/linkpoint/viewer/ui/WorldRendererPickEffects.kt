@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.core.net.toUri
 import app.linkpoint.core.duplicateObjectsOnRay
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BuildGridSettings
@@ -24,6 +22,8 @@ import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.shared.GizmoMode
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
 internal fun WorldScreenState.WorldRendererPickEffects() {
@@ -461,7 +461,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
             val props = host.session.objectPropertiesFor(liveObj.localId, targetId)
             val label = props?.name?.takeIf { it.isNotBlank() }
                 ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                ?: ctx.getString(R.string.world_unnamed_object)
+                ?: ctx.getString(FeatureWorldToolsR.string.world_unnamed_object)
             when (clickAction) {
                 ClickAction.PAY -> {
                     if (targetId == null) {
@@ -587,12 +587,7 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                                 parcelMedia?.url.orEmpty(),
                             )
                             if (safeUrl != null) {
-                                val opened = runCatching {
-                                    ctx.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }.isSuccess
+                                val opened = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host).isSuccess
                                 if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                             } else {
                                 ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
@@ -717,8 +712,8 @@ private fun WorldScreenState.handleQuickTouchPick(
         val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
         val label = props?.name?.takeIf { it.isNotBlank() }
             ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: ctx.getString(R.string.world_unnamed_object)
-        val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
+            ?: ctx.getString(FeatureWorldToolsR.string.world_unnamed_object)
+        val disconnectedMsg = ctx.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
         var disconnectedBanner: String? = null
         val outcome = dispatchQuickTouch(
             hit = hit,
@@ -877,12 +872,7 @@ private fun WorldScreenState.handleQuickTouchPick(
                             parcelMedia?.url.orEmpty(),
                         )
                         if (safeUrl != null) {
-                            val opened = runCatching {
-                                ctx.startActivity(
-                                    Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }.isSuccess
+                            val opened = ExternalWebLinkDispatcher.openUrl(ctx, safeUrl, host).isSuccess
                             if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
                         } else {
                             ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)

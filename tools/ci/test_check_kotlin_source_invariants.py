@@ -2055,7 +2055,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         )
 
         area_search = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
+            repo_root / "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt"
         ).read_text(encoding="utf-8")
         self.assertIn(
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
@@ -2063,17 +2063,17 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         )
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
 
         area_search_dialogs_host = (
-            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+            repo_root / "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search_dialogs_host)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search_dialogs_host)
         self.assertNotIn(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
@@ -4240,6 +4240,20 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+        self.assertEqual(
+            find_wear_semantic_token_violations(
+                offending,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/GeneratedWearDesignTokensModernDark.kt",
+            ),
+            [],
+        )
+        self.assertTrue(
+            find_wear_semantic_token_violations(
+                offending,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/palettes/HandwrittenWearPalette.kt",
+            ),
+            "Non-generated files under wear/.../palettes/ must not be exempted",
+        )
 
     def test_raw_clickable_safe_list_item_and_surface_guardrails(self) -> None:
         from ui_semantic_token_invariants import (
@@ -5304,7 +5318,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("RegressionSample.kt:17:", violations[2])
         self.assertIn("RegressionSample.kt:23:", violations[3])
 
-        safe_canvas_draws = (
+        canvas_overlay_draws = (
             "package app.linkpoint.viewer.ui\n"
             "fun SafeCanvasOverlay(cs: ColorScheme) {\n"
             "    val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)\n"
@@ -5316,13 +5330,59 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "    }\n"
             "}\n"
         )
+        unexempt_canvas_violations = find_unguarded_brutalist_ui_wash_violations(
+            canvas_overlay_draws,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeCanvasOverlay.kt",
+        )
+        self.assertEqual(
+            len(unexempt_canvas_violations),
+            1,
+            msg=f"Expected 1 violation for unexempt Canvas local wash, got: {unexempt_canvas_violations}",
+        )
+        self.assertIn("SafeCanvasOverlay.kt:3:", unexempt_canvas_violations[0])
         self.assertEqual(
             find_unguarded_brutalist_ui_wash_violations(
-                safe_canvas_draws,
+                canvas_overlay_draws,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeCanvasOverlay.kt",
+                exempt_line_ranges=((2, 10),),
             ),
             [],
         )
+
+        offending_diagram_washes = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun AlphaBodySilhouetteCanvas(contentCs: ColorScheme) {\n"
+            "    val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawLine(color = hiddenHatch, start = Offset.Zero, end = Offset(1f, 1f))\n"
+            "    }\n"
+            "}\n"
+            "fun ControllerSilhouetteBackdrop(cs: ColorScheme) {\n"
+            "    val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)\n"
+            "    val backdrop = cs.surfaceContainerHigh.copy(alpha = 0.30f)\n"
+            "    val contour = cs.outline.copy(alpha = 0.40f)\n"
+            "    val stroke = cs.primary.copy(alpha = 0.50f)\n"
+            "    val fill = cs.secondary.copy(alpha = 0.25f)\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawPath(path = bodyPath, color = bridge)\n"
+            "    }\n"
+            "}\n"
+        )
+        diagram_violations = find_unguarded_brutalist_ui_wash_violations(
+            offending_diagram_washes,
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DiagramWashRegressionSample.kt",
+        )
+        self.assertEqual(
+            len(diagram_violations),
+            6,
+            msg=f"Expected 6 violations for non-exempt Canvas diagram washes, got: {diagram_violations}",
+        )
+        self.assertIn("DiagramWashRegressionSample.kt:3:", diagram_violations[0])
+        self.assertIn("DiagramWashRegressionSample.kt:9:", diagram_violations[1])
+        self.assertIn("DiagramWashRegressionSample.kt:10:", diagram_violations[2])
+        self.assertIn("DiagramWashRegressionSample.kt:11:", diagram_violations[3])
+        self.assertIn("DiagramWashRegressionSample.kt:12:", diagram_violations[4])
+        self.assertIn("DiagramWashRegressionSample.kt:13:", diagram_violations[5])
 
         offending_label_frame = (
             "package app.linkpoint.viewer.ui\n"
@@ -5376,9 +5436,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(
             set(manifest.brutalist_ui_wash_exempt_canvas_overlays.keys()),
             {
+                "Hud2dSnapGridOverlay.kt",
                 "HudOverlayLayoutControls.kt",
+                "HudPrecisionLoupeOverlay.kt",
                 "ProjectedWorldLabelOverlaySupport.kt",
                 "ParcelBoundsSelector.kt",
+                "WorldMinimapOverlay.kt",
+                "WorldMinimapRadarRendering.kt",
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -7125,7 +7189,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertIn("no numeric count ceilings", errors[0])
             self.assertIn("duplicate allowlist entry", errors[1])
 
-    def test_robolectric_native_graphics_stale_allowlist_entries_are_informational_only(
+    def test_robolectric_native_graphics_stale_allowlist_entries_fail_ci(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -7183,28 +7247,25 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            notices: list[str] = []
-            violations, _, _ = check_repo(
-                root,
-                stale_notices=notices,
-            )
-            self.assertEqual(violations, [])
-            self.assertEqual(len(notices), 2)
-            self.assertTrue(any(missing_rel in n and "no longer exists" in n for n in notices))
-            self.assertTrue(any(migrated_rel in n and "already compliant" in n for n in notices))
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2)
+            self.assertTrue(any(missing_rel in v and "no longer exists" in v for v in violations))
+            self.assertTrue(any(migrated_rel in v and "already compliant" in v for v in violations))
+            self.assertFalse(any(active_rel in v for v in violations))
 
             stdout_buf = io.StringIO()
             stderr_buf = io.StringIO()
             with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
                 rc = check_invariants_main(["--repo-root", str(root)])
-            self.assertEqual(rc, 0)
-            self.assertEqual(stderr_buf.getvalue(), "")
-            stdout_text = stdout_buf.getvalue()
-            self.assertIn("[check_kotlin_source_invariants] info:", stdout_text)
-            self.assertIn(migrated_rel, stdout_text)
-            self.assertIn(missing_rel, stdout_text)
-            self.assertNotIn("::notice", stdout_text)
-            self.assertNotIn("::warning", stdout_text)
+            self.assertEqual(rc, 1)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            stderr_text = stderr_buf.getvalue()
+            self.assertIn("check_kotlin_source_invariants error:", stderr_text)
+            self.assertIn(migrated_rel, stderr_text)
+            self.assertIn(missing_rel, stderr_text)
+            self.assertNotIn(active_rel, stderr_text)
+            self.assertNotIn("::notice", stderr_text)
+            self.assertNotIn("::warning", stderr_text)
 
     def test_untyped_core_system_chat_literal_violations(self) -> None:
         from check_kotlin_source_invariants import (
@@ -8348,6 +8409,216 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             any(scene_sync_rel in v and "resolveFilamentSunShadowFar" in v for v in violations)
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
+
+    def test_lcars_resolver_dp_scaling_coverage_rejects_omitted_and_unscaled_dp_tokens(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_lcars_resolver_dp_scaling_coverage_violations,
+        )
+
+        models_source = (
+            "package app.linkpoint.viewer.theme\n"
+            "data class LcarsChromeTokens(\n"
+            "    val elbowOuterRadius: Dp = 26.dp,\n"
+            "    val dragHandleGap: Dp = 4.dp,\n"
+            "    val progressCircularStrokeWidth: Dp = 4.dp,\n"
+            "    val activeTabIndicatorHeight: Dp = 3.dp,\n"
+            "    val hudChipInactiveAlpha: Float = 0.85f,\n"
+            "    val labelLetterSpacing: TextUnit = 0.8.sp,\n"
+            ")\n"
+        )
+        resolver_display = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookLcarsTokenResolver.kt"
+
+        valid_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        progressCircularStrokeWidth = 4.dp * scale,\n"
+            "        activeTabIndicatorHeight = 3.dp * scale,\n"
+            "        labelLetterSpacing = 0.8.sp,\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_lcars_resolver_dp_scaling_coverage_violations(
+                models_source, valid_resolver, resolver_display
+            ),
+            [],
+        )
+
+        broken_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        activeTabIndicatorHeight = 3.dp,\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_lcars_resolver_dp_scaling_coverage_violations(
+            models_source, broken_resolver, resolver_display
+        )
+        self.assertEqual(len(violations), 2, violations)
+        self.assertTrue(
+            any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in violations),
+            msg=f"Expected omitted Dp violation, got: {violations}",
+        )
+        self.assertTrue(
+            any(
+                f"{resolver_display}:8:" in v
+                and "unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v
+                for v in violations
+            ),
+            msg=f"Expected unscaled Dp violation at line 8, got: {violations}",
+        )
+
+        # End-to-end check via check_ui_semantic_token_invariants.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            (theme_dir / "LookTokenModels.kt").write_text(models_source, encoding="utf-8")
+            (theme_dir / "LookLcarsTokenResolver.kt").write_text(broken_resolver, encoding="utf-8")
+
+            e2e_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end omitted Dp violation, got: {e2e_violations}",
+            )
+            self.assertTrue(
+                any("unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end unscaled Dp violation, got: {e2e_violations}",
+            )
+
+    def test_raw_ime_visibility_and_direct_remember_ime_visible_invariant(self) -> None:
+        from check_kotlin_source_invariants import (
+            IME_VISIBILITY_PRIMITIVE_REL_PATH,
+            check_repo,
+            find_raw_ime_visibility_violations,
+        )
+
+        # Positive violations: direct comparison, reversed comparison, local-var comparison,
+        # and direct rememberImeVisible() calls across feature/app/ui modules.
+        bad_direct = """
+@Composable
+fun Sample() {
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeActive = WindowInsets.ime.getBottom(LocalDensity.current) != 0
+    val imeReversed = 0 < WindowInsets.ime.getBottom(LocalDensity.current)
+    val imeViaHelper = rememberImeVisible()
+}
+"""
+        hits = find_raw_ime_visibility_violations(
+            bad_direct,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt",
+        )
+        self.assertEqual(len(hits), 4, hits)
+        self.assertEqual(sum("rememberEffectiveImeVisible()" in h for h in hits), 4, hits)
+
+        bad_local_var = """
+@Composable
+fun SearchHeader() {
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val foldHeader = imeBottomPx > 0 || isCompactHeight
+}
+"""
+        local_hits = find_raw_ime_visibility_violations(
+            bad_local_var,
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SearchHeader.kt",
+        )
+        self.assertEqual(len(local_hits), 1, local_hits)
+        self.assertIn("imeBottomPx", local_hits[0])
+
+        # Allowed: legitimate numeric pixel arithmetic (padding, hinge frames, snackbar clearance).
+        legit_numeric = """
+@Composable
+fun LegitInsetMath(density: Density) {
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeBottomDp = with(density) { imeBottomPx.toDp() }
+    val uncovered = (safeAreaChromeInsets().getBottom(density) - WindowInsets.ime.getBottom(density)).coerceAtLeast(0)
+    val rawWindowImeBottomPx: Int = WindowInsets.ime.getBottom(LocalDensity.current)
+    // WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val doc = "rememberImeVisible()"
+    val imeVisible = rememberEffectiveImeVisible()
+}
+"""
+        self.assertEqual(
+            find_raw_ime_visibility_violations(
+                legit_numeric,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegitInsetMath.kt",
+            ),
+            [],
+        )
+
+        # Allowed: SharedUiComponentPrimitives.kt defines rememberImeVisible() and rememberEffectiveImeVisible().
+        self.assertEqual(
+            find_raw_ime_visibility_violations(
+                """
+@Composable
+fun rememberImeVisible(): Boolean {
+    val density = LocalDensity.current
+    return WindowInsets.isImeVisible || WindowInsets.ime.getBottom(density) > 0
+}
+@Composable
+fun rememberEffectiveImeVisible(): Boolean {
+    val localImeVisible = rememberImeVisible()
+    return LocalHostImeVisible.current || localImeVisible
+}
+""",
+                IME_VISIBILITY_PRIMITIVE_REL_PATH,
+            ),
+            [],
+        )
+
+        # End-to-end check_repo() verifies discovery across all production Kotlin roots
+        # (including feature-inventory, feature-build-studio, feature-world-tools, viewer-host-ui).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel, content in (
+                (
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Ok.kt",
+                    "package app.linkpoint.viewer.ui\nfun ok() = 1\n",
+                ),
+                (
+                    "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BadEditor.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val x = rememberImeVisible() }\n",
+                ),
+                (
+                    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BadStudio.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val x = WindowInsets.ime.getBottom(d) > 0 }\n",
+                ),
+                (
+                    "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/BadOutbox.kt",
+                    "package app.linkpoint.viewer.ui\nfun bad() { val px = WindowInsets.ime.getBottom(d); val b = px != 0 }\n",
+                ),
+                (
+                    IME_VISIBILITY_PRIMITIVE_REL_PATH,
+                    "package app.linkpoint.viewer.ui\nfun rememberImeVisible() = WindowInsets.ime.getBottom(d) > 0\n",
+                ),
+            ):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(content, encoding="utf-8")
+
+            repo_violations, _, _ = check_repo(root)
+            ime_violations = [v for v in repo_violations if "rememberEffectiveImeVisible()" in v]
+            self.assertEqual(len(ime_violations), 3, ime_violations)
+            self.assertTrue(any("feature-inventory" in v for v in ime_violations))
+            self.assertTrue(any("feature-build-studio" in v for v in ime_violations))
+            self.assertTrue(any("feature-world-tools" in v for v in ime_violations))
 
 
 if __name__ == "__main__":
