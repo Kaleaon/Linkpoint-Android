@@ -1018,7 +1018,7 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
                     retryable = false,
                     persisted = true,
                 )
-                newWorn
+                throw IllegalStateException(commitOutcome.reason)
             }
 
             is CopyWearableCommitOutcome.Equipped -> {

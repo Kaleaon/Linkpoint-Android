@@ -4,7 +4,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.ViewerNotice
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.shouldReportSessionErrorNotice
 import app.linkpoint.viewer.ui.crystal.teleportFailureReasonResId
 import org.junit.Assert.assertEquals
@@ -12,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Regression tests for GitHub issue #581:
@@ -86,7 +86,7 @@ class TeleportErrorReportingPolicyTest {
         assertTrue(classified.expectedUserError)
         assertFalse(classified.message.contains("blocked_tport", ignoreCase = true))
         assertEquals(
-            R.string.teleport_error_access_denied,
+            UiComponentsR.string.teleport_error_access_denied,
             teleportFailureReasonResId(classified.reasonCode),
         )
         val notice = ViewerNotice.Error(
@@ -131,60 +131,60 @@ class TeleportErrorReportingPolicyTest {
 
     @Test
     fun canonicalTeleportFailureCodesMapToLocalizedStringResources() {
-        assertEquals(R.string.teleport_error_no_host, teleportFailureReasonResId(TeleportMessages.CODE_NO_HOST))
+        assertEquals(UiComponentsR.string.teleport_error_no_host, teleportFailureReasonResId(TeleportMessages.CODE_NO_HOST))
         assertEquals(
-            R.string.teleport_error_invalid_tport,
+            UiComponentsR.string.teleport_error_invalid_tport,
             teleportFailureReasonResId(TeleportMessages.CODE_INVALID_TELEPORT),
         )
         assertEquals(
-            R.string.teleport_error_landmark_not_found,
+            UiComponentsR.string.teleport_error_landmark_not_found,
             teleportFailureReasonResId(TeleportMessages.CODE_LANDMARK_NOT_FOUND),
         )
-        assertEquals(R.string.teleport_error_region_full, teleportFailureReasonResId(TeleportMessages.CODE_REGION_FULL))
-        assertEquals(R.string.teleport_error_parcel_full, teleportFailureReasonResId(TeleportMessages.CODE_PARCEL_FULL))
+        assertEquals(UiComponentsR.string.teleport_error_region_full, teleportFailureReasonResId(TeleportMessages.CODE_REGION_FULL))
+        assertEquals(UiComponentsR.string.teleport_error_parcel_full, teleportFailureReasonResId(TeleportMessages.CODE_PARCEL_FULL))
         assertEquals(
-            R.string.teleport_error_region_restarting,
+            UiComponentsR.string.teleport_error_region_restarting,
             teleportFailureReasonResId(TeleportMessages.CODE_REGION_RESTARTING),
         )
         assertEquals(
-            R.string.teleport_error_access_denied,
+            UiComponentsR.string.teleport_error_access_denied,
             teleportFailureReasonResId(TeleportMessages.CODE_ACCESS_DENIED),
         )
         assertEquals(
-            R.string.teleport_error_maturity_restricted,
+            UiComponentsR.string.teleport_error_maturity_restricted,
             teleportFailureReasonResId(TeleportMessages.CODE_MATURITY_RESTRICTED),
         )
         assertEquals(
-            R.string.teleport_error_payment_info_required,
+            UiComponentsR.string.teleport_error_payment_info_required,
             teleportFailureReasonResId(TeleportMessages.CODE_PAYMENT_INFO_REQUIRED),
         )
         assertEquals(
-            R.string.teleport_error_in_progress,
+            UiComponentsR.string.teleport_error_in_progress,
             teleportFailureReasonResId(TeleportMessages.CODE_IN_PROGRESS),
         )
-        assertEquals(R.string.teleport_error_cancelled, teleportFailureReasonResId(TeleportMessages.CODE_CANCELLED))
+        assertEquals(UiComponentsR.string.teleport_error_cancelled, teleportFailureReasonResId(TeleportMessages.CODE_CANCELLED))
         assertEquals(
-            R.string.teleport_error_no_response,
+            UiComponentsR.string.teleport_error_no_response,
             teleportFailureReasonResId(TeleportMessages.CODE_NO_RESPONSE),
         )
         assertEquals(
-            R.string.teleport_error_couldnt_start,
+            UiComponentsR.string.teleport_error_couldnt_start,
             teleportFailureReasonResId(TeleportMessages.CODE_COULDNT_START),
         )
         assertEquals(
-            R.string.teleport_error_too_many_requests,
+            UiComponentsR.string.teleport_error_too_many_requests,
             teleportFailureReasonResId(TeleportMessages.CODE_TOO_MANY_REQUESTS),
         )
         assertEquals(
-            R.string.teleport_error_no_home,
+            UiComponentsR.string.teleport_error_no_home,
             teleportFailureReasonResId(TeleportMessages.CODE_NO_HOME),
         )
         assertEquals(
-            R.string.teleport_error_sitting,
+            UiComponentsR.string.teleport_error_sitting,
             teleportFailureReasonResId(TeleportMessages.CODE_CANNOT_TELEPORT_SITTING),
         )
         assertEquals(
-            R.string.teleport_error_access_denied,
+            UiComponentsR.string.teleport_error_access_denied,
             teleportFailureReasonResId(TeleportMessages.CODE_BLOCKED),
         )
         assertNull(teleportFailureReasonResId(null))

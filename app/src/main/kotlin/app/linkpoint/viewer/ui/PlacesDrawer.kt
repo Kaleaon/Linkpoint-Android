@@ -70,6 +70,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal fun shouldUseCompactQuickTeleportIconButton(
@@ -696,7 +697,7 @@ private fun PlacesQuickHeaderContent(
                                     true,
                                     failure.toUserFacingError(
                                         context = context,
-                                        fallbackResId = R.string.world_map_teleport_failed,
+                                        fallbackResId = FeatureWorldToolsR.string.world_map_teleport_failed,
                                         logTag = "PlacesQuickTeleport",
                                     ),
                                 )
@@ -915,7 +916,7 @@ internal fun clearRecentTeleportHistoryWithUndo(
         snapshot.size,
         snapshot.size,
     )
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     host.scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             host.restoreRecentTeleportLocations(gridKey, snapshot)
@@ -932,7 +933,7 @@ internal fun deleteHopItineraryWithUndo(
 ) {
     val deleted = controller.deleteItineraryWithUndo(itineraryId) ?: return
     val msg = context.getString(R.string.hop_itinerary_deleted_undo_message, deleted.itinerary.name)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreItinerary(deleted)
@@ -950,7 +951,7 @@ internal fun removeHopStopWithUndo(
 ) {
     val deleted = controller.removeStopWithUndo(itineraryId, stopId) ?: return
     val msg = context.getString(R.string.hop_itinerary_stop_removed_undo_message, deleted.stop.title)
-    val undoLabel = context.getString(R.string.shell_undo_action)
+    val undoLabel = context.getString(UiComponentsR.string.shell_undo_action)
     scope.launch(Dispatchers.Main.immediate) {
         val _ = showUndoSnackbar(snack, msg, undoLabel) {
             val _ = controller.restoreStop(deleted)
