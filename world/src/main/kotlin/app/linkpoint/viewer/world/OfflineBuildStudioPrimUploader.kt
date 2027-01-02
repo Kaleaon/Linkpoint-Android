@@ -425,7 +425,7 @@ internal fun OfflineBuildStudioRenderer.reclaimUnusedRetiredMaterials() {
         }
     }
     val activeNativeObjects = HashSet<Long>(
-        (activePrimEntities.size + floorGrid.entities.size + arrayGhostOverlayRenderer.activeEntityCount) * 2,
+        (activePrimEntities.size + floorGrid.entities.size + arrayGhostOverlayRenderer.activeEntityCount + sitTargetGhostOverlayRenderer.activeEntityCount) * 2,
     )
     collectActiveRenderableMaterialHandles(
         entities = activePrimEntities,
@@ -442,6 +442,7 @@ internal fun OfflineBuildStudioRenderer.reclaimUnusedRetiredMaterials() {
         materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
     )
     arrayGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
+    sitTargetGhostOverlayRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
     val _ = mats.reclaimUnusedRetired(activeNativeObjects)
 }
 
