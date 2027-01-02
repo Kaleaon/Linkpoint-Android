@@ -76,6 +76,8 @@ fun SettingsHudOverlayLayoutPanel(
             onBottomPaddingChange = host::setHudBottomPadding,
             onSelectPreset = host::applyHudPaddingPreset,
             onOneHandedModeChange = host::setHudOneHandedMode,
+            onGridDensityChange = host::setHud2dGridDensity,
+            onSnapToGridChange = host::setHud2dSnapToGrid,
             onReset = {
                 resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
             },
