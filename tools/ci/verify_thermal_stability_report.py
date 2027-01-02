@@ -1676,17 +1676,20 @@ def compare_live_soak_against_baseline(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare live-soak frame-pacing metrics against a versioned physical baseline."""
     rows: list[dict[str, Any]] = []
     warnings: list[str] = []
     regression_failures: list[str] = []
+    unbaselined_failures: list[str] = []
     failed_backends: set[str] = set()
     if not isinstance(baseline, dict) or not live_soak_summaries:
         return {
             "rows": rows,
             "warnings": warnings,
             "regressionFailures": regression_failures,
+            "unbaselinedFailures": unbaselined_failures,
             "failedBackends": failed_backends,
         }
 
@@ -1709,20 +1712,6 @@ def compare_live_soak_against_baseline(
         backend = str(soak_summary.get("backend") or "").strip()
         if not backend:
             continue
-        base_backend = baseline_backends.get(backend)
-        if not isinstance(base_backend, dict) and "-" in backend:
-            base_backend = baseline_backends.get(backend.split("-", 1)[0])
-        if not isinstance(base_backend, dict):
-            continue
-
-        base_live_cfg = base_backend.get("liveSoak")
-        if not isinstance(base_live_cfg, dict):
-            base_phases = base_backend.get("phases", {})
-            if isinstance(base_phases, dict):
-                base_live_cfg = base_phases.get("elevated") or base_phases.get("nominal")
-        if not isinstance(base_live_cfg, dict):
-            continue
-
         actual_values = {
             "finalEmaFrameTimeMs": soak_summary.get("finalEmaFrameTimeMs"),
             "maxEmaFrameTimeMs": soak_summary.get("maxEmaFrameTimeMs"),
@@ -1730,12 +1719,78 @@ def compare_live_soak_against_baseline(
             "jankPercent": soak_summary.get("jankPercent"),
             "p95Ms": soak_summary.get("p95Ms"),
         }
+        base_backend = baseline_backends.get(backend)
+        if not isinstance(base_backend, dict) and "-" in backend:
+            base_backend = baseline_backends.get(backend.split("-", 1)[0])
+
+        base_live_cfg: dict[str, Any] | None = None
+        if isinstance(base_backend, dict):
+            raw_live_cfg = base_backend.get("liveSoak")
+            if isinstance(raw_live_cfg, dict):
+                base_live_cfg = raw_live_cfg
+            elif not fail_on_new:
+                base_phases = base_backend.get("phases", {})
+                if isinstance(base_phases, dict):
+                    fallback_cfg = base_phases.get("elevated") or base_phases.get("nominal")
+                    if isinstance(fallback_cfg, dict):
+                        base_live_cfg = fallback_cfg
+
+        if not isinstance(base_live_cfg, dict):
+            if fail_on_new:
+                for metric_key in BASELINE_COMPARISON_METRICS:
+                    actual = actual_values.get(metric_key)
+                    if actual is None or not _is_finite_number(actual):
+                        continue
+                    actual_f = float(actual)
+                    row_key = f"{backend}::live_soak::{metric_key}"
+                    new_msg = (
+                        f"Unbaselined live-soak thermal stability metric {row_key} "
+                        f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                        "is missing from the baseline file; add a calibrated liveSoak baseline entry before merging."
+                    )
+                    unbaselined_failures.append(new_msg)
+                    failed_backends.add(backend)
+                    rows.append({
+                        "key": row_key,
+                        "backend": backend,
+                        "phase": "live_soak",
+                        "budgetTier": "LIVE_SOAK",
+                        "metric": metric_key,
+                        "baseline": None,
+                        "actual": actual_f,
+                        "deltaPct": None,
+                        "status": STATUS_FAIL,
+                    })
+            continue
+
         for metric_key in BASELINE_COMPARISON_METRICS:
             actual = actual_values.get(metric_key)
             base_raw = base_live_cfg.get(metric_key)
-            if actual is None or not _is_finite_number(actual) or not _is_finite_number(base_raw):
+            if actual is None or not _is_finite_number(actual):
                 continue
             actual_f = float(actual)
+            if not _is_finite_number(base_raw):
+                if fail_on_new:
+                    row_key = f"{backend}::live_soak::{metric_key}"
+                    new_msg = (
+                        f"Unbaselined live-soak thermal stability metric {row_key} "
+                        f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                        "is missing from the baseline file; add a calibrated liveSoak baseline entry before merging."
+                    )
+                    unbaselined_failures.append(new_msg)
+                    failed_backends.add(backend)
+                    rows.append({
+                        "key": row_key,
+                        "backend": backend,
+                        "phase": "live_soak",
+                        "budgetTier": "LIVE_SOAK",
+                        "metric": metric_key,
+                        "baseline": None,
+                        "actual": actual_f,
+                        "deltaPct": None,
+                        "status": STATUS_FAIL,
+                    })
+                continue
             base_f = float(base_raw)
             raw_min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
             min_abs = resolve_noise_floor(
@@ -1787,6 +1842,7 @@ def compare_live_soak_against_baseline(
         "rows": rows,
         "warnings": warnings,
         "regressionFailures": regression_failures,
+        "unbaselinedFailures": unbaselined_failures,
         "failedBackends": failed_backends,
     }
 
@@ -2146,6 +2202,7 @@ def verify_directory_with_baseline(
         baseline,
         soft_threshold_pct=soft_threshold_pct,
         hard_threshold_pct=hard_threshold_pct,
+        fail_on_new=fail_on_new,
     )
     comparison["rows"].extend(live_soak_comparison["rows"])
     warnings = list(comparison["warnings"]) + list(live_soak_comparison["warnings"])
@@ -2153,7 +2210,9 @@ def verify_directory_with_baseline(
     regression_failures = list(comparison.get("regressionFailures", [])) + list(
         live_soak_comparison["regressionFailures"]
     )
-    unbaselined_failures = list(comparison.get("unbaselinedFailures", []))
+    unbaselined_failures = list(comparison.get("unbaselinedFailures", [])) + list(
+        live_soak_comparison.get("unbaselinedFailures", [])
+    )
     if missing_failures:
         errors.extend(missing_failures)
         missing_backends = {
@@ -2170,6 +2229,9 @@ def verify_directory_with_baseline(
         for summary in summaries:
             if _summary_baseline_key(summary) in failed_backends:
                 summary["passed"] = False
+        for soak_summary in live_soak_summaries:
+            if soak_summary.get("backend") in live_soak_comparison["failedBackends"]:
+                soak_summary["passed"] = False
     if regression_failures:
         if fail_on_regression:
             errors.extend(regression_failures)
@@ -2561,7 +2623,16 @@ def main(argv: list[str] | None = None) -> int:
     errors = baseline_errors + errors
     breach_warnings = list(comparison.get("breachWarnings", []))
 
-    if args.write_baseline and summaries and not upstream_failed and not (args.require_hardware_soak and errors):
+    # Under --require-hardware-soak, refuse to emit a candidate when hardware-fidelity,
+    # structural, or baseline errors occurred. When --allow-ceiling-breach-candidate is
+    # enabled, ceiling breaches are routed to breach_warnings (not errors), so candidate
+    # emission succeeds when only ceiling breach warnings occur.
+    allow_candidate_under_hardware_soak = (
+        not args.require_hardware_soak
+        or not errors
+        or (args.allow_ceiling_breach_candidate and not errors and bool(breach_warnings))
+    )
+    if args.write_baseline and summaries and not upstream_failed and allow_candidate_under_hardware_soak:
         out_doc = build_baseline_document(
             summaries,
             existing_baseline=baseline_data,
