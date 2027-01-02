@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FovLodSyncDebouncer
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LlMesh
@@ -157,6 +158,12 @@ class GlesWorldRenderer(
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
     override val backend: RenderEngineBackend = RenderEngineBackend.OPENGL_ES
+
+    init {
+        projectedLabels.renderMetadataStringsProvider = {
+            app.linkpoint.viewer.world.shared.RenderMetadataOverlayStrings.fromContext(context)
+        }
+    }
 
     internal val glContext = GlesContextManager()
 
@@ -897,12 +904,16 @@ class GlesWorldRenderer(
     internal val silhouetteUniformScratch = FloatArray(3)
     internal val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     internal val scratchObjectDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(16)
+    internal val scratchBatchReplacedKeys = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
+    internal val scratchBatchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
+    internal val scratchExtraAttachmentKeys = ArrayList<app.linkpoint.viewer.world.shared.RegionObjectKey>(8)
     internal val scratchAffectedObjectIds = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val scratchRevealAvatarIds = ArrayList<Long>()
     internal val pendingTextureIndex = GlesPendingTextureIndex()
     internal val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
+    internal var lastAvatarSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false
@@ -947,6 +958,7 @@ class GlesWorldRenderer(
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
         avatarDrawDistanceMeters: Float? = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
+        degradationPriority: GovernorDegradationPriority = currentBudget.degradationPriority,
     ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
@@ -955,6 +967,7 @@ class GlesWorldRenderer(
             effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
             effectiveAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         ),
+        degradationPriority = degradationPriority,
     ).clampedToMaxDistance(maxAvatarDistanceMeters)
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
@@ -1489,6 +1502,7 @@ class GlesWorldRenderer(
             budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
             batterySaverEnabled: Boolean = false,
             drawDistanceMeters: Float = WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+            degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         ): WorldRenderOptimization.AvatarSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
             deviceTier = deviceTier,
             budgetTier = budgetTier,
@@ -1496,6 +1510,7 @@ class GlesWorldRenderer(
             drawDistanceMeters = drawDistanceMeters,
             baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
             baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            degradationPriority = degradationPriority,
         )
 
         fun step(

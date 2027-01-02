@@ -26,10 +26,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.maxAllowedTextureDimension
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -46,9 +49,14 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPresetMatching
+import app.linkpoint.viewer.world.RenderSettingBounds
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Single-screen bottom sheet for saving, updating, pausing, and deleting a per-parcel venue
@@ -76,6 +84,8 @@ fun ParcelVenueProfileSheet(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val governorPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
 
     val savedProfile = venueState.savedProfile
     val currentLocation = venueState.currentLocation
@@ -122,6 +132,89 @@ fun ParcelVenueProfileSheet(
     } else {
         stringResource(FeatureSocialR.string.venue_profile_complexity_k_arc, (maxComplexity / 1000).coerceAtLeast(1))
     }
+    val avatarBudgetParts = buildList {
+        when {
+            graphicsSnapshot.maxNonImpostorAvatars == RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED ->
+                add(stringResource(FeatureSocialR.string.venue_profile_avatar_budgets_non_impostor_unlimited))
+
+            graphicsSnapshot.maxNonImpostorAvatars > 0 ->
+                add(
+                    stringResource(
+                        FeatureSocialR.string.venue_profile_avatar_budgets_non_impostor_cap,
+                        graphicsSnapshot.maxNonImpostorAvatars,
+                    ),
+                )
+        }
+        if (graphicsSnapshot.avatarDrawDistanceMeters > 0f) {
+            add(
+                stringResource(
+                    FeatureSocialR.string.venue_profile_avatar_budgets_draw,
+                    graphicsSnapshot.avatarDrawDistanceMeters.roundToInt(),
+                ),
+            )
+        }
+        if (graphicsSnapshot.avatarLodFactor > 0f) {
+            add(
+                stringResource(
+                    FeatureSocialR.string.venue_profile_avatar_budgets_lod,
+                    formatCompactFactor(graphicsSnapshot.avatarLodFactor),
+                ),
+            )
+        }
+        if (graphicsSnapshot.avatarPbrMaterialsMode != AvatarPbrMaterialsMode.MATCH_WORLD) {
+            add(
+                stringResource(
+                    FeatureSocialR.string.venue_profile_avatar_budgets_pbr,
+                    stringResource(graphicsSnapshot.avatarPbrMaterialsMode.shortLabelRes),
+                ),
+            )
+        }
+        when {
+            graphicsSnapshot.maxAttachmentsPerAvatar == RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED ->
+                add(stringResource(FeatureSocialR.string.venue_profile_avatar_budgets_attachments_unlimited))
+
+            graphicsSnapshot.maxAttachmentsPerAvatar > 0 ->
+                add(
+                    stringResource(
+                        FeatureSocialR.string.venue_profile_avatar_budgets_attachments_cap,
+                        graphicsSnapshot.maxAttachmentsPerAvatar,
+                    ),
+                )
+        }
+        if (abs(graphicsSnapshot.avatarPhysicsDetail - RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL) >= 0.01f) {
+            add(
+                stringResource(
+                    FeatureSocialR.string.venue_profile_avatar_budgets_physics,
+                    (graphicsSnapshot.avatarPhysicsDetail * 100f).roundToInt().coerceIn(0, 100),
+                ),
+            )
+        }
+        if (!graphicsSnapshot.gpuSkinningEnabled) {
+            add(stringResource(FeatureSocialR.string.venue_profile_avatar_budgets_cpu_skinning))
+        }
+    }
+    val avatarBudgetsSummary = if (avatarBudgetParts.isEmpty()) {
+        stringResource(FeatureSocialR.string.venue_profile_avatar_budgets_default)
+    } else {
+        avatarBudgetParts.joinToString(separator = " · ")
+    }
+    val governorPrioritySummary = when (governorPriority) {
+        GovernorDegradationPriority.BALANCED ->
+            stringResource(UiComponentsR.string.settings_graphics_governor_priority_balanced)
+
+        GovernorDegradationPriority.PROTECT_AVATARS ->
+            stringResource(UiComponentsR.string.settings_graphics_governor_priority_protect_avatars)
+
+        GovernorDegradationPriority.PROTECT_WORLD ->
+            stringResource(UiComponentsR.string.settings_graphics_governor_priority_protect_world)
+    }
+    val friendsOnlySummary = stringResource(
+        if (renderFriendsOnly) {
+            FeatureSocialR.string.venue_profile_state_on
+        } else {
+            FeatureSocialR.string.venue_profile_state_off
+        },
+    )
     val musicSummary = if (audioCfg.musicOn) {
         stringResource(
             FeatureSocialR.string.venue_profile_music_on_value,
@@ -217,6 +310,25 @@ fun ParcelVenueProfileSheet(
                     label = stringResource(FeatureSocialR.string.venue_profile_row_complexity),
                     value = complexitySummary,
                     valueTag = "venue_profile_value_complexity",
+                )
+                ThemedHorizontalDivider()
+                VenueProfileSummaryRow(
+                    label = stringResource(FeatureSocialR.string.venue_profile_row_avatar_budgets),
+                    value = avatarBudgetsSummary,
+                    valueTag = "venue_profile_value_avatar_budgets",
+                    maxValueLines = 2,
+                )
+                ThemedHorizontalDivider()
+                VenueProfileSummaryRow(
+                    label = stringResource(FeatureSocialR.string.venue_profile_row_governor_priority),
+                    value = governorPrioritySummary,
+                    valueTag = "venue_profile_value_governor_priority",
+                )
+                ThemedHorizontalDivider()
+                VenueProfileSummaryRow(
+                    label = stringResource(FeatureSocialR.string.venue_profile_row_friends_only),
+                    value = friendsOnlySummary,
+                    valueTag = "venue_profile_value_friends_only",
                 )
                 ThemedHorizontalDivider()
                 VenueProfileSummaryRow(
@@ -345,11 +457,21 @@ fun ParcelVenueProfileSheet(
     }
 }
 
+internal fun formatCompactFactor(
+    factor: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(
+    value = factor.toDouble(),
+    maxDecimals = 2,
+    locale = locale,
+)
+
 @Composable
 private fun VenueProfileSummaryRow(
     label: String,
     value: String,
     valueTag: String,
+    maxValueLines: Int = 1,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
@@ -374,7 +496,7 @@ private fun VenueProfileSummaryRow(
                     text = value,
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
-                    maxLines = 2,
+                    maxLines = maxOf(2, maxValueLines),
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -398,9 +520,16 @@ private fun VenueProfileSummaryRow(
                     text = value,
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    textAlign = TextAlign.End,
+                    maxLines = maxValueLines,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(valueTag),
+                    modifier = if (maxValueLines > 1) {
+                        Modifier
+                            .weight(1.4f, fill = false)
+                            .testTag(valueTag)
+                    } else {
+                        Modifier.testTag(valueTag)
+                    },
                 )
             }
         }

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.MeshTangentFrames
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedGlesMeshFace
@@ -10,6 +11,9 @@ import app.linkpoint.viewer.world.shared.WireframeEdgeIndexBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** Low-level OpenGL ES geometry buffer/VAO calls, injectable for pure-JVM upload failure testing. */
 internal interface GlesGeometryGlOps {
@@ -77,8 +81,9 @@ internal object DefaultGlesGeometryGlOps : GlesGeometryGlOps {
 /**
  * GPU VBO + IBO buffers for one mesh face in the OpenGL ES renderer.
  *
- * Static faces use a 32-byte interleaved stride: `position(3f) + normal(3f) + uv(2f)`.
- * Rigged faces use a 64-byte interleaved stride: `position(3f) + normal(3f) + uv(2f) + joints(4f) + weights(4f)`.
+ * Static faces use a 48-byte interleaved stride: `position(3f) + normal(3f) + uv(2f) + tangent(4f)`.
+ * Rigged faces use a 56-byte interleaved stride:
+ * `position(3f) + normal(3f) + uv(2f) + tangent(4f) + joints(4ub) + weights(4ub)`.
  */
 class GlesMeshBuffer(
     val vbo: Int,
@@ -179,8 +184,9 @@ class GlesMeshBuffer(
  * OpenGL ES VBO/IBO pairs and handles attribute binding during draw calls.
  */
 object GlesGeometryBuilder {
-    const val STATIC_STRIDE: Int = 32 // 3f pos + 3f normal + 2f uv
-    const val RIGGED_STRIDE: Int = 64 // 3f pos + 3f normal + 2f uv + 4f joints + 4f weights
+    const val STATIC_STRIDE: Int = 48 // 3f pos + 3f normal + 2f uv + 4f tangent
+    const val RIGGED_STRIDE: Int = 56 // 3f pos + 3f normal + 2f uv + 4f tangent + 4ub joints + 4ub weights
+    const val MAX_PACKED_BONE_INDEX: Int = 255
     const val MAX_USHORT_VERTICES: Int = 65535
     private const val MAX_GL_ERROR_DRAIN_COUNT: Int = 16
 
@@ -674,11 +680,24 @@ object GlesGeometryBuilder {
         uvs: FloatArray,
         outBoundsMinMax: FloatArray,
         scratchPool: NativeBufferPool? = defaultScratchPool,
+        indices: IntArray? = null,
+        tangentsScratch: FloatArray? = null,
+        bitangentsScratch: FloatArray? = null,
     ): Boolean {
         if (buffer.isRigged || buffer.vbo == 0 || vertexCount != buffer.vertexCount || vertexCount <= 0) return false
         val pool = scratchPool ?: defaultScratchPool
         return pool.withScratch(vertexCount * STATIC_STRIDE) { vertBuf ->
-            packStaticVerticesInto(vertexCount, positions, normals, uvs, vertBuf, outBoundsMinMax)
+            packStaticVerticesInto(
+                vertexCount = vertexCount,
+                positions = positions,
+                normals = normals,
+                uvs = uvs,
+                out = vertBuf,
+                outBoundsMinMax = outBoundsMinMax,
+                indices = indices,
+                tangentsScratch = tangentsScratch,
+                bitangentsScratch = bitangentsScratch,
+            )
             val byteCount = vertBuf.remaining()
             val uploadError = runCheckedBufferUpload(GLES20.GL_ARRAY_BUFFER, buffer.vbo) {
                 glOps.glBufferData(GLES20.GL_ARRAY_BUFFER, byteCount, null, GLES20.GL_STREAM_DRAW)
@@ -747,44 +766,63 @@ object GlesGeometryBuilder {
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer.vbo)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, activeIbo)
 
-        val stride = if (buffer.isRigged) RIGGED_STRIDE else STATIC_STRIDE
-        val locPos = program.aPositionLoc
-        val locNrm = program.aNormalLoc
-        val locUv = program.aUvLoc
-        val locJoints = if (buffer.isRigged) program.aJointsLoc else -1
-        val locWeights = if (buffer.isRigged) program.aWeightsLoc else -1
-
-        if (locPos >= 0) {
-            GLES20.glEnableVertexAttribArray(locPos)
-            GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, stride, 0)
-        }
-        if (locNrm >= 0) {
-            GLES20.glEnableVertexAttribArray(locNrm)
-            GLES20.glVertexAttribPointer(locNrm, 3, GLES20.GL_FLOAT, false, stride, 12)
-        }
-        if (locUv >= 0) {
-            GLES20.glEnableVertexAttribArray(locUv)
-            GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, stride, 24)
-        }
-        if (locJoints >= 0) {
-            GLES20.glEnableVertexAttribArray(locJoints)
-            GLES20.glVertexAttribPointer(locJoints, 4, GLES20.GL_FLOAT, false, stride, 32)
-        }
-        if (locWeights >= 0) {
-            GLES20.glEnableVertexAttribArray(locWeights)
-            GLES20.glVertexAttribPointer(locWeights, 4, GLES20.GL_FLOAT, false, stride, 48)
-        }
+        bindNonVaoVertexAttributes(program, buffer.isRigged)
 
         GLES20.glDrawElements(mode, activeCount, buffer.indexType, 0)
 
+        val locPos = program.aPositionLoc
+        val locNrm = program.aNormalLoc
+        val locUv = program.aUvLoc
+        val locTan = program.aTangentLoc
+        val locJoints = if (buffer.isRigged) program.aJointsLoc else -1
+        val locWeights = if (buffer.isRigged) program.aWeightsLoc else -1
         if (locWeights >= 0) GLES20.glDisableVertexAttribArray(locWeights)
         if (locJoints >= 0) GLES20.glDisableVertexAttribArray(locJoints)
+        if (locTan >= 0) GLES20.glDisableVertexAttribArray(locTan)
         if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
         if (locNrm >= 0) GLES20.glDisableVertexAttribArray(locNrm)
         if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0)
+    }
+
+    internal fun bindNonVaoVertexAttributes(
+        program: GlesProgram,
+        isRigged: Boolean,
+    ) {
+        val stride = if (isRigged) RIGGED_STRIDE else STATIC_STRIDE
+        val locPos = program.aPositionLoc
+        val locNrm = program.aNormalLoc
+        val locUv = program.aUvLoc
+        val locTan = program.aTangentLoc
+        val locJoints = if (isRigged) program.aJointsLoc else -1
+        val locWeights = if (isRigged) program.aWeightsLoc else -1
+
+        if (locPos >= 0) {
+            glOps.glEnableVertexAttribArray(locPos)
+            glOps.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, stride, 0)
+        }
+        if (locNrm >= 0) {
+            glOps.glEnableVertexAttribArray(locNrm)
+            glOps.glVertexAttribPointer(locNrm, 3, GLES20.GL_FLOAT, false, stride, 12)
+        }
+        if (locUv >= 0) {
+            glOps.glEnableVertexAttribArray(locUv)
+            glOps.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, stride, 24)
+        }
+        if (locTan >= 0) {
+            glOps.glEnableVertexAttribArray(locTan)
+            glOps.glVertexAttribPointer(locTan, 4, GLES20.GL_FLOAT, false, stride, 32)
+        }
+        if (locJoints >= 0) {
+            glOps.glEnableVertexAttribArray(locJoints)
+            glOps.glVertexAttribPointer(locJoints, 4, GLES20.GL_UNSIGNED_BYTE, false, stride, 48)
+        }
+        if (locWeights >= 0) {
+            glOps.glEnableVertexAttribArray(locWeights)
+            glOps.glVertexAttribPointer(locWeights, 4, GLES20.GL_UNSIGNED_BYTE, true, stride, 52)
+        }
     }
 
     internal fun createElementBuffer(data: ByteBuffer): Int = createBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, data, GLES20.GL_STATIC_DRAW)
@@ -836,11 +874,13 @@ object GlesGeometryBuilder {
         glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, stride, 12)
         glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_UV)
         glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_UV, 2, GLES20.GL_FLOAT, false, stride, 24)
+        glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_TANGENT)
+        glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_TANGENT, 4, GLES20.GL_FLOAT, false, stride, 32)
         if (isRigged) {
             glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_JOINTS)
-            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_JOINTS, 4, GLES20.GL_FLOAT, false, stride, 32)
+            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_JOINTS, 4, GLES20.GL_UNSIGNED_BYTE, false, stride, 48)
             glOps.glEnableVertexAttribArray(GlesShaderCatalog.ATTR_WEIGHTS)
-            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_WEIGHTS, 4, GLES20.GL_FLOAT, false, stride, 48)
+            glOps.glVertexAttribPointer(GlesShaderCatalog.ATTR_WEIGHTS, 4, GLES20.GL_UNSIGNED_BYTE, true, stride, 52)
         }
 
         // Unbind VAO BEFORE unbinding GL_ELEMENT_ARRAY_BUFFER so the VAO retains the IBO attachment.
@@ -850,6 +890,195 @@ object GlesGeometryBuilder {
         return vao
     }
 
+    internal fun quantizeBoneWeightsToBytes(
+        w0In: Float,
+        w1In: Float,
+        w2In: Float,
+        w3In: Float,
+        out: ByteArray,
+        offset: Int = 0,
+    ) {
+        val w0 = if (w0In.isFinite() && w0In > 0f) w0In else 0f
+        val w1 = if (w1In.isFinite() && w1In > 0f) w1In else 0f
+        val w2 = if (w2In.isFinite() && w2In > 0f) w2In else 0f
+        val w3 = if (w3In.isFinite() && w3In > 0f) w3In else 0f
+        val sum = w0 + w1 + w2 + w3
+        if (!sum.isFinite() || sum <= 1e-5f) {
+            out[offset] = 255.toByte()
+            out[offset + 1] = 0
+            out[offset + 2] = 0
+            out[offset + 3] = 0
+            return
+        }
+        val scale = 255f / sum
+        val s0 = w0 * scale
+        val s1 = w1 * scale
+        val s2 = w2 * scale
+        val s3 = w3 * scale
+        var q0 = floor(s0).toInt().coerceIn(0, 255)
+        var q1 = floor(s1).toInt().coerceIn(0, 255)
+        var q2 = floor(s2).toInt().coerceIn(0, 255)
+        var q3 = floor(s3).toInt().coerceIn(0, 255)
+        var f0 = s0 - q0
+        var f1 = s1 - q1
+        var f2 = s2 - q2
+        var f3 = s3 - q3
+        var rem = 255 - (q0 + q1 + q2 + q3)
+        while (rem > 0) {
+            var bestIdx = -1
+            var bestFrac = -1f
+            if (q0 < 255 && f0 > bestFrac) {
+                bestFrac = f0
+                bestIdx = 0
+            }
+            if (q1 < 255 && f1 > bestFrac) {
+                bestFrac = f1
+                bestIdx = 1
+            }
+            if (q2 < 255 && f2 > bestFrac) {
+                bestFrac = f2
+                bestIdx = 2
+            }
+            if (q3 < 255 && f3 > bestFrac) {
+                bestIdx = 3
+            }
+            when (bestIdx) {
+                0 -> {
+                    q0++
+                    f0 = -1f
+                }
+
+                1 -> {
+                    q1++
+                    f1 = -1f
+                }
+
+                2 -> {
+                    q2++
+                    f2 = -1f
+                }
+
+                3 -> {
+                    q3++
+                    f3 = -1f
+                }
+
+                else -> break
+            }
+            rem--
+        }
+        while (rem < 0) {
+            var bestIdx = -1
+            var bestQ = 0
+            if (q0 > bestQ) {
+                bestQ = q0
+                bestIdx = 0
+            }
+            if (q1 > bestQ) {
+                bestQ = q1
+                bestIdx = 1
+            }
+            if (q2 > bestQ) {
+                bestQ = q2
+                bestIdx = 2
+            }
+            if (q3 > bestQ) {
+                bestIdx = 3
+            }
+            when (bestIdx) {
+                0 -> q0--
+                1 -> q1--
+                2 -> q2--
+                3 -> q3--
+                else -> break
+            }
+            rem++
+        }
+        out[offset] = q0.toByte()
+        out[offset + 1] = q1.toByte()
+        out[offset + 2] = q2.toByte()
+        out[offset + 3] = q3.toByte()
+    }
+
+    private fun writeVertexTangentVec4(
+        nxIn: Float,
+        nyIn: Float,
+        nzIn: Float,
+        tangents: FloatArray?,
+        bitangents: FloatArray?,
+        vec3Offset: Int,
+        out: ByteBuffer,
+    ) {
+        val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
+        val nx: Float
+        val ny: Float
+        val nz: Float
+        if (nLenSq.isFinite() && nLenSq > 1e-12f) {
+            val invN = 1f / sqrt(nLenSq)
+            nx = nxIn * invN
+            ny = nyIn * invN
+            nz = nzIn * invN
+        } else {
+            nx = 0f
+            ny = 0f
+            nz = 1f
+        }
+        if (tangents != null && bitangents != null) {
+            val txIn = tangents[vec3Offset]
+            val tyIn = tangents[vec3Offset + 1]
+            val tzIn = tangents[vec3Offset + 2]
+            val nDotT = nx * txIn + ny * tyIn + nz * tzIn
+            val otx = txIn - nx * nDotT
+            val oty = tyIn - ny * nDotT
+            val otz = tzIn - nz * nDotT
+            val tLenSq = otx * otx + oty * oty + otz * otz
+            if (tLenSq.isFinite() && tLenSq > 1e-12f) {
+                val invT = 1f / sqrt(tLenSq)
+                val tx = otx * invT
+                val ty = oty * invT
+                val tz = otz * invT
+                val cx = ny * tz - nz * ty
+                val cy = nz * tx - nx * tz
+                val cz = nx * ty - ny * tx
+                val handedness = if (
+                    cx * bitangents[vec3Offset] +
+                    cy * bitangents[vec3Offset + 1] +
+                    cz * bitangents[vec3Offset + 2] < 0f
+                ) {
+                    -1f
+                } else {
+                    1f
+                }
+                out.putFloat(tx).putFloat(ty).putFloat(tz).putFloat(handedness)
+                return
+            }
+        }
+        var tx: Float
+        var ty: Float
+        var tz: Float
+        if (abs(nz) < 0.999f) {
+            tx = -ny
+            ty = nx
+            tz = 0f
+        } else {
+            tx = 0f
+            ty = -nz
+            tz = ny
+        }
+        val tLen = sqrt(tx * tx + ty * ty + tz * tz)
+        if (tLen > 1e-6f) {
+            val invT = 1f / tLen
+            tx *= invT
+            ty *= invT
+            tz *= invT
+        } else {
+            tx = 1f
+            ty = 0f
+            tz = 0f
+        }
+        out.putFloat(tx).putFloat(ty).putFloat(tz).putFloat(1f)
+    }
+
     internal fun packStaticVerticesInto(
         vertexCount: Int,
         positions: FloatArray,
@@ -857,6 +1086,9 @@ object GlesGeometryBuilder {
         uvs: FloatArray,
         out: ByteBuffer,
         outBoundsMinMax: FloatArray,
+        indices: IntArray? = null,
+        tangentsScratch: FloatArray? = null,
+        bitangentsScratch: FloatArray? = null,
     ) {
         require(outBoundsMinMax.size >= 6) {
             "outBoundsMinMax too small: ${outBoundsMinMax.size} < 6"
@@ -870,6 +1102,35 @@ object GlesGeometryBuilder {
         var maxZ = -Float.MAX_VALUE
         val nrmSize = normals.size
         val uvSize = uvs.size
+        val floatCount = vertexCount * 3
+        val hasUvTriangles = indices != null &&
+            indices.size >= 3 &&
+            positions.size >= floatCount &&
+            uvSize >= vertexCount * 2
+        var tangents: FloatArray? = null
+        var bitangents: FloatArray? = null
+        if (hasUvTriangles) {
+            val tBuf = if (tangentsScratch != null && tangentsScratch.size >= floatCount) {
+                tangentsScratch
+            } else {
+                FloatArray(floatCount)
+            }
+            val bBuf = if (bitangentsScratch != null && bitangentsScratch.size >= floatCount) {
+                bitangentsScratch
+            } else {
+                FloatArray(floatCount)
+            }
+            MeshTangentFrames.accumulateUvTangentsInto(
+                vertexCount = vertexCount,
+                positions = positions,
+                uvs = uvs,
+                indices = indices,
+                outTangents = tBuf,
+                outBitangents = bBuf,
+            )
+            tangents = tBuf
+            bitangents = bBuf
+        }
         for (i in 0 until vertexCount) {
             val p3 = i * 3
             val px = positions[p3]
@@ -884,6 +1145,7 @@ object GlesGeometryBuilder {
             out.putFloat(px).putFloat(py).putFloat(pz)
             out.putFloat(nx).putFloat(ny).putFloat(nz)
             out.putFloat(u).putFloat(v)
+            writeVertexTangentVec4(nx, ny, nz, tangents, bitangents, p3, out)
             if (px < minX) minX = px
             if (py < minY) minY = py
             if (pz < minZ) minZ = pz
@@ -902,7 +1164,15 @@ object GlesGeometryBuilder {
 
     internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
         val bounds = FloatArray(6)
-        packStaticVerticesInto(face.vertexCount, face.positions, face.normals, face.uvs, out, bounds)
+        packStaticVerticesInto(
+            vertexCount = face.vertexCount,
+            positions = face.positions,
+            normals = face.normals,
+            uvs = face.uvs,
+            out = out,
+            outBoundsMinMax = bounds,
+            indices = face.indices,
+        )
         val minX = bounds[0]
         val minY = bounds[1]
         val minZ = bounds[2]
@@ -930,7 +1200,28 @@ object GlesGeometryBuilder {
         data.clear()
         val joints = face.skinJoints
         val weights = face.skinWeights
-        val clampMax = maxBoneIndex.coerceAtLeast(0)
+        val clampMax = maxBoneIndex.coerceIn(0, MAX_PACKED_BONE_INDEX)
+        val floatCount = n * 3
+        val hasUvTriangles = face.indices.size >= 3 &&
+            face.positions.size >= floatCount &&
+            face.uvs.size >= n * 2
+        var tangents: FloatArray? = null
+        var bitangents: FloatArray? = null
+        if (hasUvTriangles) {
+            val tBuf = FloatArray(floatCount)
+            val bBuf = FloatArray(floatCount)
+            MeshTangentFrames.accumulateUvTangentsInto(
+                vertexCount = n,
+                positions = face.positions,
+                uvs = face.uvs,
+                indices = face.indices,
+                outTangents = tBuf,
+                outBitangents = bBuf,
+            )
+            tangents = tBuf
+            bitangents = bBuf
+        }
+        val quantizedWeights = ByteArray(4)
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var minZ = Float.MAX_VALUE
@@ -938,44 +1229,37 @@ object GlesGeometryBuilder {
         var maxY = -Float.MAX_VALUE
         var maxZ = -Float.MAX_VALUE
         for (i in 0 until n) {
-            val px = face.positions[i * 3]
-            val py = face.positions[i * 3 + 1]
-            val pz = face.positions[i * 3 + 2]
-            val nx = face.normals.getOrElse(i * 3) { 0f }
-            val ny = face.normals.getOrElse(i * 3 + 1) { 0f }
-            val nz = face.normals.getOrElse(i * 3 + 2) { 1f }
+            val p3 = i * 3
+            val px = face.positions[p3]
+            val py = face.positions[p3 + 1]
+            val pz = face.positions[p3 + 2]
+            val nx = face.normals.getOrElse(p3) { 0f }
+            val ny = face.normals.getOrElse(p3 + 1) { 0f }
+            val nz = face.normals.getOrElse(p3 + 2) { 1f }
             val u = face.uvs.getOrElse(i * 2) { 0f }
             val v = face.uvs.getOrElse(i * 2 + 1) { 0f }
 
             val base = i * 4
-            val j0 = (joints?.getOrNull(base) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j1 = (joints?.getOrNull(base + 1) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j2 = (joints?.getOrNull(base + 2) ?: 0).coerceIn(0, clampMax).toFloat()
-            val j3 = (joints?.getOrNull(base + 3) ?: 0).coerceIn(0, clampMax).toFloat()
+            val j0 = (joints?.getOrNull(base) ?: 0).coerceIn(0, clampMax).toByte()
+            val j1 = (joints?.getOrNull(base + 1) ?: 0).coerceIn(0, clampMax).toByte()
+            val j2 = (joints?.getOrNull(base + 2) ?: 0).coerceIn(0, clampMax).toByte()
+            val j3 = (joints?.getOrNull(base + 3) ?: 0).coerceIn(0, clampMax).toByte()
 
-            var w0 = (weights?.getOrNull(base) ?: 0f).coerceAtLeast(0f)
-            var w1 = (weights?.getOrNull(base + 1) ?: 0f).coerceAtLeast(0f)
-            var w2 = (weights?.getOrNull(base + 2) ?: 0f).coerceAtLeast(0f)
-            var w3 = (weights?.getOrNull(base + 3) ?: 0f).coerceAtLeast(0f)
-            val sum = w0 + w1 + w2 + w3
-            if (sum > 1e-5f) {
-                val inv = 1f / sum
-                w0 *= inv
-                w1 *= inv
-                w2 *= inv
-                w3 *= inv
-            } else {
-                w0 = 1f
-                w1 = 0f
-                w2 = 0f
-                w3 = 0f
-            }
+            quantizeBoneWeightsToBytes(
+                w0In = weights?.getOrNull(base) ?: 0f,
+                w1In = weights?.getOrNull(base + 1) ?: 0f,
+                w2In = weights?.getOrNull(base + 2) ?: 0f,
+                w3In = weights?.getOrNull(base + 3) ?: 0f,
+                out = quantizedWeights,
+                offset = 0,
+            )
 
             data.putFloat(px).putFloat(py).putFloat(pz)
             data.putFloat(nx).putFloat(ny).putFloat(nz)
             data.putFloat(u).putFloat(v)
-            data.putFloat(j0).putFloat(j1).putFloat(j2).putFloat(j3)
-            data.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
+            writeVertexTangentVec4(nx, ny, nz, tangents, bitangents, p3, data)
+            data.put(j0).put(j1).put(j2).put(j3)
+            data.put(quantizedWeights[0]).put(quantizedWeights[1]).put(quantizedWeights[2]).put(quantizedWeights[3])
 
             if (px < minX) minX = px
             if (py < minY) minY = py

@@ -478,16 +478,12 @@
     <string name="im_merchant_send_item_cd">Send item for %1$s</string>
     <string name="im_merchant_template_amount_fallback" translatable="false">L$ 0</string>
     <string name="im_merchant_template_body_hint">Reply message</string>
-    <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Delete</string>
     <string name="im_merchant_template_delete_confirm_message">Delete \"%1$s\"? This saved merchant reply template cannot be recovered.</string>
     <string name="im_merchant_template_delete_confirm_title">Delete reply template?</string>
-    <string name="im_merchant_template_edit_cd">Edit template %1$s</string>
     <string name="im_merchant_template_insert_cd">Insert template %1$s</string>
     <string name="im_merchant_template_item_fallback">your item</string>
     <string name="im_merchant_template_label_hint">Template name</string>
-    <string name="im_merchant_template_move_down_cd">Move template %1$s down</string>
-    <string name="im_merchant_template_move_up_cd">Move template %1$s up</string>
     <string name="im_merchant_template_placeholders_hint">Tap a placeholder to insert: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Add template</string>
     <string name="im_merchant_templates_close_cd">Close reply templates</string>
@@ -616,14 +612,6 @@
     <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
     <string name="inventory_bulk_restore">Restore</string>
     <string name="inventory_bulk_share">Share</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d selected item</item>
-        <item quantity="other">%1$d selected items</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Share %1$d item</item>
-        <item quantity="other">Share %1$d items</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Copying</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
@@ -726,7 +714,10 @@
     <string name="inventory_gift_bundle_result_cancelled">Delivery cancelled. The staging folder was kept.</string>
     <string name="inventory_gift_bundle_result_failed">Gift bundle delivery failed. No staging folder was deleted.</string>
     <string name="inventory_gift_bundle_result_moved_to_trash">The temporary folder was moved to Trash.</string>
-    <string name="inventory_gift_bundle_result_partial">Sent to %1$d of %2$d recipients. The staging folder was kept so you can retry.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Sent to %1$d of %2$d recipient. The staging folder was kept so you can retry.</item>
+        <item quantity="other">Sent to %1$d of %2$d recipients. The staging folder was kept so you can retry.</item>
+    </plurals>
     <string name="inventory_gift_bundle_result_retained_cleanup_failed">The staging folder was kept in your inventory because it could not be moved to Trash.</string>
     <string name="inventory_gift_bundle_result_retained_local_copy">The gift folder was kept in your inventory.</string>
     <string name="inventory_gift_bundle_result_retained_no_trash">This grid has no Trash folder, so the staging folder was kept in your inventory.</string>
@@ -1292,7 +1283,6 @@
     <string name="phototools_timelapse_interval_label">Capture Interval</string>
     <string name="phototools_timelapse_muted_note">Time-lapse · Muted audio · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">Frames: %1$d · Est. %2$s clip</string>
-    <string name="phototools_timelapse_progress_target_status">Frames: %1$d / %2$d · Est. %3$s clip</string>
     <string name="phototools_turnaround_action_cancel">Cancel Sheet</string>
     <string name="phototools_turnaround_action_capture">Capture Sheet</string>
     <string name="phototools_turnaround_backdrop_title">Studio Backdrop</string>
@@ -1932,14 +1922,20 @@
     <string name="world_map_passport_button">Passport</string>
     <string name="world_map_passport_continent_bellisseria">Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Mainland</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d sims</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d sim</item>
+        <item quantity="other">%1$s: %2$d / %3$d sims</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Continent Progress</string>
     <string name="world_map_passport_open_cd">Open Exploration Passport</string>
     <string name="world_map_passport_recent_trail_empty">No visited regions recorded yet. Explore regions to build your passport.</string>
     <string name="world_map_passport_recent_trail_heading">Recent Trail</string>
     <string name="world_map_passport_title">Exploration Passport</string>
     <string name="world_map_passport_total_visits_label">Total Visits</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, grid %2$d, %3$d, visited %4$d times</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, grid %2$d, %3$d, visited %4$d time</item>
+        <item quantity="other">%1$s, grid %2$d, %3$d, visited %4$d times</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Unique Regions</string>
     <string name="world_map_route_already_here">You are already in this region.</string>
     <string name="world_map_route_clear">Clear Route</string>
@@ -1975,13 +1971,22 @@
     <string name="world_poser_mode_fk">FK Mode</string>
     <string name="world_poser_mode_ik">IK Mode</string>
     <string name="world_poser_mode_section_title">Control Mode &amp; Limb IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d modified</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modified</item>
+        <item quantity="other">%1$d modified</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Pelvis Height</string>
     <string name="world_poser_silhouette_action_next_joint">Next joint</string>
     <string name="world_poser_silhouette_action_prev_joint">Previous joint</string>
     <string name="world_poser_silhouette_back_to_body">Body Map</string>
-    <string name="world_poser_silhouette_body_cd">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</string>
-    <string name="world_poser_silhouette_hand_cd">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</item>
+        <item quantity="other">Interactive 2D avatar body silhouette. Selected joint: %1$s. %2$d modified.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</item>
+        <item quantity="other">Interactive 2D %1$s Bento hand diagram. Selected joint: %2$s. %3$d modified.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Body &amp; Hand Picker</string>
     <string name="world_poser_silhouette_zoom_left_hand">Left Hand</string>
     <string name="world_poser_silhouette_zoom_right_hand">Right Hand</string>

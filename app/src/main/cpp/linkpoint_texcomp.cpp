@@ -931,29 +931,29 @@ constexpr int32_t kEacModTables[4][8] = {
 };
 constexpr int32_t kEacMaxMag[4] = {15, 10, 8, 10};
 
-inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
-    // Column-major alpha extraction (pixel index i = x * 4 + y).
-    uint8_t alpha[16];
-    uint8_t min_a = 255;
-    uint8_t max_a = 0;
+inline void encode_eac_channel_block(const uint8_t block[64], int channel, uint8_t out[8]) {
+    // Column-major channel extraction (pixel index i = x * 4 + y).
+    uint8_t vals[16];
+    uint8_t min_v = 255;
+    uint8_t max_v = 0;
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
-            const uint8_t a = block[(y * 4 + x) * 4 + 3];
-            alpha[x * 4 + y] = a;
-            if (a < min_a) min_a = a;
-            if (a > max_a) max_a = a;
+            const uint8_t v = block[(y * 4 + x) * 4 + channel];
+            vals[x * 4 + y] = v;
+            if (v < min_v) min_v = v;
+            if (v > max_v) max_v = v;
         }
     }
 
-    // Fast path: uniform alpha -> exact lossless EAC block (mult = 0).
-    if (min_a == max_a) {
-        out[0] = min_a;
+    // Fast path: uniform channel -> exact lossless EAC block (mult = 0).
+    if (min_v == max_v) {
+        out[0] = min_v;
         std::memset(out + 1, 0, 7);
         return;
     }
 
-    const int32_t base = (static_cast<int32_t>(min_a) + static_cast<int32_t>(max_a) + 1) / 2;
-    const int32_t half_range = (static_cast<int32_t>(max_a) - static_cast<int32_t>(min_a) + 1) / 2;
+    const int32_t base = (static_cast<int32_t>(min_v) + static_cast<int32_t>(max_v) + 1) / 2;
+    const int32_t half_range = (static_cast<int32_t>(max_v) - static_cast<int32_t>(min_v) + 1) / 2;
 
     int32_t best_err = 0x7FFFFFFF;
     uint8_t best_table = 0;
@@ -970,11 +970,11 @@ inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
         int32_t err = 0;
         uint8_t idx[16];
         for (int i = 0; i < 16; ++i) {
-            const int32_t a = alpha[i];
+            const int32_t v = vals[i];
             int32_t best_m = 0;
             int32_t best_e = 0x7FFFFFFF;
             for (int m = 0; m < 8; ++m) {
-                const int32_t d = a - cand[m];
+                const int32_t d = v - cand[m];
                 const int32_t e = d * d;
                 if (e < best_e) {
                     best_e = e;
@@ -1002,6 +1002,15 @@ inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
         word |= static_cast<uint64_t>(best_idx[i] & 7U) << (45 - i * 3);
     }
     store_be64(out, word);
+}
+
+inline void encode_eac_alpha_block(const uint8_t block[64], uint8_t out[8]) {
+    encode_eac_channel_block(block, 3, out);
+}
+
+inline void encode_eac_rg11_block(const uint8_t block[64], uint8_t out[16]) {
+    encode_eac_channel_block(block, 0, out);
+    encode_eac_channel_block(block, 1, out + 8);
 }
 
 inline void encode_etc2_eac_rgba8_block(const uint8_t block[64], uint8_t out[16]) {
@@ -1054,7 +1063,8 @@ size_t compressed_level_bytes(int32_t width, int32_t height, Format format) {
             break;
         case Format::kAstc4x4:
         case Format::kEtc2EacRgba8:
-        case Format::kEtc2Rgb8: {
+        case Format::kEtc2Rgb8:
+        case Format::kEacRg11: {
             const uint64_t bx = (w - 1ULL) / 4ULL + 1ULL;
             const uint64_t by = (h - 1ULL) / 4ULL + 1ULL;
             const uint64_t block_bytes = (format == Format::kEtc2Rgb8) ? 8ULL : 16ULL;
@@ -1289,6 +1299,9 @@ bool compress_level_rgba(
                     break;
                 case Format::kEtc2Rgb8:
                     encode_etc2_rgb8_block(block, dst);
+                    break;
+                case Format::kEacRg11:
+                    encode_eac_rg11_block(block, dst);
                     break;
                 case Format::kRgba8:
                 case Format::kRg8:

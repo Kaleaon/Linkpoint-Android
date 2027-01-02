@@ -495,16 +495,12 @@
     <string name="im_merchant_send_item_action">Envoyer un article</string>
     <string name="im_merchant_send_item_cd">Envoyer un article pour %1$s</string>
     <string name="im_merchant_template_body_hint">Message de réponse</string>
-    <string name="im_merchant_template_delete_cd">Supprimer le modèle %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Supprimer</string>
     <string name="im_merchant_template_delete_confirm_message">Supprimer « %1$s » ? Ce modèle de réponse marchand enregistré ne pourra pas être récupéré.</string>
     <string name="im_merchant_template_delete_confirm_title">Supprimer le modèle de réponse ?</string>
-    <string name="im_merchant_template_edit_cd">Modifier le modèle %1$s</string>
     <string name="im_merchant_template_insert_cd">Insérer le modèle %1$s</string>
     <string name="im_merchant_template_item_fallback">votre article</string>
     <string name="im_merchant_template_label_hint">Nom du modèle</string>
-    <string name="im_merchant_template_move_down_cd">Descendre le modèle %1$s</string>
-    <string name="im_merchant_template_move_up_cd">Monter le modèle %1$s</string>
     <string name="im_merchant_template_placeholders_hint">Touchez une variable à insérer : {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Ajouter un modèle</string>
     <string name="im_merchant_templates_close_cd">Fermer les modèles de réponse</string>
@@ -644,16 +640,6 @@
     <string name="inventory_bulk_protected_hint">Les dossiers système ne peuvent pas être déplacés ou supprimés.</string>
     <string name="inventory_bulk_restore">Restaurer</string>
     <string name="inventory_bulk_share">Partager</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d élément sélectionné</item>
-        <item quantity="many">Éléments sélectionnés par %1$d</item>
-        <item quantity="other">Éléments sélectionnés par %1$d</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Partager l\'élément %1$d</item>
-        <item quantity="many">Partager les éléments %1$d</item>
-        <item quantity="other">Partager les éléments %1$d</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Copie</string>
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
@@ -764,7 +750,11 @@
     <string name="inventory_gift_bundle_result_cancelled">Envoi annulé. Le dossier temporaire a été conservé.</string>
     <string name="inventory_gift_bundle_result_failed">Échec de l’envoi du coffret cadeau. Aucun dossier temporaire n’a été supprimé.</string>
     <string name="inventory_gift_bundle_result_moved_to_trash">Le dossier temporaire a été déplacé vers la Corbeille.</string>
-    <string name="inventory_gift_bundle_result_partial">Envoyé à %1$d sur %2$d destinataires. Le dossier temporaire a été conservé pour réessayer.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Envoyé à %1$d sur %2$d destinataire. Le dossier temporaire a été conservé pour réessayer.</item>
+        <item quantity="many">Envoyé à %1$d sur %2$d destinataires. Le dossier temporaire a été conservé pour réessayer.</item>
+        <item quantity="other">Envoyé à %1$d sur %2$d destinataires. Le dossier temporaire a été conservé pour réessayer.</item>
+    </plurals>
     <string name="inventory_gift_bundle_result_retained_cleanup_failed">Le dossier temporaire a été conservé dans votre inventaire car il n\'a pas pu être déplacé vers la Corbeille.</string>
     <string name="inventory_gift_bundle_result_retained_local_copy">Le dossier cadeau a été conservé dans votre inventaire.</string>
     <string name="inventory_gift_bundle_result_retained_no_trash">Cette grille ne possède pas de dossier Corbeille, le dossier temporaire a donc été conservé dans votre inventaire.</string>
@@ -1339,7 +1329,6 @@
     <string name="phototools_timelapse_interval_label">Intervalle de capture</string>
     <string name="phototools_timelapse_muted_note">Time-lapse · Audio coupé · %1$d ips H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d images · Clip est. %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d images · Clip est. %3$s</string>
     <string name="phototools_turnaround_action_cancel">Annuler la planche</string>
     <string name="phototools_turnaround_action_capture">Capturer la planche</string>
     <string name="phototools_turnaround_backdrop_title">Fond de studio</string>
@@ -1992,14 +1981,22 @@
     <string name="world_map_passport_button">Passeport</string>
     <string name="world_map_passport_continent_bellisseria">Continent Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Continent principal</string>
-    <string name="world_map_passport_continent_progress">%1$s : %2$d / %3$d régions</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s : %2$d / %3$d région</item>
+        <item quantity="many">%1$s : %2$d / %3$d régions</item>
+        <item quantity="other">%1$s : %2$d / %3$d régions</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Progression par continent</string>
     <string name="world_map_passport_open_cd">Ouvrir le passeport d\'exploration</string>
     <string name="world_map_passport_recent_trail_empty">Aucune région visitée enregistrée. Explorez des régions pour remplir votre passeport.</string>
     <string name="world_map_passport_recent_trail_heading">Parcours récent</string>
     <string name="world_map_passport_title">Passeport d\'exploration</string>
     <string name="world_map_passport_total_visits_label">Visites totales</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, grille %2$d, %3$d, visitée %4$d fois</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, grille %2$d, %3$d, visitée %4$d seule fois</item>
+        <item quantity="many">%1$s, grille %2$d, %3$d, visitée %4$d fois</item>
+        <item quantity="other">%1$s, grille %2$d, %3$d, visitée %4$d fois</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Régions uniques</string>
     <string name="world_map_route_already_here">Vous êtes déjà dans cette région.</string>
     <string name="world_map_route_clear">Effacer l\'itinéraire</string>
@@ -2037,13 +2034,25 @@
     <string name="world_poser_mode_fk">Mode FK</string>
     <string name="world_poser_mode_ik">Mode IK</string>
     <string name="world_poser_mode_section_title">Mode de contrôle et IK des membres</string>
-    <string name="world_poser_modified_badge_legend">%1$d modifiées</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modifiée</item>
+        <item quantity="many">%1$d modifiées</item>
+        <item quantity="other">%1$d modifiées</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Hauteur du bassin</string>
     <string name="world_poser_silhouette_action_next_joint">Articulation suivante</string>
     <string name="world_poser_silhouette_action_prev_joint">Articulation précédente</string>
     <string name="world_poser_silhouette_back_to_body">Carte du corps</string>
-    <string name="world_poser_silhouette_body_cd">Silhouette 2D interactive du corps. Articulation sélectionnée : %1$s. %2$d modifiées.</string>
-    <string name="world_poser_silhouette_hand_cd">Diagramme 2D interactif de la main Bento %1$s. Articulation sélectionnée : %2$s. %3$d modifiées.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Silhouette 2D interactive du corps. Articulation sélectionnée : %1$s. %2$d modifiée.</item>
+        <item quantity="many">Silhouette 2D interactive du corps. Articulation sélectionnée : %1$s. %2$d modifiées.</item>
+        <item quantity="other">Silhouette 2D interactive du corps. Articulation sélectionnée : %1$s. %2$d modifiées.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Diagramme 2D interactif de la main Bento %1$s. Articulation sélectionnée : %2$s. %3$d modifiée.</item>
+        <item quantity="many">Diagramme 2D interactif de la main Bento %1$s. Articulation sélectionnée : %2$s. %3$d modifiées.</item>
+        <item quantity="other">Diagramme 2D interactif de la main Bento %1$s. Articulation sélectionnée : %2$s. %3$d modifiées.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Sélecteur corps et mains</string>
     <string name="world_poser_silhouette_zoom_left_hand">Main gauche</string>
     <string name="world_poser_silhouette_zoom_right_hand">Main droite</string>

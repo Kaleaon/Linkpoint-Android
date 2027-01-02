@@ -529,6 +529,35 @@ class WearDataLayerContractTest {
             WearPresenceKeys.REGION_NAME to "LegacySim",
         )
         assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).paletteKey)
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).layoutPackKey)
+    }
+
+    @Test
+    fun `presence snapshot round-trips layoutPackKey and defaults to blank when missing`() {
+        val online = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            paletteKey = "deco",
+            layoutPackKey = "  rule_rail  ",
+        )
+        val roundTripped = WearPresenceSnapshot.fromPayloadMap(online.toPayloadMap())
+        assertEquals("rule_rail", roundTripped.layoutPackKey)
+        assertEquals("deco", roundTripped.paletteKey)
+
+        val offline = WearPresenceSnapshot(
+            connected = false,
+            paletteKey = "deco",
+            layoutPackKey = "rule_rail",
+        )
+        val offlineRoundTripped = WearPresenceSnapshot.fromPayloadMap(offline.toPayloadMap())
+        assertEquals("rule_rail", offlineRoundTripped.layoutPackKey)
+
+        val legacyPayload = mapOf<String, Any?>(
+            WearPresenceKeys.CONNECTED to true,
+            WearPresenceKeys.REGION_NAME to "LegacySim",
+            WearPresenceKeys.KEY_PALETTE_KEY to "deco",
+        )
+        assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).layoutPackKey)
     }
 
     @Test
@@ -640,6 +669,91 @@ class WearDataLayerContractTest {
             WearCommand.fromPathAndPayload(
                 WearDataLayerPaths.CMD_TRIGGER_GESTURE,
                 """{"itemId":"not-a-uuid"}""".toByteArray(),
+            ),
+        )
+    }
+
+    @Test
+    fun `camera status snapshot round-trips activePreset and normalizes bounds`() {
+        val longPreset = "  " + "p".repeat(60) + "  "
+        val original = WearCameraStatusSnapshot(
+            state = WearCameraCaptureState.IDLE,
+            activePreset = longPreset,
+            updatedAtMs = 77_000L,
+        )
+        val decoded = WearCameraStatusSnapshot.fromPayloadBytes(original.toPayloadBytes())
+        assertEquals(WearCameraCaptureState.IDLE, decoded.state)
+        assertEquals(WearSyncBounds.MAX_CAMERA_PRESET_CHARS, decoded.activePreset?.length)
+        assertEquals(77_000L, decoded.updatedAtMs)
+        assertTrue(decoded.contentEquals(WearCameraStatusSnapshot(activePreset = "p".repeat(32))))
+        assertFalse(decoded.contentEquals(WearCameraStatusSnapshot(activePreset = "front")))
+
+        val blankPreset = WearCameraStatusSnapshot(activePreset = "   ").normalized()
+        assertNull(blankPreset.activePreset)
+
+        // Legacy payload without activePreset decodes with null activePreset.
+        val legacy = WearCameraStatusSnapshot.fromJsonString("""{"state":"SAVED","fileName":"shot.jpg","updatedAtMs":10}""")
+        assertEquals(WearCameraCaptureState.SAVED, legacy.state)
+        assertEquals("shot.jpg", legacy.fileName)
+        assertNull(legacy.activePreset)
+    }
+
+    @Test
+    fun `offer teleport, cycle camera preset, and mark thread read commands round-trip and reject malformed payloads`() {
+        val validUuid = "11111111-2222-3333-4444-555555555555"
+        val validOpaqueToken = "${WearOpaquePeerToken.PREFIX}0123456789abcdef0123456789abcdef"
+
+        val commands = listOf(
+            WearCommand.OfferTeleport(peerId = validUuid, peerName = "Alice Resident"),
+            WearCommand.OfferTeleport(peerId = validUuid, peerName = null),
+            WearCommand.CycleCameraPreset,
+            WearCommand.MarkThreadRead(peerId = validUuid),
+            WearCommand.MarkThreadRead(peerId = validOpaqueToken),
+        )
+        for (command in commands) {
+            val (path, payload) = command.toPathAndPayload()
+            assertEquals(command, WearCommand.fromPathAndPayload(path, payload))
+        }
+
+        // CycleCameraPreset accepts empty or null payload.
+        assertEquals(
+            WearCommand.CycleCameraPreset,
+            WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET, null),
+        )
+        assertEquals(
+            WearCommand.CycleCameraPreset,
+            WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_CYCLE_CAMERA_PRESET, ByteArray(0)),
+        )
+
+        // Malformed OfferTeleport payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_OFFER_TELEPORT, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_OFFER_TELEPORT, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_OFFER_TELEPORT,
+                """{"peerId":"redacted-avatar-1","peerName":"Resident"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_OFFER_TELEPORT,
+                """{"peerId":""}""".toByteArray(),
+            ),
+        )
+
+        // Malformed MarkThreadRead payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_MARK_THREAD_READ, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_MARK_THREAD_READ, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_MARK_THREAD_READ,
+                """{"peerId":"not-a-uuid"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_MARK_THREAD_READ,
+                """{"peerId":"opaque-im-short"}""".toByteArray(),
             ),
         )
     }

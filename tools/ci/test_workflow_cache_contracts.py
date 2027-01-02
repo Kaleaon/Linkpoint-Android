@@ -1673,15 +1673,6 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 self.assertIn("steps.restore-opensim-dist.outcome == 'success'", save_clauses)
                 self.assertIn("steps.restore-opensim-dist.outputs.cache-hit != 'true'", save_clauses)
 
-        reusable_verify = _load_workflows([WORKFLOWS_DIR / "reusable-verify.yml"])["reusable-verify.yml"]
-        firestore_steps = reusable_verify["jobs"]["firestore-rules-tests"]["steps"]
-        errors.extend(
-            find_unguarded_tool_cache_writers(
-                ".github/workflows/reusable-verify.yml:firestore-rules-tests",
-                firestore_steps,
-                expected_save_count=1,
-            )
-        )
         self.assertEqual(
             errors,
             [],

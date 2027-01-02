@@ -2398,12 +2398,13 @@ class WorldRenderOptimizationTest {
         assertEquals(0.5f, half[0], 1e-5f)
 
         val pool = NativeBufferPool()
-        val firstSlab = pool.acquire(face.vertexCount * 32)
+        val staticStride = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.STATIC_STRIDE
+        val firstSlab = pool.acquire(face.vertexCount * staticStride)
         app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packStaticVerticesInto(face, firstSlab)
-        assertEquals(face.vertexCount * 32, firstSlab.remaining())
+        assertEquals(face.vertexCount * staticStride, firstSlab.remaining())
         pool.release(firstSlab)
 
-        val secondSlab = pool.acquire(face.vertexCount * 32)
+        val secondSlab = pool.acquire(face.vertexCount * staticStride)
         assertTrue("NativeBufferPool must reuse released direct staging slab", firstSlab === secondSlab)
         pool.release(secondSlab)
     }
@@ -2437,13 +2438,14 @@ class WorldRenderOptimizationTest {
                 4, 5, 6, -1,
             ),
             skinWeights = floatArrayOf(
-                -0.5f, 1.5f, 0.5f, 0f, // negative clamped to 0, remaining (1.5, 0.5) normalized to (0.75, 0.25)
-                0f, 0f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
-                1e-6f, -2f, 0f, 0f, // sum <= 1e-5f falls back to (1, 0, 0, 0)
+                -0.5f, 1.5f, 0.5f, 0f, // negative clamped to 0, remaining (1.5, 0.5) normalized to (0.75, 0.25) -> (191, 64)
+                0f, 0f, 0f, 0f, // sum <= 1e-5f falls back to (255, 0, 0, 0)
+                1e-6f, -2f, 0f, 0f, // sum <= 1e-5f falls back to (255, 0, 0, 0)
             ),
         )
         val maxBoneIndex = 5
-        val expectedBytes = face.vertexCount * app.linkpoint.viewer.world.gles.GlesGeometryBuilder.RIGGED_STRIDE
+        val stride = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.RIGGED_STRIDE
+        val expectedBytes = face.vertexCount * stride
 
         val packed = app.linkpoint.viewer.world.gles.GlesGeometryBuilder.packRigged(face, maxBoneIndex)
         assertTrue("packRigged should pack valid rigged face", packed != null)
@@ -2473,33 +2475,34 @@ class WorldRenderOptimizationTest {
         slab.duplicate().get(slabBytes)
         assertTrue("packRigged and fillRiggedVertices must emit identical bytes", packedBytes.contentEquals(slabBytes))
 
-        // Verify joint clamping and weight normalization/fallback in packed floats.
-        val floats = slab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
-        // Vertex 0: joints at floats [8..11], weights at floats [12..15]
-        assertEquals(0f, floats.get(8), 1e-6f)
-        assertEquals(2f, floats.get(9), 1e-6f)
-        assertEquals(5f, floats.get(10), 1e-6f)
-        assertEquals(5f, floats.get(11), 1e-6f)
-        assertEquals(0f, floats.get(12), 1e-6f)
-        assertEquals(0.75f, floats.get(13), 1e-6f)
-        assertEquals(0.25f, floats.get(14), 1e-6f)
-        assertEquals(0f, floats.get(15), 1e-6f)
+        // Verify joint clamping and weight normalization/fallback in packed unsigned bytes (joints @ +48, weights @ +52).
+        fun ubyte(vert: Int, offset: Int): Int = slab.get(vert * stride + offset).toInt() and 0xFF
+        // Vertex 0: joints = (0, 2, 5, 5), weights = (0, 191, 64, 0) summing to 255
+        assertEquals(0, ubyte(0, 48))
+        assertEquals(2, ubyte(0, 49))
+        assertEquals(5, ubyte(0, 50))
+        assertEquals(5, ubyte(0, 51))
+        assertEquals(0, ubyte(0, 52))
+        assertEquals(191, ubyte(0, 53))
+        assertEquals(64, ubyte(0, 54))
+        assertEquals(0, ubyte(0, 55))
+        assertEquals(255, ubyte(0, 52) + ubyte(0, 53) + ubyte(0, 54) + ubyte(0, 55))
 
-        // Vertex 1 (offset 16 floats): zero weights fall back to (1, 0, 0, 0)
-        assertEquals(1f, floats.get(16 + 12), 1e-6f)
-        assertEquals(0f, floats.get(16 + 13), 1e-6f)
-        assertEquals(0f, floats.get(16 + 14), 1e-6f)
-        assertEquals(0f, floats.get(16 + 15), 1e-6f)
+        // Vertex 1: zero weights fall back to (255, 0, 0, 0)
+        assertEquals(255, ubyte(1, 52))
+        assertEquals(0, ubyte(1, 53))
+        assertEquals(0, ubyte(1, 54))
+        assertEquals(0, ubyte(1, 55))
 
-        // Vertex 2 (offset 32 floats): sub-threshold weights fall back to (1, 0, 0, 0) and joints clamped
-        assertEquals(4f, floats.get(32 + 8), 1e-6f)
-        assertEquals(5f, floats.get(32 + 9), 1e-6f)
-        assertEquals(5f, floats.get(32 + 10), 1e-6f)
-        assertEquals(0f, floats.get(32 + 11), 1e-6f)
-        assertEquals(1f, floats.get(32 + 12), 1e-6f)
-        assertEquals(0f, floats.get(32 + 13), 1e-6f)
-        assertEquals(0f, floats.get(32 + 14), 1e-6f)
-        assertEquals(0f, floats.get(32 + 15), 1e-6f)
+        // Vertex 2: sub-threshold weights fall back to (255, 0, 0, 0) and joints clamped
+        assertEquals(4, ubyte(2, 48))
+        assertEquals(5, ubyte(2, 49))
+        assertEquals(5, ubyte(2, 50))
+        assertEquals(0, ubyte(2, 51))
+        assertEquals(255, ubyte(2, 52))
+        assertEquals(0, ubyte(2, 53))
+        assertEquals(0, ubyte(2, 54))
+        assertEquals(0, ubyte(2, 55))
 
         // Verify negative maxBoneIndex clamps all joints to 0 and slab reuse works cleanly.
         pool.release(slab)
@@ -2507,10 +2510,9 @@ class WorldRenderOptimizationTest {
         assertTrue("NativeBufferPool must reuse released rigged staging slab", slab === reusedSlab)
         app.linkpoint.viewer.world.gles.GlesGeometryBuilder.fillRiggedVertices(face, maxBoneIndex = -3, data = reusedSlab)
         assertEquals(expectedBytes, reusedSlab.remaining())
-        val negMaxFloats = reusedSlab.duplicate().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
         for (v in 0 until face.vertexCount) {
             for (j in 0 until 4) {
-                assertEquals(0f, negMaxFloats.get(v * 16 + 8 + j), 1e-6f)
+                assertEquals(0, reusedSlab.get(v * stride + 48 + j).toInt() and 0xFF)
             }
         }
         pool.release(reusedSlab)
@@ -2695,19 +2697,46 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `resolveRenderResolutionProfile enables FSR 1_0 ULTRA with sharpness on high-quality profiles and falls back to LOW linear when throttled`() {
-        val highUltra = WorldRenderOptimization.resolveRenderResolutionProfile(
+    fun `resolveRenderResolutionProfile selects mobile MEDIUM SGSR or HIGH FSR1 tiers and falls back to LOW bilinear when throttled`() {
+        val standardUltra = WorldRenderOptimization.resolveRenderResolutionProfile(
             dynamicResolutionEnabled = true,
             drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
             maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
             batterySaverEnabled = false,
             thermalTier = ThermalHeadroomTier.NORMAL,
+            deviceTier = DeviceTier.STANDARD,
         )
-        assertTrue(highUltra.enabled)
-        assertTrue(highUltra.highQualityUpscaling)
-        assertTrue(highUltra.homogeneousScaling)
-        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, highUltra.upscalingQuality)
-        assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, highUltra.upscalingSharpness, 0.001f)
+        assertTrue(standardUltra.enabled)
+        assertTrue(standardUltra.highQualityUpscaling)
+        assertTrue(standardUltra.homogeneousScaling)
+        assertTrue(standardUltra.spatialUpscalingActive)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.MEDIUM, standardUltra.upscalingQuality)
+        assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, standardUltra.upscalingSharpness, 0.001f)
+
+        val highEndUltra = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(highEndUltra.enabled)
+        assertTrue(highEndUltra.highQualityUpscaling)
+        assertTrue(highEndUltra.spatialUpscalingActive)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.HIGH, highEndUltra.upscalingQuality)
+        assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, highEndUltra.upscalingSharpness, 0.001f)
+
+        val highEndMidPreset = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.MID.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.MID.maxDrawnObjects,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(highEndMidPreset.spatialUpscalingActive)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.MEDIUM, highEndMidPreset.upscalingQuality)
 
         val preThrottle = WorldRenderOptimization.resolveRenderResolutionProfile(
             dynamicResolutionEnabled = true,
@@ -2715,11 +2744,13 @@ class WorldRenderOptimizationTest {
             maxDrawnObjects = GraphicsPreset.HIGH.maxDrawnObjects,
             batterySaverEnabled = false,
             thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            deviceTier = DeviceTier.STANDARD,
         )
         assertTrue(preThrottle.enabled)
         assertTrue(preThrottle.highQualityUpscaling)
         assertTrue(preThrottle.homogeneousScaling)
-        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, preThrottle.upscalingQuality)
+        assertTrue(preThrottle.spatialUpscalingActive)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.MEDIUM, preThrottle.upscalingQuality)
         assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, preThrottle.upscalingSharpness, 0.001f)
 
         val batterySaver = WorldRenderOptimization.resolveRenderResolutionProfile(
@@ -2729,6 +2760,7 @@ class WorldRenderOptimizationTest {
             batterySaverEnabled = true,
         )
         assertFalse(batterySaver.highQualityUpscaling)
+        assertFalse(batterySaver.spatialUpscalingActive)
         assertTrue(batterySaver.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, batterySaver.upscalingQuality)
         assertEquals(0f, batterySaver.upscalingSharpness, 0.001f)
@@ -2741,9 +2773,104 @@ class WorldRenderOptimizationTest {
             thermalTier = ThermalHeadroomTier.THROTTLED,
         )
         assertFalse(severeThermal.highQualityUpscaling)
+        assertFalse(severeThermal.spatialUpscalingActive)
         assertTrue(severeThermal.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, severeThermal.upscalingQuality)
         assertEquals(0f, severeThermal.upscalingSharpness, 0.001f)
+
+        val constrained = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.MID.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.MID.maxDrawnObjects,
+            batterySaverEnabled = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.highQualityUpscaling)
+        assertFalse(constrained.spatialUpscalingActive)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, constrained.upscalingQuality)
+
+        // Default constructor never defaults to desktop ULTRA.
+        val defaultConstructed = WorldRenderOptimization.RenderResolutionProfile(
+            enabled = true,
+            minScale = 0.70f,
+            maxScale = 1.0f,
+            highQualityUpscaling = true,
+        )
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.MEDIUM, defaultConstructed.upscalingQuality)
+        assertTrue(defaultConstructed.spatialUpscalingActive)
+    }
+
+    @Test
+    fun `spatial upscaling suppresses FXAA and temporal dithering while coordinating LOW_MID, MID, and MID_HIGH AA cleanly`() {
+        for (preset in listOf(GraphicsPreset.LOW_MID, GraphicsPreset.MID, GraphicsPreset.MID_HIGH)) {
+            val resProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+                dynamicResolutionEnabled = preset.dynamicResolutionEnabled,
+                drawDistanceMeters = preset.drawDistanceMeters,
+                maxDrawnObjects = preset.maxDrawnObjects,
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertTrue("${preset.name} must activate spatial upscaling", resProfile.spatialUpscalingActive)
+            assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.MEDIUM, resProfile.upscalingQuality)
+
+            val unthrottled = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = preset.antiAliasingMode,
+                ssaoQuality = preset.ssaoQuality,
+                ssrEnabled = preset.ssrEnabled,
+                dynamicSkyIbl = preset.dynamicSkyIbl,
+                postProcessingActive = true,
+                dynamicResolutionActive = resProfile.enabled,
+                spatialUpscalingActive = resProfile.spatialUpscalingActive,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertFalse("${preset.name} must suppress FXAA during spatial upscaling", unthrottled.fxaaEnabled)
+            assertEquals("${preset.name} unthrottled spatial upscaling promotes to noise-free 2x MSAA", 2, unthrottled.msaaSampleCount)
+
+            val throttled = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = preset.antiAliasingMode,
+                ssaoQuality = preset.ssaoQuality,
+                ssrEnabled = preset.ssrEnabled,
+                dynamicSkyIbl = preset.dynamicSkyIbl,
+                postProcessingActive = true,
+                thermalThrottling = true,
+                dynamicResolutionActive = resProfile.enabled,
+                spatialUpscalingActive = resProfile.spatialUpscalingActive,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertFalse("${preset.name} throttled must suppress FXAA during spatial upscaling", throttled.fxaaEnabled)
+            assertEquals("${preset.name} throttled falls back to clean un-FXAA'd rendering (1x MSAA)", 1, throttled.msaaSampleCount)
+
+            val softwareGles = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = preset.antiAliasingMode,
+                ssaoQuality = preset.ssaoQuality,
+                ssrEnabled = preset.ssrEnabled,
+                dynamicSkyIbl = preset.dynamicSkyIbl,
+                postProcessingActive = false,
+                fxaaSupported = false,
+                postProcessingSupported = false,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertFalse("Software GLES must never enable FXAA", softwareGles.fxaaEnabled)
+            assertEquals(1, softwareGles.msaaSampleCount)
+        }
+
+        // Temporal dithering must be suppressed whenever spatial upscaling is active.
+        assertEquals(
+            app.linkpoint.core.scene.FilamentDithering.NONE,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                spatialUpscalingActive = true,
+            ),
+        )
+        assertEquals(
+            app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = app.linkpoint.core.scene.FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                spatialUpscalingActive = false,
+            ),
+        )
     }
 
     @Test
@@ -4144,18 +4271,24 @@ class WorldRenderOptimizationTest {
                     deviceTier = tier,
                 )
                 assertTrue("${preset.name} on $tier under BALANCED must enable dynamic resolution", resProfile.enabled)
+                val expectedUpscaling = if (tier == DeviceTier.HIGH_END) {
+                    FilamentQualityLevel.HIGH
+                } else {
+                    FilamentQualityLevel.MEDIUM
+                }
                 assertEquals(
-                    "${preset.name} on $tier under BALANCED must use FSR 1.0 ULTRA upscaling",
-                    FilamentQualityLevel.ULTRA,
+                    "${preset.name} on $tier under BALANCED must select mobile spatial upscaling ($expectedUpscaling)",
+                    expectedUpscaling,
                     resProfile.upscalingQuality,
                 )
+                assertTrue(resProfile.spatialUpscalingActive)
                 assertEquals(
                     WorldRenderOptimization.DEFAULT_FSR_SHARPNESS,
                     resProfile.upscalingSharpness,
                     0.001f,
                 )
 
-                val fsrActive = resProfile.enabled && resProfile.upscalingQuality == FilamentQualityLevel.ULTRA
+                val spatialActive = resProfile.spatialUpscalingActive
                 val qualityPost = WorldRenderOptimization.resolveQualityPostOptions(
                     antiAliasingMode = preset.antiAliasingMode,
                     ssaoQuality = preset.ssaoQuality,
@@ -4165,7 +4298,7 @@ class WorldRenderOptimizationTest {
                     batterySaverEnabled = powerPolicy.batterySaverEnabled,
                     thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.gpuOverloaded || powerPolicy.conserveMode,
                     dynamicResolutionActive = resProfile.enabled,
-                    fsrUpscalingActive = fsrActive,
+                    fsrUpscalingActive = spatialActive,
                     deviceTier = tier,
                 )
                 val resolvedAa = resolveWorldViewAntiAliasing(
@@ -4175,7 +4308,7 @@ class WorldRenderOptimizationTest {
                 )
                 assertTrue("${preset.name} on $tier under BALANCED must keep TAA enabled", resolvedAa.taaEnabled)
                 assertFalse(
-                    "${preset.name} on $tier under BALANCED must disable TAA upscaling when FSR 1.0 ULTRA is active",
+                    "${preset.name} on $tier under BALANCED must disable TAA upscaling when spatial upscaling is active",
                     qualityPost.taaUpscalingEnabled,
                 )
                 assertEquals(
@@ -4184,8 +4317,8 @@ class WorldRenderOptimizationTest {
                     0.001f,
                 )
                 assertFalse(
-                    "${preset.name} on $tier must never run FSR 1.0 ULTRA and TAA upscaling simultaneously",
-                    resProfile.upscalingQuality == FilamentQualityLevel.ULTRA &&
+                    "${preset.name} on $tier must never run spatial upscaling and TAA upscaling simultaneously",
+                    resProfile.spatialUpscalingActive &&
                         resolvedAa.taaUpscalingFactor > WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR,
                 )
             }
@@ -4335,6 +4468,103 @@ class WorldRenderOptimizationTest {
         assertFalse(clampedMsaa.taaEnabled)
         assertFalse(clampedMsaa.msaaEnabled)
         assertEquals(1, clampedMsaa.msaaSampleCount)
+        assertFalse(clampedMsaa.msaaCustomResolve)
+    }
+
+    @Test
+    fun `resolveWorldViewAntiAliasing enables msaaCustomResolve only on unthrottled HIGH_END HDR MSAA views`() {
+        val unthrottled = FilamentPowerLoadPolicy()
+        val msaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+
+        val highEndHdrMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = true,
+        )
+        assertTrue(highEndHdrMsaa.msaaEnabled)
+        assertEquals(4, highEndHdrMsaa.msaaSampleCount)
+        assertTrue(
+            "Unthrottled HIGH_END HDR MSAA view must enable customResolve",
+            highEndHdrMsaa.msaaCustomResolve,
+        )
+
+        // LDR / SwiftShader fallback (postProcessingSupported = false) must keep customResolve off.
+        val highEndNoPost = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.HIGH_END,
+            postProcessingSupported = false,
+        )
+        assertTrue(highEndNoPost.msaaEnabled)
+        assertFalse(
+            "HDR post-processing inactive must keep customResolve disabled",
+            highEndNoPost.msaaCustomResolve,
+        )
+
+        // STANDARD and CONSTRAINED tiers must keep customResolve off (TBDR hardware resolve).
+        val standardMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.STANDARD,
+            postProcessingSupported = true,
+        )
+        assertTrue(standardMsaa.msaaEnabled)
+        assertFalse("STANDARD tier must keep customResolve disabled", standardMsaa.msaaCustomResolve)
+
+        val constrainedMsaa = resolveWorldViewAntiAliasing(
+            profile = msaaProfile,
+            powerPolicy = unthrottled,
+            deviceTier = DeviceTier.CONSTRAINED,
+            postProcessingSupported = true,
+        )
+        assertFalse(constrainedMsaa.msaaEnabled)
+        assertFalse("CONSTRAINED tier must keep customResolve disabled", constrainedMsaa.msaaCustomResolve)
+
+        // Power/thermal throttling on HIGH_END must disable MSAA and customResolve.
+        val throttledPolicies = listOf(
+            FilamentPowerLoadPolicy(batterySaverEnabled = true),
+            FilamentPowerLoadPolicy(thermalThrottling = true),
+            FilamentPowerLoadPolicy(gpuOverloaded = true),
+            FilamentPowerLoadPolicy(conserveMode = true),
+        )
+        for (policy in throttledPolicies) {
+            val throttledMsaa = resolveWorldViewAntiAliasing(
+                profile = msaaProfile,
+                powerPolicy = policy,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+            )
+            assertFalse("Throttled $policy must disable MSAA", throttledMsaa.msaaEnabled)
+            assertFalse("Throttled $policy must disable customResolve", throttledMsaa.msaaCustomResolve)
+        }
+
+        // Non-MSAA modes (FXAA, TAA, NONE) on HIGH_END keep msaaSampleCount == 1 and customResolve == false.
+        for (mode in listOf(AntiAliasingMode.FXAA, AntiAliasingMode.TAA, AntiAliasingMode.NONE)) {
+            val nonMsaaProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = mode,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val resolved = resolveWorldViewAntiAliasing(
+                profile = nonMsaaProfile,
+                powerPolicy = unthrottled,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+            )
+            assertEquals("$mode must keep msaaSampleCount == 1", 1, resolved.msaaSampleCount)
+            assertFalse("$mode must keep customResolve disabled", resolved.msaaCustomResolve)
+        }
     }
 
     @Test

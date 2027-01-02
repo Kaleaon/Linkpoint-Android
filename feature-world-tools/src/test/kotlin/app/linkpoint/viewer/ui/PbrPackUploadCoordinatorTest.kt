@@ -10,6 +10,9 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class PbrPackUploadCoordinatorTest {
 
@@ -246,7 +250,24 @@ class PbrPackUploadCoordinatorTest {
         assertEquals(PbrPackUploadStage.NORMAL, failed.failedStage)
         assertEquals(PbrPackUploadFailureReason.MissingTexturePayload, failed.reason)
         assertNull(failed.cause)
-        assertTrue(PbrPackMapSlot.BASE_COLOR in failed.session.confirmedTextureIds)
+        assertTrue(
+            "Upfront validation must fail before uploading any texture slot",
+            failed.session.confirmedTextureIds.isEmpty(),
+        )
+        assertTrue(
+            "No texture upload network calls may start when any slot payload is missing",
+            transport.uploadedTextureNames.isEmpty(),
+        )
+
+        val emptyNormalPayload = quoted.copy(
+            encodedMapsJ2c = quoted.encodedMapsJ2c + (PbrPackMapSlot.NORMAL to ByteArray(0)),
+        )
+        val emptyResult = PbrPackUploadCoordinator.executeUpload(emptyNormalPayload, transport)
+        assertTrue("Expected Failed for empty payload, got $emptyResult", emptyResult is PbrPackUploadResult.Failed)
+        val emptyFailed = emptyResult as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.NORMAL, emptyFailed.failedStage)
+        assertEquals(PbrPackUploadFailureReason.MissingTexturePayload, emptyFailed.reason)
+        assertTrue(transport.uploadedTextureNames.isEmpty())
     }
 
     @Test
@@ -414,5 +435,409 @@ class PbrPackUploadCoordinatorTest {
         assertEquals(mapOf(PbrPackMapSlot.BASE_COLOR to baseId, PbrPackMapSlot.NORMAL to normalId), invalidated.confirmedTextureIds)
         assertEquals(listOf(PbrPackMapSlot.ORM), invalidated.remainingTextureSlots)
         assertTrue(invalidated.hasAllRemainingPayloads)
+    }
+
+    @Test
+    fun `quoteRemainingAssets runs up to maxConcurrency quotes in parallel and preserves canonical order`() = runTest {
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+
+        fun recordConcurrencyEnter() {
+            val current = inFlight.incrementAndGet()
+            peakInFlight.accumulateAndGet(current, Math::max)
+        }
+
+        val transport = object : PbrPackUploadTransport {
+            override suspend fun requestTextureUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote {
+                recordConcurrencyEnter()
+                try {
+                    // Stagger completion so ORM finishes before BASE_COLOR to verify canonical map order.
+                    val delayMs = when {
+                        name.endsWith("_BaseColor") -> 30L
+                        name.endsWith("_Normal") -> 20L
+                        else -> 10L
+                    }
+                    delay(delayMs)
+                    return AssetUploadQuote(
+                        assetType = "texture",
+                        inventoryType = "texture",
+                        assetTypeCode = 0,
+                        invTypeCode = 0,
+                        folderId = targetFolderId ?: UUID.randomUUID(),
+                        name = name,
+                        description = description,
+                        nextOwnerMask = nextOwnerMask,
+                        uploaderUrl = "https://sim.example/upload/$name",
+                        uploadPrice = 10,
+                    )
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+
+            override suspend fun requestMaterialUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote {
+                recordConcurrencyEnter()
+                try {
+                    delay(15L)
+                    return AssetUploadQuote(
+                        assetType = "material",
+                        inventoryType = "material",
+                        assetTypeCode = 57,
+                        invTypeCode = 25,
+                        folderId = targetFolderId ?: UUID.randomUUID(),
+                        name = name,
+                        description = description,
+                        nextOwnerMask = nextOwnerMask,
+                        uploaderUrl = "https://sim.example/upload/mat",
+                        uploadPrice = 10,
+                    )
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+
+            override suspend fun confirmTextureUpload(quote: AssetUploadQuote, j2cBytes: ByteArray): UploadedAssetResult = error("unused")
+            override suspend fun uploadMaterialAsset(
+                name: String,
+                gltfJsonBytes: ByteArray,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = error("unused")
+            override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = error("unused")
+        }
+
+        // Standard concurrency (4) should overlap all 4 quotes.
+        val quotedStandard = PbrPackUploadCoordinator.quoteRemainingAssets(
+            session = sampleSession(),
+            transport = transport,
+            maxConcurrency = BULK_UPLOAD_CONCURRENCY_STANDARD,
+        )
+        assertTrue(quotedStandard.isFullyQuoted)
+        assertTrue("Expected parallel quote concurrency > 1, got ${peakInFlight.get()}", peakInFlight.get() > 1)
+        assertEquals(BULK_UPLOAD_CONCURRENCY_STANDARD, peakInFlight.get())
+        assertEquals(PbrPackMapSlot.entries, quotedStandard.quotedMaps.keys.toList())
+
+        // Constrained concurrency (2) must bound peak in-flight quotes to 2.
+        peakInFlight.set(0)
+        val quotedConstrained = PbrPackUploadCoordinator.quoteRemainingAssets(
+            session = sampleSession(),
+            transport = transport,
+            maxConcurrency = BULK_UPLOAD_CONCURRENCY_CONSTRAINED,
+        )
+        assertTrue(quotedConstrained.isFullyQuoted)
+        assertEquals(BULK_UPLOAD_CONCURRENCY_CONSTRAINED, peakInFlight.get())
+        assertEquals(PbrPackMapSlot.entries, quotedConstrained.quotedMaps.keys.toList())
+    }
+
+    @Test
+    fun `executeUpload uploads textures concurrently, retains sibling UUIDs on failure, and reconciles once`() = runTest {
+        val inFlight = AtomicInteger(0)
+        val peakInFlight = AtomicInteger(0)
+        val normalFolderId = UUID.randomUUID()
+        val ormFolderId = UUID.randomUUID()
+        val normalAssetId = UUID.randomUUID()
+        val ormAssetId = UUID.randomUUID()
+        val reconcileCalls = mutableListOf<Set<UUID>>()
+        val baseFailedGate = CompletableDeferred<Unit>()
+
+        val transport = object : PbrPackUploadTransport {
+            override suspend fun requestTextureUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = targetFolderId ?: UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/$name",
+                uploadPrice = 10,
+            )
+
+            override suspend fun requestMaterialUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "material",
+                inventoryType = "material",
+                assetTypeCode = 57,
+                invTypeCode = 25,
+                folderId = targetFolderId ?: UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/mat",
+                uploadPrice = 10,
+            )
+
+            override suspend fun confirmTextureUpload(
+                quote: AssetUploadQuote,
+                j2cBytes: ByteArray,
+            ): UploadedAssetResult {
+                val current = inFlight.incrementAndGet()
+                peakInFlight.accumulateAndGet(current, Math::max)
+                try {
+                    return when {
+                        quote.name.endsWith("_BaseColor") -> {
+                            delay(10L)
+                            val _ = baseFailedGate.complete(Unit)
+                            throw IllegalStateException("BaseColor upload failed")
+                        }
+
+                        quote.name.endsWith("_Normal") -> {
+                            // Finish AFTER BaseColor fails to prove sibling is not cancelled.
+                            baseFailedGate.await()
+                            delay(20L)
+                            UploadedAssetResult(
+                                assetId = normalAssetId,
+                                inventoryItemId = UUID.randomUUID(),
+                                folderId = normalFolderId,
+                            )
+                        }
+
+                        else -> {
+                            baseFailedGate.await()
+                            delay(30L)
+                            UploadedAssetResult(
+                                assetId = ormAssetId,
+                                inventoryItemId = UUID.randomUUID(),
+                                folderId = ormFolderId,
+                            )
+                        }
+                    }
+                } finally {
+                    val _ = inFlight.decrementAndGet()
+                }
+            }
+
+            override suspend fun uploadMaterialAsset(
+                name: String,
+                gltfJsonBytes: ByteArray,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = error("material upload should not run after texture failure")
+
+            override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = error("unused")
+
+            override suspend fun reconcileAfterUploads(touchedFolderIds: Set<UUID>) {
+                reconcileCalls += touchedFolderIds.toSet()
+            }
+        }
+
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), transport)
+        val outcome = PbrPackUploadCoordinator.executeUpload(
+            session = quoted,
+            transport = transport,
+            maxConcurrency = BULK_UPLOAD_CONCURRENCY_STANDARD,
+        )
+
+        assertTrue("Expected Failed, got $outcome", outcome is PbrPackUploadResult.Failed)
+        val failed = outcome as PbrPackUploadResult.Failed
+        assertEquals(PbrPackUploadStage.BASE_COLOR, failed.failedStage)
+        assertTrue(failed.reason is PbrPackUploadFailureReason.TransportError)
+        assertTrue("Expected concurrent texture upload peak > 1, got ${peakInFlight.get()}", peakInFlight.get() > 1)
+        assertEquals(3, peakInFlight.get())
+        assertEquals(
+            mapOf(
+                PbrPackMapSlot.NORMAL to normalAssetId,
+                PbrPackMapSlot.ORM to ormAssetId,
+            ),
+            failed.session.confirmedTextureIds,
+        )
+        assertEquals(listOf(PbrPackMapSlot.BASE_COLOR), failed.session.remainingTextureSlots)
+        assertEquals(1, reconcileCalls.size)
+        assertEquals(setOf(normalFolderId, ormFolderId), reconcileCalls.single())
+    }
+
+    @Test
+    fun `executeUpload batches multi-prim face commits into one call and reconciles once with all touched folders`() = runTest {
+        val texFolderId = UUID.randomUUID()
+        val matFolderId = UUID.randomUUID()
+        val primA = UUID.randomUUID()
+        val primB = UUID.randomUUID()
+        val targets = listOf(
+            PbrPackFaceTarget(primA, 0),
+            PbrPackFaceTarget(primA, 1),
+            PbrPackFaceTarget(primB, 2),
+        )
+        val reconcileCalls = mutableListOf<Set<UUID>>()
+        val batchCalls = mutableListOf<List<PbrPackFaceTarget>>()
+        var singleFaceCalls = 0
+
+        val transport = object : PbrPackUploadTransport {
+            override suspend fun requestTextureUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = texFolderId,
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/$name",
+                uploadPrice = 10,
+            )
+
+            override suspend fun requestMaterialUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "material",
+                inventoryType = "material",
+                assetTypeCode = 57,
+                invTypeCode = 25,
+                folderId = matFolderId,
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/mat",
+                uploadPrice = 10,
+            )
+
+            override suspend fun confirmTextureUpload(quote: AssetUploadQuote, j2cBytes: ByteArray): UploadedAssetResult = UploadedAssetResult(
+                assetId = UUID.randomUUID(),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = texFolderId,
+            )
+
+            override suspend fun uploadMaterialAsset(
+                name: String,
+                gltfJsonBytes: ByteArray,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = UploadedAssetResult(
+                assetId = UUID.randomUUID(),
+                inventoryItemId = UUID.randomUUID(),
+                folderId = matFolderId,
+            )
+
+            override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean {
+                singleFaceCalls++
+                return true
+            }
+
+            override suspend fun commitFaceMaterialBatch(
+                targets: List<PbrPackFaceTarget>,
+                material: GltfMaterial,
+            ): Int {
+                batchCalls += targets
+                return targets.size
+            }
+
+            override suspend fun reconcileAfterUploads(touchedFolderIds: Set<UUID>) {
+                reconcileCalls += touchedFolderIds.toSet()
+            }
+        }
+
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(faceTargets = targets), transport)
+        val outcome = PbrPackUploadCoordinator.executeUpload(quoted, transport)
+        assertTrue("Expected Success, got $outcome", outcome is PbrPackUploadResult.Success)
+        val success = outcome as PbrPackUploadResult.Success
+        assertEquals(3, success.appliedFaceCount)
+        assertEquals(
+            "Multi-prim face commits must use commitFaceMaterialBatch once, not per-face loop",
+            0,
+            singleFaceCalls,
+        )
+        assertEquals(listOf(targets), batchCalls)
+        assertEquals(
+            "reconcileAfterUploads must be invoked exactly once per upload attempt",
+            1,
+            reconcileCalls.size,
+        )
+        assertEquals(setOf(texFolderId, matFolderId), reconcileCalls.single())
+    }
+
+    @Test
+    fun `executeUpload propagates CancellationException during upload and reconciliation`() = runTest {
+        val cancelOnUploadTransport = object : PbrPackUploadTransport {
+            override suspend fun requestTextureUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "texture",
+                inventoryType = "texture",
+                assetTypeCode = 0,
+                invTypeCode = 0,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/$name",
+                uploadPrice = 10,
+            )
+
+            override suspend fun requestMaterialUploadQuote(
+                name: String,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+            ): AssetUploadQuote = AssetUploadQuote(
+                assetType = "material",
+                inventoryType = "material",
+                assetTypeCode = 57,
+                invTypeCode = 25,
+                folderId = UUID.randomUUID(),
+                name = name,
+                description = description,
+                nextOwnerMask = nextOwnerMask,
+                uploaderUrl = "https://sim.example/upload/mat",
+                uploadPrice = 10,
+            )
+
+            override suspend fun confirmTextureUpload(quote: AssetUploadQuote, j2cBytes: ByteArray): UploadedAssetResult = throw CancellationException("cancelled during upload")
+
+            override suspend fun uploadMaterialAsset(
+                name: String,
+                gltfJsonBytes: ByteArray,
+                description: String,
+                targetFolderId: UUID?,
+                nextOwnerMask: Int,
+                quote: AssetUploadQuote,
+            ): UploadedAssetResult = error("unused")
+
+            override suspend fun commitFaceMaterialEdit(objectId: UUID, side: Int, material: GltfMaterial): Boolean = error("unused")
+        }
+
+        val quoted = PbrPackUploadCoordinator.quoteRemainingAssets(sampleSession(), cancelOnUploadTransport)
+        var caughtCancellation = false
+        try {
+            val _ = PbrPackUploadCoordinator.executeUpload(quoted, cancelOnUploadTransport)
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue("CancellationException must propagate from executeUpload", caughtCancellation)
     }
 }

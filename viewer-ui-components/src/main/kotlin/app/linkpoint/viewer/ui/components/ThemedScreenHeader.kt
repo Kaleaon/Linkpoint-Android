@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +35,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -44,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -52,6 +58,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.ScreenHeaderSubtitlePresentation
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -176,6 +184,8 @@ fun ThemedScreenHeader(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val inFrostedBackdropHost = LocalFrostedBackdropHost.current
 
     val resolvedStyle = styleOverride ?: LookResolver.resolveScreenHeaderStyle(
         layout = layout,
@@ -185,6 +195,19 @@ fun ThemedScreenHeader(
         extra = lp,
         highContrast = look.highContrast,
     )
+
+    val useFrostedHost = showContainerBackground &&
+        resolvedStyle.useFrostedBackdrop &&
+        !inFrostedBackdropHost &&
+        glassEnabled &&
+        !look.highContrast &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val suppressOpaqueBackgroundInsideFrostedHost = showContainerBackground &&
+        resolvedStyle.useFrostedBackdrop &&
+        inFrostedBackdropHost &&
+        glassEnabled &&
+        !look.highContrast &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
 
     val reportHeaderHeight = if (reportPanelSpineHeaderHeight) {
         LocalPanelSpineHeaderHeightReporter.current
@@ -206,10 +229,10 @@ fun ThemedScreenHeader(
     val formattedTitle = titleTransformOverride?.invoke(title) ?: resolvedStyle.formatTitle(title)
     val effectiveTitleSemanticText = titleSemanticText ?: if (formattedTitle != title) title else null
 
-    val effectiveContainerModifier = modifier
+    val effectiveContainerModifier = (if (useFrostedHost) Modifier else modifier)
         .fillMaxWidth()
         .then(
-            if (showContainerBackground) {
+            if (showContainerBackground && !useFrostedHost && !suppressOpaqueBackgroundInsideFrostedHost) {
                 Modifier.background(resolvedStyle.containerColor)
             } else {
                 Modifier
@@ -307,26 +330,14 @@ fun ThemedScreenHeader(
                 if (leadingContent != null) {
                     leadingContent()
                 } else if (onBack != null) {
-                    ThemedIconButton(
-                        onClick = onBack,
+                    ThemedScreenHeaderBackButton(
+                        onBack = onBack,
                         playInteractionSound = playBackInteractionSound,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = densityTokens.minTouchTarget.coerceAtLeast(48.dp),
-                                minHeight = densityTokens.minTouchTarget.coerceAtLeast(48.dp),
-                            )
-                            .then(if (backButtonTestTag != null) Modifier.testTag(backButtonTestTag) else Modifier),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.Back,
-                            contentDescription = backContentDescription,
-                            tint = if (effectiveTitleColor != Color.Unspecified) {
-                                effectiveTitleColor
-                            } else {
-                                LocalContentColor.current
-                            },
-                        )
-                    }
+                        backContentDescription = backContentDescription,
+                        backButtonTestTag = backButtonTestTag,
+                        resolvedStyle = resolvedStyle,
+                        effectiveTitleColor = effectiveTitleColor,
+                    )
                 }
 
                 val hasLeading = leadingContent != null || onBack != null
@@ -346,7 +357,10 @@ fun ThemedScreenHeader(
                         .clipToBounds()
                         .testTag(titleSlotTestTag),
                 ) {
-                    ThemedScreenHeaderTitleText(
+                    ThemedScreenHeaderTitleWithOptionalDot(
+                        showLeadingDot = showHeadDecorators && resolvedStyle.showLeadingDotIndicator,
+                        dotColor = resolvedStyle.leadingDotColor,
+                        showDotGlow = !look.highContrast && glassEnabled,
                         text = formattedTitle,
                         style = baseTitleStyle,
                         color = effectiveTitleColor,
@@ -355,9 +369,7 @@ fun ThemedScreenHeader(
                         textAlign = titleTextAlign,
                         contentDescription = titleContentDescription,
                         semanticText = effectiveTitleSemanticText,
-                        modifier = Modifier
-                            .then(if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier)
-                            .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
+                        titleTestTag = titleTestTag,
                     )
                     if (showSubtitleInline) {
                         val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
@@ -572,17 +584,201 @@ fun ThemedScreenHeader(
         }
     }
 
-    val needsWidthMeasurement = compactOnNarrowOrLargeFont && !collapseToSingleLine
-    if (needsWidthMeasurement) {
-        BoxWithConstraints(modifier = effectiveContainerModifier) {
-            renderWithWidth(maxWidth)
-        }
-    } else if (showContainerBackground || showHeadDecorators || reportHeaderHeight != null || modifier != Modifier) {
-        Box(modifier = effectiveContainerModifier) {
+    val renderContainerContent: @Composable () -> Unit = {
+        val needsWidthMeasurement = compactOnNarrowOrLargeFont && !collapseToSingleLine
+        if (needsWidthMeasurement) {
+            BoxWithConstraints(modifier = effectiveContainerModifier) {
+                renderWithWidth(maxWidth)
+            }
+        } else if (showContainerBackground || showHeadDecorators || reportHeaderHeight != null || modifier != Modifier) {
+            Box(modifier = effectiveContainerModifier) {
+                renderWithWidth(Dp.Unspecified)
+            }
+        } else {
             renderWithWidth(Dp.Unspecified)
         }
+    }
+    if (useFrostedHost) {
+        ThemedScreenHeaderFrostedContainer(
+            modifier = modifier,
+            resolvedStyle = resolvedStyle,
+            content = renderContainerContent,
+        )
     } else {
-        renderWithWidth(Dp.Unspecified)
+        renderContainerContent()
+    }
+}
+
+@Composable
+private fun ThemedScreenHeaderFrostedContainer(
+    modifier: Modifier,
+    resolvedStyle: ScreenHeaderStyle,
+    content: @Composable () -> Unit,
+) {
+    val lp = LocalLinkpoint.current
+    Box(modifier = modifier.fillMaxWidth()) {
+        ThemedFrostedGlassHost(
+            active = true,
+            cornerRadius = 0.dp,
+            glassAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+            refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+            containerTint = resolvedStyle.containerColor,
+            tintOverride = resolvedStyle.containerColor,
+            rawContentColor = resolvedStyle.contentColor,
+            drawRim = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("themed_screen_header_frosted_host"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.TopCenter)
+                    .background(lp.specularHighlight.copy(alpha = if (lp.isLight) 0.35f else 0.14f))
+                    .clearAndSetSemantics {
+                        testTag = "themed_screen_header_frosted_specular_hairline"
+                    },
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ThemedScreenHeaderBackButton(
+    onBack: () -> Unit,
+    playInteractionSound: Boolean,
+    backContentDescription: String?,
+    backButtonTestTag: String?,
+    resolvedStyle: ScreenHeaderStyle,
+    effectiveTitleColor: Color,
+) {
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val densityTokens = LocalLinkpointDensity.current
+    val minBackTarget = densityTokens.minTouchTarget.coerceAtLeast(48.dp)
+    val backIconTint = if (effectiveTitleColor != Color.Unspecified) {
+        effectiveTitleColor
+    } else {
+        LocalContentColor.current
+    }
+    ThemedIconButton(
+        onClick = onBack,
+        playInteractionSound = playInteractionSound,
+        modifier = Modifier
+            .defaultMinSize(
+                minWidth = minBackTarget,
+                minHeight = minBackTarget,
+            )
+            .then(if (backButtonTestTag != null) Modifier.testTag(backButtonTestTag) else Modifier),
+    ) {
+        if (resolvedStyle.useRoundedBorderedBackButton) {
+            val backShape = RoundedCornerShape(resolvedStyle.backButtonCornerRadius)
+            val backBorderWidth = if (look.highContrast) {
+                layout.borderWidth.coerceAtLeast(2.dp)
+            } else {
+                layout.borderWidth.coerceAtLeast(1.dp)
+            }
+            ThemedSurface(
+                shape = backShape,
+                containerColor = resolvedStyle.backButtonContainerColor,
+                border = layout.borderStroke(
+                    color = resolvedStyle.backButtonBorderColor,
+                    width = backBorderWidth,
+                ),
+                applySurfaceTreatment = false,
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag("themed_screen_header_psp_back_chrome"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = backContentDescription,
+                        tint = backIconTint,
+                    )
+                }
+            }
+        } else {
+            Icon(
+                imageVector = LinkpointIcons.Nav.Back,
+                contentDescription = backContentDescription,
+                tint = backIconTint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemedScreenHeaderTitleWithOptionalDot(
+    showLeadingDot: Boolean,
+    dotColor: Color,
+    showDotGlow: Boolean,
+    text: String,
+    style: TextStyle,
+    color: Color,
+    fontWeight: FontWeight?,
+    letterSpacing: TextUnit,
+    textAlign: TextAlign?,
+    contentDescription: String?,
+    semanticText: String?,
+    titleTestTag: String?,
+) {
+    if (showLeadingDot) {
+        val densityTokens = LocalLinkpointDensity.current
+        val dotShape = LocalLinkpointLook.current.hudStatusIndicatorShape
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .then(
+                        if (showDotGlow) {
+                            Modifier.drawBehind {
+                                drawCircle(
+                                    color = dotColor.copy(alpha = 0.35f),
+                                    radius = size.minDimension * 0.9f,
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(dotShape)
+                    .background(dotColor, dotShape)
+                    .clearAndSetSemantics {
+                        testTag = "themed_screen_header_psp_dot"
+                    },
+            )
+            Spacer(Modifier.width(densityTokens.compactSpacing))
+            ThemedScreenHeaderTitleText(
+                text = text,
+                style = style,
+                color = color,
+                fontWeight = fontWeight,
+                letterSpacing = letterSpacing,
+                textAlign = textAlign,
+                contentDescription = contentDescription,
+                semanticText = semanticText,
+                modifier = Modifier
+                    .weight(1f, fill = textAlign != null)
+                    .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
+            )
+        }
+    } else {
+        ThemedScreenHeaderTitleText(
+            text = text,
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            letterSpacing = letterSpacing,
+            textAlign = textAlign,
+            contentDescription = contentDescription,
+            semanticText = semanticText,
+            modifier = Modifier
+                .then(if (textAlign != null) Modifier.fillMaxWidth() else Modifier)
+                .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
+        )
     }
 }
 

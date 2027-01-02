@@ -242,20 +242,6 @@
     <string name="filament_api_opengl_es_subtitle">Forces Filament to use the OpenGL ES 3.0+ backend</string>
     <string name="filament_api_vulkan_name" translatable="false">Vulkan</string>
     <string name="filament_api_vulkan_subtitle">Explicit Vulkan backend with automatic OpenGL ES fallback if initialization fails</string>
-    <string name="firebase_account_create_action">Create account</string>
-    <string name="firebase_account_email_label">Email</string>
-    <string name="firebase_account_error_cancelled">Sign-in cancelled.</string>
-    <string name="firebase_account_error_generic">Firebase sign-in failed. Try again.</string>
-    <string name="firebase_account_error_invalid_email">Enter a valid email address.</string>
-    <string name="firebase_account_error_weak_password">Password must be at least 6 characters.</string>
-    <string name="firebase_account_google_action">Continue with Google</string>
-    <string name="firebase_account_not_configured">Firebase is not configured in this build.</string>
-    <string name="firebase_account_password_label">Password</string>
-    <string name="firebase_account_sign_in_action">Sign in</string>
-    <string name="firebase_account_sign_out_action">Sign out</string>
-    <string name="firebase_account_signed_in_as">Signed in as %1$s</string>
-    <string name="firebase_account_subtitle">Email, Google, and cloud profile</string>
-    <string name="firebase_account_title">Linkpoint account</string>
     <string name="outfits_choose_starter_avatar">Choose a Starter Avatar</string>
     <string name="quick_routine_photo_studio_name">Photo Studio</string>
     <string name="quick_routine_photo_studio_step_0">Front Camera</string>
@@ -603,6 +589,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Paused while Battery Saver is active</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Disabled on constrained devices while bloom is capped off</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">Paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Enable Glow / Bloom above to apply bloom strength</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Paused while thermal protection is active</string>
     <string name="settings_graphics_bounce_light_off">Off</string>
@@ -618,6 +605,7 @@
     <string name="settings_graphics_glow_bloom">Glow / Bloom</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_god_rays_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_god_rays_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_governor_priority_title">Load Priority</string>
     <string name="settings_graphics_local_attached_lights_synced">Synced with Quick Prefs &amp; Phototools</string>
@@ -636,11 +624,16 @@
     <string name="settings_graphics_panel_title">Graphics &amp; Quality</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Battery Saver active — God Rays, Sky Aurora, and Bloom controls are paused until Battery Saver is turned off.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">Frame governor in Conserve mode — God Rays, Sky Aurora, and Bloom controls are paused to protect frame pacing.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Battery Saver active — weather precipitation, wind, lightning, and shelter controls are paused until Battery Saver is turned off.</string>
-    <string name="settings_graphics_phototools_weather_constrained_notice">Constrained device tier active — weather controls remain available with precipitation capped at %1$d drops to protect framerate.</string>
+    <plurals name="settings_graphics_phototools_weather_constrained_notice">
+        <item quantity="one">Constrained device tier active — weather controls remain available with precipitation capped at %1$d drop to protect framerate.</item>
+        <item quantity="other">Constrained device tier active — weather controls remain available with precipitation capped at %1$d drops to protect framerate.</item>
+    </plurals>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Game Mode (Battery) active — weather precipitation, wind, lightning, and shelter controls are paused until Game Mode switches out of Battery.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">Frame governor in Conserve mode — weather precipitation, wind, lightning, and shelter controls are paused to protect frame pacing.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS Power Saver active — weather precipitation, wind, lightning, and shelter controls are paused until OS Power Saver is turned off.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">Thermal protection active — weather precipitation, wind, lightning, and shelter controls are paused until the device cools down.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -654,11 +647,13 @@
     <string name="settings_graphics_render_attached_lights_title">Attached Lights (Face Lights)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
     <string name="settings_graphics_slider_effective_value">%1$s (active %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
     <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_thermal">Paused while thermal protection is active to keep device temperatures safe</string>
     <string name="settings_graphics_status_custom">Custom (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Budget</string>

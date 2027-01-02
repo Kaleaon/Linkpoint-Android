@@ -294,7 +294,6 @@
     <string name="transactions_buy_portal_launched">正在打开 %1$s 货币门户。</string>
     <string name="transactions_category_events_tips">活动与打赏</string>
     <string name="transactions_category_filter_active">分类：%1$s</string>
-    <string name="transactions_category_filter_clear">清除</string>
     <string name="transactions_category_gifts_transfers">礼物与转账</string>
     <string name="transactions_category_other">其他</string>
     <string name="transactions_category_rent_land">租金与土地</string>
@@ -452,7 +451,9 @@
     <plurals name="upload_sound_studio_chunks_queued_notice">
         <item quantity="other">已将 %1$d 个音频分段加入分项费用报价队列。</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">已关联 %1$d / %2$d 个分段 UUID。请先上传分段，或使用分段名称直接保存脚本。</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="other">已关联 %1$d / %2$d 个分段 UUID。请先上传分段，或使用分段名称直接保存脚本。</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">配套 LSL 播放器 · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">已将 LSL 脚本 %1$s 复制到剪贴板。</string>
     <string name="upload_sound_studio_lsl_save_failed">无法将 LSL 脚本保存到库存。</string>

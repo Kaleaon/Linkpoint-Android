@@ -457,16 +457,12 @@
     <string name="im_merchant_send_item_action">商品を送信</string>
     <string name="im_merchant_send_item_cd">%1$sの商品を送信</string>
     <string name="im_merchant_template_body_hint">返信メッセージ</string>
-    <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
     <string name="im_merchant_template_delete_confirm_action">削除</string>
     <string name="im_merchant_template_delete_confirm_message">「%1$s」を削除しますか？保存されたこの出品者返信テンプレートは復元できません。</string>
     <string name="im_merchant_template_delete_confirm_title">返信テンプレートを削除しますか？</string>
-    <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
     <string name="im_merchant_template_insert_cd">テンプレート%1$sを挿入</string>
     <string name="im_merchant_template_item_fallback">商品</string>
     <string name="im_merchant_template_label_hint">テンプレート名</string>
-    <string name="im_merchant_template_move_down_cd">テンプレート%1$sを下に移動</string>
-    <string name="im_merchant_template_move_up_cd">テンプレート%1$sを上に移動</string>
     <string name="im_merchant_template_placeholders_hint">タップして挿入: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">テンプレートを追加</string>
     <string name="im_merchant_templates_close_cd">返信テンプレートを閉じる</string>
@@ -584,12 +580,6 @@
     <string name="inventory_bulk_protected_hint">システムフォルダを移動したり、削除したりすることはできません。</string>
     <string name="inventory_bulk_restore">復元</string>
     <string name="inventory_bulk_share">共有</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="other">%1$d 選択した項目</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="other">%1$d アイテムをシェアする</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">コピー中</string>
     <string name="inventory_bulk_verb_deleting">ゴミ箱に移動</string>
     <string name="inventory_bulk_verb_detaching">デタッチング</string>
@@ -684,7 +674,9 @@
     <string name="inventory_gift_bundle_result_cancelled">送信がキャンセルされました。一時フォルダは保持されています。</string>
     <string name="inventory_gift_bundle_result_failed">ギフトバンドルの送信に失敗しました。一時フォルダは削除されていません。</string>
     <string name="inventory_gift_bundle_result_moved_to_trash">一時フォルダーをゴミ箱に移動しました。</string>
-    <string name="inventory_gift_bundle_result_partial">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="other">%1$d / %2$d 名に送信しました。再試行できるよう一時フォルダを保持しました。</item>
+    </plurals>
     <string name="inventory_gift_bundle_result_retained_cleanup_failed">ゴミ箱へ移動できなかったため、一時フォルダーはインベントリに保持されました。</string>
     <string name="inventory_gift_bundle_result_retained_local_copy">ギフトフォルダーをインベントリに保持しました。</string>
     <string name="inventory_gift_bundle_result_retained_no_trash">このグリッドにはゴミ箱フォルダーがないため、一時フォルダーはインベントリに保持されました。</string>
@@ -1241,7 +1233,6 @@
     <string name="phototools_timelapse_interval_label">撮影間隔</string>
     <string name="phototools_timelapse_muted_note">タイムラプス · 音声ミュート · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$dフレーム · 推定 %2$s クリップ</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$dフレーム · 推定 %3$s クリップ</string>
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
     <string name="phototools_turnaround_action_capture">シートを撮影</string>
     <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
@@ -1868,14 +1859,18 @@
     <string name="world_map_passport_button">パスポート</string>
     <string name="world_map_passport_continent_bellisseria">ベリセリア</string>
     <string name="world_map_passport_continent_mainland">メインランド</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d リージョン</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="other">%1$s: %2$d / %3$d リージョン</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">大陸の達成状況</string>
     <string name="world_map_passport_open_cd">探索パスポートを開く</string>
     <string name="world_map_passport_recent_trail_empty">訪問済みのリージョンはまだ記録されていません。探索してパスポートを充実させましょう。</string>
     <string name="world_map_passport_recent_trail_heading">最近の軌跡</string>
     <string name="world_map_passport_title">探索パスポート</string>
     <string name="world_map_passport_total_visits_label">総訪問回数</string>
-    <string name="world_map_passport_trail_item_cd">%1$s、グリッド %2$d、%3$d、%4$d回訪問</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="other">%1$s、グリッド %2$d、%3$d、%4$d回訪問</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">訪問リージョン数</string>
     <string name="world_map_route_already_here">すでにこのリージョンにいます。</string>
     <string name="world_map_route_clear">ルートを消去</string>
@@ -1909,13 +1904,19 @@
     <string name="world_poser_mode_fk">FKモード</string>
     <string name="world_poser_mode_ik">IKモード</string>
     <string name="world_poser_mode_section_title">操作モードと四肢IK</string>
-    <string name="world_poser_modified_badge_legend">%1$d個変更</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="other">%1$d個変更</item>
+    </plurals>
     <string name="world_poser_pelvis_height">骨盤の高さ</string>
     <string name="world_poser_silhouette_action_next_joint">次の関節</string>
     <string name="world_poser_silhouette_action_prev_joint">前の関節</string>
     <string name="world_poser_silhouette_back_to_body">全身マップ</string>
-    <string name="world_poser_silhouette_body_cd">2Dアバターシルエット。選択中の関節: %1$s。%2$d個変更済み。</string>
-    <string name="world_poser_silhouette_hand_cd">2D %1$s Bentoハンド図。選択中の関節: %2$s。%3$d個変更済み。</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="other">2Dアバターシルエット。選択中の関節: %1$s。%2$d個変更済み。</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="other">2D %1$s Bentoハンド図。選択中の関節: %2$s。%3$d個変更済み。</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">ボディ・ハンド選択</string>
     <string name="world_poser_silhouette_zoom_left_hand">左手</string>
     <string name="world_poser_silhouette_zoom_right_hand">右手</string>
