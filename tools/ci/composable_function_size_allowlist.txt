@@ -120,8 +120,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTra
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 833
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 636
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 630
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::RoutinesAndRulesContent 522
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 582
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt::WornHudPanel 708
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt::ParcelAudioBarContent 519
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt::FoldableTwoPaneScaffold 710

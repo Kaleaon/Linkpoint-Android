@@ -557,6 +557,7 @@ private fun VisualLensActionChip(
                 is PairingPayload.Slurl -> payload.rawUrl
                 is PairingPayload.McpClient -> payload.endpointUrl
                 is PairingPayload.RoutineTrigger -> payload.routineId
+                is PairingPayload.RoutineRecipe -> payload.routineName
                 is PairingPayload.HopTour -> payload.tour.name
                 is PairingPayload.ResidentPass -> payload.displayName ?: payload.agentId.toString()
                 is PairingPayload.GroupInvite -> payload.groupName ?: payload.groupId.toString()
