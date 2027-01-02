@@ -278,7 +278,9 @@ class ChatDraftStoreTest {
     @Test
     fun viewerHostAndChatScreenWirePerThreadDraftsAndLifecycleGuards() {
         val viewerHostSource = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-        val chatScreenSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val chatScreenSource = KotlinPackageSourceLookup.readPackageSource("feature-social", "app.linkpoint.viewer.ui") +
+            "\n" +
+            KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
 
         assertTrue(viewerHostSource.contains("val chatDrafts = ChatDraftStore()"))
         assertTrue(viewerHostSource.contains("chatDrafts.bindAccount(accountKey)"))
