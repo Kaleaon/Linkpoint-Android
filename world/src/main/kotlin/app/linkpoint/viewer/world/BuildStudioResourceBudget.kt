@@ -1151,7 +1151,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
             val _ = residentIdsOrder.add(key.id)
             residentBytes += trackedBytes
             uploadedCount++
-            if (key.usage == TextureUsage.SRGB_COLOR || key.id !in textureMetadataMap) {
+            if (key.usage.isSrgbColor || key.id !in textureMetadataMap) {
                 textureMetadataMap[key.id] = TextureData(
                     width = texData.width,
                     height = texData.height,

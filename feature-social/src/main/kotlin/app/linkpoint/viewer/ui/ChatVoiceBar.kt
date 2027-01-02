@@ -48,9 +48,11 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -194,6 +196,18 @@ fun VoiceActivityMeter(
         decorativeMotionAllowed = decorativeMotionAllowed,
     )
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
+    val activeBarColor = ColorContrast.resolveNonTextAccent(
+        candidate = cs.primary,
+        backdrop = cs.surfaceContainer,
+        highContrast = highContrast,
+    )
+    val idleBarColor = ColorContrast.resolveNonTextAccent(
+        candidate = cs.primary,
+        backdrop = cs.surfaceContainer,
+        preferredTintWeight = 0.45f,
+        highContrast = highContrast,
+    )
     val maxBarHeight = 14.dp
     val fractions: List<Float> = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "chat_voice_activity_meter")
@@ -235,9 +249,9 @@ fun VoiceActivityMeter(
     ) {
         fractions.forEachIndexed { index, fraction ->
             val barColor = if (isSpeaking) {
-                cs.primary
+                activeBarColor
             } else if (index < 3) {
-                cs.primary.copy(alpha = 0.45f)
+                idleBarColor
             } else {
                 cs.outlineVariant
             }

@@ -100,7 +100,6 @@ import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -660,27 +659,24 @@ fun WorldMinimapOverlay(
                         showPinchScalePill = false
                     }
                 }
-                val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
                 val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
                 val isPipBoyScope = radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
                 val isPipBoyRings = radarProfile.ringStyle == RadarRingStyle.PIP_BOY
                 val radarBackdropColor = if (isPipBoyScope) cs.background else cs.surfaceContainerLow
                 val radarChromeTokens = remember(
-                    navChrome,
+                    look,
                     cs,
                     lp,
                     reducedMotion,
                     highContrast,
-                    isBrutalist,
                     radarBackdropColor,
                 ) {
                     resolveMinimapRadarChromeTokens(
-                        navChrome = navChrome,
+                        look = look,
                         colorScheme = cs,
                         extra = lp,
                         reducedMotion = reducedMotion,
                         highContrast = highContrast,
-                        brutalist = isBrutalist,
                         radarSurfaceColor = radarBackdropColor,
                     )
                 }

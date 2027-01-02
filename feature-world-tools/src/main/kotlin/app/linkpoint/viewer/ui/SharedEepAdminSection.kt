@@ -103,10 +103,10 @@ fun SharedEepAdminSection(
     scope: EepAdminScope,
     isConnected: Boolean,
     canManage: Boolean,
+    modifier: Modifier = Modifier,
     parcel: ParcelInfo? = null,
     region: RegionInfo? = null,
     onStatus: (String) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current

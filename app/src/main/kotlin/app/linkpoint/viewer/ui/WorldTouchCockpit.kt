@@ -348,120 +348,6 @@ fun WorldTouchCockpit(
         val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
         val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
         val showContextualBanner = showExitMouselook || showReleaseKeys
-        val headerSlot = rememberMovableSlot<Boolean> { compact ->
-            TouchCockpitHeader(
-                presentationState = presentationState,
-                activeTab = activeTab,
-                onToggleShowWornHuds = onToggleShowWornHuds,
-                onExitTheaterMode = onExitTheaterMode,
-                compactHeight = compact,
-                modifier = Modifier
-                    .onSizeChanged { size ->
-                        headerHeightDp = with(density) { size.height.toDp() }
-                    }
-                    .testTag("world_touch_cockpit_header"),
-            )
-        }
-        val tabStripSlot = rememberMovableSlot<Boolean> { compact ->
-            TouchCockpitTabStrip(
-                selectedTab = activeTab,
-                onSelectTab = selectTab,
-                compactHeight = compact,
-            )
-        }
-        val bannersSlot = rememberMovableSlot<Boolean> { compact ->
-            if (compact) {
-                if (driveState.isSeated || showContextualBanner) {
-                    TouchCockpitCompactBannersRow(
-                        isSeated = driveState.isSeated,
-                        isConnected = driveState.isConnected,
-                        rlvaCanUnsit = driveState.rlvaCanUnsit,
-                        inputEnabled = driveState.inputEnabled,
-                        onStandUp = driveCallbacks.onStandUp,
-                        showExitMouselook = showExitMouselook,
-                        isMouselookForced = driveState.isMouselookForced,
-                        showReleaseKeys = showReleaseKeys,
-                        onToggleMouselook = driveCallbacks.onToggleMouselook,
-                        onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
-                    )
-                    ThemedHorizontalDivider(color = dividerColor)
-                }
-            } else {
-                if (driveState.isSeated) {
-                    TouchCockpitSeatedStandBanner(
-                        isConnected = driveState.isConnected,
-                        rlvaCanUnsit = driveState.rlvaCanUnsit,
-                        inputEnabled = driveState.inputEnabled,
-                        onStandUp = driveCallbacks.onStandUp,
-                    )
-                    ThemedHorizontalDivider(color = dividerColor)
-                }
-                if (showContextualBanner) {
-                    TouchCockpitContextualActionsBanner(
-                        showExitMouselook = showExitMouselook,
-                        isMouselookForced = driveState.isMouselookForced,
-                        showReleaseKeys = showReleaseKeys,
-                        isConnected = driveState.isConnected,
-                        onToggleMouselook = driveCallbacks.onToggleMouselook,
-                        onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
-                    )
-                    ThemedHorizontalDivider(color = dividerColor)
-                }
-            }
-        }
-        val contentSlot = rememberMovableSlot<Boolean> { compact ->
-            when (activeTab) {
-                TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
-                    cameraRig = cameraRig,
-                    bodyYawRadiansProvider = bodyYawRadiansProvider,
-                    showWornHuds = presentationState.showWornHudsOnExternalDisplay,
-                    worldKeyboardFocusActive = worldKeyboardFocusActive,
-                    driveState = driveState,
-                    driveCallbacks = driveCallbacks,
-                    driveInteractions = resolvedInteractions,
-                    compactHeight = compact,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                TouchCockpitTab.CHAT -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("world_touch_cockpit_chat_pane"),
-                ) {
-                    CompositionLocalProvider(LocalShellSubscreenHeaderController provides null) {
-                        chatContent()
-                    }
-                }
-
-                TouchCockpitTab.RADAR -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("world_touch_cockpit_radar_pane"),
-                ) {
-                    radarContent()
-                }
-
-                TouchCockpitTab.INVENTORY -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("world_touch_cockpit_inventory_pane"),
-                ) {
-                    inventoryContent()
-                }
-
-                TouchCockpitTab.PHOTOTOOLS -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = LocalLinkpointDensity.current.compactSpacing,
-                        )
-                        .testTag("world_touch_cockpit_phototools_pane"),
-                ) {
-                    phototoolsContent()
-                }
-            }
-        }
         val headerDivider: @Composable () -> Unit = {
             if (isArtDeco) {
                 ArtDecoRuleHeaderDivider(
@@ -491,26 +377,8 @@ fun WorldTouchCockpit(
             val effectiveContainerWidthPx = if (containerWidthPx > 0f) containerWidthPx else constraints.maxWidth.toFloat()
             val effectiveContainerHeightPx = if (containerHeightPx > 0f) containerHeightPx else constraints.maxHeight.toFloat()
 
-            val renderFlatColumn: @Composable () -> Unit = {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    headerSlot(isCompactHeight)
-                    headerDivider()
-                    tabStripSlot(isCompactHeight)
-                    ThemedHorizontalDivider(color = dividerColor)
-                    bannersSlot(isCompactHeight)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("world_touch_cockpit_content"),
-                    ) {
-                        contentSlot(isCompactHeight)
-                    }
-                }
-            }
-
             val useRootTwoPaneScaffold =
-                posture.isTabletop || (posture.isBook && activeTab != TouchCockpitTab.TRACKPAD)
+                (posture.isTabletop || posture.isBook) && activeTab != TouchCockpitTab.TRACKPAD
             val bookTrackpadGeometry = if (posture.isBook && activeTab == TouchCockpitTab.TRACKPAD) {
                 posture.hingeBoundsPx?.let { bounds ->
                     with(density) {
@@ -526,6 +394,155 @@ fun WorldTouchCockpit(
                 }?.resolveForLayoutDirection(layoutDirection)
             } else {
                 null
+            }
+            val cockpitLayoutTransitionKey = Triple(
+                posture.kind,
+                useRootTwoPaneScaffold,
+                bookTrackpadGeometry != null,
+            )
+            val headerSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                TouchCockpitHeader(
+                    presentationState = presentationState,
+                    activeTab = activeTab,
+                    onToggleShowWornHuds = onToggleShowWornHuds,
+                    onExitTheaterMode = onExitTheaterMode,
+                    compactHeight = compact,
+                    modifier = focusModifier
+                        .onSizeChanged { size ->
+                            headerHeightDp = with(density) { size.height.toDp() }
+                        }
+                        .testTag("world_touch_cockpit_header"),
+                )
+            }
+            val tabStripSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                TouchCockpitTabStrip(
+                    selectedTab = activeTab,
+                    onSelectTab = selectTab,
+                    compactHeight = compact,
+                    modifier = focusModifier,
+                )
+            }
+            val bannersSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                Column(modifier = focusModifier.fillMaxWidth()) {
+                    if (compact) {
+                        if (driveState.isSeated || showContextualBanner) {
+                            TouchCockpitCompactBannersRow(
+                                isSeated = driveState.isSeated,
+                                isConnected = driveState.isConnected,
+                                rlvaCanUnsit = driveState.rlvaCanUnsit,
+                                inputEnabled = driveState.inputEnabled,
+                                onStandUp = driveCallbacks.onStandUp,
+                                showExitMouselook = showExitMouselook,
+                                isMouselookForced = driveState.isMouselookForced,
+                                showReleaseKeys = showReleaseKeys,
+                                onToggleMouselook = driveCallbacks.onToggleMouselook,
+                                onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                            )
+                            ThemedHorizontalDivider(color = dividerColor)
+                        }
+                    } else {
+                        if (driveState.isSeated) {
+                            TouchCockpitSeatedStandBanner(
+                                isConnected = driveState.isConnected,
+                                rlvaCanUnsit = driveState.rlvaCanUnsit,
+                                inputEnabled = driveState.inputEnabled,
+                                onStandUp = driveCallbacks.onStandUp,
+                            )
+                            ThemedHorizontalDivider(color = dividerColor)
+                        }
+                        if (showContextualBanner) {
+                            TouchCockpitContextualActionsBanner(
+                                showExitMouselook = showExitMouselook,
+                                isMouselookForced = driveState.isMouselookForced,
+                                showReleaseKeys = showReleaseKeys,
+                                isConnected = driveState.isConnected,
+                                onToggleMouselook = driveCallbacks.onToggleMouselook,
+                                onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+                            )
+                            ThemedHorizontalDivider(color = dividerColor)
+                        }
+                    }
+                }
+            }
+            val contentSlot = rememberMovableSlot<Boolean>(
+                transitionKey = cockpitLayoutTransitionKey,
+            ) { compact, focusModifier ->
+                when (activeTab) {
+                    TouchCockpitTab.TRACKPAD -> CameraTrackpadPane(
+                        cameraRig = cameraRig,
+                        bodyYawRadiansProvider = bodyYawRadiansProvider,
+                        showWornHuds = presentationState.showWornHudsOnExternalDisplay,
+                        worldKeyboardFocusActive = worldKeyboardFocusActive,
+                        driveState = driveState,
+                        driveCallbacks = driveCallbacks,
+                        driveInteractions = resolvedInteractions,
+                        compactHeight = compact,
+                        modifier = focusModifier.fillMaxSize(),
+                    )
+
+                    TouchCockpitTab.CHAT -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_chat_pane"),
+                    ) {
+                        CompositionLocalProvider(LocalShellSubscreenHeaderController provides null) {
+                            chatContent()
+                        }
+                    }
+
+                    TouchCockpitTab.RADAR -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_radar_pane"),
+                    ) {
+                        radarContent()
+                    }
+
+                    TouchCockpitTab.INVENTORY -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .testTag("world_touch_cockpit_inventory_pane"),
+                    ) {
+                        inventoryContent()
+                    }
+
+                    TouchCockpitTab.PHOTOTOOLS -> Box(
+                        modifier = focusModifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                            )
+                            .testTag("world_touch_cockpit_phototools_pane"),
+                    ) {
+                        phototoolsContent()
+                    }
+                }
+            }
+
+            val useCompactChrome = isCompactHeight || (posture.isTabletop && activeTab == TouchCockpitTab.TRACKPAD)
+            val renderFlatColumn: @Composable () -> Unit = {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    headerSlot(useCompactChrome)
+                    headerDivider()
+                    tabStripSlot(useCompactChrome)
+                    ThemedHorizontalDivider(color = dividerColor)
+                    bannersSlot(useCompactChrome)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("world_touch_cockpit_content"),
+                    ) {
+                        contentSlot(isCompactHeight)
+                    }
+                }
             }
             when {
                 useRootTwoPaneScaffold -> {
@@ -556,15 +573,10 @@ fun WorldTouchCockpit(
                             }
                         },
                         secondaryContent = { paneModifier ->
-                            BoxWithConstraints(
+                            Box(
                                 modifier = paneModifier.testTag("world_touch_cockpit_content"),
                             ) {
-                                val paneCompactHeight = if (posture.isTabletop) {
-                                    maxHeight > 0.dp && maxHeight < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-                                } else {
-                                    isCompactHeight
-                                }
-                                contentSlot(paneCompactHeight)
+                                contentSlot(isCompactHeight)
                             }
                         },
                     )
@@ -1105,12 +1117,14 @@ private fun TouchCockpitHeader(
                 )
             }
             val hudToggleInteractionSource = remember { MutableInteractionSource() }
-            val hudToggleSlot = rememberMovableSlot<Boolean> { isCompactTile ->
+            val hudToggleSlot = rememberMovableSlot<Boolean>(
+                transitionKey = compactHeight,
+            ) { isCompactTile, focusModifier ->
                 ThemedSurface( // guardrail-allow-non-overlay-surface: inner HUD toggle tile inside TouchCockpitHeader
                     role = ThemedSurfaceRole.TILE,
                     shape = look.chipShape,
                     containerColor = contentCs.surfaceContainerHigh,
-                    modifier = Modifier
+                    modifier = focusModifier
                         .then(if (isCompactTile) Modifier else Modifier.fillMaxWidth())
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -1310,6 +1324,7 @@ private fun TouchCockpitTabStrip(
     selectedTab: TouchCockpitTab,
     onSelectTab: (TouchCockpitTab) -> Unit,
     compactHeight: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
     ThemedSegmentedSelector(
@@ -1325,7 +1340,7 @@ private fun TouchCockpitTabStrip(
         onSelect = onSelectTab,
         compact = true,
         scrollable = true,
-        modifier = Modifier.padding(
+        modifier = modifier.padding(
             horizontal = if (compactHeight) density.compactSpacing else density.textButtonHorizontalPadding,
             vertical = if (compactHeight) 0.dp else density.compactSpacing,
         ),

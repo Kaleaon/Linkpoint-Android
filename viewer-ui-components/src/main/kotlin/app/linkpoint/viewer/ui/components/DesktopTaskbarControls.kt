@@ -129,10 +129,13 @@ fun resolveDesktopTaskbarControlBorderColors(
     isActive: Boolean,
     isMinimized: Boolean = false,
     highContrast: Boolean = false,
+    chromeProfile: ChromeProfile = ChromeProfile.STANDARD,
 ): DesktopTaskbarControlChromeColors {
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val preferred = when {
         isActive -> colorScheme.primary
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> colorScheme.primary.copy(alpha = 1f)
 
         isMinimized -> ColorContrast.compositeOver(
             foreground = colorScheme.outlineVariant.copy(alpha = 0.6f), // guardrail-allow-contrast-clamped-border: clamped via ensureMinContrastAgainstBoth
@@ -289,6 +292,7 @@ fun DesktopTaskbarWindowPill(
         isActive = isFocused,
         isMinimized = isMinimized,
         highContrast = look.highContrast,
+        chromeProfile = look.chromeProfile,
     )
     val basePillColor = resolvedPillChrome.containerColor
     val pillBorderColor = resolvedPillChrome.borderColor
@@ -299,7 +303,7 @@ fun DesktopTaskbarWindowPill(
     }
     val pillContainerColor = when {
         useAquaGel -> Color.Transparent
-        useFrostedGlass && look.chromeProfile != ChromeProfile.BRUTALIST -> basePillColor.copy(alpha = frostedAlpha)
+        useFrostedGlass && !look.usesWireframeChromePolicy -> basePillColor.copy(alpha = frostedAlpha)
         else -> basePillColor
     }
     val preferredContentColor = when {
@@ -404,6 +408,7 @@ fun DesktopTaskbarWindowPill(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
@@ -570,6 +575,7 @@ fun DesktopTaskbarToggleButton(
         taskbarBackdrop = taskbarBackdrop,
         isActive = active,
         highContrast = look.highContrast,
+        chromeProfile = look.chromeProfile,
     )
     val baseContainerColor = resolvedToggleChrome.containerColor
     val borderColor = resolvedToggleChrome.borderColor
@@ -580,7 +586,7 @@ fun DesktopTaskbarToggleButton(
     }
     val containerColor = when {
         useAquaGel -> Color.Transparent
-        useFrostedGlass && look.chromeProfile != ChromeProfile.BRUTALIST -> baseContainerColor.copy(alpha = frostedAlpha)
+        useFrostedGlass && !look.usesWireframeChromePolicy -> baseContainerColor.copy(alpha = frostedAlpha)
         else -> baseContainerColor
     }
     val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface
@@ -665,6 +671,7 @@ fun DesktopTaskbarToggleButton(
             )
         },
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,

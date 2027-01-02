@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">저장된 비밀번호, MFA 기기 해시, MCP 토큰, 기기 ID, 약관 동의 플래그 및 보안 제어 항목(생체 인증, 지출 한도, RLVa 및 Lovense 신뢰 설정, MCP, 버그 업로드 엔드포인트)은 기기에 로컬로 유지되며 절대 내보내거나 덮어쓰거나 초기화되지 않습니다.</string>
     <string name="settings_backup_select_all">모두 선택</string>
     <string name="settings_backup_select_none">선택 해제</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">채팅 로그, IM, 그룹 초안</string>
     <string name="settings_backup_store_chat_social_title">채팅 및 소셜 로그</string>
     <string name="settings_backup_store_economy_summary">L$ 장부, 임대 및 세입자 계약</string>
@@ -457,16 +460,22 @@
     <string name="settings_backup_vault_error_wrong_passphrase">보관함을 잠금 해제할 수 없음: 암호문이 틀리거나 아카이브가 변조되었습니다.</string>
     <string name="settings_backup_vault_export_desc">저장하기 전에 암호문으로 뷰어 설정과 로컬 레지던트 데이터를 보호합니다.</string>
     <string name="settings_backup_vault_export_title">암호화된 보관함 내보내기</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d개 파일 · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="other">%1$d개 파일 · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">최소 8자. 저장된 비밀번호와 기기 키는 내보내지 않습니다.</string>
     <string name="settings_backup_vault_passphrase_label">보관함 암호문</string>
     <string name="settings_backup_vault_passphrase_mismatch">암호문이 일치하지 않습니다.</string>
     <string name="settings_backup_vault_restore_desc">감지된 레지던트 저장소와 뷰어 설정을 확인하고 적용할 항목을 선택하세요.</string>
     <string name="settings_backup_vault_restore_stores_only_success">레지던트 데이터 저장소를 복원했습니다.</string>
-    <string name="settings_backup_vault_restore_success">설정 %1$d개와 레지던트 저장소 파일 %2$d개를 복원했습니다.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="other">설정 %1$d개와 레지던트 저장소 파일 %2$d개를 복원했습니다.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">암호화된 보관함 복원</string>
     <string name="settings_backup_vault_save_button">보관함 저장 (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">뷰어 설정 (%1$d/%2$d개 카테고리 선택됨 · %3$d개 항목)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="other">뷰어 설정 (%1$d/%2$d개 카테고리 선택됨 · %3$d개 항목)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">레지던트 데이터 저장소</string>
     <string name="settings_backup_vault_unlock_button">보관함 잠금 해제</string>
     <string name="settings_backup_vault_unlock_desc">내용을 확인하고 선택 복원하려면 보관함 암호문을 입력하세요.</string>

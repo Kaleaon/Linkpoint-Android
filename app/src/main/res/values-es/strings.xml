@@ -495,16 +495,12 @@
     <string name="im_merchant_send_item_action">Enviar artículo</string>
     <string name="im_merchant_send_item_cd">Enviar artículo para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
-    <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Eliminar</string>
     <string name="im_merchant_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de respuesta de vendedor guardada no se puede recuperar.</string>
     <string name="im_merchant_template_delete_confirm_title">¿Eliminar plantilla de respuesta?</string>
-    <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
     <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
     <string name="im_merchant_template_item_fallback">tu artículo</string>
     <string name="im_merchant_template_label_hint">Nombre de la plantilla</string>
-    <string name="im_merchant_template_move_down_cd">Mover plantilla %1$s hacia abajo</string>
-    <string name="im_merchant_template_move_up_cd">Mover plantilla %1$s hacia arriba</string>
     <string name="im_merchant_template_placeholders_hint">Toca un marcador para insertar: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Añadir plantilla</string>
     <string name="im_merchant_templates_close_cd">Cerrar plantillas de respuesta</string>
@@ -644,16 +640,6 @@
     <string name="inventory_bulk_protected_hint">Las carpetas del sistema no se pueden mover o eliminar.</string>
     <string name="inventory_bulk_restore">Restaurar</string>
     <string name="inventory_bulk_share">Compartir</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="one">%1$d elemento seleccionado</item>
-        <item quantity="many">%1$d elementos seleccionados</item>
-        <item quantity="other">%1$d elementos seleccionados</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="one">Comparte el artículo %1$d</item>
-        <item quantity="many">Compartir artículos %1$d</item>
-        <item quantity="other">Compartir artículos %1$d</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">Copiando</string>
     <string name="inventory_bulk_verb_deleting">Mudanzas a Trash</string>
     <string name="inventory_bulk_verb_detaching">Desmontaje</string>
@@ -749,6 +735,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">Este paquete incluye elementos sin copia que se eliminarán permanentemente de tu inventario al enviarlos a %1$s.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Confirmar envío sin copia</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">Elemento sin copia incluido: limitado a 1 destinatario.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">La carpeta temporal se conserva en tu inventario para proteger los artículos sin copia hasta que finalice la transferencia.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Quita destinatarios adicionales o desmarca los elementos sin copia para enviar.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Escribe un breve mensaje de saludo…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Nota de regalo</string>
@@ -762,7 +749,16 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">Quitar a %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">Envío cancelado. Se conservó la carpeta temporal.</string>
     <string name="inventory_gift_bundle_result_failed">Error al enviar el paquete de regalo. No se eliminó ninguna carpeta temporal.</string>
-    <string name="inventory_gift_bundle_result_partial">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">La carpeta temporal se movió a la Papelera.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="one">Enviado a %1$d de %2$d destinatario. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="many">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+        <item quantity="other">Enviado a %1$d de %2$d destinatarios. Se conservó la carpeta temporal para reintentar.</item>
+    </plurals>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">La carpeta temporal se conservó en tu inventario porque no se pudo mover a la Papelera.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">La carpeta de regalo se conservó en tu inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">Esta cuadrícula no tiene carpeta de Papelera, así que la carpeta temporal se conservó en tu inventario.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">La carpeta temporal se conservó en tu inventario para proteger los artículos sin copia hasta que finalice la transferencia.</string>
     <string name="inventory_gift_bundle_section_items">Elementos y permisos</string>
     <string name="inventory_gift_bundle_section_package">Paquete de regalo</string>
     <string name="inventory_gift_bundle_section_recipients">Destinatarios (%1$d)</string>
@@ -1333,7 +1329,6 @@
     <string name="phototools_timelapse_interval_label">Intervalo de captura</string>
     <string name="phototools_timelapse_muted_note">Time-lapse · Audio silenciado · %1$d fps H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d fotogramas · Clip est. %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d fotogramas · Clip est. %3$s</string>
     <string name="phototools_turnaround_action_cancel">Cancelar hoja</string>
     <string name="phototools_turnaround_action_capture">Capturar hoja</string>
     <string name="phototools_turnaround_backdrop_title">Fondo de estudio</string>
@@ -1986,14 +1981,22 @@
     <string name="world_map_passport_button">Pasaporte</string>
     <string name="world_map_passport_continent_bellisseria">Continente Bellisseria</string>
     <string name="world_map_passport_continent_mainland">Continente principal</string>
-    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d regiones</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="one">%1$s: %2$d / %3$d región</item>
+        <item quantity="many">%1$s: %2$d / %3$d regiones</item>
+        <item quantity="other">%1$s: %2$d / %3$d regiones</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">Progreso por continente</string>
     <string name="world_map_passport_open_cd">Abrir pasaporte de exploración</string>
     <string name="world_map_passport_recent_trail_empty">Aún no hay regiones visitadas registradas. Explora regiones para completar tu pasaporte.</string>
     <string name="world_map_passport_recent_trail_heading">Recorrido reciente</string>
     <string name="world_map_passport_title">Pasaporte de exploración</string>
     <string name="world_map_passport_total_visits_label">Visitas totales</string>
-    <string name="world_map_passport_trail_item_cd">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="one">%1$s, cuadrícula %2$d, %3$d, visitada %4$d vez</item>
+        <item quantity="many">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+        <item quantity="other">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">Regiones únicas</string>
     <string name="world_map_route_already_here">Ya estás en esta región.</string>
     <string name="world_map_route_clear">Borrar ruta</string>
@@ -2031,13 +2034,25 @@
     <string name="world_poser_mode_fk">Modo FK</string>
     <string name="world_poser_mode_ik">Modo IK</string>
     <string name="world_poser_mode_section_title">Modo de control e IK de extremidades</string>
-    <string name="world_poser_modified_badge_legend">%1$d modificadas</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="one">%1$d modificada</item>
+        <item quantity="many">%1$d modificadas</item>
+        <item quantity="other">%1$d modificadas</item>
+    </plurals>
     <string name="world_poser_pelvis_height">Altura de pelvis</string>
     <string name="world_poser_silhouette_action_next_joint">Siguiente articulación</string>
     <string name="world_poser_silhouette_action_prev_joint">Articulación anterior</string>
     <string name="world_poser_silhouette_back_to_body">Mapa corporal</string>
-    <string name="world_poser_silhouette_body_cd">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</string>
-    <string name="world_poser_silhouette_hand_cd">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="one">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificada.</item>
+        <item quantity="many">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</item>
+        <item quantity="other">Silueta 2D interactiva del cuerpo del avatar. Articulación seleccionada: %1$s. %2$d modificadas.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="one">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificada.</item>
+        <item quantity="many">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</item>
+        <item quantity="other">Diagrama 2D interactivo de mano Bento %1$s. Articulación seleccionada: %2$s. %3$d modificadas.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">Selector de cuerpo y manos</string>
     <string name="world_poser_silhouette_zoom_left_hand">Mano izquierda</string>
     <string name="world_poser_silhouette_zoom_right_hand">Mano derecha</string>

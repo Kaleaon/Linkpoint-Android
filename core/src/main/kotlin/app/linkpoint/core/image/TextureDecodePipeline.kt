@@ -668,7 +668,7 @@ private fun resolveCompressedCacheTierTag(
     highPriority: Boolean,
     distantOrPressured: Boolean,
 ): String {
-    if (!profile.hasAdaptiveDiffuseTiers || usage != TextureUsage.SRGB_COLOR) return ""
+    if (!profile.hasAdaptiveDiffuseTiers || !usage.isSrgbColor) return ""
     return when {
         highPriority -> "hp"
         distantOrPressured -> "dp"
@@ -718,6 +718,55 @@ private fun TextureFetcher.buildTextureData(
             maxDim = effectiveCap,
         )
         if (normalRgba != null && normalRgba.levels.isNotEmpty()) {
+            if (compressor != null && profile.normalMapFormat == TexturePixelFormat.EAC_RG11) {
+                if (existingCompressed != null &&
+                    existingCompressed.pixelFormat == TexturePixelFormat.EAC_RG11 &&
+                    existingCompressed.usage == usage &&
+                    existingCompressed.isTopDown &&
+                    existingCompressed.width == normalRgba.width &&
+                    existingCompressed.height == normalRgba.height &&
+                    !existingCompressed.hasAlpha &&
+                    !existingCompressed.isFullyTransparent &&
+                    existingCompressed.levels.isNotEmpty()
+                ) {
+                    return TextureData(
+                        width = normalRgba.width,
+                        height = normalRgba.height,
+                        hasAlpha = false,
+                        levels = existingCompressed.levels,
+                        isFullyTransparent = false,
+                        isPreviewMip = isPreviewMip,
+                        targetMaxDimension = effectiveCap,
+                        pixelFormat = TexturePixelFormat.EAC_RG11,
+                        usage = usage,
+                        isTopDown = true,
+                    )
+                }
+                if (isSuperseded()) {
+                    throw CancellationException("Texture compression superseded by higher-resolution request")
+                }
+                val eacLevels = compressor.compressMipChain(
+                    rgbaTopDown = normalRgba.levels[0],
+                    width = normalRgba.width,
+                    height = normalRgba.height,
+                    format = TexturePixelFormat.EAC_RG11,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                )?.takeIf { it.isNotEmpty() }
+                if (eacLevels != null) {
+                    return TextureData(
+                        width = normalRgba.width,
+                        height = normalRgba.height,
+                        hasAlpha = false,
+                        levels = eacLevels,
+                        isFullyTransparent = false,
+                        isPreviewMip = isPreviewMip,
+                        targetMaxDimension = effectiveCap,
+                        pixelFormat = TexturePixelFormat.EAC_RG11,
+                        usage = usage,
+                        isTopDown = true,
+                    )
+                }
+            }
             val targetFormat = TexturePixelFormat.RG8
             if (existingCompressed != null &&
                 existingCompressed.pixelFormat == targetFormat &&
@@ -774,6 +823,55 @@ private fun TextureFetcher.buildTextureData(
     }
     if (cappedImg.width > 0 && cappedImg.height > 0 && usage == TextureUsage.TANGENT_NORMAL) {
         val topDown = TextureOps.toTopDownRgba(cappedImg)
+        if (!topDown.hasAlpha && compressor != null && profile.normalMapFormat == TexturePixelFormat.EAC_RG11) {
+            if (existingCompressed != null &&
+                existingCompressed.pixelFormat == TexturePixelFormat.EAC_RG11 &&
+                existingCompressed.usage == TextureUsage.TANGENT_NORMAL &&
+                existingCompressed.isTopDown &&
+                existingCompressed.width == cappedImg.width &&
+                existingCompressed.height == cappedImg.height &&
+                !existingCompressed.hasAlpha &&
+                existingCompressed.isFullyTransparent == topDown.isFullyTransparent &&
+                existingCompressed.levels.isNotEmpty()
+            ) {
+                return TextureData(
+                    width = cappedImg.width,
+                    height = cappedImg.height,
+                    hasAlpha = false,
+                    levels = existingCompressed.levels,
+                    isFullyTransparent = topDown.isFullyTransparent,
+                    isPreviewMip = isPreviewMip,
+                    targetMaxDimension = targetMaxDimension,
+                    pixelFormat = TexturePixelFormat.EAC_RG11,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    isTopDown = true,
+                )
+            }
+            if (isSuperseded()) {
+                throw CancellationException("Texture compression superseded by higher-resolution request")
+            }
+            val eacLevels = compressor.compressMipChain(
+                rgbaTopDown = topDown.rgba,
+                width = cappedImg.width,
+                height = cappedImg.height,
+                format = TexturePixelFormat.EAC_RG11,
+                usage = TextureUsage.TANGENT_NORMAL,
+            )?.takeIf { it.isNotEmpty() }
+            if (eacLevels != null) {
+                return TextureData(
+                    width = cappedImg.width,
+                    height = cappedImg.height,
+                    hasAlpha = false,
+                    levels = eacLevels,
+                    isFullyTransparent = topDown.isFullyTransparent,
+                    isPreviewMip = isPreviewMip,
+                    targetMaxDimension = targetMaxDimension,
+                    pixelFormat = TexturePixelFormat.EAC_RG11,
+                    usage = TextureUsage.TANGENT_NORMAL,
+                    isTopDown = true,
+                )
+            }
+        }
         val targetFormat = if (topDown.hasAlpha) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
         if (existingCompressed != null &&
             existingCompressed.pixelFormat == targetFormat &&
