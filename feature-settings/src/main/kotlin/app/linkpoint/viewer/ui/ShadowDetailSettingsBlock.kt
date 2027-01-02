@@ -50,6 +50,8 @@ fun ShadowDetailSettingsBlock(
                 FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_constrained
             },
         )
+
+        SunMoonShadowSummaryKey.GOVERNOR_CONSERVE -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_sun_moon_summary_governor_conserve)
     }
     val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
         ProjectorsShadowSummaryKey.UNSUPPORTED_ES2,
@@ -61,6 +63,8 @@ fun ShadowDetailSettingsBlock(
         ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_thermal)
 
         ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_constrained)
+
+        ProjectorsShadowSummaryKey.GOVERNOR_CONSERVE -> stringResource(FeatureSettingsR.string.settings_graphics_shadow_projectors_summary_governor_conserve)
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         Text(

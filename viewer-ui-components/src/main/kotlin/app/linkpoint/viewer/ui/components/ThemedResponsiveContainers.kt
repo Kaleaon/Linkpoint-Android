@@ -24,6 +24,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -332,6 +333,17 @@ class MovableFocusController(initialKey: Any?) {
         isRestoreDeferred = deferRestore
     }
 }
+
+/**
+ * Coordinates nested [MovableFocusController] scopes so an outer movable slot (such as a root
+ * `destinationBody` or `worldViewport` container) can defer focus restoration while an inner
+ * [app.linkpoint.viewer.ui.FoldableTwoPaneScaffold] pane is actively restoring focus.
+ */
+class NestedMovableFocusCoordinator {
+    var activeInnerRestoreCount by mutableIntStateOf(0)
+}
+
+val LocalNestedMovableFocusCoordinator = compositionLocalOf<NestedMovableFocusCoordinator?> { null }
 
 @Composable
 fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController? {

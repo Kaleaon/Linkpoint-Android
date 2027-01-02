@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">チャットログ、IM、グループ下書き</string>
     <string name="settings_backup_store_chat_social_title">チャットとソーシャルログ</string>
     <string name="settings_backup_store_economy_summary">L$台帳、家賃・テナント契約</string>
@@ -457,16 +460,22 @@
     <string name="settings_backup_vault_error_wrong_passphrase">ボールトを解除できません：パスフレーズが違うかアーカイブが改ざんされています。</string>
     <string name="settings_backup_vault_export_desc">保存前にパスフレーズでビューア設定とローカルのレジデントデータを保護します。</string>
     <string name="settings_backup_vault_export_title">暗号化ボールトをエクスポート</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d ファイル · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="other">%1$d ファイル · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">8文字以上。保存済みパスワードや端末鍵はエクスポートされません。</string>
     <string name="settings_backup_vault_passphrase_label">ボールトパスフレーズ</string>
     <string name="settings_backup_vault_passphrase_mismatch">パスフレーズが一致しません。</string>
     <string name="settings_backup_vault_restore_desc">検出されたレジデントデータとビューア設定を確認し、適用する項目を選択してください。</string>
     <string name="settings_backup_vault_restore_stores_only_success">レジデントデータストアを復元しました。</string>
-    <string name="settings_backup_vault_restore_success">%1$d 件の設定と %2$d 件のレジデントデータファイルを復元しました。</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="other">%1$d 件の設定と %2$d 件のレジデントデータファイルを復元しました。</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">暗号化ボールトを復元</string>
     <string name="settings_backup_vault_save_button">ボールトを保存 (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">ビューア設定 (%1$d / %2$d カテゴリ選択済み · %3$d 項目)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="other">ビューア設定 (%1$d / %2$d カテゴリ選択済み · %3$d 項目)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">レジデントデータストア</string>
     <string name="settings_backup_vault_unlock_button">ボールトを解除</string>
     <string name="settings_backup_vault_unlock_desc">内容を確認して選択復元するには、ボールトのパスフレーズを入力してください。</string>
@@ -911,6 +920,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">オン — オブジェクトが視界に入る前に拡張視錐台で低解像度ミップマップ (32–128px) を先読みします%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">バックグラウンドのテクスチャ読み込みを抑えるため、バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">バックグラウンドのテクスチャ読み込みを予算内に収めるため、制約のあるデバイスでは無効です</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">バックグラウンドのテクスチャ読み込みを抑えるため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_predictive_preload_summary_off">オフ — オブジェクトが有効な視界に入ってからテクスチャを読み込みます</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">バックグラウンドのテクスチャ読み込みを抑えるため、熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_preserve_avatar_summary_off">プリセットスライダーとチップはワールドとアバターの全設定をまとめて適用します。</string>
@@ -958,6 +968,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太陽 / 月 + プロジェクター</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">バッテリーセーバー有効中はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">フレームレートを保護するため、制約のあるデバイスではスポットプロジェクターの影は無効です</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">フレームガバナーが節約モードの間、スポットプロジェクターの影は一時停止されます</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">熱保護が有効な間はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx上限</string>
     <string name="settings_graphics_shadow_scale_label">シャドウマップ解像度倍率</string>
@@ -971,6 +982,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">フレームレートを保護するため、制約のあるデバイスでは OpenGL ES の太陽/月の影は無効です</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">フレームレート保護のため、制約デバイスでは太陽・月の影が 1 カスケードに制限されます</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">フレームガバナーが節約モードの間、太陽・月の影は一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温度保護の動作中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadows_title">影</string>
     <string name="settings_graphics_sky_aurora">夜間・薄明時のオーロラ</string>

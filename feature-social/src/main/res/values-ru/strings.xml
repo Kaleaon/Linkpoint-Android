@@ -980,13 +980,23 @@
     <string name="uri_group_inspector_title">Инфо группы</string>
     <string name="venue_profile_auto_revert_summary">Восстанавливает прежние настройки при выходе</string>
     <string name="venue_profile_auto_revert_title">Автовозврат при выходе с участка</string>
-    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d прикр.</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d прикр.</item>
+        <item quantity="few">%1$d прикр.</item>
+        <item quantity="many">%1$d прикр.</item>
+        <item quantity="other">%1$d прикр.</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">Без лимита прикр.</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">CPU-скин</string>
     <string name="venue_profile_avatar_budgets_default">Авто · Как мир</string>
     <string name="venue_profile_avatar_budgets_draw">Дальн. %1$d м</string>
     <string name="venue_profile_avatar_budgets_lod">Детал. %1$sx</string>
-    <string name="venue_profile_avatar_budgets_non_impostor_cap">Макс. %1$d</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Макс. %1$d</item>
+        <item quantity="few">Макс. %1$d</item>
+        <item quantity="many">Макс. %1$d</item>
+        <item quantity="other">Макс. %1$d</item>
+    </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Без лимита аватаров</string>
     <string name="venue_profile_avatar_budgets_pbr">Материал PBR %1$s</string>
     <string name="venue_profile_avatar_budgets_physics">Физика %1$d%%</string>

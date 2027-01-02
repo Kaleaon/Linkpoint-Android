@@ -89,6 +89,20 @@ private val CAMERA_TRACKPAD_VEHICLE_ROW_MIN_WIDTH = 420.dp
 private val CAMERA_TRACKPAD_STANDARD_ROW_MIN_WIDTH = 320.dp
 private const val CAMERA_TRACKPAD_STACK_FONT_SCALE = 1.5f
 
+private enum class CameraTrackpadLayoutMode {
+    BOOK,
+    TABLETOP,
+    FLAT,
+}
+
+private data class CameraTrackpadLayoutTransitionKey(
+    val mode: CameraTrackpadLayoutMode,
+    val isRightPlacement: Boolean,
+    val useRow: Boolean,
+    val useSideControlsStrip: Boolean,
+    val useCompactHeight: Boolean,
+)
+
 internal fun shouldUseRowForCameraTrackpadPane(
     maxWidth: Dp,
     vehicleCockpitActive: Boolean,
@@ -165,44 +179,6 @@ internal fun CameraTrackpadPane(
             latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
             latestDriveCallbacks.onCancelVerticalStep()
             latestDriveCallbacks.onTouchFirePressedChange(false)
-        }
-    }
-
-    val controlsSlot = rememberMovableSlot<Boolean> { asRow ->
-        TouchCockpitPostureRow(
-            driveState = driveState,
-            driveCallbacks = driveCallbacks,
-            driveInteractions = driveInteractions,
-            borderWidth = look.controlBorderWidth,
-            asRow = asRow,
-        )
-        val presets: @Composable () -> Unit = {
-            CameraTrackpadPresetButtons(
-                inputEnabled = driveState.inputEnabled,
-                performHaptic = performHaptic,
-                orbitLeft = orbitLeft,
-                orbitRight = orbitRight,
-                orbitUp = orbitUp,
-                orbitDown = orbitDown,
-                zoomIn = zoomIn,
-                zoomOut = zoomOut,
-                resetCamera = resetCamera,
-                onSnapPreset = { preset ->
-                    cameraRig.snapToPreset(preset, bodyYawRadiansProvider())
-                },
-                orbitLeftLabel = orbitLeftLabel,
-                orbitRightLabel = orbitRightLabel,
-                orbitUpLabel = orbitUpLabel,
-                orbitDownLabel = orbitDownLabel,
-                zoomInLabel = zoomInLabel,
-                zoomOutLabel = zoomOutLabel,
-                resetCameraLabel = resetCameraLabel,
-            )
-        }
-        if (asRow) {
-            presets()
-        } else {
-            ThemedFlowActionRow { presets() }
         }
     }
 
@@ -508,10 +484,6 @@ internal fun CameraTrackpadPane(
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
 
-    val movableTrackpadSurface = rememberMovableSlot<Modifier> { slotModifier ->
-        trackpadSurface(slotModifier)
-    }
-
     BoxWithConstraints(
         modifier = modifier.onGloballyPositioned { coords ->
             val nextOrigin = coords.positionInWindow()
@@ -537,12 +509,62 @@ internal fun CameraTrackpadPane(
         )
         val useSideControlsStrip = useRow && useCompactHeight && maxWidth >= HUD_SHORT_VIEWPORT_MAX_HEIGHT
         val isRightPlacement = driveState.thumbstickPlacement == ThumbstickPlacement.RIGHT
-        val drivePadContent = rememberMovableSlot<Pair<Modifier, Boolean>> { (slotModifier, enableScroll) ->
+        val hasTabletopHinge = posture.isTabletop && (
+            posture.hingeBoundsPx?.let { bounds ->
+                with(LocalDensity.current) {
+                    computeHingeSplitGeometry(
+                        containerOriginPx = containerOriginInWindow.y,
+                        containerSizePx = effectiveContainerHeightPx,
+                        hingeStartPx = bounds.top.toFloat(),
+                        hingeEndPx = bounds.bottom.toFloat(),
+                        minHingeGapPx = resolveMinHingeGapDp(posture).dp.toPx(),
+                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
+                    ) != null
+                }
+            } ?: false
+            )
+        val trackpadLayoutMode = when {
+            posture.isBook -> CameraTrackpadLayoutMode.BOOK
+            hasTabletopHinge -> CameraTrackpadLayoutMode.TABLETOP
+            else -> CameraTrackpadLayoutMode.FLAT
+        }
+        val trackpadLayoutTransitionKey = CameraTrackpadLayoutTransitionKey(
+            mode = trackpadLayoutMode,
+            isRightPlacement = isRightPlacement,
+            useRow = useRow,
+            useSideControlsStrip = useSideControlsStrip,
+            useCompactHeight = useCompactHeight,
+        )
+        val controlsSlot = rememberMovableSlot<Boolean>(
+            transitionKey = trackpadLayoutTransitionKey,
+        ) { asRow, focusModifier ->
+            CameraTrackpadControlsContent(
+                asRow = asRow,
+                cameraRig = cameraRig,
+                bodyYawRadiansProvider = bodyYawRadiansProvider,
+                driveState = driveState,
+                driveCallbacks = driveCallbacks,
+                driveInteractions = driveInteractions,
+                borderWidth = look.controlBorderWidth,
+                compactSpacing = density.compactSpacing,
+                paneSpacing = paneSpacing,
+                performHaptic = performHaptic,
+                modifier = focusModifier,
+            )
+        }
+        val movableTrackpadSurface = rememberMovableSlot(
+            transitionKey = trackpadLayoutTransitionKey,
+        ) { slotModifier ->
+            trackpadSurface(slotModifier)
+        }
+        val drivePadContent = rememberMovableSlot<Pair<Modifier, Boolean>>(
+            transitionKey = trackpadLayoutTransitionKey,
+        ) { (slotModifier, enableScroll), focusModifier ->
             TouchCockpitDrivePadColumn(
                 driveState = driveState,
                 driveCallbacks = driveCallbacks,
                 driveInteractions = driveInteractions,
-                modifier = slotModifier,
+                modifier = slotModifier.then(focusModifier),
                 compactHeight = useCompactHeight,
                 enableVerticalScroll = enableScroll,
             )
@@ -563,20 +585,6 @@ internal fun CameraTrackpadPane(
                 controlsSlot(false)
             }
         }
-        val hasTabletopHinge = posture.isTabletop && (
-            posture.hingeBoundsPx?.let { bounds ->
-                with(LocalDensity.current) {
-                    computeHingeSplitGeometry(
-                        containerOriginPx = containerOriginInWindow.y,
-                        containerSizePx = effectiveContainerHeightPx,
-                        hingeStartPx = bounds.top.toFloat(),
-                        hingeEndPx = bounds.bottom.toFloat(),
-                        minHingeGapPx = resolveMinHingeGapDp(posture).dp.toPx(),
-                        minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP.dp.toPx(),
-                    ) != null
-                }
-            } ?: false
-            )
 
         when {
             posture.isBook -> CameraTrackpadBookPane(
@@ -839,6 +847,80 @@ private fun CameraTrackpadTabletopPane(
             }
         },
     )
+}
+
+@Composable
+private fun CameraTrackpadControlsContent(
+    asRow: Boolean,
+    cameraRig: CameraRig,
+    bodyYawRadiansProvider: () -> Float,
+    driveState: TouchCockpitDriveState,
+    driveCallbacks: TouchCockpitDriveCallbacks,
+    driveInteractions: TouchCockpitDriveInteractions,
+    borderWidth: Dp,
+    compactSpacing: Dp,
+    paneSpacing: Dp,
+    performHaptic: (HapticEffect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
+    val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
+    val orbitUpLabel = stringResource(R.string.world_touch_cockpit_orbit_up)
+    val orbitDownLabel = stringResource(R.string.world_touch_cockpit_orbit_down)
+    val zoomInLabel = stringResource(R.string.world_touch_cockpit_zoom_in)
+    val zoomOutLabel = stringResource(R.string.world_touch_cockpit_zoom_out)
+    val resetCameraLabel = stringResource(R.string.world_touch_cockpit_preset_reset)
+    val presets: @Composable () -> Unit = {
+        CameraTrackpadPresetButtons(
+            inputEnabled = driveState.inputEnabled,
+            performHaptic = performHaptic,
+            orbitLeft = { cameraRig.handleTouchDrag(deltaXPx = -TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) },
+            orbitRight = { cameraRig.handleTouchDrag(deltaXPx = TRACKPAD_KEY_ORBIT_STEP_PX, deltaYPx = 0f) },
+            orbitUp = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = -TRACKPAD_KEY_ORBIT_STEP_PX) },
+            orbitDown = { cameraRig.handleTouchDrag(deltaXPx = 0f, deltaYPx = TRACKPAD_KEY_ORBIT_STEP_PX) },
+            zoomIn = { cameraRig.zoom(-TRACKPAD_ZOOM_STEP_METERS) },
+            zoomOut = { cameraRig.zoom(TRACKPAD_ZOOM_STEP_METERS) },
+            resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) },
+            onSnapPreset = { preset -> cameraRig.snapToPreset(preset, bodyYawRadiansProvider()) },
+            orbitLeftLabel = orbitLeftLabel,
+            orbitRightLabel = orbitRightLabel,
+            orbitUpLabel = orbitUpLabel,
+            orbitDownLabel = orbitDownLabel,
+            zoomInLabel = zoomInLabel,
+            zoomOutLabel = zoomOutLabel,
+            resetCameraLabel = resetCameraLabel,
+        )
+    }
+    if (asRow) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TouchCockpitPostureRow(
+                driveState = driveState,
+                driveCallbacks = driveCallbacks,
+                driveInteractions = driveInteractions,
+                borderWidth = borderWidth,
+                asRow = true,
+            )
+            presets()
+        }
+    } else {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(paneSpacing),
+        ) {
+            TouchCockpitPostureRow(
+                driveState = driveState,
+                driveCallbacks = driveCallbacks,
+                driveInteractions = driveInteractions,
+                borderWidth = borderWidth,
+                asRow = false,
+            )
+            ThemedFlowActionRow { presets() }
+        }
+    }
 }
 
 @Composable

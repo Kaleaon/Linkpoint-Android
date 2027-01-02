@@ -1307,14 +1307,17 @@ fun resolveInputShape(
 
 /**
  * Resolves multi-line input field shape for [layout].
- * Uses [LcarsChromeTokens.Default.multilineInputShape] for `CardStyle.CAP` so tall editors keep
- * bounded trailing corners inside Material 3 text padding, and delegates to [resolveInputShape]
+ * Uses density-scaled [LcarsChromeTokens.multilineInputShape] for `CardStyle.CAP` so tall editors
+ * keep bounded trailing corners inside Material 3 text padding, and delegates to [resolveInputShape]
  * for all other card styles.
  */
-fun resolveMultilineInputShape(layout: LayoutPack): Shape = if (layout.look.card == CardStyle.CAP) {
-    LcarsChromeTokens.Default.multilineInputShape
+fun resolveMultilineInputShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = if (layout.look.card == CardStyle.CAP) {
+    lcars.multilineInputShape
 } else {
-    resolveInputShape(layout)
+    resolveInputShape(layout, lcars)
 }
 
 /** Resolves semantic linear/stacked progress track shape purely from a [LayoutPack] and its [LayoutLook]. */

@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import java.util.UUID
@@ -18,6 +20,34 @@ enum class TextureColorSpace {
 
 /** Default [TextureUsage] inferred from [TextureColorSpace] when no explicit usage is supplied. */
 fun defaultTextureUsage(colorSpace: TextureColorSpace): TextureUsage = if (colorSpace == TextureColorSpace.SRGB) TextureUsage.SRGB_COLOR else TextureUsage.LINEAR_DATA
+
+/**
+ * True when a face is known ahead of texture decode to use alpha-test cutout masking (`MASK`)
+ * via PBR `AlphaMode.MASK`, legacy `LegacyAlphaMode.MASK`, or an explicit foliage card face.
+ */
+fun isKnownAlphaMaskedFace(
+    pbrAlphaMode: AlphaMode?,
+    legacyAlphaMode: LegacyAlphaMode?,
+    isFoliageCard: Boolean = false,
+): Boolean = when {
+    pbrAlphaMode != null -> pbrAlphaMode == AlphaMode.MASK
+    legacyAlphaMode != null -> legacyAlphaMode == LegacyAlphaMode.MASK
+    else -> isFoliageCard
+}
+
+/**
+ * Resolve the base-color [TextureUsage] for a face, selecting [TextureUsage.SRGB_COLOR_ALPHA_MASK]
+ * when the face is known to be alpha-masked in sRGB space and leaving opaque/blended faces on
+ * [TextureUsage.SRGB_COLOR] (avoiding unnecessary GPU texture duplication).
+ */
+fun baseTextureUsageForFace(
+    colorSpace: TextureColorSpace,
+    isAlphaMasked: Boolean,
+): TextureUsage = when {
+    colorSpace != TextureColorSpace.SRGB -> TextureUsage.LINEAR_DATA
+    isAlphaMasked -> TextureUsage.SRGB_COLOR_ALPHA_MASK
+    else -> TextureUsage.SRGB_COLOR
+}
 
 /** Composite residency key allowing the same texture UUID to coexist across color spaces, [TextureUsage] roles, and RGB565 compaction eligibility. */
 data class TextureCacheKey(
