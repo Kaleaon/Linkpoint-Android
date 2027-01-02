@@ -143,6 +143,7 @@ internal fun SoundStudioWaveformScrubber(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
+            enabled = enabled,
             containerColor = cs.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,6 +452,7 @@ internal fun SoundStudioAutoSplitCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
+        enabled = enabled,
         containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
