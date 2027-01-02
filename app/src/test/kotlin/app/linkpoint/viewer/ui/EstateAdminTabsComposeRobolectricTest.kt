@@ -6,8 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -17,7 +19,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -1469,5 +1474,122 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("estate_restart_btn").performScrollTo().assertIsDisplayed().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("estate_cancel_restart_btn").performScrollTo().assertIsDisplayed().assertIsEnabled()
+    }
+
+    private fun mountSharedEepAdminSectionForViewportTest(app: TestLinkpointApp) {
+        val region = RegionInfo(
+            name = "Harbor Cove",
+            access = 13,
+            handle = 0L,
+            regionFlags = RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE,
+            isEstateManager = true,
+        )
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            agentId = selfId,
+            region = region,
+        )
+        setSessionField(
+            app.host.session,
+            "_capabilities",
+            mapOf("ExtEnvironment" to "https://cap.test/ext-env"),
+        )
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SharedEepAdminSection(
+                        host = app.host,
+                        scope = EepAdminScope.REGION,
+                        isConnected = true,
+                        canManage = true,
+                        parcel = sampleParcel(),
+                        region = region,
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("estate_env_customize_btn").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("eep_editor_dialog")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun sharedEepAdminEditorUsesSingleColumnBottomSheetOnPhoneViewport() {
+        RuntimeEnvironment.setQualifiers("w412dp-h915dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        mountSharedEepAdminSectionForViewportTest(app)
+
+        val _ = composeRule.onNodeWithTag("estate_env_eep_editor_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_editor_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("eep_editor_two_column").assertDoesNotExist()
+    }
+
+    @Test
+    fun sharedEepAdminEditorUsesBoundedTwoColumnStudioSheetOnWideTabletViewport() {
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        mountSharedEepAdminSectionForViewportTest(app)
+
+        val _ = composeRule.onNodeWithTag("estate_env_eep_editor_modal").assertIsDisplayed()
+        val sheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("eep_editor_two_column").assertIsDisplayed()
+        val sheetWidth = sheetBounds.right - sheetBounds.left
+        assertTrue(
+            "Expected wide tablet CREATIVE_STUDIO sheet width ($sheetWidth) to stay bounded below full 840dp viewport",
+            sheetWidth < 840.dp && sheetWidth >= 600.dp,
+        )
+    }
+
+    @Test
+    fun sharedEepAdminEditorUsesCenteredTwoColumnStudioAndGuardsDirtyDismissOnDesktopViewport() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h900dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        mountSharedEepAdminSectionForViewportTest(app)
+
+        val _ = composeRule.onNodeWithTag("estate_env_eep_editor_modal").assertIsDisplayed()
+        val modalBounds = composeRule.onNodeWithTag("adaptive_centered_modal")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("eep_editor_two_column").assertIsDisplayed()
+        val modalHeight = modalBounds.bottom - modalBounds.top
+        assertTrue(
+            "Expected desktop CREATIVE_STUDIO modal height ($modalHeight) to stay bounded below full 900dp viewport",
+            modalHeight < 900.dp,
+        )
+
+        // Dirty the draft by adjusting the sun azimuth slider, then tap scrim to dismiss.
+        val _ = composeRule.onNodeWithTag("eep_sun_az").performScrollTo()
+        val _ = composeRule.onNodeWithTag("eep_sun_az").performSemanticsAction(SemanticsActions.SetProgress) {
+            val _ = it(120f)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_unsaved_indicator").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_discard_confirm").assertIsDisplayed()
+
+        // Cancelling discard keeps the studio open with unsaved edits intact.
+        val _ = composeRule.onNodeWithTag("eep_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_editor_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_unsaved_indicator").assertIsDisplayed()
+
+        // Confirming discard closes the studio.
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("eep_editor_dialog").assertDoesNotExist()
     }
 }

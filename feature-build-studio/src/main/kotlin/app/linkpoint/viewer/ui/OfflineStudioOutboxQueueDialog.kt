@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
+import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -90,6 +91,7 @@ fun OfflineStudioOutboxQueueDialog(
     isQueueing: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (OfflineStudioOutboxQueueRequest) -> Unit,
+    structuralBlockers: List<StudioPlanPreflightBlocker> = emptyList(),
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     var projectName by rememberSaveable(initialProjectName) { mutableStateOf(initialProjectName) }
@@ -98,6 +100,32 @@ fun OfflineStudioOutboxQueueDialog(
     var targetRegionName by rememberSaveable { mutableStateOf("") }
     var conflictResolution by rememberSaveable { mutableStateOf(StudioBuildConflictResolution.PAUSE_ON_CONFLICT) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val activeStructuralBlockers = remember(structuralBlockers) {
+        structuralBlockers.filter {
+            it is StudioPlanPreflightBlocker.LinksetLimitExceeded ||
+                it is StudioPlanPreflightBlocker.LinksetDistanceExceeded
+        }
+    }
+    val structuralBlockerMessages = activeStructuralBlockers.map { blocker ->
+        when (blocker) {
+            is StudioPlanPreflightBlocker.LinksetLimitExceeded -> stringResource(
+                BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit,
+                blocker.primCount,
+                blocker.maxPrims,
+            )
+
+            is StudioPlanPreflightBlocker.LinksetDistanceExceeded -> viewerStringResource(
+                "world_build_rez_studio_plan_blocker_linkset_distance",
+                "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
+                blocker.maxDistanceMeters,
+                blocker.maxAllowedMeters,
+            )
+
+            else -> ""
+        }
+    }.filter { it.isNotEmpty() }
+    val hasStructuralBlockers = structuralBlockerMessages.isNotEmpty()
 
     val emptyProjectNameError = stringResource(BuildStudioR.string.offline_build_outbox_error_project_name_required)
     val emptySceneError = viewerStringResource("offline_build_outbox_error_empty_scene", "Add at least one prim before queueing to the Offline Outbox.")
@@ -135,6 +163,10 @@ fun OfflineStudioOutboxQueueDialog(
                             validationError = emptySceneError
                         }
 
+                        hasStructuralBlockers -> {
+                            validationError = structuralBlockerMessages.first()
+                        }
+
                         cleanName.isEmpty() -> {
                             validationError = emptyProjectNameError
                         }
@@ -153,7 +185,7 @@ fun OfflineStudioOutboxQueueDialog(
                         }
                     }
                 },
-                enabled = !isQueueing && primCount > 0 && projectName.isNotBlank(),
+                enabled = !isQueueing && primCount > 0 && projectName.isNotBlank() && !hasStructuralBlockers,
                 variant = ThemedButtonVariant.PRIMARY,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -288,6 +320,17 @@ fun OfflineStudioOutboxQueueDialog(
                 color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("offline_studio_outbox_preflight_note"),
             )
+
+            for ((index, blockerMessage) in structuralBlockerMessages.withIndex()) {
+                Text(
+                    text = blockerMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.error,
+                    modifier = Modifier
+                        .linkpointAssertiveAlert()
+                        .testTag("offline_studio_outbox_structural_blocker_$index"),
+                )
+            }
 
             validationError?.let { err ->
                 Text(

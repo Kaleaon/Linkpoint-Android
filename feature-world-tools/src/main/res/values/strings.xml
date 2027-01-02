@@ -845,6 +845,8 @@
     <string name="offline_outbox_sync_error_build_file_unavailable">The queued .pfs build file could not be read.</string>
     <string name="offline_outbox_sync_error_build_in_place_approval_required">In-place updates to live prims require approval. Open Edit to allow in-place updates, then retry.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Build sync was interrupted. Retry to resume without duplicating prims.</string>
+    <string name="offline_outbox_sync_error_build_linkset_distance_exceeded">A linkset in this build exceeds the 54 m maximum span. Split the linkset in Build Studio and queue it again.</string>
+    <string name="offline_outbox_sync_error_build_linkset_limit_exceeded">A linkset in this build exceeds the 255-prim limit. Split the linkset in Build Studio and queue it again.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Parcel permissions, land impact, or RLVa blocked this build.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">You are not in the target region for this queued build.</string>
     <string name="offline_outbox_sync_error_generic">Sync failed. Try again when your connection stabilizes.</string>

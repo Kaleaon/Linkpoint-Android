@@ -1,5 +1,5 @@
 {
-  "classCount": 1048,
+  "classCount": 1049,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -15,7 +15,6 @@
     "app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest": 0.13,
     "app/linkpoint/viewer/BuildManifestIntegrityTest": 0.385,
     "app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest": 0.13,
-    "app/linkpoint/viewer/CompanionPaneActivityTest": 0.85,
     "app/linkpoint/viewer/ExactAlarmPermissionResyncRobolectricTest": 0.97,
     "app/linkpoint/viewer/FlickrOAuthCallbackTest": 1.39,
     "app/linkpoint/viewer/ForegroundAlertRouterTest": 0.325,
@@ -97,7 +96,7 @@
     "app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest": 0.13,
     "app/linkpoint/viewer/groups/ScheduledGroupNoticeCoordinatorRobolectricTest": 3.0,
     "app/linkpoint/viewer/handoff/AndroidHandoffSettingsAndIntentTest": 2.0,
-    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.62,
+    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.199,
     "app/linkpoint/viewer/input/WorldInputTest": 0.94,
     "app/linkpoint/viewer/land/LandWatchdogControllerTest": 1.53,
     "app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest": 0.355,
@@ -158,7 +157,6 @@
     "app/linkpoint/viewer/ui/All21ShellsRailChromeBudgetContractTest": 0.32,
     "app/linkpoint/viewer/ui/AlphaBodyMapSheetComposeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/AnimationExplorerComposeRobolectricTest": 5.3,
-    "app/linkpoint/viewer/ui/AppCanvasStrokeTokenMigrationTest": 0.74,
     "app/linkpoint/viewer/ui/AppThemedSurfaceEnabledForwardingComposeRobolectricTest": 0.617,
     "app/linkpoint/viewer/ui/AppearanceBottomSheetThemeStudioRobolectricTest": 6.8,
     "app/linkpoint/viewer/ui/AppearanceTexturePreviewComposeRobolectricTest": 1.7,
@@ -328,6 +326,7 @@
     "app/linkpoint/viewer/ui/DesktopLiquidGlassContrastTest": 0.44,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsComposeRobolectricTest": 3.616,
     "app/linkpoint/viewer/ui/DestructiveActionGuardsTest": 0.62,
+    "app/linkpoint/viewer/ui/DetailInspectorPrivacyPolicyTest": 0.182,
     "app/linkpoint/viewer/ui/DeveloperSettingsTest": 0.115,
     "app/linkpoint/viewer/ui/DialogCameraPreviewComposeRobolectricTest": 2.6,
     "app/linkpoint/viewer/ui/DisconnectedTouchGuardsComposeRobolectricTest": 2.9,
@@ -704,6 +703,7 @@
     "app/linkpoint/viewer/ui/PspXmbSplitChromePolicyTest": 0.5,
     "app/linkpoint/viewer/ui/QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/QuickPrefsAndSoundAccordionsOverflowRobolectricTest": 2.0,
+    "app/linkpoint/viewer/ui/QuickPrefsCatalogIntegrityTest": 0.314,
     "app/linkpoint/viewer/ui/QuickPrefsCatalogLocalLightsTest": 0.01,
     "app/linkpoint/viewer/ui/QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/QuickPrefsEditModeComposeRobolectricTest": 4.7,
@@ -801,6 +801,7 @@
     "app/linkpoint/viewer/ui/ShellDestinationBadgesRobolectricTest": 1.4,
     "app/linkpoint/viewer/ui/ShellErgonomicsAndA11yContractTest": 1.16,
     "app/linkpoint/viewer/ui/ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest": 2.9,
+    "app/linkpoint/viewer/ui/ShellParcelAudioBarIsolationTest": 0.121,
     "app/linkpoint/viewer/ui/ShoppingSheetsAndUnpackTest": 0.16,
     "app/linkpoint/viewer/ui/ShoppingWishlistDrawerComposeRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/ShowFriendsOnlyUiTest": 0.085,
@@ -1052,5 +1053,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3451.752
+  "totalSeconds": 3450.358
 }
