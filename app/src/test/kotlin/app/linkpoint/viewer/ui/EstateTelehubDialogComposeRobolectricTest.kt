@@ -62,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -73,6 +74,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EstateTelehubDialogComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -510,10 +512,10 @@ class EstateTelehubDialogComposeRobolectricTest {
 
         val connectBtn = composeRule.onNodeWithTag("estate_telehub_connect_btn")
         val _ = connectBtn.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val connectBounds = connectBtn.getUnclippedBoundsInRoot()
 
         val addBtn = composeRule.onNodeWithTag("estate_telehub_add_spawnpoint_btn")
         val _ = addBtn.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val connectBounds = connectBtn.getUnclippedBoundsInRoot()
         val addBounds = addBtn.getUnclippedBoundsInRoot()
 
         assertTrue(

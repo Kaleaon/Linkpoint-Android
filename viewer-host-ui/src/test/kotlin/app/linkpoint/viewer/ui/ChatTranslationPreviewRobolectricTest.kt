@@ -1,12 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
@@ -167,5 +176,51 @@ class ChatTranslationPreviewRobolectricTest {
         assertEquals(0, engine.translateCalls.get())
         assertEquals(OutgoingTranslationPreviewState(), disabledPreview)
         assertEquals(OutgoingTranslationPreviewState(), blankPreview)
+    }
+
+    @Test
+    fun outgoingPreviewErrorAndInlineTranslationErrorExposeAssertiveLiveRegion() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OutgoingTranslationPreviewStrip(
+                    replyLanguageCode = "es",
+                    previewState = OutgoingTranslationPreviewState(
+                        errorMessage = "Translation failed because the offline language pack is unavailable.",
+                    ),
+                    onPickLanguage = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val errorPreviewNode = composeRule
+            .onNodeWithTag("chat_reply_preview_text")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            errorPreviewNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
+
+    @Test
+    fun inlineTranslationFooterErrorExposesAssertiveLiveRegion() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InlineTranslationFooter(
+                    messageId = 42L,
+                    state = MessageTranslationState.Error("Offline translation model failed to load."),
+                    onToggleOriginal = {},
+                    onRetry = {},
+                )
+            }
+        }
+
+        val _ = composeRule
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
     }
 }

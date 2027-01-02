@@ -978,6 +978,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">已更新地块自动退回计时器（模拟器已确认）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
     <string name="settings_parcel_admin_avatar_privacy_title">虚拟形象隐私</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">此地块上的所有人都可以播放手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">只有群组成员可以播放手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">此地块已静音虚拟形象的手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">所有人</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">群组</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">关闭</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">虚拟形象声音</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">此区域不支持地块虚拟形象声音限制。</string>
     <string name="settings_parcel_admin_ban_duration_always">永久</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">永久封禁，直至手动解除</string>
     <string name="settings_parcel_admin_ban_duration_expired">已过期</string>
@@ -1305,6 +1313,7 @@
     <string name="sound_ui_copy_uuid_cd">复制音效 UUID</string>
     <string name="sound_ui_event_alert">世界提醒</string>
     <string name="sound_ui_event_chat_message">聊天消息</string>
+    <string name="sound_ui_event_chat_typing">附近聊天输入</string>
     <string name="sound_ui_event_conference_chat_message">会议聊天</string>
     <string name="sound_ui_event_friend_offline">好友离线</string>
     <string name="sound_ui_event_friend_online">好友上线</string>

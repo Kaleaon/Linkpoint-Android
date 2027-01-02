@@ -66,12 +66,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KeywordAlertsUiTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -518,6 +520,10 @@ class KeywordAlertsUiTest {
 
         val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_reset")
             .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("confirm_destructive_confirm")
+            .assertIsDisplayed()
             .performClick()
         composeRule.mainClock.advanceTimeBy(450L)
         composeRule.waitForIdle()

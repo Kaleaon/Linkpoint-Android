@@ -1039,6 +1039,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Updated parcel auto-return timer (confirmed by simulator).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Enter 0 or a positive number of minutes.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar Privacy</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Everyone on the parcel can play gesture and attachment sounds.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Only group members can play gesture and attachment sounds.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar gesture and attachment sounds are muted on this parcel.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Everyone</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Group</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Off</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">This region does not support parcel avatar sound limits.</string>
     <string name="settings_parcel_admin_ban_duration_always">Always</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Permanent ban until manually removed</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expired</string>
@@ -1370,6 +1378,7 @@
     <string name="sound_ui_copy_uuid_cd">Copy sound UUID</string>
     <string name="sound_ui_event_alert">World alert</string>
     <string name="sound_ui_event_chat_message">Chat message</string>
+    <string name="sound_ui_event_chat_typing">Nearby chat typing</string>
     <string name="sound_ui_event_conference_chat_message">Conference chat</string>
     <string name="sound_ui_event_friend_offline">Friend offline</string>
     <string name="sound_ui_event_friend_online">Friend online</string>
