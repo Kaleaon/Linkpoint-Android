@@ -2824,7 +2824,7 @@ class WorldRenderOptimizationTest {
                 deviceTier = DeviceTier.STANDARD,
             )
             assertFalse("${preset.name} must suppress FXAA during spatial upscaling", unthrottled.fxaaEnabled)
-            assertEquals("${preset.name} unthrottled spatial upscaling promotes to noise-free 2x MSAA", 2, unthrottled.msaaSampleCount)
+            assertEquals("${preset.name} unthrottled spatial upscaling stays single-sample (1x MSAA)", 1, unthrottled.msaaSampleCount)
 
             val throttled = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = preset.antiAliasingMode,
@@ -2839,6 +2839,37 @@ class WorldRenderOptimizationTest {
             )
             assertFalse("${preset.name} throttled must suppress FXAA during spatial upscaling", throttled.fxaaEnabled)
             assertEquals("${preset.name} throttled falls back to clean un-FXAA'd rendering (1x MSAA)", 1, throttled.msaaSampleCount)
+
+            val balancedSnapshot = AdaptiveFrameGovernor.previewBudgetSnapshot(
+                tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            val balancedPower = balancedSnapshot.toFilamentPowerLoadPolicy()
+            val balancedResProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+                dynamicResolutionEnabled = false,
+                drawDistanceMeters = preset.drawDistanceMeters,
+                maxDrawnObjects = preset.maxDrawnObjects,
+                batterySaverEnabled = false,
+                governorMaxScale = balancedSnapshot.dynamicResMaxScale,
+                governorMinScale = balancedSnapshot.dynamicResMinScale,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertTrue("${preset.name} BALANCED governor activates spatial upscaling", balancedResProfile.spatialUpscalingActive)
+            val balancedQuality = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = preset.antiAliasingMode,
+                ssaoQuality = preset.ssaoQuality,
+                ssrEnabled = preset.ssrEnabled,
+                dynamicSkyIbl = preset.dynamicSkyIbl,
+                postProcessingActive = true,
+                batterySaverEnabled = balancedPower.batterySaverEnabled,
+                thermalThrottling = balancedPower.thermalThrottling || balancedPower.conserveMode,
+                dynamicResolutionActive = balancedResProfile.enabled,
+                fsrUpscalingActive = balancedResProfile.spatialUpscalingActive,
+                deviceTier = DeviceTier.STANDARD,
+                conserveMode = balancedPower.conserveMode,
+            )
+            assertFalse("${preset.name} BALANCED must keep FXAA suppressed during spatial upscaling", balancedQuality.fxaaEnabled)
+            assertEquals("${preset.name} BALANCED must never escalate MSAA sample count", 1, balancedQuality.msaaSampleCount)
 
             val softwareGles = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = preset.antiAliasingMode,
