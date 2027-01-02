@@ -130,7 +130,11 @@ class CaptureGmdLogcatDiagnosticsTest(unittest.TestCase):
                 "        print('tombstone_00')\n"
                 "        sys.exit(0)\n"
                 "    if args[3] == 'dumpsys':\n"
-                "        print('SYSTEM_TOMBSTONE: backtrace #00 pc 00012345 libfilament-jni.so')\n"
+                "        tag = args[-1]\n"
+                "        print(f'{tag}: backtrace #00 pc 00012345 libfilament-jni.so')\n"
+                "        sys.exit(0)\n"
+                "    if args[3] == 'sh':\n"
+                "        print('--- /data/tombstones/tombstone_00 ---\\nsignal 11 (SIGSEGV), code 1 (SEGV_MAPERR)')\n"
                 "        sys.exit(0)\n"
                 "sys.exit(1)\n",
                 encoding="utf-8",
@@ -180,6 +184,9 @@ class CaptureGmdLogcatDiagnosticsTest(unittest.TestCase):
             tombstone_text = (out_dir / "tombstones.txt").read_text(encoding="utf-8")
             self.assertIn("tombstone_00", tombstone_text)
             self.assertIn("SYSTEM_TOMBSTONE", tombstone_text)
+            self.assertIn("data_app_native_crash", tombstone_text)
+            self.assertIn("data_app_crash", tombstone_text)
+            self.assertIn("SEGV_MAPERR", tombstone_text)
 
     def test_missing_adb_exits_zero_without_failing_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

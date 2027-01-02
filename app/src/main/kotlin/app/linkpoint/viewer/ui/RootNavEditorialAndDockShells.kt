@@ -68,6 +68,14 @@ internal fun PressEditorialShell(
                 dividerThickness = chromeRuleWidth,
                 highContrast = state.look.highContrast,
             )
+            val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+                rememberActiveCompactRailSafetyPillCount(state)
+            } else {
+                0
+            }
+            val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+                SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+            )
             val railBudget = resolvePressRailChromeBudget(
                 baseGap = railBaseGap,
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
@@ -75,6 +83,8 @@ internal fun PressEditorialShell(
                 fontScale = currentEffectiveFontScale(),
                 highContrast = state.look.highContrast,
                 itemCount = state.navLayout.wideItems.size,
+                activeSafetyPillCount = activeSafetyPillCount,
+                safetyPillSpacing = safetyPillSpacing,
             )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),

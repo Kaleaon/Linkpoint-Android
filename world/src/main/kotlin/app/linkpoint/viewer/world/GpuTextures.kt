@@ -1110,6 +1110,7 @@ class GpuTextures(
                     h = data.height,
                     flipSourceVertically = false,
                     packRgb565 = uploadPlan.useCompactRgb565,
+                    preserveAlphaCoverage = data.usage.preservesAlphaCoverage,
                 )
             }
             return TextureOps.buildSrgbMipChain(
@@ -1118,6 +1119,7 @@ class GpuTextures(
                 h = data.height,
                 flipSourceVertically = !data.isTopDown,
                 packRgb565 = uploadPlan.useCompactRgb565,
+                preserveAlphaCoverage = data.usage.preservesAlphaCoverage,
             )
         }
 
@@ -1199,14 +1201,15 @@ class GpuTextures(
                 }?.levels
                 ?.get(0)
             val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
+            val needsAlphaCoverageCpuMips = data.usage.preservesAlphaCoverage && data.hasAlpha && !useRgb565
             val hasPrebuiltTopDownSrgbMipChain = data.isTopDown &&
                 data.pixelFormat == TexturePixelFormat.RGBA8 &&
-                data.usage == TextureUsage.SRGB_COLOR &&
+                data.usage.isSrgbColor &&
                 colorSpace == TextureColorSpace.SRGB &&
                 expectedMips > 1 &&
                 data.levels.size >= expectedMips &&
                 hasRawRgba
-            val useCpuSrgbMipChain = (needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource) ||
+            val useCpuSrgbMipChain = ((needsShaderSrgbDecode || needsAlphaCoverageCpuMips) && requestedLevels > 1 && hasPixelSource) ||
                 hasPrebuiltTopDownSrgbMipChain
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
