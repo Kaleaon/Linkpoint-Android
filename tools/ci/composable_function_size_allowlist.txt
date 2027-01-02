@@ -20,7 +20,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt::TranscriptLis
 app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt::CommandPaletteSheetContent 740
 app/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt::ConferenceConversationView 736
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSheetStudioSheet.kt::ContactSheetStudioSheet 654
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt::LiquidGlassShell 633
+app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt::LiquidGlassShell 631
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButtonsRow 522
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 892
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
@@ -50,7 +50,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 798
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 875
-app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
+app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 694
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::SnapshotPreviewFlickrSection 800
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt::SnapshotPreviewSheet 941
@@ -60,13 +60,13 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControls
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 773
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 881
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 726
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 724
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 508
-app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 560
+app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 555
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 597
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensHost.kt::VisualLensHost 525
 app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCaptureDialog 695
@@ -121,7 +121,7 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubVie
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 924
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 756
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 753
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 815
@@ -161,5 +161,5 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBo
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 545
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 881
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 639
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 631
 wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 689

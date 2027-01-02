@@ -6,6 +6,7 @@ import app.linkpoint.core.RegionBorderRiskLevel
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.scene.CameraMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -256,6 +257,97 @@ class VehicleCockpitResolversTest {
                 elapsedMs = 0L,
             ),
         )
+    }
+
+    @Test
+    fun mouselookCockpitSteeringPreservesHoldAndTapTurnAndOverridesTrim() {
+        val trimLeft = VehicleCockpitControlState(steeringTrim = 2)
+
+        // Held left and right cockpit steering stay on turn with zero strafe in Mouselook.
+        val holdLeft = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = 1,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = true,
+        )
+        assertEquals(0, holdLeft.strafe)
+        assertEquals(1, holdLeft.turn)
+        assertEquals(1f, holdLeft.activeTurnRate, 1e-5f)
+        assertEquals(0, holdLeft.stepTurn)
+
+        val holdRight = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = -1,
+            stepStrafe = 0,
+            stepTurn = 0,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = true,
+        )
+        assertEquals(0, holdRight.strafe)
+        assertEquals(-1, holdRight.turn)
+        assertEquals(-1f, holdRight.activeTurnRate, 1e-5f)
+        assertEquals(0, holdRight.stepTurn)
+
+        // Tap steering pulses stay on turn and stepTurn with zero strafe in Mouselook.
+        val tapLeft = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = 0,
+            stepStrafe = 0,
+            stepTurn = 1,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = true,
+        )
+        assertEquals(0, tapLeft.strafe)
+        assertEquals(1, tapLeft.turn)
+        assertEquals(1, tapLeft.stepTurn)
+        assertEquals(0f, tapLeft.activeTurnRate, 1e-5f)
+
+        val tapRight = resolveTouchHorizontalMovementForCameraMode(
+            mode = CameraMode.MOUSELOOK,
+            stick = TouchJoystickState.NEUTRAL,
+            uiTurn = 0,
+            stepStrafe = 0,
+            stepTurn = -1,
+            dpadStrafeActive = false,
+            preserveTurnInMouselook = true,
+        )
+        assertEquals(0, tapRight.strafe)
+        assertEquals(-1, tapRight.turn)
+        assertEquals(-1, tapRight.stepTurn)
+        assertEquals(0f, tapRight.activeTurnRate, 1e-5f)
+
+        // Non-zero manualTurn from both hold and tap overrides active opposite steeringTrim on ON slots.
+        assertEquals(
+            -1,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = true,
+                manualTurn = holdRight.turn,
+                elapsedMs = 0L,
+            ),
+        )
+        assertEquals(
+            -1,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = true,
+                manualTurn = tapRight.turn,
+                elapsedMs = 0L,
+            ),
+        )
+
+        // Script yaw blocks still suppress local yaw rotation even when cockpit turn is preserved.
+        val yawBlocked = ScriptControlState(
+            capturedMask = AgentControl.YAW_POS or AgentControl.YAW_NEG,
+            passOnMask = 0L,
+        )
+        assertEquals(0f, resolveLocalTurnRate(holdLeft.activeTurnRate, yawBlocked), 1e-5f)
+        assertEquals(0f, resolveLocalTurnRate(holdRight.activeTurnRate, yawBlocked), 1e-5f)
     }
 
     @Test

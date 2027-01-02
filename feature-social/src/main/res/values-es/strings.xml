@@ -944,9 +944,9 @@
     <string name="venue_profile_auto_revert_summary">Restaura tu configuración anterior al salir</string>
     <string name="venue_profile_auto_revert_title">Revertir automáticamente al salir de la parcela</string>
     <plurals name="venue_profile_avatar_budgets_attachments_cap">
-        <item quantity="one">%1$d adj.</item>
-        <item quantity="many">%1$d adj.</item>
-        <item quantity="other">%1$d adj.</item>
+        <item quantity="one">%1$d adjunto</item>
+        <item quantity="many">%1$d adjuntos</item>
+        <item quantity="other">%1$d adjuntos</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_attachments_unlimited">Adj. ilimitados</string>
     <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
@@ -954,9 +954,9 @@
     <string name="venue_profile_avatar_budgets_draw">Alcance %1$d m</string>
     <string name="venue_profile_avatar_budgets_lod">Detalle %1$sx</string>
     <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
-        <item quantity="one">Máx. %1$d</item>
-        <item quantity="many">Máx. %1$d</item>
-        <item quantity="other">Máx. %1$d</item>
+        <item quantity="one">Máx. %1$d avatar</item>
+        <item quantity="many">Máx. %1$d avatares</item>
+        <item quantity="other">Máx. %1$d avatares</item>
     </plurals>
     <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatares ilimitados</string>
     <string name="venue_profile_avatar_budgets_pbr">Material PBR %1$s</string>
