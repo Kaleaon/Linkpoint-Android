@@ -43,6 +43,14 @@ internal class WorldRendererLightState {
     val fadedLightsScratch = ArrayList<FadedNearbyLight>()
     val nearbyLightsScratch = ArrayList<NearbyLight>()
     val lightSpecsScratch = ArrayList<FilamentLightSpec>()
+
+    /**
+     * Finalized active [FilamentLightSpec] list from the most recent `syncLights` pass.
+     * Retained across `clearLightSyncScratch()` and `lightSyncGate`-throttled frames so
+     * downstream per-frame consumers such as `syncAdaptiveExposure` observe active local
+     * lights, and cleared when no active lights remain, on region change, or on teardown.
+     */
+    val lastSyncedLightSpecs = ArrayList<FilamentLightSpec>()
     val projectorInputsScratch = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
     val residentProjectorTexturesScratch = HashMap<UUID, GpuTexture>()
     val projectorCandidatesScratch = ArrayList<ProjectorCandidate>()
@@ -77,6 +85,7 @@ internal var WorldRenderer.lastBudgetedLightCount: Int
 internal val WorldRenderer.fadedLightsScratch: ArrayList<FadedNearbyLight> get() = lightState.fadedLightsScratch
 internal val WorldRenderer.nearbyLightsScratch: ArrayList<NearbyLight> get() = lightState.nearbyLightsScratch
 internal val WorldRenderer.lightSpecsScratch: ArrayList<FilamentLightSpec> get() = lightState.lightSpecsScratch
+internal val WorldRenderer.lastSyncedLightSpecs: ArrayList<FilamentLightSpec> get() = lightState.lastSyncedLightSpecs
 internal val WorldRenderer.projectorInputsScratch: HashMap<Long, Triple<Quat, Vec3, LightImageParams>> get() = lightState.projectorInputsScratch
 internal val WorldRenderer.residentProjectorTexturesScratch: HashMap<UUID, GpuTexture> get() = lightState.residentProjectorTexturesScratch
 internal val WorldRenderer.projectorCandidatesScratch: ArrayList<ProjectorCandidate> get() = lightState.projectorCandidatesScratch

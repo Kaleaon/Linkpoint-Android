@@ -21,6 +21,7 @@ internal fun WorldRendererEnvironmentDelegate.syncAdaptiveExposure(
     dt: Float,
     pose: CameraPose,
     powerPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
+    applyCameraExposure: Boolean = true,
 ) {
     with(host) {
         val effectiveAdaptiveExposure = resolveEffectiveAdaptiveExposure(powerPolicy)
@@ -28,7 +29,7 @@ internal fun WorldRendererEnvironmentDelegate.syncAdaptiveExposure(
             val eye = pose.eye
             val center = pose.center
             val localLightLum = localLightsExposureLuminance(
-                lights = lightSpecsScratch,
+                lights = lastSyncedLightSpecs,
                 camX = eye.x,
                 camY = eye.y,
                 camZ = eye.z,
@@ -55,7 +56,9 @@ internal fun WorldRendererEnvironmentDelegate.syncAdaptiveExposure(
             look = cinematicLook,
             luminanceProxyOverride = luminanceProxy,
         )
-        syncCameraExposure(powerPolicy)
+        if (applyCameraExposure) {
+            syncCameraExposure(powerPolicy)
+        }
     }
 }
 
