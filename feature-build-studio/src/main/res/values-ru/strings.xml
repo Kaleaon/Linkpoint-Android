@@ -259,6 +259,12 @@
     <string name="world_build_floorplan_auto_partition">Автоматически разбивать большой план на несколько линксетов</string>
     <string name="world_build_floorplan_budget_summary">Примы: %1$d · Влияние на участок: ~%2$d · Линксеты: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">Холст рисования плана 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="one">Инструмент %1$s, %2$d стена, сетка %3$sm</item>
+        <item quantity="few">Инструмент %1$s, %2$d стены, сетка %3$sm</item>
+        <item quantity="many">Инструмент %1$s, %2$d стен, сетка %3$sm</item>
+        <item quantity="other">Инструмент %1$s, %2$d стен, сетка %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">Включить плиту потолка</string>
     <string name="world_build_floorplan_clear">Очистить</string>
     <string name="world_build_floorplan_dimensions_summary">Габариты: %1$sm × %2$sm · Макс. размах: %3$sm (лимит %4$dm)</string>
@@ -311,7 +317,13 @@
     <string name="world_build_floorplan_tool_window">Окно</string>
     <string name="world_build_floorplan_undo">Отменить</string>
     <string name="world_build_floorplan_wall_height">Высота %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">Уменьшить высоту стен</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">Увеличить высоту стен</string>
     <string name="world_build_floorplan_wall_thickness">Толщина %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">Уменьшить толщину стен</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">Увеличить толщину стен</string>
+    <string name="world_build_floorplan_zoom_in_cd">Приблизить план</string>
+    <string name="world_build_floorplan_zoom_out_cd">Отдалить план</string>
     <string name="world_build_foliage_grass">Трава</string>
     <string name="world_build_foliage_grass_catalog_hint">6 видов травы или Случайный</string>
     <string name="world_build_foliage_rez_grass">Создать траву (%1$s)</string>
