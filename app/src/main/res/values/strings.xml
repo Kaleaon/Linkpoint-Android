@@ -224,6 +224,8 @@
     <string name="desktop_camera_hud_close_cd">Close camera controls HUD</string>
     <string name="desktop_camera_hud_mode_look">LOOK</string>
     <string name="desktop_camera_hud_mode_orb">ORB</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mouselook mode</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Orbit mode</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Toggle orbit and mouselook camera mode</string>
     <string name="desktop_camera_hud_orbit_down_cd">Orbit camera down</string>
     <string name="desktop_camera_hud_orbit_left_cd">Orbit camera left</string>

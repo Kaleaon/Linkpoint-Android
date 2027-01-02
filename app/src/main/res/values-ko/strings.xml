@@ -213,6 +213,8 @@
     <string name="desktop_camera_hud_close_cd">카메라 컨트롤 HUD 닫기</string>
     <string name="desktop_camera_hud_mode_look">시점</string>
     <string name="desktop_camera_hud_mode_orb">궤도</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">마우스룩 모드</string>
+    <string name="desktop_camera_hud_mode_state_orbit">궤도 모드</string>
     <string name="desktop_camera_hud_mode_toggle_cd">궤도 및 마우스룩 카메라 모드 전환</string>
     <string name="desktop_camera_hud_orbit_down_cd">카메라 아래로 회전</string>
     <string name="desktop_camera_hud_orbit_left_cd">카메라 왼쪽으로 회전</string>

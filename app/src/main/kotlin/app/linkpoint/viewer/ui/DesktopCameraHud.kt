@@ -37,7 +37,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -195,10 +198,16 @@ internal fun DesktopCameraHud(
         null
     }
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
-    val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
+    val isMouselook = camMode == CameraMode.MOUSELOOK
+    val modeLabel = if (isMouselook) {
         stringResource(R.string.desktop_camera_hud_mode_look)
     } else {
         stringResource(R.string.desktop_camera_hud_mode_orb)
+    }
+    val modeStateDescription = if (isMouselook) {
+        stringResource(R.string.desktop_camera_hud_mode_state_mouselook)
+    } else {
+        stringResource(R.string.desktop_camera_hud_mode_state_orbit)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
     val scaleTokens = computeSecondaryHudOverlayScaleTokens(
@@ -537,7 +546,7 @@ internal fun DesktopCameraHud(
                         performHaptic(HapticEffect.CHIP_TAP)
                         onAction(DesktopCameraHudAction.TOGGLE_MODE)
                     },
-                    variant = if (camMode == CameraMode.MOUSELOOK) {
+                    variant = if (isMouselook) {
                         ThemedButtonVariant.PRIMARY
                     } else {
                         ThemedButtonVariant.TONAL
@@ -546,7 +555,11 @@ internal fun DesktopCameraHud(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                        .semantics { contentDescription = modeToggleCd }
+                        .semantics {
+                            contentDescription = modeToggleCd
+                            toggleableState = ToggleableState(isMouselook)
+                            stateDescription = modeStateDescription
+                        }
                         .testTag("desktop_camera_hud_mode_toggle"),
                 ) {
                     Text(
