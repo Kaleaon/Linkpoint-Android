@@ -59,6 +59,7 @@ import app.linkpoint.viewer.data.exportSettingsBackup
 import app.linkpoint.viewer.data.flycamAutoLeveling
 import app.linkpoint.viewer.data.flycamFeathering
 import app.linkpoint.viewer.data.flycamSpeedMetersPerSec
+import app.linkpoint.viewer.data.friendPresenceHistoryEnabled
 import app.linkpoint.viewer.data.friendPresenceLocalChat
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
@@ -426,6 +427,7 @@ class ViewerHostSettingsBackupController(
         host.maxBandwidthKbps.value = restoredBandwidthKbps
         host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
+        host.preferredBrowserBehavior.value = prefs.preferredBrowserBehavior
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
 
@@ -477,6 +479,10 @@ class ViewerHostSettingsBackupController(
         host.radarAlertSound.value = host.audioSettings.value.radarAlertSoundOn
         host.friendPresenceToast.value = prefs.friendPresenceToast
         host.friendPresenceLocalChat.value = prefs.friendPresenceLocalChat
+        host.friendPresenceHistoryEnabled.value = prefs.friendPresenceHistoryEnabled
+        if (!prefs.friendPresenceHistoryEnabled) {
+            host.clearFriendPresenceHistory()
+        }
         host.friendPresenceSound.value = host.audioSettings.value.friendPresenceSoundOn
         host.ignoredSimulatorAlerts.value = prefs.ignoredSimulatorAlerts
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls

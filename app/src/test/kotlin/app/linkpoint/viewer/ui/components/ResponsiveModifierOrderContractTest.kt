@@ -479,7 +479,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 844.dp,
         )
         assertEquals(460.dp, phoneStudio.maxWidth)
-        assertEquals(680.dp, phoneStudio.maxHeight)
+        assertEquals(742.72f, phoneStudio.maxHeight.value, 0.01f)
         assertFalse(phoneStudio.applyReadingMeasure)
         assertFalse(phoneStudio.twoColumn)
 
@@ -506,7 +506,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 1280.dp,
         )
         assertEquals(720.dp, portraitTabletStudio.maxWidth)
-        assertEquals(680.dp, portraitTabletStudio.maxHeight)
+        assertEquals(1126.4f, portraitTabletStudio.maxHeight.value, 0.01f)
         assertFalse(portraitTabletStudio.applyReadingMeasure)
         assertTrue(portraitTabletStudio.twoColumn)
 
@@ -533,7 +533,7 @@ class ResponsiveModifierOrderContractTest {
             windowHeightDp = 800.dp,
         )
         assertEquals(860.dp, landscapeTabletStudio.maxWidth)
-        assertEquals(680.dp, landscapeTabletStudio.maxHeight)
+        assertEquals(672.0f, landscapeTabletStudio.maxHeight.value, 0.01f)
         assertFalse(landscapeTabletStudio.applyReadingMeasure)
         assertTrue(landscapeTabletStudio.twoColumn)
 

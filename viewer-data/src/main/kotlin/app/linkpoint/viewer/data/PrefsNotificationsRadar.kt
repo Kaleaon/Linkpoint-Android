@@ -228,6 +228,11 @@ var Prefs.friendPresenceSound: Boolean
     get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, v) }
 
+/** Record strictly local per-grid friend online hours for the meetup availability heatmap. */
+var Prefs.friendPresenceHistoryEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_HISTORY_ENABLED, true)
+    set(v) = editPrefs { putBoolean(Prefs.KEY_FRIEND_PRESENCE_HISTORY_ENABLED, v) }
+
 /** Non-critical simulator and object alerts muted via "Don't show this again". */
 var Prefs.ignoredSimulatorAlerts: List<IgnoredAlertRecord>
     get() = IgnoredAlertRecord.decodeJson(sp.getString(Prefs.KEY_IGNORED_SIMULATOR_ALERTS, null))

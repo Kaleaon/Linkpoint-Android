@@ -276,7 +276,13 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "world_build_floorplan_tool_window" -> FeatureBuildStudioR.string.world_build_floorplan_tool_window
     "world_build_floorplan_undo" -> FeatureBuildStudioR.string.world_build_floorplan_undo
     "world_build_floorplan_wall_height" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height
+    "world_build_floorplan_wall_height_dec_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height_dec_cd
+    "world_build_floorplan_wall_height_inc_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height_inc_cd
     "world_build_floorplan_wall_thickness" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness
+    "world_build_floorplan_wall_thickness_dec_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness_dec_cd
+    "world_build_floorplan_wall_thickness_inc_cd" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness_inc_cd
+    "world_build_floorplan_zoom_in_cd" -> FeatureBuildStudioR.string.world_build_floorplan_zoom_in_cd
+    "world_build_floorplan_zoom_out_cd" -> FeatureBuildStudioR.string.world_build_floorplan_zoom_out_cd
     else -> 0
 }
 

@@ -2753,6 +2753,97 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertFalse(any("valid-core-only" in e for e in errors), errors)
         self.assertFalse(any("valid-different-path" in e for e in errors), errors)
 
+    def test_roborazzi_record_workflow_uses_parallel_builds_and_shared_caches(self) -> None:
+        wf = _load_workflows([WORKFLOWS_DIR / "roborazzi-record.yml"])["roborazzi-record.yml"]
+        record_job = wf["jobs"]["record"]
+        steps = record_job["steps"]
+
+        build_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/restore@")
+            and s.get("id") == "restore-build-cache"
+        ]
+        self.assertEqual(len(build_cache_steps), 1)
+        restore_keys = [
+            line.strip()
+            for line in str((build_cache_steps[0].get("with") or {}).get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        app_debug_key = "gradle-build-cache-v2-${{ runner.os }}-app-debug-"
+        lib_debug_key = "gradle-build-cache-v2-${{ runner.os }}-lib-debug-"
+        app_build_key = "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+        self.assertIn(lib_debug_key, restore_keys)
+        self.assertLess(
+            restore_keys.index(app_debug_key),
+            restore_keys.index(lib_debug_key),
+            f"lib-debug- fallback must follow app-debug- in restore-keys: {restore_keys}",
+        )
+        self.assertLess(
+            restore_keys.index(lib_debug_key),
+            restore_keys.index(app_build_key),
+            f"lib-debug- fallback must precede app-build- in restore-keys: {restore_keys}",
+        )
+
+        config_cache_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "") == "./.github/actions/setup-gradle-config-cache"
+        ]
+        self.assertEqual(len(config_cache_steps), 1)
+        cc_with = config_cache_steps[0].get("with") or {}
+        self.assertEqual(cc_with.get("scope"), "roborazzi-record")
+        self.assertEqual(cc_with.get("key-version"), "v5")
+        task_sig_tokens = set(str(cc_with.get("task-signature") or "").split())
+        expected_sig_tokens = {
+            ":app:recordRoborazziDebug",
+            "-Plinkpoint.roborazziOnly=true",
+            "-Plinkpoint.unitTestTimeoutMinutes=35",
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.skipFilamentMaterials=true",
+            "-Plinkpoint.maxConcurrentKotlinCompileModules=2",
+        }
+        self.assertTrue(
+            expected_sig_tokens.issubset(task_sig_tokens),
+            f"roborazzi-record.yml task-signature missing tokens: {sorted(expected_sig_tokens - task_sig_tokens)}",
+        )
+
+        record_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("name") == "Record Roborazzi snapshots"
+        ]
+        self.assertEqual(len(record_steps), 1)
+        record_run = str(record_steps[0].get("run") or "")
+        self.assertNotIn("-Dorg.gradle.parallel=false", record_run)
+        self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", record_run)
+        self.assertIn("-Plinkpoint.unitTestTimeoutMinutes=35", record_run)
+        self.assertNotIn("-Plinkpoint.unitTestTimeoutMinutes=45", record_run)
+        self.assertIn("snapshot_config_cache", record_run)
+        self.assertIn("save_config_cache=true", record_run)
+
+        save_config_steps = [
+            s
+            for s in steps
+            if isinstance(s, dict)
+            and str(s.get("uses") or "").startswith("actions/cache/save@")
+            and "configuration cache" in str(s.get("name") or "").lower()
+        ]
+        self.assertEqual(len(save_config_steps), 1)
+        save_step = save_config_steps[0]
+        self.assertIs(save_step.get("continue-on-error"), True)
+        save_if = str(save_step.get("if") or "")
+        self.assertIn("github.ref == 'refs/heads/main'", save_if)
+        self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", save_if)
+        self.assertIn("steps.record-roborazzi.outputs.save_config_cache == 'true'", save_if)
+        self.assertEqual(
+            (save_step.get("with") or {}).get("key"),
+            "${{ steps.restore-config-cache.outputs.cache-key }}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
