@@ -1316,7 +1316,7 @@
     <string name="world_oxp_import_error_empty">L\'archivio è vuoto.</string>
     <string name="world_oxp_import_error_invalid_manifest">Il manifesto dell\'archivio non è un file XML valido.</string>
     <string name="world_oxp_import_error_invalid_zip">Il file non è un archivio ZIP .oxp compresso valido.</string>
-    <string name="world_oxp_import_error_missing_manifest">Nell\'archivio manca il manifest LLSD.</string>
+    <string name="world_oxp_import_error_missing_manifest">In questo archivio manca il file manifest richiesto. Esporta un archivio .oxp valido e riprova.</string>
     <string name="world_oxp_import_error_open_file">Impossibile aprire l\'archivio selezionato.</string>
     <string name="world_oxp_import_error_safety_limit">L\'archivio supera i limiti di sicurezza di decompressione.</string>
     <string name="world_oxp_import_error_unsupported_version">Versione formato .oxp non supportata: %1$d (max %2$d).</string>

@@ -1672,6 +1672,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "values-es",
                 "Exporta ajustes en formato compatible.",
             )
+            _append_case_string(
+                res_dir,
+                "bad_plain_language_jargon",
+                "Updated via EstateChangeInfo and ExtEnvironment; AISv3 or Android Keystore failed with ANR.",
+                "values-es",
+                "Error al guardar la configuración.",
+            )
 
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertNotEqual(result.returncode, 0)
@@ -1681,6 +1688,10 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             self.assertIn("values/strings.xml:string:bad_pbr_cap", result.stderr)
             self.assertIn("ModifyMaterialParams", result.stderr)
             self.assertIn("values/strings.xml:string:bad_wire_terms", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_plain_language_jargon", result.stderr)
+            self.assertIn("EstateChangeInfo", result.stderr)
+            self.assertIn("ExtEnvironment", result.stderr)
+            self.assertIn("AISv3", result.stderr)
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1698,6 +1709,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "Missing capability: %1$s",
                 "values-es",
                 "Capacidad faltante: %1$s",
+            )
+            _append_case_string(
+                res_dir,
+                "shell_dev_auto_capture_enabled_summary",
+                "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors.",
+                "values-es",
+                "Habilitado: registra cierres fatales, salidas nativas/ANR, fallos de corrutinas y errores de compilación de shaders.",
             )
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)

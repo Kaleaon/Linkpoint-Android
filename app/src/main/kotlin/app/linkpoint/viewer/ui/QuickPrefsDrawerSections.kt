@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun QuickPrefsHudLayoutSection(
@@ -162,9 +163,9 @@ internal fun QuickPrefsTouchInputSection(
             id = mode.name.lowercase(),
             label = stringResource(
                 if (mode == JoystickHorizontalMode.STRAFE) {
-                    R.string.world_joystick_mode_strafe
+                    FeatureWorldToolsR.string.world_joystick_mode_strafe
                 } else {
-                    R.string.world_joystick_mode_turn
+                    FeatureWorldToolsR.string.world_joystick_mode_turn
                 },
             ),
         )
@@ -185,7 +186,7 @@ internal fun QuickPrefsTouchInputSection(
     // Always Run toggle (2-tap access from Quick HUD chip)
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_always_run),
-        summary = if (!rlvaCanAlwaysRun) stringResource(R.string.world_always_run_locked_cd) else null,
+        summary = if (!rlvaCanAlwaysRun) stringResource(FeatureWorldToolsR.string.world_always_run_locked_cd) else null,
         checked = alwaysRun,
         enabled = rlvaCanAlwaysRun,
         onCheckedChange = { enabled -> host.session.setAlwaysRun(enabled) },

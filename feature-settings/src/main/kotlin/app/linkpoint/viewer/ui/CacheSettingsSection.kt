@@ -1552,7 +1552,7 @@ private fun CacheSavedPasswordsCard(
     val subtitle = if (savedPwdCount == 0) {
         stringResource(FeatureSettingsR.string.settings_cache_no_passwords_saved)
     } else {
-        viewerPluralStringResource("settings_cache_encrypted_passwords_stored", "%1\$d encrypted account password stored in Android Keystore.", "%1\$d encrypted account passwords stored in Android Keystore.", savedPwdCount, savedPwdCount)
+        viewerPluralStringResource("settings_cache_encrypted_passwords_stored", "%1\$d encrypted account password stored on this device.", "%1\$d encrypted account passwords stored on this device.", savedPwdCount, savedPwdCount)
     }
     ThemedToolPanel(
         title = stringResource(FeatureSettingsR.string.settings_cache_settings_saved_login_passwords_aes_gcm),

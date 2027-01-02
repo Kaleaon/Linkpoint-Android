@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -60,6 +62,7 @@ import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FloorplanDocument
+import app.linkpoint.core.scene.FloorplanEditorHistory
 import app.linkpoint.core.scene.FloorplanEditorTool
 import app.linkpoint.core.scene.FloorplanGeometryUtils
 import app.linkpoint.core.scene.FloorplanPoint
@@ -1112,5 +1115,342 @@ class FloorplanEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("Thick 0.3m")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun floorplanEditorDialogPreservesDocumentHistoryToolAndAnchorAcrossRecreation() {
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Commit room preset, then increase wall height, then undo once so both undo & redo stacks are populated.
+        val _ = composeRule.onNodeWithTag("floorplan_preset_room").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_height_inc")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Height 3.4m")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_undo")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_doorway")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Simulate Android configuration change / process recreation.
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        // Walls, undo/redo stacks, and active tool must all survive recreation.
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_undo").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_redo").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_doorway").assertIsSelected()
+
+        // Redo restores the 3.4m wall height edit from the restored redo stack.
+        val _ = composeRule.onNodeWithTag("floorplan_redo")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Height 3.4m")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Undoing twice returns to the initial empty document.
+        val _ = composeRule.onNodeWithTag("floorplan_undo")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_undo")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_undo").assertIsNotEnabled()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floorplanEditorDialogPreservesChainAnchorAcrossRecreation() {
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 1f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_new_chain").assertIsNotEnabled()
+        val captureNode = composeRule.onNode(SemanticsMatcher.keyIsDefined(DpadCaptureActiveKey))
+        val _ = captureNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = captureNode.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.Five)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_new_chain").assertIsEnabled()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_new_chain").assertIsEnabled()
+    }
+
+    @Test
+    fun floorplanEditorDialogDismissesCleanImmediatelyAndPromptsWhenDirty() {
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = { dismissCount++ },
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Clean close dismisses immediately without showing confirmation dialog.
+        val _ = composeRule.onNodeWithTag("floorplan_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+
+        // Dirty close prompts with ConfirmDiscardChangesDialog.
+        val _ = composeRule.onNodeWithTag("floorplan_preset_room").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("form_discard_keep_editing").assertIsDisplayed()
+
+        // Keep Editing closes confirmation and preserves editor state.
+        val _ = composeRule.onNodeWithTag("form_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsEnabled()
+
+        // Discard invokes onDismiss.
+        val _ = composeRule.onNodeWithTag("floorplan_close").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, dismissCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floorplanEditorDialogPromptsOnCloseWhenOnlyChainAnchorIsActive() {
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 1f),
+                    onDismiss = { dismissCount++ },
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val captureNode = composeRule.onNode(SemanticsMatcher.keyIsDefined(DpadCaptureActiveKey))
+        val _ = captureNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = captureNode.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.Five)
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+
+        // Active chainAnchor with no committed walls still triggers discard confirmation.
+        val _ = composeRule.onNodeWithTag("floorplan_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissCount)
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+
+        // Keep editing, clear chainAnchor, then closing dismisses immediately.
+        val _ = composeRule.onNodeWithTag("form_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_new_chain").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_close").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun floorplanCanvasPreservesZoomAndPanAcrossRecreation() {
+        val tappedPoints = mutableListOf<FloorplanPoint>()
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanCanvas(
+                    document = FloorplanDocument(name = "Viewport Restore"),
+                    activeTool = FloorplanEditorTool.DRAW_WALL,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 1f),
+                    chainAnchor = null,
+                    onCanvasTapMeters = { tappedPoints += it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Zoom in twice and pan right by 1m via D-pad capture.
+        val _ = composeRule.onNodeWithTag("floorplan_zoom_in").performClick()
+        val _ = composeRule.onNodeWithTag("floorplan_zoom_in").performClick()
+        composeRule.waitForIdle()
+
+        val captureNode = composeRule.onNode(SemanticsMatcher.keyIsDefined(DpadCaptureActiveKey))
+        val _ = captureNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = captureNode.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+
+        // Recreate and verify the saved pan offset and zoom scale are restored.
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        val restoredCaptureNode = composeRule.onNode(SemanticsMatcher.keyIsDefined(DpadCaptureActiveKey))
+        val _ = restoredCaptureNode.requestFocus()
+        composeRule.waitForIdle()
+        val _ = restoredCaptureNode.performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.Five)
+            pressKey(Key.DirectionRight)
+            pressKey(Key.Five)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(2, tappedPoints.size)
+        assertEquals(1f, tappedPoints[0].x, 0.02f)
+        assertEquals(0f, tappedPoints[0].y, 0.02f)
+        assertEquals(2f, tappedPoints[1].x, 0.02f)
+        assertEquals(0f, tappedPoints[1].y, 0.02f)
+    }
+
+    @Test
+    fun floorplanCanvasTransformGestureAnchorsZoomToCentroidAndGuardsBounds() {
+        val canvasSize = IntSize(width = 400, height = 300)
+        val center = Offset(200f, 150f)
+        val initialScale = 20f
+        val initialPan = Offset(10f, -20f)
+        val centroid = Offset(300f, 100f)
+
+        // World point under centroid before zoom.
+        val worldXBefore = (centroid.x - (center.x + initialPan.x)) / initialScale
+        val worldYBefore = ((center.y + initialPan.y) - centroid.y) / initialScale
+
+        val zoomed = applyFloorplanTransformGesture(
+            currentPixelsPerMeter = initialScale,
+            currentPanOffsetPx = initialPan,
+            canvasSize = canvasSize,
+            centroid = centroid,
+            pan = Offset.Zero,
+            zoom = 2f,
+        )
+        assertEquals(40f, zoomed.pixelsPerMeter, 0.001f)
+        val screenXAfter = center.x + zoomed.panOffsetPx.x + worldXBefore * zoomed.pixelsPerMeter
+        val screenYAfter = center.y + zoomed.panOffsetPx.y - worldYBefore * zoomed.pixelsPerMeter
+        assertEquals(centroid.x, screenXAfter, 0.01f)
+        assertEquals(centroid.y, screenYAfter, 0.01f)
+
+        // Combined zoom + pan keeps world point under centroid + pan.
+        val panDelta = Offset(15f, -10f)
+        val zoomedAndPanned = applyFloorplanTransformGesture(
+            currentPixelsPerMeter = initialScale,
+            currentPanOffsetPx = initialPan,
+            canvasSize = canvasSize,
+            centroid = centroid,
+            pan = panDelta,
+            zoom = 1.5f,
+        )
+        val pannedScreenX = center.x + zoomedAndPanned.panOffsetPx.x + worldXBefore * zoomedAndPanned.pixelsPerMeter
+        val pannedScreenY = center.y + zoomedAndPanned.panOffsetPx.y - worldYBefore * zoomedAndPanned.pixelsPerMeter
+        assertEquals(centroid.x + panDelta.x, pannedScreenX, 0.01f)
+        assertEquals(centroid.y + panDelta.y, pannedScreenY, 0.01f)
+
+        // Zooming beyond max bound (effectiveZoom == 1) must not shift panOffsetPx.
+        val clampedMax = applyFloorplanTransformGesture(
+            currentPixelsPerMeter = 96f,
+            currentPanOffsetPx = initialPan,
+            canvasSize = canvasSize,
+            centroid = centroid,
+            pan = Offset.Zero,
+            zoom = 2f,
+        )
+        assertEquals(96f, clampedMax.pixelsPerMeter, 0.001f)
+        assertEquals(initialPan, clampedMax.panOffsetPx)
+
+        // Zooming before layout (canvasSize == IntSize.Zero) must not shift panOffsetPx by centroid.
+        val zeroSize = applyFloorplanTransformGesture(
+            currentPixelsPerMeter = initialScale,
+            currentPanOffsetPx = initialPan,
+            canvasSize = IntSize.Zero,
+            centroid = centroid,
+            pan = Offset.Zero,
+            zoom = 2f,
+        )
+        assertEquals(40f, zeroSize.pixelsPerMeter, 0.001f)
+        assertEquals(initialPan, zeroSize.panOffsetPx)
+    }
+
+    @Test
+    fun floorplanEditorHistorySaverCapsLargeHistoryWhilePreservingCurrent() {
+        val history = FloorplanEditorHistory(FloorplanDocument(name = "Base"))
+        repeat(25) { idx ->
+            val walls = (0 until 40).map { w ->
+                FloorplanWallSegment(
+                    id = "wall_${idx}_$w",
+                    start = FloorplanPoint(w.toFloat(), idx.toFloat()),
+                    end = FloorplanPoint(w + 1f, idx.toFloat()),
+                )
+            }
+            val _ = history.commit(FloorplanDocument(name = "Rev $idx", walls = walls))
+        }
+
+        val encoded = encodeFloorplanHistorySnapshot(
+            snapshot = history.snapshot(maxEntriesPerStack = MAX_SAVED_FLOORPLAN_HISTORY_ENTRIES),
+            maxBytes = 4096,
+        )
+        assertTrue("Expected encoded history (${encoded.size} bytes) to stay bounded", encoded.size <= 4096)
+
+        val decoded = decodeFloorplanHistorySnapshot(encoded)
+        assertNotNull(decoded)
+        assertEquals(history.current, decoded!!.current)
+        assertTrue(decoded.undoStack.isNotEmpty())
+        assertTrue(decoded.undoStack.size < 25)
+        assertEquals("Rev 23", decoded.undoStack.last().name)
     }
 }
