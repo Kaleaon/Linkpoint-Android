@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,8 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -435,20 +434,19 @@ fun BuildStudioSitTargetTab(
                         color = cs.onSurfaceVariant,
                     )
                     val monoFont = LocalLinkpointLook.current.monoFontFamily
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        embeddedInAccordion = true,
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLowest,
+                        boxedContentPadding = PaddingValues(density.compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("sit_target_lsl_preview"),
-                    ) {
+                    ) { previewPadding ->
                         SelectionContainer {
                             Text(
                                 text = generatedLsl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = monoFont),
                                 color = cs.onSurface,
-                                modifier = Modifier.padding(density.compactSpacing),
+                                modifier = Modifier.padding(previewPadding),
                             )
                         }
                     }
