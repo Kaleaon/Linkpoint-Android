@@ -728,23 +728,35 @@ fun resolveTextOnlyPackRailBaseWidth(packGeometry: LpPackGeometry): Dp {
 
 /**
  * Resolves shell chrome elevation from [shadowPolicy], [cardElevation], [surfaceTreatment],
- * and [glassEnabled].
+ * [glassEnabled], optional [paletteShadowElevation], and [highContrast].
  * Flat (`ShadowPolicy.NONE`), beveled (`ShadowPolicy.BEVEL`), and active shader-backed
  * (`SurfaceTreatment.FROSTED` / `SurfaceTreatment.GLOSS` with [glassEnabled] `true`)
- * surfaces suppress drop shadows (`0.dp`), while opaque elevated surfaces apply [cardElevation].
+ * surfaces suppress drop shadows (`0.dp`), while opaque elevated surfaces apply [cardElevation]
+ * (or the clamped [paletteShadowElevation] when [highContrast] is `false`).
  */
 fun resolveShellChromeElevation(
     shadowPolicy: ShadowPolicy,
     cardElevation: Dp,
     surfaceTreatment: SurfaceTreatment = SurfaceTreatment.STANDARD,
     glassEnabled: Boolean = true,
+    paletteShadowElevation: Dp = 0.dp,
+    highContrast: Boolean = false,
 ): Dp = if (glassEnabled && surfaceTreatment.usesShaderBackdrop()) {
     0.dp
 } else {
     when (shadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
+
         ShadowPolicy.BEVEL -> 0.dp
-        ShadowPolicy.ELEVATED -> cardElevation
+
+        ShadowPolicy.ELEVATED -> if (highContrast) {
+            cardElevation
+        } else {
+            maxOf(
+                cardElevation,
+                app.linkpoint.viewer.theme.clampPaletteShadowElevation(paletteShadowElevation),
+            )
+        }
     }
 }
 

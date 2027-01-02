@@ -94,6 +94,25 @@ interface PrefsCameraAndIntegrations : PrefsGridScope {
 
     fun rotateExternalRoutineTriggerToken(): String
 
+    var outboundEventBridgeEnabled: Boolean
+    val outboundBroadcastHmacSecret: String
+
+    fun rotateOutboundBroadcastHmacSecret(): String
+
+    fun loadOutboundBroadcastPackages(): List<app.linkpoint.core.mcp.OutboundPackageTarget>
+
+    fun saveOutboundBroadcastPackages(packages: List<app.linkpoint.core.mcp.OutboundPackageTarget>)
+
+    fun loadOutboundWebhookEndpoints(): List<app.linkpoint.core.mcp.OutboundWebhookEndpoint>
+
+    fun saveOutboundWebhookEndpoints(endpoints: List<app.linkpoint.core.mcp.OutboundWebhookEndpoint>)
+
+    fun getOutboundWebhookSecret(endpointId: String): String
+
+    fun setOutboundWebhookSecret(endpointId: String, secret: String)
+
+    fun clearOutboundWebhookSecret(endpointId: String)
+
     var mcpLanEnabled: Boolean
     var mcpAccessScope: app.linkpoint.core.mcp.McpAccessScope
     var mcpPublicEndpointUrl: String
@@ -381,6 +400,37 @@ internal class PrefsCameraAndIntegrationsDelegate(
         get() = host.owner.readOrGenerateExternalRoutineTriggerToken()
 
     override fun rotateExternalRoutineTriggerToken(): String = host.owner.rotateExternalRoutineTriggerTokenInternal()
+
+    override var outboundEventBridgeEnabled: Boolean
+        get() = host.owner.readOutboundEventBridgeEnabled()
+        set(v) = host.owner.writeOutboundEventBridgeEnabled(v)
+
+    override val outboundBroadcastHmacSecret: String
+        get() = host.owner.readOrGenerateOutboundBroadcastHmacSecret()
+
+    override fun rotateOutboundBroadcastHmacSecret(): String = host.owner.rotateOutboundBroadcastHmacSecretInternal()
+
+    override fun loadOutboundBroadcastPackages(): List<app.linkpoint.core.mcp.OutboundPackageTarget> = app.linkpoint.core.mcp.OutboundBridgeStorageCodec.decodePackages(
+        host.owner.readOutboundBroadcastPackagesJson(),
+    )
+
+    override fun saveOutboundBroadcastPackages(packages: List<app.linkpoint.core.mcp.OutboundPackageTarget>) = host.owner.writeOutboundBroadcastPackagesJson(
+        app.linkpoint.core.mcp.OutboundBridgeStorageCodec.encodePackages(packages),
+    )
+
+    override fun loadOutboundWebhookEndpoints(): List<app.linkpoint.core.mcp.OutboundWebhookEndpoint> = app.linkpoint.core.mcp.OutboundBridgeStorageCodec.decodeWebhooks(
+        host.owner.readOutboundWebhookEndpointsJson(),
+    )
+
+    override fun saveOutboundWebhookEndpoints(endpoints: List<app.linkpoint.core.mcp.OutboundWebhookEndpoint>) = host.owner.writeOutboundWebhookEndpointsJson(
+        app.linkpoint.core.mcp.OutboundBridgeStorageCodec.encodeWebhooks(endpoints),
+    )
+
+    override fun getOutboundWebhookSecret(endpointId: String): String = host.owner.readOutboundWebhookSecret(endpointId)
+
+    override fun setOutboundWebhookSecret(endpointId: String, secret: String) = host.owner.writeOutboundWebhookSecret(endpointId, secret)
+
+    override fun clearOutboundWebhookSecret(endpointId: String) = host.owner.removeOutboundWebhookSecret(endpointId)
 
     override var mcpLanEnabled: Boolean
         get() = host.owner.readMcpLanEnabled()

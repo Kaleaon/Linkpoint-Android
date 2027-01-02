@@ -21,11 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -48,6 +50,20 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
+/** Formats a remaining duration in milliseconds into a compact countdown string (e.g. `14h 20m` or `2d 3h`). */
+fun formatHuntCountdown(remainingMs: Long): String {
+    val totalMinutes = (remainingMs.coerceAtLeast(0L) / 60_000L)
+    if (totalMinutes < 1L) return "<1m"
+    val days = totalMinutes / (24L * 60L)
+    val hours = (totalMinutes % (24L * 60L)) / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        days > 0L -> if (hours > 0L) "${days}d ${hours}h" else "${days}d"
+        hours > 0L -> if (minutes > 0L) "${hours}h ${minutes}m" else "${hours}h"
+        else -> "${minutes}m"
+    }
+}
+
 /**
  * Collapsible floating HUD pill rendered inside `WorldScreen`'s Top-Center banner slot when a
  * multi-stop hop itinerary is active.
@@ -69,6 +85,10 @@ fun HopItineraryHudPill(
     maxWidth: Dp = 440.dp,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     reducedMotionOverride: Boolean? = null,
+    displayStopOverride: HopItineraryStop? = null,
+    nowMs: Long = System.currentTimeMillis(),
+    onHuntPrim: ((HopItineraryStop) -> Unit)? = null,
+    onTogglePrizeClaimed: ((HopItineraryStop) -> Unit)? = null,
 ) {
     val scaleTokens = computeSecondaryHudOverlayScaleTokens(
         scale = scale,
@@ -80,8 +100,19 @@ fun HopItineraryHudPill(
     val look = LocalLinkpointLook.current
     val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotionOverride == true)
     val nextStop = itinerary.nextActionableStop()
-    val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
+    val activeStop = displayStopOverride ?: nextStop
+    val isDeferredRetry = activeStop?.status == HopStopStatus.DEFERRED
+    val isHuntMode = itinerary.isHunt || activeStop?.hasHuntHint == true
     val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
+    val activeEventEndsAtMs = activeStop?.eventEndsAtMs ?: itinerary.eventEndsAtMs
+    val countdownText = activeEventEndsAtMs?.let { endsAt ->
+        val remaining = endsAt - nowMs
+        if (remaining > 0L) {
+            stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_ends_in, formatHuntCountdown(remaining))
+        } else {
+            stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_event_ended)
+        }
+    }
     val buttonMinSize = scaleTokens.touchTargetMinSize
     val iconSize = scaleTokens.iconSize
     val collapseIconSize = scaleTokens.scaledIconSize(24.dp)
@@ -93,10 +124,10 @@ fun HopItineraryHudPill(
     val scaledHorizontalPadding = LocalLinkpointDensity.current.listSpacing * clampedScale
 
     val stopHeadline = when {
+        activeStop != null && isDeferredRetry -> stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_retry_deferred, activeStop.title)
+        activeStop != null -> activeStop.title
         itinerary.isCompleted -> stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_completed)
-        nextStop == null -> stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_empty)
-        isDeferredRetry -> stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_retry_deferred, nextStop.title)
-        else -> nextStop.title
+        else -> stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_empty)
     }
 
     val pillContainerColor = cs.hudOverlaySurface(look)
@@ -178,6 +209,17 @@ fun HopItineraryHudPill(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (countdownText != null) {
+                            Text(
+                                text = countdownText,
+                                style = labelSmallStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = contentCs.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("hop_hud_event_countdown"),
+                            )
+                        }
                         if (paused) {
                             Text(
                                 text = stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_paused_badge),
@@ -199,6 +241,16 @@ fun HopItineraryHudPill(
                             .linkpointPoliteStatus()
                             .testTag("hop_hud_current_stop"),
                     )
+                    if (activeStop != null && activeStop.regionName.isNotBlank() && !activeStop.regionName.equals(activeStop.title, ignoreCase = true)) {
+                        Text(
+                            text = activeStop.regionName,
+                            style = labelSmallStyle,
+                            color = contentCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("hop_hud_region_subtitle"),
+                        )
+                    }
                 }
 
                 ThemedButton(
@@ -236,6 +288,45 @@ fun HopItineraryHudPill(
                 exit = motion.shrinkExitTransition(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    val clue = activeStop?.clueText?.trim()?.takeIf { it.isNotEmpty() }
+                    if (clue != null) {
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing * clampedScale))
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = contentCs.surfaceContainerLow,
+                            contentColor = contentCs.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("hop_hud_clue_box"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = scaledHorizontalPadding,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing * clampedScale,
+                                    ),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(scaledSpacing),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.World.LightSource,
+                                    contentDescription = null,
+                                    tint = contentCs.primary,
+                                    modifier = Modifier.size(iconSize),
+                                )
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_clue_label, clue),
+                                    style = bodySmallStyle,
+                                    color = contentCs.onSurface,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                     if (itinerary.deferredCount > 0) {
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -253,6 +344,59 @@ fun HopItineraryHudPill(
                         horizontalSpacing = 6.dp * clampedScale,
                         verticalSpacing = 6.dp * clampedScale,
                     ) {
+                        if (isHuntMode && activeStop != null && onHuntPrim != null) {
+                            ThemedButton(
+                                onClick = { onHuntPrim(activeStop) },
+                                variant = ThemedButtonVariant.PRIMARY,
+                                contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                    .testTag("hop_hud_hunt_prim"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.Radar,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(iconSize),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_hunt_prim),
+                                    style = labelMediumStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (isHuntMode && activeStop != null && onTogglePrizeClaimed != null) {
+                            val claimed = activeStop.prizeClaimed
+                            ThemedButton(
+                                onClick = { onTogglePrizeClaimed(activeStop) },
+                                variant = if (claimed) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                                contentPadding = PaddingValues(horizontal = scaledHorizontalPadding, vertical = 0.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                                    .testTag("hop_hud_claim_prize"),
+                            ) {
+                                Icon(
+                                    imageVector = if (claimed) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Avatar.Award,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(iconSize),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
+                                Text(
+                                    text = stringResource(
+                                        if (claimed) {
+                                            FeatureWorldToolsR.string.hop_itinerary_hud_prize_claimed
+                                        } else {
+                                            FeatureWorldToolsR.string.hop_itinerary_hud_claim_prize
+                                        },
+                                    ),
+                                    style = labelMediumStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         ThemedButton(
                             onClick = onSkipStop,
                             enabled = nextStop != null && itinerary.pendingCount > 0,

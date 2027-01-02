@@ -121,6 +121,7 @@ internal fun DesktopTaskbar(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val compactGap = (density.listSpacing / 2).coerceAtLeast(2.dp)
+    val dockButtonGap = (density.microSpacing / 2).coerceAtLeast(2.dp)
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isSharpBevel = LookResolver.isSharpBevel(state.layout)
     val taskbarChrome = LookResolver.resolveDesktopTaskbarChrome(
@@ -134,6 +135,11 @@ internal fun DesktopTaskbar(
         DesktopDockAlignment.LEFT -> Arrangement.spacedBy(compactGap, Alignment.Start)
         DesktopDockAlignment.CENTER -> Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally)
         DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(compactGap, Alignment.End)
+    }
+    val dockButtonsHorizontalArrangement = when (taskbarChrome.dockAlignment) {
+        DesktopDockAlignment.LEFT -> Arrangement.spacedBy(dockButtonGap, Alignment.Start)
+        DesktopDockAlignment.CENTER -> Arrangement.spacedBy(dockButtonGap, Alignment.CenterHorizontally)
+        DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(dockButtonGap, Alignment.End)
     }
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
@@ -558,7 +564,7 @@ internal fun DesktopTaskbar(
                             isDesktopFloatersMode = isDesktopFloatersMode,
                             controlShape = controlShape,
                             widthCaps = widthCaps,
-                            dockHorizontalArrangement = dockHorizontalArrangement,
+                            dockHorizontalArrangement = dockButtonsHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
@@ -686,12 +692,25 @@ private fun DesktopTaskbarDockButtonsStrip(
                 enabled = btn.enabled,
                 onClick = { onDockButtonClick(btn.id) },
                 shape = controlShape,
+                contentPadding = PaddingValues(
+                    horizontal = (LocalLinkpointDensity.current.microSpacing * 0.75f).coerceAtLeast(2.dp),
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
+                contentSpacing = 6.dp,
                 activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
                 sound = dockSound,
                 modifier = Modifier
                     .linkpointBringIntoViewOnFocus()
                     .testTag("desktop_dock_btn_${btn.id.id}"),
             ) { contentColor ->
+                Icon(
+                    imageVector = btn.id.icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(13.dp)
+                        .testTag("desktop_dock_icon_${btn.id.id}"),
+                )
                 Text(
                     text = LookResolver.applyDesktopTextTransform(
                         stringResource(btn.id.labelRes),

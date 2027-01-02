@@ -533,6 +533,7 @@ fun DesktopTaskbarToggleButton(
         chamferMode = LocalLinkpointLook.current.chamferMode,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+    contentSpacing: Dp = (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceAtLeast(2.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
     sound: ((Boolean) -> UiInteractionSound?)? = null,
@@ -543,7 +544,6 @@ fun DesktopTaskbarToggleButton(
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
@@ -687,7 +687,7 @@ fun DesktopTaskbarToggleButton(
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(contentSpacing, Alignment.CenterHorizontally),
         ) {
             if (active) {
                 Icon(

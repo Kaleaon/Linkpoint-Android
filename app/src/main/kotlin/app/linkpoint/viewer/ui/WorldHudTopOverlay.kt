@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.viewer.McpRuntimeStatus
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.masterMuted
@@ -56,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 internal val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
@@ -553,13 +553,13 @@ private fun WorldScreenState.WorldHudThumbArcUtilityRail(
                 )
                 val oneHandedToolsActive = secondaryToolActive || demotedToolActive
                 val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-                val quickChipCd = stringResource(R.string.world_hud_quick_chip)
-                val toolsChipCd = stringResource(R.string.shell_root_split_cockpit_tools)
+                val quickChipCd = stringResource(FeatureWorldToolsR.string.world_hud_quick_chip)
+                val toolsChipCd = stringResource(FeatureWorldToolsR.string.shell_root_split_cockpit_tools)
                 val swapCd = stringResource(
                     if (effectiveOneHandedMode == OneHandedHudMode.RIGHT_THUMB) {
-                        R.string.world_one_handed_swap_to_left_cd
+                        FeatureWorldToolsR.string.world_one_handed_swap_to_left_cd
                     } else {
-                        R.string.world_one_handed_swap_to_right_cd
+                        FeatureWorldToolsR.string.world_one_handed_swap_to_right_cd
                     },
                 )
                 Column(
@@ -651,7 +651,7 @@ private fun WorldScreenState.WorldHudThumbArcUtilityRail(
                         }
                     }
                     if (railSpec.showReleaseKeys) {
-                        val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
+                        val releaseKeysCd = stringResource(FeatureWorldToolsR.string.world_release_keys_cd)
                         ThemedHudIconButton(
                             onClick = { releaseScriptControlsWithHaptic() },
                             active = true,
