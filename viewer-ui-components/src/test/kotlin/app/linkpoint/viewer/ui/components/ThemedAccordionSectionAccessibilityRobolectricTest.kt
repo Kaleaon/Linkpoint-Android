@@ -723,24 +723,44 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
                     pressedBevel.outerInset,
                 )
 
+                val _ = header.performTouchInput { cancel() }
+                composeRule.waitForIdle()
+                val canceledBevel = headerSharpBevel()
+                assertFalse("$tag danger accordion must restore raised bevel3DFrame on cancel while collapsed", canceledBevel.sunken)
+                assertEquals(
+                    "$tag canceled danger accordion must preserve outerInset",
+                    expectedBorderWidth,
+                    canceledBevel.outerInset,
+                )
+                assertFalse("$tag canceled press must not toggle expanded state", expanded)
+
+                val _ = header.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                assertTrue("$tag danger accordion must sink bevel3DFrame while pressed", headerSharpBevel().sunken)
+
                 val _ = header.performTouchInput { up() }
                 composeRule.waitForIdle()
-                val releasedBevel = headerSharpBevel()
-                assertFalse("$tag danger accordion must restore raised bevel3DFrame on release", releasedBevel.sunken)
+                val expandedBevel = headerSharpBevel()
+                assertTrue("$tag danger accordion must keep sunken bevel3DFrame while expanded", expandedBevel.sunken)
                 assertEquals(
-                    "$tag released danger accordion must preserve outerInset",
+                    "$tag expanded danger accordion must preserve outerInset",
                     expectedBorderWidth,
-                    releasedBevel.outerInset,
+                    expandedBevel.outerInset,
                 )
                 assertTrue("$tag release must toggle expanded state", expanded)
 
                 val _ = header.performTouchInput { down(center) }
                 composeRule.waitForIdle()
-                assertTrue("$tag danger accordion must sink bevel3DFrame on subsequent press", headerSharpBevel().sunken)
-
-                val _ = header.performTouchInput { cancel() }
+                val _ = header.performTouchInput { up() }
                 composeRule.waitForIdle()
-                assertFalse("$tag danger accordion must restore raised bevel3DFrame on cancel", headerSharpBevel().sunken)
+                val collapsedBevel = headerSharpBevel()
+                assertFalse("$tag danger accordion must restore raised bevel3DFrame when collapsed", collapsedBevel.sunken)
+                assertEquals(
+                    "$tag collapsed danger accordion must preserve outerInset",
+                    expectedBorderWidth,
+                    collapsedBevel.outerInset,
+                )
+                assertFalse("$tag second release must collapse accordion", expanded)
 
                 // Neutral non-danger accordion stays free of flat outer border and keeps 0.dp bevel inset.
                 composeRule.runOnUiThread {
