@@ -15,6 +15,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
@@ -678,8 +679,10 @@ class OfflineDressingRoomRenderer(
         viewQualityDirty = false
         appliedRenderProfile = nextProfile
 
+        val resProfile = nextProfile.resolutionProfile
+        val spatialUpscalingActive = resProfile.spatialUpscalingActive
         v.isScreenSpaceRefractionEnabled = nextProfile.screenSpaceRefractionEnabled
-        v.antiAliasing = if (nextProfile.antiAliasingEnabled) {
+        v.antiAliasing = if (nextProfile.antiAliasingEnabled && !spatialUpscalingActive) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE
@@ -687,14 +690,14 @@ class OfflineDressingRoomRenderer(
         applyFilamentViewBufferAndDithering(
             view = v,
             hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
-            dithering = nextProfile.dithering,
+            dithering = if (spatialUpscalingActive) FilamentDithering.NONE else nextProfile.dithering,
         )
-        val resProfile = nextProfile.resolutionProfile
         dynResOptions.enabled = resProfile.enabled
         dynResOptions.minScale = resProfile.minScale
         dynResOptions.maxScale = resProfile.maxScale
         dynResOptions.homogeneousScaling = resProfile.homogeneousScaling
-        dynResOptions.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        dynResOptions.quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()
+        dynResOptions.sharpness = resProfile.upscalingSharpness
         v.dynamicResolutionOptions = dynResOptions
         applyStudioViewShadowAndSsao(
             view = v,
