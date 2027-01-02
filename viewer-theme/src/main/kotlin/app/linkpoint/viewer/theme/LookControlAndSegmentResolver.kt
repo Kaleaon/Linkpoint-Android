@@ -706,38 +706,33 @@ fun resolveRadioShape(layout: LayoutPack): Shape = when (layout.navChrome) {
 
 /** Resolves semantic slider track style for a [LayoutPack]. */
 fun resolveSliderTrackStyle(layout: LayoutPack): SliderTrackStyle = when (layout.navChrome) {
-    NavChrome.PIP_BOY -> SliderTrackStyle.SEGMENTED_BLOCKS
+    // Legacy v1/v2 exempted packs where v2 controlProfile overrides canonical v1 sliderTrackStyle.
+    NavChrome.WIN95_CLASSIC -> SliderTrackStyle.SHARP
 
-    NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PSP_XMB,
+    -> SliderTrackStyle.ROUNDED
 
-    NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
-
-    NavChrome.SWISS_GRID,
-    NavChrome.LEFT_RAIL,
+    // Non-exempted packs (including WINAMP_CLASSIC) consume the generated contract token.
+    NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_EDITORIAL,
-    -> SliderTrackStyle.HAIRLINE
-
+    NavChrome.BOTTOM_TERMINAL,
     NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.PIP_BOY,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.SWISS_GRID,
     NavChrome.TOP_PIVOT,
     NavChrome.WINAMP_CLASSIC,
-    NavChrome.WIN95_CLASSIC,
-    -> SliderTrackStyle.SHARP
-
-    NavChrome.SKEUOMORPH -> SliderTrackStyle.TACTILE_GROOVE
-
-    NavChrome.CYBERPUNK,
-    NavChrome.STARGATE_COMMAND,
-    -> SliderTrackStyle.CHAMFERED
-
-    NavChrome.BOTTOM_DOCK,
-    NavChrome.ORBITAL_HUD,
-    NavChrome.COMPACT_DOCK,
-    NavChrome.FRUTIGER_AERO,
-    NavChrome.MAC_AQUA,
-    NavChrome.LIQUID_GLASS,
-    NavChrome.PSP_XMB,
-    NavChrome.M3_EXPRESSIVE,
-    -> SliderTrackStyle.ROUNDED
+    -> layout.sliderTrackStyle
 }
 
 /** Resolves semantic avatar clip shape for a [LayoutPack]. */

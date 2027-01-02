@@ -2036,7 +2036,15 @@
     <string name="upload_mic_studio_selected_duration">已选 %1$.1f秒</string>
     <string name="upload_mic_studio_subtitle">44.1 kHz 单声道 PCM · Second Life / OpenSim</string>
     <string name="upload_mic_studio_trim_end_a11y">结束裁剪手柄</string>
+    <string name="upload_mic_studio_trim_end_dec_a11y">将结束裁剪向前移动</string>
+    <string name="upload_mic_studio_trim_end_inc_a11y">将结束裁剪向后移动</string>
+    <string name="upload_mic_studio_trim_end_label">结束</string>
+    <string name="upload_mic_studio_trim_end_reset_a11y">将结束裁剪重置到片段末尾</string>
     <string name="upload_mic_studio_trim_start_a11y">开始裁剪手柄</string>
+    <string name="upload_mic_studio_trim_start_dec_a11y">将开始裁剪向前移动</string>
+    <string name="upload_mic_studio_trim_start_inc_a11y">将开始裁剪向后移动</string>
+    <string name="upload_mic_studio_trim_start_label">开始</string>
+    <string name="upload_mic_studio_trim_start_reset_a11y">将开始裁剪重置到片段开头</string>
     <string name="upload_mic_use_clip">使用录音</string>
     <string name="upload_pbr_apply_after_upload">上传后应用到预览面</string>
     <string name="upload_pbr_error_incomplete_texture_set">已确认的纹理集不完整</string>
