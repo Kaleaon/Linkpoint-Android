@@ -31,6 +31,7 @@ on:
           - physical-and-profile
           - opensim-live-latency
           - opensim-workload
+          - opensim-workload-latency
           - opensim
           - app-test-shard-timings
           - all
@@ -480,7 +481,7 @@ jobs:
           else
             SCOPE="${INPUT_SCOPE}"
             case "${SCOPE}" in
-              jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|app-test-shard-timings|all) ;;
+              jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim-workload-latency|opensim|app-test-shard-timings|all) ;;
               *)
                 echo "::error::Invalid promotion scope '${SCOPE}'."
                 exit 1
@@ -660,7 +661,7 @@ jobs:
             download_latest_artifact "opensim-live-latency-baseline-refresh.yml" "${OPENSIM_LATENCY_RUN_ID}" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"
           fi
 
-          if [ "${SCOPE}" = "opensim-workload" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
+          if [ "${SCOPE}" = "opensim-workload" ] || [ "${SCOPE}" = "opensim-workload-latency" ] || [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "opensim-workload-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
           fi
 
@@ -1270,6 +1271,9 @@ jobs:
             app/src/main/baseline-prof.txt
           if [ -f app/src/main/startup-prof.txt ]; then
             git add app/src/main/startup-prof.txt
+          fi
+          if [ -f tools/ci/opensim_workload_latency_baseline.json ]; then
+            git add tools/ci/opensim_workload_latency_baseline.json
           fi
           if [ -f tools/ci/pss_soak_baseline_physical.json ]; then
             git add tools/ci/pss_soak_baseline_physical.json

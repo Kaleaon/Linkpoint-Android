@@ -66,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -198,8 +199,8 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 3, 3)
 
         // Wide ClassicWin95Shell mounts sunken clock tray at trailing edge inside 4dp bevel inset
@@ -350,8 +351,8 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val expectedTrayUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 2, 2)
 
         // Top menu bar hides duplicate clock while retaining balance, region, FPS, and Theme Studio
@@ -657,8 +658,8 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun win95StartButtonMenuAndClockTray_preserveFullPluralUnreadSemanticsAbove99() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = app.getString(UiComponentsR.string.a11y_state_expanded)
         val expectedMoreUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 120, 120)
         val expectedChatUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 105, 105)
 

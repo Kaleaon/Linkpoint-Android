@@ -27,12 +27,14 @@ import app.linkpoint.core.model.NotificationPayload
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.IgnoredAlertRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -300,10 +302,17 @@ internal fun SimulatorAlertSheetContent(
     queueSize: Int,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismissAndIgnore: ((displayLabel: String?) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resolvedSubtitle = localizedNotificationSubtitle(record)
     val resolvedBody = localizedNotificationBody(record)
+    val canSuppress = onDismissAndIgnore != null && IgnoredAlertRecord.canSuppress(record)
+    var dontShowAgain by remember(record.id) { mutableStateOf(false) }
+    val resolvedDisplayLabel = remember(resolvedSubtitle, resolvedBody, record) {
+        resolvedSubtitle.trim().takeIf { it.isNotEmpty() }
+            ?: IgnoredAlertRecord.defaultLabelFor(record)
+    }
     SystemDialogSheetContainer(
         categoryLabel = if (record.senderIsObject) {
             stringResource(R.string.system_dialog_category_object_alert)
@@ -331,12 +340,26 @@ internal fun SimulatorAlertSheetContent(
             color = cs.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (canSuppress) {
+            ThemedCheckboxRow(
+                title = stringResource(R.string.simulator_alert_dont_show_again),
+                checked = dontShowAgain,
+                onCheckedChange = { dontShowAgain = it },
+                modifier = Modifier.testTag("simulator_alert_dont_show_again"),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = {
+                    if (canSuppress && dontShowAgain) {
+                        onDismissAndIgnore(resolvedDisplayLabel)
+                    } else {
+                        onDismiss()
+                    }
+                },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
