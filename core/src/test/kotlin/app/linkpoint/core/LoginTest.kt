@@ -9,6 +9,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
+import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.XmlRpc
 import app.linkpoint.core.net.EndpointPolicy
@@ -1053,6 +1054,101 @@ class LoginTest {
                 runBlocking { LoginClient.resolveCustomGrid(foreignHttp, "https://grid.example.org") }
             }
         assertEquals("redirect_blocked", foreignErr.code)
+    }
+
+    @Test fun loginBlocksHttpsDowngradeOnCleartextCapsGridsBeforeSecondPostAndLeaksNoSecrets() = runBlocking {
+        val customHttpsCleartextGrid =
+            Grid(
+                key = "custom-https-opensim",
+                label = "Custom HTTPS OpenSim",
+                loginUrl = "https://grid.example.org/login",
+                allowCleartextCaps = true,
+            )
+        val cases = listOf(
+            Grid.OSGRID to "http://login.osgrid.org/",
+            Grid.KITELY to "http://login.kitely.com/",
+            customHttpsCleartextGrid to "http://grid.example.org/login-step2",
+        )
+        val secretPassword = "super-secret-password"
+        val secretToken = "998877"
+        val secretMfaHash = "secret-mfa-hash-value"
+
+        for ((grid, downgradedNextUrl) in cases) {
+            val http =
+                FakeHttp { _, _ ->
+                    ok(
+                        """<?xml version="1.0"?><methodResponse><params><param><value><struct>
+                        <member><name>login</name><value><string>indeterminate</string></value></member>
+                        <member><name>next_url</name><value><string>$downgradedNextUrl</string></value></member>
+                    </struct></value></param></params></methodResponse>""",
+                    )
+                }
+            val err =
+                assertThrows("Expected redirect_blocked for ${grid.key} -> $downgradedNextUrl", LoginFailure::class.java) {
+                    runBlocking {
+                        LoginClient.login(
+                            http,
+                            LoginRequest(
+                                grid = grid,
+                                username = "Test Resident",
+                                password = secretPassword,
+                                mfaToken = secretToken,
+                                mfaHash = secretMfaHash,
+                                deviceId = "dev-1",
+                            ),
+                        )
+                    }
+                }
+            assertEquals("redirect_blocked", err.code)
+            assertEquals(LoginFailureReason.RedirectHttpsDowngrade, err.typedReason)
+            assertEquals("Must not issue a second POST on HTTPS downgrade for ${grid.key}", 1, http.requests.size)
+            assertFalse(err.message.contains(secretPassword))
+            assertFalse(err.message.contains(LoginClient.hashPassword(secretPassword)))
+            assertFalse(err.message.contains(secretToken))
+            assertFalse(err.message.contains(secretMfaHash))
+        }
+    }
+
+    @Test fun resolveCustomGridWithProbeBlocksHttpsDowngradeEvenWhenAllowCleartextCapsEnabled() = runBlocking {
+        val downgradeXml =
+            """
+                <gridinfo>
+                    <gridnick>opensim-https</gridnick>
+                    <gridname>OpenSim HTTPS Grid</gridname>
+                    <login>http://grid.example.org/login</login>
+                </gridinfo>
+            """.trimIndent()
+        val downgradeHttp = FakeHttp { _, _ -> ok(downgradeXml) }
+        val downgradeErr =
+            assertThrows(LoginFailure::class.java) {
+                runBlocking {
+                    LoginClient.resolveCustomGridWithProbe(
+                        downgradeHttp,
+                        "https://grid.example.org",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+        assertEquals("redirect_blocked", downgradeErr.code)
+        assertEquals(LoginFailureReason.RedirectHttpsDowngrade, downgradeErr.typedReason)
+
+        // An HTTP custom grid with allowCleartextCaps = true still permits an http:// <login> override
+        val httpOverrideXml =
+            """
+                <gridinfo>
+                    <gridnick>opensim-http</gridnick>
+                    <gridname>OpenSim HTTP Grid</gridname>
+                    <login>http://login.grid.example.org:8002/</login>
+                </gridinfo>
+            """.trimIndent()
+        val httpOverrideClient = FakeHttp { _, _ -> ok(httpOverrideXml) }
+        val resolved =
+            LoginClient.resolveCustomGridWithProbe(
+                httpOverrideClient,
+                "http://grid.example.org:8002/",
+                allowCleartextCaps = true,
+            )
+        assertEquals("http://login.grid.example.org:8002/", resolved.grid.loginUrl)
     }
 
     @Test fun loginRejectsNonLoopbackCleartextHttpBeforeOpeningSocket() {

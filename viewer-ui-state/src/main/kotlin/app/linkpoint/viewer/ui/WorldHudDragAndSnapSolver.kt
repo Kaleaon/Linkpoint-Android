@@ -39,6 +39,7 @@ internal fun computeHud2dDefaultClusterBounds(
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
     isRtl: Boolean = false,
+    vehicleCockpitActive: Boolean = false,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(1f)
     val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -134,9 +135,21 @@ internal fun computeHud2dDefaultClusterBounds(
 
         Hud2dClusterId.MOVEMENT_PAD -> {
             val isEnd = slots.movementPadHorizontalAlignment == Alignment.End
+            val topPad = if (vehicleCockpitActive) {
+                val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
+                val safeBannerHeight = if (activeTopBanner) {
+                    measuredBannerHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+                        ?: HUD_MIN_TOP_BANNER_HEIGHT.value
+                } else {
+                    0f
+                }
+                maxOf(bottomClusterTopPad, safeHudTop + safeBannerHeight + HUD_SLOT_VERTICAL_GUTTER.value)
+            } else {
+                bottomClusterTopPad
+            }
             alignedRect(
                 startPad = maxOf(bottomClusterHorizontalPad, safeStartRail),
-                topPad = bottomClusterTopPad,
+                topPad = topPad,
                 endPad = if (isEnd) {
                     maxOf(bottomClusterHorizontalPad, trailingClearance, safeEndRail)
                 } else {
