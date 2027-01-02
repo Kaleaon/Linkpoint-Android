@@ -1,5 +1,5 @@
 {
-  "classCount": 1041,
+  "classCount": 1040,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -411,7 +411,6 @@
     "app/linkpoint/viewer/ui/HudLayoutQuickLaunchAndUndoComposeRobolectricTest": 3.5,
     "app/linkpoint/viewer/ui/HudLoupeAndMacrosComposeRobolectricTest": 7.4,
     "app/linkpoint/viewer/ui/HudOverlayBoundsComposeRobolectricTest": 3.5,
-    "app/linkpoint/viewer/ui/HudOverlayContrastAndSafeAreaPart2Test": 0.79,
     "app/linkpoint/viewer/ui/HudOverlayContrastAndSafeAreaTest": 1.58,
     "app/linkpoint/viewer/ui/HudProgressiveDisclosureRobolectricTest": 5.3,
     "app/linkpoint/viewer/ui/HudToolbarCustomizerComposeRobolectricTest": 4.7,
@@ -1045,5 +1044,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3386.791
+  "totalSeconds": 3386.001
 }

@@ -689,8 +689,7 @@ class DesktopFloatersHostTest {
             assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
-        // Initially radar is focused (active) and friends is inactive; their titlebars paint
-        // horizontal Win95 gradients from start to end.
+        // Initially radar is focused (active) and friends is inactive; their titlebars paint horizontal Win95 gradients from start to end.
         val resolvedActiveGradient = activeGradient!!
         val resolvedInactiveGradient = inactiveGradient!!
         fun assertTitlebarGradient(
@@ -4338,8 +4337,7 @@ class DesktopFloatersHostTest {
         val inventoryBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
         val mapBounds = composeRule.onNodeWithTag("desktop_floater_map").getUnclippedBoundsInRoot()
 
-        // Friends sits top-left (16, 16, 340x420); inventory sits bottom-right (1004, 424, 420x440);
-        // map sits top-center (490, 40, 460x400) — none overlap friends.
+        // Friends sits top-left (16, 16, 340x420); inventory sits bottom-right (1004, 424, 420x440); map sits top-center (490, 40, 460x400) — none overlap friends.
         assertEquals(16f, friendsBounds.left.value, 2f)
         assertEquals(16f, friendsBounds.top.value, 2f)
         assertEquals(1004f, inventoryBounds.left.value, 2f)
