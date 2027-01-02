@@ -611,6 +611,10 @@ fun InlineTranscriptSearchBar(
                 .testTag("${testTagPrefix}_search_bar"),
         ) {
             val contentCs = MaterialTheme.colorScheme
+            val searchHorizontalPadding = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -650,12 +654,12 @@ fun InlineTranscriptSearchBar(
                                 searchInputField(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding),
+                                        .padding(horizontal = searchHorizontalPadding),
                                 )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
+                                        .padding(start = searchHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
@@ -685,7 +689,7 @@ fun InlineTranscriptSearchBar(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        start = searchHorizontalPadding,
                                         end = LocalLinkpointDensity.current.microSpacing,
                                         top = LocalLinkpointDensity.current.compactSpacing,
                                         bottom = bottomPadding,

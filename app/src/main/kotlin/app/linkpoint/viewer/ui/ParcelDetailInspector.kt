@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,11 @@ internal fun ParcelDetailInspector(
     val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
     val objectOwners by host.session.parcelObjectOwners.collectAsStateWithLifecycle()
     val activeHighlight by host.session.parcelObjectHighlight.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val rlvaLandEditBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
+        host.session.rlvaLandEditBlockReason(rlvaEnabled = rlvaEnabled)
+    }
     val privacy = rememberDetailInspectorPrivacyPolicy(host)
     val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
     val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
@@ -199,6 +205,14 @@ internal fun ParcelDetailInspector(
                             label = stringResource(R.string.split_detail_label_prims),
                             value = LocaleFormatters.formatInteger(selectedOwner.count),
                         )
+                        if (rlvaLandEditBlockReason != null) {
+                            Text(
+                                text = rlvaLandEditBlockReason.formatLocalized(LocalContext.current),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("detail_parcel_rlva_lock_notice"),
+                            )
+                        }
                         ThemedButton(
                             onClick = {
                                 if (isOwnerHighlighted) {
@@ -214,7 +228,7 @@ internal fun ParcelDetailInspector(
                                     }
                                 }
                             },
-                            enabled = canManageParcel && connState == ConnectionState.CONNECTED,
+                            enabled = canManageParcel && (isOwnerHighlighted || rlvaLandEditBlockReason == null) && connState == ConnectionState.CONNECTED,
                             variant = if (isOwnerHighlighted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()

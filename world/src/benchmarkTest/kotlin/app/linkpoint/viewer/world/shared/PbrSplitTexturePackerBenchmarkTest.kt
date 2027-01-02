@@ -311,7 +311,13 @@ class PbrSplitTexturePackerBenchmarkTest {
                 )
                 specBakedNs[s] = System.nanoTime() - t3
                 blackhole.consume(sb.estimatedBytes + sb.data.levels[0][0].toLong())
+            }
 
+            // Isolate cache LRU timing from 256x256 texture packing allocations to avoid GC spikes.
+            repeat(60) {
+                blackhole.consume(runCacheBatch())
+            }
+            for (s in 0 until samples) {
                 val t4 = System.nanoTime()
                 var cacheAcc = 0L
                 repeat(30) {

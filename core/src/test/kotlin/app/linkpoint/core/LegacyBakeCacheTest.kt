@@ -347,6 +347,89 @@ class LegacyBakeCacheTest {
     }
 
     @Test
+    fun legacyBakeCacheTrimMemoryClearsRgbaOffLockWhilePreservingMetadataAndEpoch() {
+        val cache = LegacyBakeCache()
+        val headTex = UUID.randomUUID()
+        val headHash = UUID.randomUUID()
+        val upperTex = UUID.randomUUID()
+        val upperHash = UUID.randomUUID()
+        val lowerTex = UUID.randomUUID()
+        val lowerHash = UUID.randomUUID()
+
+        cache.invalidate(targetRegionGeneration = 5L)
+        val epoch = cache.captureBakeEpoch(5L)
+        assertNotNull(
+            cache.commitBake(expectedRegionGeneration = 5L, expectedCacheEpoch = epoch) { textures, hashes ->
+                textures[BakedTextureLayer.HEAD.bakeIndex] = headTex
+                hashes[BakedTextureLayer.HEAD.bakeIndex] = headHash
+                textures[BakedTextureLayer.UPPER.bakeIndex] = upperTex
+                hashes[BakedTextureLayer.UPPER.bakeIndex] = upperHash
+                cache.putLocalBakedRgbaLocked(headTex, BakedRgbaBuffer(2, 2, ByteArray(16) { 255.toByte() }))
+                cache.putLocalBakedRgbaLocked(upperTex, BakedRgbaBuffer(2, 2, ByteArray(16) { 128.toByte() }))
+            },
+        )
+        assertEquals(2, cache.localBakedRgbaCount())
+        assertNotNull(cache.resolveLocalBakedTextureData(headTex))
+        assertNotNull(cache.resolveLocalBakedTextureData(upperTex))
+
+        val evictedIds = CopyOnWriteArrayList<UUID>()
+        val offLockReadSucceeded = AtomicBoolean(true)
+        cache.onLocalBakedEvicted = { id ->
+            val _ = evictedIds.add(id)
+            // Verify the cache's private monitor is not held by acquiring it on a separate thread.
+            val crossThreadOk = AtomicBoolean(false)
+            val probe = Thread {
+                val _ = cache.localBakedRgbaCount()
+                crossThreadOk.set(true)
+            }
+            probe.start()
+            probe.join(2_000)
+            if (!crossThreadOk.get()) {
+                offLockReadSucceeded.set(false)
+            }
+        }
+
+        cache.trimMemory()
+
+        assertEquals(0, cache.localBakedRgbaCount())
+        assertNull(cache.resolveLocalBakedTextureData(headTex))
+        assertNull(cache.resolveLocalBakedTextureData(upperTex))
+        assertEquals(setOf(headTex, upperTex), evictedIds.toSet())
+        assertTrue("onLocalBakedEvicted must be invoked off-lock", offLockReadSucceeded.get())
+
+        // Metadata, epoch, and appearance snapshots must remain intact.
+        assertEquals(5L, cache.currentRegionGeneration())
+        assertEquals(epoch, cache.currentCacheEpoch())
+        assertTrue(cache.hasCommittedBakeForRegion(5L))
+        val snap = cache.snapshotForAppearanceSend(5L)
+        assertEquals(headTex, snap.bakedTextures[BakedTextureLayer.HEAD.bakeIndex])
+        assertEquals(headHash, snap.bakeCacheHashes[BakedTextureLayer.HEAD.bakeIndex])
+        assertEquals(upperTex, snap.bakedTextures[BakedTextureLayer.UPPER.bakeIndex])
+        assertEquals(upperHash, snap.bakeCacheHashes[BakedTextureLayer.UPPER.bakeIndex])
+        assertEquals(
+            mapOf(
+                BakedTextureLayer.HEAD.bakeIndex to headTex,
+                BakedTextureLayer.UPPER.bakeIndex to upperTex,
+            ),
+            cache.snapshotBakedTexturesForRegion(5L),
+        )
+
+        // An in-flight bake that captured the epoch before trimMemory() must still commit cleanly.
+        val inFlightCommit = cache.commitBake(expectedRegionGeneration = 5L, expectedCacheEpoch = epoch) { textures, hashes ->
+            textures[BakedTextureLayer.LOWER.bakeIndex] = lowerTex
+            hashes[BakedTextureLayer.LOWER.bakeIndex] = lowerHash
+            true
+        }
+        assertEquals(true, inFlightCommit)
+        assertEquals(lowerTex, cache.bakedTextures[BakedTextureLayer.LOWER.bakeIndex])
+
+        // Calling trimMemory() again when already empty must be a no-op with zero extra notifications.
+        evictedIds.clear()
+        cache.trimMemory()
+        assertTrue("Empty trimMemory() must not emit eviction notifications", evictedIds.isEmpty())
+    }
+
+    @Test
     fun legacyBakeCacheReconcileEvictsMismatchedLegacySlotsRetainsEchoesAndClearsUnderSsa() {
         val cache = LegacyBakeCache()
         val upperEcho = UUID.randomUUID()

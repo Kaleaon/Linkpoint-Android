@@ -80,7 +80,24 @@ class RenderMemoryBudgetTest {
             assertTrue("sharedTexturePoolBytes must increase", curr.sharedTexturePoolBytes >= prev.sharedTexturePoolBytes)
             assertTrue("sharedGeometryPoolBytes must increase", curr.sharedGeometryPoolBytes >= prev.sharedGeometryPoolBytes)
             assertTrue("sharedRiggedGeometryPoolBytes must increase", curr.sharedRiggedGeometryPoolBytes >= prev.sharedRiggedGeometryPoolBytes)
+            assertTrue(
+                "totalGpuAuxiliaryPbrCacheBytes must scale monotonically",
+                curr.totalGpuAuxiliaryPbrCacheBytes >= prev.totalGpuAuxiliaryPbrCacheBytes,
+            )
         }
+        assertTrue(
+            "High-end low-VRAM (64 MiB) must cap totalGpuAuxiliaryPbrCacheBytes at <= 25% of gpuTextureBudgetBytes",
+            highEndProfiles.first().totalGpuAuxiliaryPbrCacheBytes <= (highEndProfiles.first().gpuTextureBudgetBytes * 25L) / 100L,
+        )
+        assertTrue(
+            "High-end 64 MiB VRAM must shrink auxiliary PBR GPU caches below 256 MiB default",
+            highEndProfiles.first().totalGpuAuxiliaryPbrCacheBytes < highEndProfiles[steps.indexOf(256)].totalGpuAuxiliaryPbrCacheBytes,
+        )
+        assertEquals(
+            "High-end >= 256 MiB VRAM must preserve exact 72 MiB auxiliary PBR GPU default",
+            72L * mib,
+            highEndProfiles[steps.indexOf(256)].totalGpuAuxiliaryPbrCacheBytes,
+        )
 
         val constrainedProfiles = steps.map {
             MemoryBudgetProfile.forDevice(
@@ -93,10 +110,18 @@ class RenderMemoryBudgetTest {
         for (i in constrainedProfiles.indices) {
             val profile = constrainedProfiles[i]
             assertTrue("Constrained 192 MiB heap must stay <= 55%", profile.totalJvmHeapCacheBytes <= maxAllowed192)
+            assertTrue(
+                "Constrained totalGpuAuxiliaryPbrCacheBytes must stay <= 25% of gpuTextureBudgetBytes",
+                profile.totalGpuAuxiliaryPbrCacheBytes <= (profile.gpuTextureBudgetBytes * 25L) / 100L,
+            )
             if (i > 0) {
                 val prev = constrainedProfiles[i - 1]
                 assertTrue("sharedTexturePoolBytes must not decrease", profile.sharedTexturePoolBytes >= prev.sharedTexturePoolBytes)
                 assertTrue("sharedGeometryPoolBytes must not decrease", profile.sharedGeometryPoolBytes >= prev.sharedGeometryPoolBytes)
+                assertTrue(
+                    "constrained totalGpuAuxiliaryPbrCacheBytes must not decrease",
+                    profile.totalGpuAuxiliaryPbrCacheBytes >= prev.totalGpuAuxiliaryPbrCacheBytes,
+                )
             }
         }
         val constrainedLow = constrainedProfiles.first()

@@ -8806,6 +8806,79 @@ jobs:
                 self.assertIn("--strict-pending-calibration", text)
                 self.assertIn("--max-pending-calibration-age-days", text)
 
+    def test_validate_baseline_rejects_median_below_unit_noise_floor(self) -> None:
+        base_defaults = {
+            "softThresholdPct": 35.0,
+            "hardThresholdPct": 50.0,
+            "minDeltaAbs": 0.05,
+            "minDeltaRelCap": 0.15,
+            "maxP95ToMedianRatio": 4.0,
+            "minDeltaAbsByUnit": {
+                "ms": 0.05,
+                "us": 0.5,
+                "bytes": 0.0,
+            },
+        }
+        below_ms_baseline = {
+            "schemaVersion": 1,
+            "commit": {
+                "sha": "0123456789abcdef0123456789abcdef01234567",
+                "ref": "main",
+            },
+            "defaults": base_defaults,
+            "benchmarks": {
+                "UiStoresCacheBenchmarkTest::gesture_soundboard_load_warm": {
+                    "suite": "UiStoresCacheBenchmarkTest",
+                    "metric": "gesture_soundboard_load_warm",
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 0.00392,
+                    "p95": 0.0061,
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, r"below minDeltaAbsByUnit\['ms'\]"):
+            report_benchmarks.validate_baseline_document(below_ms_baseline, source="below_ms.json")
+
+        # Converting the same measurement to 'us' (3.92 us >= 0.5 us) passes validation.
+        above_us_baseline = {
+            "schemaVersion": 1,
+            "defaults": base_defaults,
+            "benchmarks": {
+                "UiStoresCacheBenchmarkTest::gesture_soundboard_load_warm": {
+                    "suite": "UiStoresCacheBenchmarkTest",
+                    "metric": "gesture_soundboard_load_warm",
+                    "unit": "us",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 3.92,
+                    "p95": 6.1,
+                },
+                "ZeroAllocSuite::hot_pass_alloc_bytes": {
+                    "suite": "ZeroAllocSuite",
+                    "metric": "hot_pass_alloc_bytes",
+                    "unit": "bytes",
+                    "direction": "lower_is_better",
+                    "sampleCount": 30,
+                    "median": 0.0,
+                    "p95": 0.0,
+                },
+            },
+        }
+        validated = report_benchmarks.validate_baseline_document(above_us_baseline, source="above_us.json")
+        self.assertEqual(len(validated["benchmarks"]), 2)
+
+        # CLI --validate-baseline returns non-zero when a baseline entry falls below minDeltaAbsByUnit.
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_path = os.path.join(tmp, "baseline.json")
+            _write_json(baseline_path, below_ms_baseline)
+            stderr_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_buf):
+                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+            self.assertEqual(rc, 1)
+            self.assertIn("below minDeltaAbsByUnit['ms']", stderr_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
