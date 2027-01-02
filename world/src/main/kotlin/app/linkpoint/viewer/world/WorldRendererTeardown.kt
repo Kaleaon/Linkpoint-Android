@@ -29,7 +29,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     pssSampler.destroy()
     performanceHintController.close()
     val _ = destroyFilamentRendererBounded(
-        timeoutNanos = WorldRenderer.DESTROY_FLUSH_TIMEOUT_NS,
+        timeoutNanos = resolveWorldDestroyFlushTimeoutNanos(postProcessingSupported = postProcessingSupported),
         flushAndWait = { ns -> engine.flushAndWait(ns) },
         hasAnySwapChain = { swapChainCoordinator.hasAnySwapChain },
         onInitialFlushTimeout = { waitedNanos ->

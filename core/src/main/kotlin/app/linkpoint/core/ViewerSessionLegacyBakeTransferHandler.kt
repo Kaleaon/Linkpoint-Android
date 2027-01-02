@@ -420,7 +420,13 @@ private fun ViewerSession.buildTrackedLegacyBake(
     bakingStage: AppearanceBakeStage = AppearanceBakeStage.REQUESTING_GRID_BAKE,
     successOutcome: AppearanceSyncSuccessReason = AppearanceSyncSuccessReason.SyncedToGrid,
     persistedAfterUpload: Boolean = false,
+    allowSameModeSupersessionRetry: Boolean =
+        persistedAfterUpload ||
+            visualParamsOverride != null ||
+            parsedWearablesSeed.isNotEmpty() ||
+            forcedRebakeIndices.isNotEmpty(),
 ): LegacyBakeTracker.ActiveBakeContext = run {
+    val launchRegionGeneration = appearanceBakeCoordinator.currentRegionGeneration()
     legacyBakeTracker.createTrackedBakeContext(
         scope = scope,
         legacyBakeMutex = legacyBakeMutex,
@@ -432,7 +438,23 @@ private fun ViewerSession.buildTrackedLegacyBake(
         persistedAfterUpload = persistedAfterUpload,
         onState = { _appearanceSyncState.value = it },
         hasActiveSaveJob = { appearanceSaveJob.get() != null },
-        runBake = { performLegacyBake(forcedRebakeIndices, visualParamsOverride, parsedWearablesSeed) },
+        shouldRetrySupersession = {
+            allowSameModeSupersessionRetry &&
+                _state.value == ConnectionState.CONNECTED &&
+                circuit != null &&
+                !appearanceBakeCoordinator.isSsaEnabled &&
+                !appearanceBakeCoordinator.isRegionResolutionPending() &&
+                appearanceBakeCoordinator.currentRegionGeneration() == launchRegionGeneration
+        },
+        maxSupersessionRetries = LegacyBakeTracker.DEFAULT_MAX_SUPERSESSION_RETRIES,
+        runBake = {
+            performLegacyBake(
+                forcedRebakeIndices = forcedRebakeIndices,
+                visualParamsOverride = visualParamsOverride,
+                parsedWearablesSeed = parsedWearablesSeed,
+                expectedRegionGeneration = launchRegionGeneration,
+            )
+        },
         onDeferredSync = { deferred ->
             if (_state.value == ConnectionState.CONNECTED && circuit != null && !appearanceBakeCoordinator.isSsaEnabled) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa(deferred.isRebake, deferred.forcedRebakeIndices)
@@ -454,7 +476,12 @@ internal fun ViewerSession.scheduleLegacyBake(isRebake: Boolean, forcedRebakeInd
             allowEmptyFastPath = wornWearables.value.isEmpty(),
             hasUploadCap = hasUploadCap,
             hasPopulatedAppearance = hasPopulatedAppearance,
-        ) { buildTrackedLegacyBake(it) }
+        ) { effectiveForced ->
+            buildTrackedLegacyBake(
+                forcedRebakeIndices = effectiveForced,
+                allowSameModeSupersessionRetry = isRebake || effectiveForced.isNotEmpty(),
+            )
+        }
     ) {
         LegacyBakeTracker.ScheduleOutcome.Deferred -> Unit
 

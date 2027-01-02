@@ -16,6 +16,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
@@ -26,8 +27,13 @@ import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
 import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import app.linkpoint.viewer.net.CoilImageHttpGuard
+import app.linkpoint.viewer.net.awaitPendingHttpPoolEvictionsForTesting
+import app.linkpoint.viewer.net.evictConnectionPoolOffMainThread
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -45,8 +51,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -119,6 +129,7 @@ class UpdateAndViewerHostTrimMemoryRobolectricTest {
             assertNotNull(checker.fetchLatest())
             assertTrue("Expected idle connection after fetchLatest()", pool.idleConnectionCount() >= 1)
             checker.evictIdleConnections()
+            awaitPendingHttpPoolEvictionsForTesting()
             assertEquals("evictIdleConnections() must evict idle sockets", 0, pool.idleConnectionCount())
 
             // UpdateController.trimMemory(tier) across all tiers
@@ -126,6 +137,7 @@ class UpdateAndViewerHostTrimMemoryRobolectricTest {
                 assertNotNull(checker.fetchLatest())
                 assertTrue("Expected idle connection before trimMemory($tier)", pool.idleConnectionCount() >= 1)
                 controller.trimMemory(tier)
+                awaitPendingHttpPoolEvictionsForTesting()
                 assertEquals(
                     "UpdateController.trimMemory($tier) must evict idle sockets",
                     0,
@@ -136,6 +148,39 @@ class UpdateAndViewerHostTrimMemoryRobolectricTest {
             server.stop(0)
             baseClient.dispatcher.executorService.shutdown()
             pool.evictAll()
+        }
+    }
+
+    @Test
+    fun evictConnectionPoolOffMainThreadDispatchesToIoWhenCalledOnMainThread() {
+        val mainThread = Thread.currentThread()
+        val dispatched = AtomicBoolean(false)
+        val ranOffMainThread = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-pool-evict-worker").apply { isDaemon = true }
+        }
+        val trackingIoDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                dispatched.set(true)
+                worker.execute {
+                    ranOffMainThread.set(Thread.currentThread() !== mainThread)
+                    try {
+                        block.run()
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+            }
+        }
+        val pool = ConnectionPool(5, 5, TimeUnit.MINUTES)
+        try {
+            evictConnectionPoolOffMainThread(pool, ioDispatcher = trackingIoDispatcher)
+            assertTrue("Main-thread pool eviction must dispatch via ioDispatcher", dispatched.get())
+            assertTrue("Timed out waiting for off-main-thread eviction", latch.await(2, TimeUnit.SECONDS))
+            assertTrue("Pool eviction must execute on a non-main worker thread", ranOffMainThread.get())
+        } finally {
+            worker.shutdownNow()
         }
     }
 
@@ -200,6 +245,7 @@ class UpdateAndViewerHostTrimMemoryRobolectricTest {
                 1,
                 httpEvictCalls.get(),
             )
+            runBlocking { StreamingCacheController.awaitPendingTrimPoolEvictionsForTesting() }
             assertEquals(
                 "ViewerHost.trimMemory must evict idle streamingCache image connections",
                 0,
