@@ -30,6 +30,7 @@ import kotlin.math.sqrt
 internal fun GlesWorldRenderer.syncSceneObjects(
     selfLocalId: Long?,
     nowNanos: Long,
+    effectiveStereoActive: Boolean = activeFrameEffectiveStereoActive,
 ) {
     val budget = currentBudget
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
@@ -44,7 +45,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val culler = frustumCuller
     val sceneVersion = session.scene.structuralVersion
     val activeCubemapPose = activeFrameCubemapToken.pose
-    val cullingPose = activeCubemapPose ?: if (stereoPreviewEnabled && viewportWidth >= 2) {
+    val cullingPose = activeCubemapPose ?: if (effectiveStereoActive && viewportWidth >= 2) {
         lastStereoEyes?.first ?: lastCameraPose
     } else {
         lastCameraPose
@@ -55,7 +56,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         monoPose = lastCameraPose,
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = effectiveStereoActive,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
         fovDegrees = fovDegrees,

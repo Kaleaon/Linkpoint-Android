@@ -1521,12 +1521,16 @@ class SystemHighContrastPropagationTest {
 
             assertContrast("$id activePrimary fg", lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
             assertContrast("$id activePrimary code", lcars.activePrimaryBlock.codeColor, lcars.activePrimaryBlock.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$id activePrimary badgeBg/bg", lcars.activePrimaryBlock.badgeBackground, lcars.activePrimaryBlock.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$id activePrimary badgeFg", lcars.activePrimaryBlock.badgeForeground, lcars.activePrimaryBlock.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
 
             lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
                 assertContrast("$id inactivePrimary[$idx] bg/background", block.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] bg/surface", block.background, hcScheme.surface, HIGH_CONTRAST_CHROME_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] fg", block.foreground, block.background, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id inactivePrimary[$idx] code", block.codeColor, block.background, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] badgeBg/bg", block.badgeBackground, block.background, HIGH_CONTRAST_CHROME_FLOOR)
+                assertContrast("$id inactivePrimary[$idx] badgeFg", block.badgeForeground, block.badgeBackground, HIGH_CONTRAST_TEXT_FLOOR)
             }
 
             assertContrast("$id activeSub bg/background", lcars.activeSubViewBlock.background, hcScheme.background, HIGH_CONTRAST_CHROME_FLOOR)

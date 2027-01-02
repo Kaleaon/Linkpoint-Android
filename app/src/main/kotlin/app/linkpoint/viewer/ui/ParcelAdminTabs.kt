@@ -369,7 +369,15 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         activeDraft.mediaUrl.isNotBlank() ||
             activeDraft.mediaTextureId != null ||
             activeDraft.obscureMedia ||
-            activeDraft.obscureMusic
+            activeDraft.obscureMusic ||
+            (
+                hasParcelPropertiesUpdateCap &&
+                    p.haveNewParcelLimitData &&
+                    ParcelAvatarSoundMode.fromBooleans(
+                        anyAvSounds = activeDraft.anyAvSounds,
+                        groupAvSounds = activeDraft.groupAvSounds,
+                    ) != ParcelAvatarSoundMode.EVERYONE
+                )
     ThemedAccordionSection(
         title = stringResource(R.string.parcel_shared_media_title),
         expanded = sharedMediaExpanded,
@@ -436,6 +444,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                 draft = activeDraft,
                 canManage = canManage,
                 hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                haveNewParcelLimitData = p.haveNewParcelLimitData,
                 onDraftChange = { draft = it },
             )
             ThemedButton(

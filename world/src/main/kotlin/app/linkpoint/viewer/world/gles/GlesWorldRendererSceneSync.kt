@@ -183,7 +183,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     onCameraPoseUpdated?.invoke(pose)
     onSpatialPoseUpdated?.invoke(pose, avatarPos)
 
-    val stereoActiveForFrame = isEffectiveStereoPreviewActive()
+    val stereoActiveForFrame = activeFrameEffectiveStereoActive
     val stereoEyesForFrame = if (stereoActiveForFrame) {
         cameraRig.resolveStereoEyes(
             avatarPos,
@@ -265,6 +265,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         activePose = activePose,
         currentAdaptiveExposure = currentAdaptiveExposure,
         currentLook = currentLook,
+        stereoActiveForFrame = stereoActiveForFrame,
     )
 }
 
@@ -590,6 +591,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
     activePose: CameraPose,
     currentAdaptiveExposure: Boolean,
     currentLook: CinematicLookSettings,
+    stereoActiveForFrame: Boolean,
 ) {
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
@@ -739,7 +741,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
             lastSyncNanos = nowNanos
             forceSync = false
             fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos, fovZoomPolicy)
-            syncSceneObjects(selfAv?.localId, nowNanos)
+            syncSceneObjects(selfAv?.localId, nowNanos, effectiveStereoActive = stereoActiveForFrame)
             if (!frozen) {
                 val _ = patchActiveMovingTransforms(nowNanos)
             }
@@ -757,7 +759,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
                 }
                 val _ = patchActiveMovingTransforms(nowNanos, skipIds = motionBatch.localIds)
             }
-            scheduleBackgroundCullingIfStale(selfAv?.localId)
+            scheduleBackgroundCullingIfStale(selfAv?.localId, effectiveStereoActive = stereoActiveForFrame)
             if (!currentBudget.predictivePreloadsAllowed) {
                 predictivePreloadCoordinator.clearAll()
             } else if (nowNanos - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -837,7 +839,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
             nowNanos = nowNanos,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
             hudHoverLabelsProvider = {
@@ -871,7 +873,7 @@ private fun GlesWorldRenderer.syncAvatarsObjectsAndLabels(
             nowNanos = nowNanos,
             destroyed = destroyed,
             cubemapPoseOverride = cubemapPoseOverride,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = stereoActiveForFrame,
             lastStereoEyes = lastStereoEyes,
         )
     }
@@ -1143,14 +1145,17 @@ internal fun GlesWorldRenderer.evaluateWeatherForFrame(
     return weatherFrame
 }
 
-internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Long?) {
+internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(
+    selfLocalId: Long?,
+    effectiveStereoActive: Boolean = activeFrameEffectiveStereoActive,
+) {
     if (destroyed) return
     val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
         cubemapOverride = activeFrameCubemapToken.pose,
         monoPose = lastCameraPose,
         monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
         stereoEyes = lastStereoEyes,
-        stereoPreviewEnabled = stereoPreviewEnabled,
+        stereoPreviewEnabled = effectiveStereoActive,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
         fovDegrees = fovDegrees,

@@ -569,6 +569,7 @@
     <string name="im_merchant_templates_new_heading">قالب رد جديد</string>
     <string name="im_merchant_templates_toggle_cd">تبديل قوالب ردود التاجر</string>
     <string name="im_merchant_templates_update_action">حفظ التغييرات</string>
+    <string name="im_offline_recipient_banner">%1$s غير متصل حالياً. سيتم حفظ الرسائل لتسليمها لاحقاً (حتى 25 رسالة دون اتصال).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="zero">تم تخطي %1$d صورة أكبر من %2$d ميجابايت.</item>
         <item quantity="one">تم تخطي صورة واحدة (%1$d) أكبر من %2$d ميجابايت.</item>
