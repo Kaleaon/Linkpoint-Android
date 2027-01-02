@@ -17,6 +17,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.util.Locale
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** High-level grouping for [AutomationTriggerType] in the rule editor UI. */
 enum class AutomationTriggerCategory {
@@ -747,6 +749,41 @@ object AutomationStepBuilders {
         return true
     }
 
+    /**
+     * Builds a schema-driven [QuickRoutineStep] for any routine-eligible [McpCatalog.TOOLS] tool.
+     * Enforces [McpAppFunctionsSchema.isToolAllowedInRoutine] (returns `null` for disallowed or
+     * unknown tools).
+     */
+    fun genericToolStep(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+        label: String? = null,
+    ): QuickRoutineStep? {
+        val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return null
+        if (!McpAppFunctionsSchema.isToolAllowedInRoutine(def)) return null
+        val cleanLabel = label?.trim()?.takeIf { it.isNotEmpty() } ?: buildDefaultToolStepLabel(def, arguments)
+        return QuickRoutineStep(
+            label = cleanLabel.take(80),
+            toolName = def.name,
+            arguments = arguments,
+        )
+    }
+
+    private fun buildDefaultToolStepLabel(
+        def: McpToolDefinition,
+        arguments: JsonObject,
+    ): String {
+        val previewKeys = listOf("action", "preset", "mode", "query", "destination", "message", "tab", "suite")
+        val firstSummary = previewKeys.firstNotNullOfOrNull { key ->
+            (arguments[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        return if (firstSummary != null) {
+            "${def.title}: ${firstSummary.take(28)}"
+        } else {
+            def.title
+        }
+    }
+
     /** Formats a concise single-line summary of [steps] for rule and routine cards. */
     fun summarizeSteps(steps: List<QuickRoutineStep>): String = steps.take(3).joinToString(" · ") { it.label }
 }
@@ -830,6 +867,47 @@ object DefaultAutomationRules {
     )
 }
 
+/** Step stripped during single-recipe import because its MCP tool is disallowed in routines. */
+data class StrippedRecipeStep(
+    val index: Int,
+    val label: String,
+    val toolName: String,
+    val reason: String,
+)
+
+/** Local device/inventory reference inside an imported recipe that may need remapping. */
+data class LocalReferenceNotice(
+    val stepIndex: Int,
+    val stepLabel: String,
+    val toolName: String,
+    val fieldName: String,
+    val referenceValue: String,
+)
+
+/** Fail-closed failure reasons for [AutomationStorageCodec.decodeRecipe]. */
+enum class RoutineRecipeFailureReason {
+    EMPTY_PAYLOAD,
+    PAYLOAD_TOO_LARGE,
+    MALFORMED_JSON,
+    UNSUPPORTED_SCHEMA_VERSION,
+    INVALID_ENVELOPE,
+    NO_SAFE_STEPS,
+}
+
+/** Result of decoding a shared single-routine recipe (JSON or `linkpoint://routine-recipe`). */
+sealed interface RoutineRecipeDecodeResult {
+    data class Success(
+        val routine: QuickRoutine,
+        val strippedSteps: List<StrippedRecipeStep> = emptyList(),
+        val localReferences: List<LocalReferenceNotice> = emptyList(),
+    ) : RoutineRecipeDecodeResult
+
+    data class Failure(
+        val reason: RoutineRecipeFailureReason,
+        val detail: String,
+    ) : RoutineRecipeDecodeResult
+}
+
 /**
  * Versioned JSON serializer/deserializer for custom [QuickRoutine] definitions and
  * [AutomationRule] bindings persisted in `Prefs` and exported via `SettingsBackupCodec`.
@@ -841,6 +919,14 @@ object DefaultAutomationRules {
  */
 object AutomationStorageCodec {
     const val SCHEMA_VERSION: Int = 1
+    const val RECIPE_SCHEMA_VERSION: Int = 1
+    const val RECIPE_ENVELOPE_TYPE: String = "linkpoint.routine.recipe"
+    const val MAX_RECIPE_PAYLOAD_BYTES: Int = 16_384
+    const val RECIPE_DEEP_LINK_SCHEME_HOST: String = "linkpoint://routine-recipe"
+    const val RECIPE_DEEP_LINK_PREFIX: String = "$RECIPE_DEEP_LINK_SCHEME_HOST?v=$RECIPE_SCHEMA_VERSION&d="
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private val urlSafeBase64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -1051,4 +1137,296 @@ object AutomationStorageCodec {
 
     /** Helper to read an int argument from a [QuickRoutineStep]. */
     fun QuickRoutineStep.intArg(key: String): Int? = (arguments[key] as? JsonPrimitive)?.intOrNull
+
+    /**
+     * Encodes a single [QuickRoutine] into a versioned JSON recipe envelope.
+     * Returns `null` if the routine has no safe steps or exceeds [MAX_RECIPE_PAYLOAD_BYTES].
+     */
+    fun encodeRecipeJson(routine: QuickRoutine): String? {
+        val sanitized = sanitizeRoutine(routine) ?: return null
+        val root = buildJsonObject {
+            put("type", RECIPE_ENVELOPE_TYPE)
+            put("schemaVersion", RECIPE_SCHEMA_VERSION)
+            put(
+                "recipe",
+                buildJsonObject {
+                    put("id", sanitized.id)
+                    put("name", sanitized.name)
+                    put("summary", sanitized.summary)
+                    put("icon", sanitized.icon.name)
+                    put(
+                        "steps",
+                        buildJsonArray {
+                            for (step in sanitized.steps) {
+                                add(
+                                    buildJsonObject {
+                                        put("label", step.label)
+                                        put("toolName", step.toolName)
+                                        put("arguments", step.arguments)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+        }
+        val encoded = root.toString()
+        if (encoded.toByteArray(Charsets.UTF_8).size > MAX_RECIPE_PAYLOAD_BYTES) return null
+        return encoded
+    }
+
+    /**
+     * Encodes a single [QuickRoutine] into a shareable `linkpoint://routine-recipe?v=1&d=...`
+     * deep link suitable for QR codes and messaging apps.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun encodeRecipeDeepLink(routine: QuickRoutine): String? {
+        val jsonPayload = encodeRecipeJson(routine) ?: return null
+        val encodedBytes = urlSafeBase64.encode(jsonPayload.toByteArray(Charsets.UTF_8))
+        val uri = "$RECIPE_DEEP_LINK_PREFIX$encodedBytes"
+        if (uri.toByteArray(Charsets.UTF_8).size > MAX_RECIPE_PAYLOAD_BYTES) return null
+        return uri
+    }
+
+    /**
+     * Decodes a single-routine recipe from either a `linkpoint://routine-recipe?...` deep link
+     * or a raw JSON recipe envelope. Always fails closed without throwing exceptions.
+     */
+    fun decodeRecipe(rawOrDeepLink: String?): RoutineRecipeDecodeResult {
+        val trimmed = rawOrDeepLink?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.EMPTY_PAYLOAD,
+                detail = "Recipe payload is empty.",
+            )
+        }
+        return if (trimmed.startsWith(RECIPE_DEEP_LINK_SCHEME_HOST, ignoreCase = true)) {
+            decodeRecipeDeepLink(trimmed)
+        } else {
+            decodeRecipeJson(trimmed)
+        }
+    }
+
+    /**
+     * Decodes a `linkpoint://routine-recipe?v=1&d=<base64url>` deep link.
+     * Fails closed on oversized payloads, unsupported versions, or malformed Base64/JSON.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun decodeRecipeDeepLink(uri: String?): RoutineRecipeDecodeResult {
+        val trimmed = uri?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.EMPTY_PAYLOAD,
+                detail = "Recipe deep link is empty.",
+            )
+        }
+        if (trimmed.toByteArray(Charsets.UTF_8).size > MAX_RECIPE_PAYLOAD_BYTES) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.PAYLOAD_TOO_LARGE,
+                detail = "Recipe deep link exceeds maximum allowed size ($MAX_RECIPE_PAYLOAD_BYTES bytes).",
+            )
+        }
+        if (!trimmed.startsWith(RECIPE_DEEP_LINK_SCHEME_HOST, ignoreCase = true)) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Unsupported recipe deep link prefix.",
+            )
+        }
+        val queryStart = trimmed.indexOf('?')
+        if (queryStart < 0 || queryStart == trimmed.lastIndex) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Missing query parameters in recipe deep link.",
+            )
+        }
+        val params = LinkedHashMap<String, String>()
+        for (pair in trimmed.substring(queryStart + 1).split('&')) {
+            if (pair.isEmpty()) continue
+            val eqIdx = pair.indexOf('=')
+            if (eqIdx <= 0) continue
+            val key = pair.substring(0, eqIdx).trim()
+            val value = pair.substring(eqIdx + 1).trim()
+            params[key] = value
+        }
+        val version = params["v"]?.toIntOrNull()
+        if (version != RECIPE_SCHEMA_VERSION) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.UNSUPPORTED_SCHEMA_VERSION,
+                detail = "Unsupported recipe link version '${params["v"].orEmpty()}'.",
+            )
+        }
+        val dataParam = params["d"].orEmpty()
+        if (dataParam.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Missing encoded recipe data parameter.",
+            )
+        }
+        val decodedJson = runCatching {
+            urlSafeBase64.decode(dataParam).decodeToString()
+        }.getOrElse {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.MALFORMED_JSON,
+                detail = "Malformed Base64URL recipe payload.",
+            )
+        }
+        return decodeRecipeJson(decodedJson)
+    }
+
+    /**
+     * Decodes a versioned JSON recipe envelope, stripping disallowed tools with explicit
+     * [StrippedRecipeStep] warnings and flagging local device/inventory references.
+     * Never throws exceptions.
+     */
+    fun decodeRecipeJson(raw: String?): RoutineRecipeDecodeResult {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.EMPTY_PAYLOAD,
+                detail = "Recipe JSON is empty.",
+            )
+        }
+        if (trimmed.toByteArray(Charsets.UTF_8).size > MAX_RECIPE_PAYLOAD_BYTES) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.PAYLOAD_TOO_LARGE,
+                detail = "Recipe payload exceeds maximum allowed size ($MAX_RECIPE_PAYLOAD_BYTES bytes).",
+            )
+        }
+        val root = runCatching { json.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+            ?: return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.MALFORMED_JSON,
+                detail = "Payload is not a valid JSON object.",
+            )
+
+        val envelopeType = (root["type"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (envelopeType != RECIPE_ENVELOPE_TYPE) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Unexpected recipe envelope type '$envelopeType'.",
+            )
+        }
+
+        val version = (root["schemaVersion"] as? JsonPrimitive)?.intOrNull
+        if (version != RECIPE_SCHEMA_VERSION) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.UNSUPPORTED_SCHEMA_VERSION,
+                detail = "Unsupported recipe schema version '${version ?: "missing"}'.",
+            )
+        }
+
+        val recipeObj = root["recipe"] as? JsonObject
+            ?: return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Missing 'recipe' object in envelope.",
+            )
+
+        val name = (recipeObj["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (name.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Recipe is missing a routine name.",
+            )
+        }
+
+        val stepsArray = recipeObj["steps"] as? JsonArray
+            ?: return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.INVALID_ENVELOPE,
+                detail = "Recipe is missing a 'steps' array.",
+            )
+
+        val id = (recipeObj["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            .ifBlank { "imported_${System.currentTimeMillis()}" }
+            .take(64)
+        val summary = (recipeObj["summary"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val iconName = (recipeObj["icon"] as? JsonPrimitive)?.contentOrNull
+        val icon = iconName?.let { runCatching { QuickRoutineIcon.valueOf(it) }.getOrNull() }
+            ?: QuickRoutineIcon.AUTO_AWESOME
+
+        val safeSteps = mutableListOf<QuickRoutineStep>()
+        val strippedSteps = mutableListOf<StrippedRecipeStep>()
+        val localReferences = mutableListOf<LocalReferenceNotice>()
+
+        stepsArray.forEachIndexed { idx, stepElem ->
+            val stepObj = stepElem as? JsonObject
+            if (stepObj == null) {
+                strippedSteps += StrippedRecipeStep(
+                    index = idx,
+                    label = "Step ${idx + 1}",
+                    toolName = "unknown",
+                    reason = "Malformed step entry.",
+                )
+                return@forEachIndexed
+            }
+            val toolName = (stepObj["toolName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val label = (stepObj["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                .ifEmpty { McpCatalog.TOOLS_BY_NAME[toolName]?.title ?: toolName.ifEmpty { "Step ${idx + 1}" } }
+                .take(80)
+            if (!QuickRoutineRunner.isToolAllowedInRoutine(toolName)) {
+                strippedSteps += StrippedRecipeStep(
+                    index = idx,
+                    label = label,
+                    toolName = toolName.ifEmpty { "unknown" },
+                    reason = "Tool '$toolName' is disallowed in routines and was stripped for safety.",
+                )
+                return@forEachIndexed
+            }
+            val args = (stepObj["arguments"] as? JsonObject) ?: buildJsonObject {}
+            val keptIndex = safeSteps.size
+            val step = QuickRoutineStep(label = label, toolName = toolName, arguments = args)
+            safeSteps += step
+            collectLocalReferences(keptIndex, step, localReferences)
+        }
+
+        if (safeSteps.isEmpty()) {
+            return RoutineRecipeDecodeResult.Failure(
+                reason = RoutineRecipeFailureReason.NO_SAFE_STEPS,
+                detail = if (strippedSteps.isNotEmpty()) {
+                    "All ${strippedSteps.size} steps used disallowed tools and were stripped."
+                } else {
+                    "Recipe contains no executable steps."
+                },
+            )
+        }
+
+        val routine = QuickRoutine(
+            id = id,
+            name = name.take(64),
+            summary = summary.ifBlank { AutomationStepBuilders.summarizeSteps(safeSteps) }.take(160),
+            icon = icon,
+            steps = safeSteps,
+            isBuiltIn = false,
+        )
+        return RoutineRecipeDecodeResult.Success(
+            routine = routine,
+            strippedSteps = strippedSteps,
+            localReferences = localReferences,
+        )
+    }
+
+    private fun collectLocalReferences(
+        stepIndex: Int,
+        step: QuickRoutineStep,
+        out: MutableList<LocalReferenceNotice>,
+    ) {
+        val candidateFields = when (step.toolName) {
+            "wear_or_detach_inventory" -> listOf("folderUuid", "itemUuid", "query")
+            "select_ao_set" -> listOf("setId", "setName")
+            "trigger_hud_macro" -> listOf("macroId", "macroName")
+            "set_eep_environment" -> listOf("itemUuid")
+            else -> emptyList()
+        }
+        for (field in candidateFields) {
+            val value = step.stringArg(field).trim()
+            if (value.isNotEmpty()) {
+                out += LocalReferenceNotice(
+                    stepIndex = stepIndex,
+                    stepLabel = step.label,
+                    toolName = step.toolName,
+                    fieldName = field,
+                    referenceValue = value,
+                )
+            }
+        }
+    }
 }

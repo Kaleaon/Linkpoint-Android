@@ -126,4 +126,94 @@ class HopItineraryCodecTest {
         val allVisited = HopItinerary(name = "Crawl", stops = listOf(s1))
         assertNull(allVisited.nextActionableStop())
     }
+
+    @Test
+    fun qrAndPlainTextRoundTripHuntFieldsAndEventDeadline() {
+        val eventDeadline = 1_790_000_000_000L
+        val stopDeadline = 1_789_950_000_000L
+        val itinerary = HopItinerary(
+            id = "hunt-1",
+            name = "Midnight Pumpkin Hunt",
+            eventEndsAtMs = eventDeadline,
+            stops = listOf(
+                HopItineraryStop(
+                    id = "h1",
+                    title = "Booth #12 — Velvet Fox",
+                    regionName = "Moonlit Market",
+                    x = 128,
+                    y = 90,
+                    z = 26,
+                    slurl = "secondlife://Moonlit%20Market/128/90/26",
+                    clueText = "Hidden behind the lantern near the stairs",
+                    primSearchKeyword = "Pumpkin #12",
+                    maxPriceLinden = 1,
+                    prizeClaimed = false,
+                    eventEndsAtMs = stopDeadline,
+                ),
+                HopItineraryStop(
+                    id = "h2",
+                    title = "Booth #13 — Plain Stop",
+                    regionName = "Ahern",
+                    x = 64,
+                    y = 64,
+                    z = 25,
+                    slurl = "secondlife://Ahern/64/64/25",
+                ),
+            ),
+        )
+        assertTrue(itinerary.isHunt)
+        assertEquals(0, itinerary.claimedPrizeCount)
+
+        val qr = HopTourShareCodec.encodeQrPayload(itinerary)
+        assertNotNull(qr)
+        val decodedQr = HopTourShareCodec.decode(qr!!)
+        assertNotNull(decodedQr)
+        assertEquals("Midnight Pumpkin Hunt", decodedQr!!.name)
+        assertEquals(eventDeadline, decodedQr.eventEndsAtMs)
+        assertEquals(2, decodedQr.stops.size)
+        assertEquals("Hidden behind the lantern near the stairs", decodedQr.stops[0].clueText)
+        assertEquals("Pumpkin #12", decodedQr.stops[0].primSearchKeyword)
+        assertEquals(1, decodedQr.stops[0].maxPriceLinden)
+        assertEquals(stopDeadline, decodedQr.stops[0].eventEndsAtMs)
+        assertNull(decodedQr.stops[1].clueText)
+        assertNull(decodedQr.stops[1].primSearchKeyword)
+        assertNull(decodedQr.stops[1].maxPriceLinden)
+
+        val plain = HopTourShareCodec.encodePlainText(itinerary)
+        val decodedPlain = HopTourShareCodec.decode(plain)
+        assertNotNull(decodedPlain)
+        assertEquals("Midnight Pumpkin Hunt", decodedPlain!!.name)
+        assertEquals(eventDeadline, decodedPlain.eventEndsAtMs)
+        assertEquals("Hidden behind the lantern near the stairs", decodedPlain.stops[0].clueText)
+        assertEquals("Pumpkin #12", decodedPlain.stops[0].primSearchKeyword)
+        assertEquals(1, decodedPlain.stops[0].maxPriceLinden)
+        assertEquals(stopDeadline, decodedPlain.stops[0].eventEndsAtMs)
+        assertNull(decodedPlain.stops[1].clueText)
+    }
+
+    @Test
+    fun qrAndPlainTextDecodeBackwardCompatibleWhenHuntFieldsOmitted() {
+        val legacyQr = "linkpoint://tour?v=1&name=Legacy+Tour&s=Ahern~128~64~25~Main+Stage~"
+        val decodedQr = HopTourShareCodec.decode(legacyQr)
+        assertNotNull(decodedQr)
+        assertEquals("Legacy Tour", decodedQr!!.name)
+        assertNull(decodedQr.eventEndsAtMs)
+        assertEquals(1, decodedQr.stops.size)
+        assertEquals("Main Stage", decodedQr.stops[0].title)
+        assertNull(decodedQr.stops[0].clueText)
+        assertNull(decodedQr.stops[0].primSearchKeyword)
+        assertNull(decodedQr.stops[0].maxPriceLinden)
+        assertNull(decodedQr.stops[0].eventEndsAtMs)
+
+        val legacyPlain = """
+            # Legacy Text Tour
+            1. Booth Alpha | secondlife://Sandia/10/20/30
+        """.trimIndent()
+        val decodedPlain = HopTourShareCodec.decode(legacyPlain)
+        assertNotNull(decodedPlain)
+        assertEquals("Legacy Text Tour", decodedPlain!!.name)
+        assertNull(decodedPlain.eventEndsAtMs)
+        assertEquals("Booth Alpha", decodedPlain.stops[0].title)
+        assertNull(decodedPlain.stops[0].clueText)
+    }
 }

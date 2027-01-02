@@ -3046,7 +3046,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAreaSearchScreenToReadingMeasureOn1024dpViewport() {
+    fun pressMeasureAllowsAreaSearchScreenToExpandForWideGridOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -3061,7 +3061,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            assertNodeWidthAtMost("area_search_panel", 520f)
+            assertNodeWidthInRange("area_search_panel", 600f, 1024f)
         } finally {
             app.host.pendingMoreNavigation.value = null
         }
