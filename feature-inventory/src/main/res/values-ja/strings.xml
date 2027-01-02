@@ -196,6 +196,11 @@
     <string name="inventory_action_cleanup_broken_links">壊れたリンクを整理…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">ぶら下がったアウトフィットまたはインベントリのリンクを検査して削除</string>
     <string name="inventory_action_copy">コピー</string>
+    <string name="inventory_action_copy_asset_uuid">アセットUUIDをコピー</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">修正・コピー・譲渡の権限が必要です</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">コピー可能なアセットUUIDがありません</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">リンク先のアイテムが未読み込みまたは存在しません</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">フル権限のアセットUUIDをクリップボードにコピー</string>
     <string name="inventory_action_copy_to_pane">%1$s にコピー</string>
     <string name="inventory_action_find_all_links">すべてのリンクを検索</string>
     <string name="inventory_action_find_all_links_subtitle">このアイテムにリンクしているすべてのアウトフィットとフォルダーを一覧表示</string>

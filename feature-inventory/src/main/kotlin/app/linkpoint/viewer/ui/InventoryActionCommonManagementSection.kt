@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +56,7 @@ internal fun InventoryActionCommonManagementSection(
     onReplaceLinks: (InventoryItem) -> Unit,
     onCleanupBrokenLinks: () -> Unit,
     onProperties: (InventoryItem) -> Unit,
+    onCopyAssetUuid: ((InventoryItem) -> Unit)? = null,
     onManageTags: ((InventoryTarget) -> Unit)?,
     onChangeThumbnail: ((InventoryTarget) -> Unit)?,
     onCopy: (InventoryItem) -> Unit,
@@ -159,12 +162,17 @@ internal fun InventoryActionCommonManagementSection(
         target is InventoryTarget.Item &&
         onPasteLinkToOtherPane != null
 
+    val showCopyAssetUuid = target is InventoryTarget.Item &&
+        target.item.assetType != InventoryActionLogic.ASSET_LINK_FOLDER &&
+        onCopyAssetUuid != null
+
     val sectionCounts = InventoryActionSheetDeclutterLogic.computeSectionCounts(
         isFolderTarget = target is InventoryTarget.Folder,
         isItemTarget = target is InventoryTarget.Item,
         canCreateSubfolder = caps.canCreateSubfolder,
         canCreateMaterial = uiState.hasUpdateMaterialCap,
         canViewProperties = caps.canViewProperties,
+        showCopyAssetUuid = showCopyAssetUuid,
         canManageTags = onManageTags != null,
         canEditThumbnail = canEditThumbnail,
         canCopyItem = caps.canCopy,
@@ -273,6 +281,7 @@ internal fun InventoryActionCommonManagementSection(
                         aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
                         canRename = canRename,
                         onProperties = onProperties,
+                        onCopyAssetUuid = onCopyAssetUuid,
                         onManageTags = onManageTags,
                         onChangeThumbnail = onChangeThumbnail,
                         onCopy = onCopy,
@@ -419,6 +428,7 @@ private fun InventoryActionOrganizeRows(
     aisThumbnailSupportedOverride: Boolean?,
     canRename: Boolean,
     onProperties: (InventoryItem) -> Unit,
+    onCopyAssetUuid: ((InventoryItem) -> Unit)? = null,
     onManageTags: ((InventoryTarget) -> Unit)?,
     onChangeThumbnail: ((InventoryTarget) -> Unit)?,
     onCopy: (InventoryItem) -> Unit,
@@ -444,6 +454,52 @@ private fun InventoryActionOrganizeRows(
                 .testTag("inventory_sheet_properties"),
             role = Role.Button,
             onClick = { onProperties(target.item) },
+        )
+    }
+
+    if (target is InventoryTarget.Item && target.item.assetType != InventoryActionLogic.ASSET_LINK_FOLDER && onCopyAssetUuid != null) {
+        val resolvedTarget = inv.resolveItem(target.item)
+        val copyUuidSubtitle = when {
+            caps.canCopyAssetUuid ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_subtitle)
+
+            resolvedTarget.isLink ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unresolved_link)
+
+            resolvedTarget.assetType == InventoryActionLogic.ASSET_CALLING_CARD ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unavailable)
+
+            !resolvedTarget.canOwnerModify || !resolvedTarget.canOwnerCopy || !resolvedTarget.canOwnerTransfer ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_permissions)
+
+            else ->
+                stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid_disabled_unavailable)
+        }
+        SafeListItem(
+            enabled = caps.canCopyAssetUuid,
+            headlineContent = {
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_action_copy_asset_uuid),
+                    color = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = copyUuidSubtitle,
+                    color = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            leadingContent = {
+                Icon(
+                    LinkpointIcons.Action.Copy,
+                    contentDescription = null,
+                    tint = if (!caps.canCopyAssetUuid) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                .testTag("inventory_sheet_copy_asset_uuid"),
+            role = Role.Button,
+            onClick = { onCopyAssetUuid(target.item) },
         )
     }
 

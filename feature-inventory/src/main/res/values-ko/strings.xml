@@ -196,6 +196,11 @@
     <string name="inventory_action_cleanup_broken_links">깨진 링크 정리…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">매달린 의상 또는 인벤토리 링크를 검사하고 제거합니다</string>
     <string name="inventory_action_copy">복사</string>
+    <string name="inventory_action_copy_asset_uuid">에셋 UUID 복사</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">수정, 복사 및 전송 권한이 필요합니다</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">복사할 수 있는 에셋 UUID가 없습니다</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">연결된 대상이 아직 로드되지 않았거나 누락되었습니다</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">전체 권한 에셋 UUID를 클립보드에 복사</string>
     <string name="inventory_action_copy_to_pane">%1$s(으)로 복사</string>
     <string name="inventory_action_find_all_links">모든 링크 찾기</string>
     <string name="inventory_action_find_all_links_subtitle">이 항목에 연결된 모든 의상과 폴더를 나열합니다</string>

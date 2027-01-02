@@ -77,6 +77,7 @@ object InventoryActionSheetDeclutterLogic {
         canCreateSubfolder: Boolean,
         canCreateMaterial: Boolean,
         canViewProperties: Boolean,
+        showCopyAssetUuid: Boolean = false,
         canManageTags: Boolean,
         canEditThumbnail: Boolean,
         canCopyItem: Boolean,
@@ -109,6 +110,7 @@ object InventoryActionSheetDeclutterLogic {
 
         var organizeCount = 0
         if (canViewProperties && isItemTarget) organizeCount++
+        if (showCopyAssetUuid) organizeCount++
         if (canManageTags) organizeCount++
         if (canEditThumbnail) organizeCount++
         if (canCopyItem && isItemTarget) organizeCount++

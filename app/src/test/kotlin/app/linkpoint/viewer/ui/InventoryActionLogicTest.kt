@@ -7,6 +7,7 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySortOrder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
@@ -1728,5 +1729,181 @@ class InventoryActionLogicTest : InventoryActionLogicTestBase() {
         assertFalse(linkCaps.canCopy)
         assertFalse(linkCaps.canCreateLink)
         assertFalse(linkCaps.canRestoreFromTrash)
+    }
+
+    @Test
+    fun resolveCopyableAssetUuidAndCapabilityEnforceFullPermsLinksAndKnowableTypes() {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000009001")
+        val texturesId = UUID.fromString("00000000-0000-4000-8000-000000009002")
+        val libRootId = UUID.fromString("00000000-0000-4000-8000-000000009003")
+        val libTexturesId = UUID.fromString("00000000-0000-4000-8000-000000009004")
+
+        val fullPermAssetId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val libAssetId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val partialAssetId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val callingCardAssetId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val zeroUuid = UUID(0L, 0L)
+
+        val fullPermItem = InventoryItem(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000001"),
+            parentId = texturesId,
+            name = "Stone Wall Albedo",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = fullPermAssetId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+        )
+        val noModifyItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000002"),
+            name = "No Mod Texture",
+            assetId = partialAssetId,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val noCopyItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000003"),
+            name = "No Copy Texture",
+            assetId = partialAssetId,
+            ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val noTransferItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000004"),
+            name = "No Trans Texture",
+            assetId = partialAssetId,
+            ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_COPY,
+        )
+        val libraryItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000005"),
+            parentId = libTexturesId,
+            name = "Library Texture",
+            assetId = libAssetId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val libraryNoTransferItem = libraryItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000006"),
+            name = "Library Restricted",
+            ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_COPY,
+        )
+        val loadedLinkToFullPerm = InventoryItem(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000007"),
+            parentId = texturesId,
+            name = "Link to Stone Wall",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = fullPermItem.id,
+            ownerMask = 0L,
+        )
+        val chainedLinkToFullPerm = loadedLinkToFullPerm.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000008"),
+            name = "Chained Link",
+            assetId = loadedLinkToFullPerm.id,
+        )
+        val loadedLinkToPartial = loadedLinkToFullPerm.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000009"),
+            name = "Link to No Trans",
+            assetId = noTransferItem.id,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val unloadedLink = loadedLinkToFullPerm.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000010"),
+            name = "Unloaded Link",
+            assetId = UUID.fromString("99999999-9999-4999-8999-999999999999"),
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val folderLink = InventoryItem(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000011"),
+            parentId = texturesId,
+            name = "Folder Link",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 18,
+            description = "",
+            assetId = texturesId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val callingCard = InventoryItem(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000012"),
+            parentId = texturesId,
+            name = "Alice Resident",
+            assetType = InventoryActionLogic.ASSET_CALLING_CARD,
+            invType = 2,
+            description = "",
+            assetId = callingCardAssetId,
+            ownerMask = InventoryPermissions.PERM_ALL,
+        )
+        val zeroUuidItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000013"),
+            name = "Zero UUID Texture",
+            assetId = zeroUuid,
+        )
+        val nullAssetItem = fullPermItem.copy(
+            id = UUID.fromString("a0000000-0000-4000-8000-000000000014"),
+            name = "Null Asset Texture",
+            assetId = null,
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                libRootId to InventoryFolder(libRootId, null, "Library", 8, 1),
+                libTexturesId to InventoryFolder(libTexturesId, libRootId, "Library Textures", 0, 1),
+            ),
+            items = linkedMapOf(
+                texturesId to listOf(
+                    fullPermItem,
+                    noModifyItem,
+                    noCopyItem,
+                    noTransferItem,
+                    loadedLinkToFullPerm,
+                    chainedLinkToFullPerm,
+                    loadedLinkToPartial,
+                    unloadedLink,
+                    folderLink,
+                    callingCard,
+                    zeroUuidItem,
+                    nullAssetItem,
+                ),
+                libTexturesId to listOf(libraryItem, libraryNoTransferItem),
+            ),
+            loaded = linkedSetOf(rootId, texturesId, libRootId, libTexturesId),
+        )
+
+        // Full-permission personal item & Library item succeed.
+        assertEquals(fullPermAssetId, InventoryActionLogic.resolveCopyableAssetUuid(state, fullPermItem))
+        assertTrue(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(fullPermItem)).canCopyAssetUuid)
+        assertEquals(libAssetId, InventoryActionLogic.resolveCopyableAssetUuid(state, libraryItem))
+        assertTrue(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(libraryItem)).canCopyAssetUuid)
+
+        // Loaded AT_LINK (direct & chained) resolves through to the target's asset UUID.
+        assertEquals(fullPermAssetId, InventoryActionLogic.resolveCopyableAssetUuid(state, loadedLinkToFullPerm))
+        assertTrue(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(loadedLinkToFullPerm)).canCopyAssetUuid)
+        assertEquals(fullPermAssetId, InventoryActionLogic.resolveCopyableAssetUuid(state, chainedLinkToFullPerm))
+        assertTrue(InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(chainedLinkToFullPerm)).canCopyAssetUuid)
+
+        // Partial permissions (personal, library, and via link) are rejected.
+        for (restricted in listOf(noModifyItem, noCopyItem, noTransferItem, libraryNoTransferItem, loadedLinkToPartial)) {
+            assertNull("Expected null for ${restricted.name}", InventoryActionLogic.resolveCopyableAssetUuid(state, restricted))
+            assertFalse(
+                "Expected canCopyAssetUuid=false for ${restricted.name}",
+                InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(restricted)).canCopyAssetUuid,
+            )
+        }
+
+        // Unloaded AT_LINK, AT_LINK_FOLDER, calling card, ZERO_UUID, and null assetId are rejected.
+        for (nonCopyable in listOf(unloadedLink, folderLink, callingCard, zeroUuidItem, nullAssetItem)) {
+            assertNull("Expected null for ${nonCopyable.name}", InventoryActionLogic.resolveCopyableAssetUuid(state, nonCopyable))
+            assertFalse(
+                "Expected canCopyAssetUuid=false for ${nonCopyable.name}",
+                InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(nonCopyable)).canCopyAssetUuid,
+            )
+        }
+
+        // Folder targets never allow copying an asset UUID.
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders.getValue(texturesId))).canCopyAssetUuid,
+        )
     }
 }

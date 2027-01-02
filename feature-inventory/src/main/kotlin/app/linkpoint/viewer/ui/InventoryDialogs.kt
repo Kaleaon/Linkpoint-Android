@@ -735,7 +735,11 @@ fun InventoryPropertiesSheet(
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val creatorUuidDisplay = item.creatorId.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
     val itemUuidDisplay = item.id.toString()
-    val assetUuidDisplay = item.assetId?.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
+    val copyableAssetUuid = remember(inv, item) {
+        InventoryActionLogic.resolveCopyableAssetUuid(inv, item)
+    }
+    val linkedTargetUuidDisplay = item.assetId?.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
+    val assetUuidDisplay = copyableAssetUuid?.toString() ?: "—"
 
     fun copyUuidToClipboard(label: String, value: String) {
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return
@@ -1105,23 +1109,40 @@ fun InventoryPropertiesSheet(
                 copyTestTag = "inventory_properties_copy_item_uuid",
                 onCopy = { copyUuidToClipboard(itemUuidLabel, itemUuidDisplay) },
             )
-            val assetOrTargetUuidLabel = stringResource(
-                if (item.isLink) {
-                    FeatureInventoryR.string.inventory_properties_linked_target_uuid
-                } else {
-                    FeatureInventoryR.string.inventory_properties_asset_uuid
-                },
-            )
-            PropertyIdentifierRow(
-                label = assetOrTargetUuidLabel,
-                value = assetUuidDisplay,
-                copyTestTag = "inventory_properties_copy_asset_uuid",
-                onCopy = if (assetUuidDisplay != "—") {
-                    { copyUuidToClipboard(assetOrTargetUuidLabel, assetUuidDisplay) }
-                } else {
-                    null
-                },
-            )
+            if (item.isLink) {
+                val linkedTargetUuidLabel = stringResource(FeatureInventoryR.string.inventory_properties_linked_target_uuid)
+                PropertyIdentifierRow(
+                    label = linkedTargetUuidLabel,
+                    value = linkedTargetUuidDisplay,
+                    copyTestTag = "inventory_properties_copy_asset_uuid",
+                    onCopy = if (linkedTargetUuidDisplay != "—") {
+                        { copyUuidToClipboard(linkedTargetUuidLabel, linkedTargetUuidDisplay) }
+                    } else {
+                        null
+                    },
+                )
+                if (copyableAssetUuid != null) {
+                    val assetUuidLabel = stringResource(FeatureInventoryR.string.inventory_properties_asset_uuid)
+                    PropertyIdentifierRow(
+                        label = assetUuidLabel,
+                        value = assetUuidDisplay,
+                        copyTestTag = "inventory_properties_copy_resolved_asset_uuid",
+                        onCopy = { copyUuidToClipboard(assetUuidLabel, assetUuidDisplay) },
+                    )
+                }
+            } else {
+                val assetUuidLabel = stringResource(FeatureInventoryR.string.inventory_properties_asset_uuid)
+                PropertyIdentifierRow(
+                    label = assetUuidLabel,
+                    value = assetUuidDisplay,
+                    copyTestTag = "inventory_properties_copy_asset_uuid",
+                    onCopy = if (copyableAssetUuid != null) {
+                        { copyUuidToClipboard(assetUuidLabel, assetUuidDisplay) }
+                    } else {
+                        null
+                    },
+                )
+            }
 
             Spacer(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
 

@@ -203,6 +203,11 @@
     <string name="inventory_action_cleanup_broken_links">Defekte Links bereinigen…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Verwaiste Outfit- oder Inventarlinks prüfen und entfernen</string>
     <string name="inventory_action_copy">Kopieren</string>
+    <string name="inventory_action_copy_asset_uuid">Asset-UUID kopieren</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">Erfordert Bearbeiten-, Kopieren- und Transfer-Rechte</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">Keine kopierbare Asset-UUID verfügbar</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">Verknüpftes Ziel ist noch nicht geladen oder fehlt</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">Asset-UUID mit vollen Rechten in die Zwischenablage kopieren</string>
     <string name="inventory_action_copy_to_pane">Nach %1$s kopieren</string>
     <string name="inventory_action_find_all_links">Alle Links finden</string>
     <string name="inventory_action_find_all_links_subtitle">Jedes Outfit und jeden Ordner auflisten, der auf dieses Element verlinkt</string>

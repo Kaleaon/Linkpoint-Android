@@ -316,6 +316,7 @@ fun InventoryContextualActionSheetHost(
                     propertiesFeedback = AsyncActionFeedback.Idle
                     propertiesItem = item
                 },
+                onCopyAssetUuid = handlers::copyAssetUuid,
                 onToggleProtection = { folder, protect ->
                     val _ = host.setFolderProtected(folder.id, protect)
                 },
@@ -545,6 +546,18 @@ private class InventoryContextualActionHandlers(
             } else {
                 uiState.outfitNotice = unresolvedLandmarkMsg
             }
+        }
+    }
+
+    fun copyAssetUuid(item: InventoryItem) {
+        uiState.activeSheetTarget = null
+        val assetUuid = InventoryActionLogic.resolveCopyableAssetUuid(inv, item) ?: return
+        val label = ctx.getString(FeatureInventoryR.string.inventory_properties_asset_uuid)
+        uiScope.launch {
+            clipboard.setClipEntry(
+                ClipData.newPlainText(label, assetUuid.toString()).toClipEntry(),
+            )
+            uiState.outfitNotice = ctx.getString(FeatureInventoryR.string.inventory_properties_copied_uuid, label)
         }
     }
 

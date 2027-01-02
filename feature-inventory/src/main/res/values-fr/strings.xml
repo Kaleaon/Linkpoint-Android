@@ -210,6 +210,11 @@
     <string name="inventory_action_cleanup_broken_links">Nettoyer les liens cassés…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecter et supprimer les liens orphelins de tenues ou d’inventaire</string>
     <string name="inventory_action_copy">Copier</string>
+    <string name="inventory_action_copy_asset_uuid">Copier l\'UUID de la ressource</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">Nécessite les permissions Modifier, Copier et Transférer</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">Aucun UUID de ressource copiable disponible</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">La cible liée n\'est pas encore chargée ou est introuvable</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">Copier l\'UUID de la ressource avec permissions complètes dans le presse-papiers</string>
     <string name="inventory_action_copy_to_pane">Copier vers %1$s</string>
     <string name="inventory_action_find_all_links">Trouver tous les liens</string>
     <string name="inventory_action_find_all_links_subtitle">Lister chaque tenue et dossier qui renvoie à cet élément</string>

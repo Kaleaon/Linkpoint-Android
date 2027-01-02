@@ -209,6 +209,11 @@
     <string name="inventory_action_cleanup_broken_links">Clean Up Broken Links…</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspect and remove dangling outfit or inventory links</string>
     <string name="inventory_action_copy">Copy</string>
+    <string name="inventory_action_copy_asset_uuid">Copy Asset UUID</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_permissions">Requires Modify, Copy, and Transfer permissions</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unavailable">No copyable asset UUID available</string>
+    <string name="inventory_action_copy_asset_uuid_disabled_unresolved_link">Linked target is not loaded yet or is missing</string>
+    <string name="inventory_action_copy_asset_uuid_subtitle">Copy full-permission asset UUID to clipboard</string>
     <string name="inventory_action_copy_to_pane">Copy to %1$s</string>
     <string name="inventory_action_find_all_links">Find All Links</string>
     <string name="inventory_action_find_all_links_subtitle">List every outfit and folder linking to this item</string>

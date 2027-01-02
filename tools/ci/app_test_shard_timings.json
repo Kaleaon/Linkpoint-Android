@@ -1,5 +1,5 @@
 {
-  "classCount": 1041,
+  "classCount": 1042,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -434,6 +434,7 @@
     "app/linkpoint/viewer/ui/InventoryClipboardBarUiTest": 5.0,
     "app/linkpoint/viewer/ui/InventoryClipboardTest": 0.445,
     "app/linkpoint/viewer/ui/InventoryCompactViewportComposeRobolectricTest": 3.2,
+    "app/linkpoint/viewer/ui/InventoryCopyAssetUuidComposeRobolectricTest": 2.61,
     "app/linkpoint/viewer/ui/InventoryDetailInspectorGuardsAndUndoRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/InventoryDualPaneAndMultiWindowUiTest": 4.4,
     "app/linkpoint/viewer/ui/InventoryHygieneSheetRobolectricTest": 2.0,
@@ -1045,5 +1046,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3386.791
+  "totalSeconds": 3389.401
 }
