@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1101,
-  "totalSeconds": 3662.07,
+  "classCount": 1102,
+  "totalSeconds": 3677.336,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -18,7 +18,7 @@
     "app/linkpoint/viewer/BuildLogicPluginAdoptionGuardrailTest": 0.13,
     "app/linkpoint/viewer/BuildManifestIntegrityTest": 0.385,
     "app/linkpoint/viewer/ChatHistoryHydrationAndDividerTest": 0.13,
-    "app/linkpoint/viewer/CompanionPaneActivityTest": 5.007,
+    "app/linkpoint/viewer/CompanionPaneActivityTest": 18.294,
     "app/linkpoint/viewer/ExactAlarmPermissionResyncRobolectricTest": 0.97,
     "app/linkpoint/viewer/FlickrOAuthCallbackTest": 1.39,
     "app/linkpoint/viewer/ForegroundAlertRouterTest": 0.325,
@@ -748,6 +748,7 @@
     "app/linkpoint/viewer/ui/RadarInlineMetadataAndAgeAlertsRobolectricTest": 0.631,
     "app/linkpoint/viewer/ui/RadarPerformanceMemoizationTest": 2.3,
     "app/linkpoint/viewer/ui/RadarPolarScopeAndInlineActionsTest": 5.3,
+    "app/linkpoint/viewer/ui/RadioChipPickerSemanticsComposeRobolectricTest": 1.979,
     "app/linkpoint/viewer/ui/RecentPeopleScreenRobolectricTest": 5.3,
     "app/linkpoint/viewer/ui/ReconnectingPanelsComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/ReconnectingSimulatorGateTest": 0.34,

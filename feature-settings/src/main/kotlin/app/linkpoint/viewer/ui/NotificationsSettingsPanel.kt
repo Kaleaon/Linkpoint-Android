@@ -71,11 +71,10 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -517,12 +516,12 @@ private fun YoungAvatarAlertThresholdSection(
             style = MaterialTheme.typography.labelMedium,
             color = cs.onSurfaceVariant,
         )
-        ThemedFlowActionRow(
+        ThemedRadioChipGroup(
             horizontalSpacing = 6.dp,
             verticalSpacing = 6.dp,
         ) {
             for (presetDays in listOf(1, 7, 14, 30)) {
-                ThemedChip(
+                RadioChip(
                     selected = maxDays == presetDays,
                     onClick = { onMaxDaysChange(presetDays) },
                     label = {

@@ -88,6 +88,7 @@ data class RenderDebugFilter(
     val showWireframe: Boolean = false,
     val showPhysicsShapes: Boolean = false,
     val showLightRadius: Boolean = false,
+    val showSoundRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
     val showObjectUpdates: Boolean = false,
     /** Bitmask of active [RenderMetadataOverlay] flags (0 = all Render Metadata overlays disabled). */
@@ -162,6 +163,7 @@ data class RenderDebugFilter(
             showWireframe ||
             showPhysicsShapes ||
             showLightRadius ||
+            showSoundRadius ||
             showHiddenSelection ||
             showObjectUpdates ||
             hasActiveRenderMetadataOverlays
@@ -195,6 +197,7 @@ data class RenderDebugFilter(
         showWireframe = false,
         showPhysicsShapes = false,
         showLightRadius = false,
+        showSoundRadius = false,
         showHiddenSelection = false,
         showObjectUpdates = false,
         renderMetadataMask = 0,
@@ -229,6 +232,7 @@ data class RenderDebugFilter(
             showWireframe ||
             showPhysicsShapes ||
             showLightRadius ||
+            showSoundRadius ||
             showHiddenSelection ||
             showObjectUpdates ||
             hasActiveRenderMetadataOverlays

@@ -84,6 +84,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         buildMultiSelectMode,
         buildMultiSelectedIds,
         buildEditLinkedMode,
+        buildSoundRadiusPreview,
         poserSelectedGroup,
         poserSelectedBone,
         poserIkMode,
@@ -148,6 +149,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                     null
                 },
                 showLightRadius = buildGridSettings.showLightRadius,
+                showSoundRadius = buildGridSettings.showSoundRadius,
+                soundRadiusPreviewOverride = buildSoundRadiusPreview,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
                 referenceObjectLocalId = resolvedReferenceLocalId,
                 editAxisAtRoot = buildGridSettings.editAxisAtRoot,

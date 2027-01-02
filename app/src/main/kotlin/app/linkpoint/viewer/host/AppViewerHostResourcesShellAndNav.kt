@@ -253,6 +253,7 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> ViewerHostR.string.shell_subview_build_create_short
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_FEATURES_SHORT -> ViewerHostR.string.shell_subview_build_features_short
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PARTICLES_SHORT -> ViewerHostR.string.shell_subview_build_particles_short
+    ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SOUND_SHORT -> ViewerHostR.string.shell_subview_build_sound_short
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PERMS_SHORT -> ViewerHostR.string.shell_subview_build_perms_short
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SHAPE_SHORT -> ViewerHostR.string.shell_subview_build_shape_short
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SIT_TARGET_SHORT -> ViewerHostR.string.shell_subview_build_sit_target_short

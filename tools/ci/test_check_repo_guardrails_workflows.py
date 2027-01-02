@@ -1081,6 +1081,27 @@ class CheckRepoGuardrailsWorkflowsTest(CheckRepoGuardrailsTestBase):
                 "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress",
             ),
             (
+                "publish_drops_workflow_run_trigger",
+                ".github/workflows/publish.yml",
+                '  workflow_run:\n    workflows: ["CI"]\n    types: [completed]\n    branches: [main]\n',
+                "",
+                'publish.yml: must declare workflow_run trigger for workflows: ["CI"], types: [completed], branches: [main]',
+            ),
+            (
+                "publish_allows_verify_full_on_schedule",
+                ".github/workflows/publish.yml",
+                "    if: github.event_name == 'workflow_dispatch' && needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'",
+                "    if: needs.check-changes.outputs.should_publish == 'true' && needs.check-changes.outputs.verification_mode == 'reusable-verify'",
+                "publish.yml (job verify-full): must gate on github.event_name == 'workflow_dispatch' and needs.check-changes.outputs.verification_mode == 'reusable-verify'",
+            ),
+            (
+                "publish_allows_reusable_verify_on_schedule_in_verify",
+                ".github/workflows/publish.yml",
+                '            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then',
+                '            if [ "${EVENT_NAME:-}" != "workflow_dispatch" ] && [ "${EVENT_NAME:-}" != "schedule" ]; then',
+                "publish.yml (job verify): must restrict verification_mode=reusable-verify strictly to workflow_dispatch events",
+            ),
+            (
                 "warm_caches_reverts_to_3_day_cron",
                 ".github/workflows/warm-lint-caches.yml",
                 "    - cron: '45 1-23/4 * * *'",

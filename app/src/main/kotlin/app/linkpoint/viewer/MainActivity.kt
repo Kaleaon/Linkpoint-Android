@@ -59,6 +59,7 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
+import app.linkpoint.viewer.widgets.QuickActionsWidgetDeepLink
 import app.linkpoint.viewer.world.WorldPresentationController
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.Dispatchers
@@ -673,6 +674,7 @@ class MainActivity :
             HandoffPayloadCodec.clearFromIntent(intent)
             NotificationDeepLink.clearFromIntent(intent)
             PresenceWidgetDeepLink.clearFromIntent(intent)
+            QuickActionsWidgetDeepLink.clearFromIntent(intent)
             InboundShareParser.clearFromIntent(intent)
             intent.removeExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
             return
@@ -719,6 +721,15 @@ class MainActivity :
                 host.peopleHubTab.value = app.linkpoint.viewer.ui.PeopleHubTab.FRIENDS
             }
             host.requestAppNavigation(tab = destination.tabName)
+            return
+        }
+        QuickActionsWidgetDeepLink.parseRoutineId(intent)?.let { routineId ->
+            QuickActionsWidgetDeepLink.clearFromIntent(intent)
+            val _ = host.runRoutineFromTrigger(
+                routineId = routineId,
+                triggerSource = QuickActionsWidgetDeepLink.TRIGGER_SOURCE,
+                userInitiated = true,
+            )
             return
         }
         val handledNotificationDeepLink = NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
