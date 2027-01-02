@@ -253,7 +253,8 @@ internal fun ViewerSession.selectParcelObjectsImpl(
     requireConnected()
     val effectiveReturnType = if (ownerIds.isNotEmpty()) ParcelReturnType.LIST else returnType
     circuit!!.send(Messages.parcelSelectObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
-    _parcelHighlightedLocalIds.value = emptySet()
+    // Publish highlight before ids: ids are the commit point observers await, so
+    // seeing the new id set must imply the matching highlight state is already set.
     _parcelObjectHighlight.value = ParcelObjectHighlightState(
         parcelLocalId = cur.localId,
         returnType = effectiveReturnType,
@@ -262,16 +263,19 @@ internal fun ViewerSession.selectParcelObjectsImpl(
         primCount = primCount,
         objectCount = 0,
     )
+    _parcelHighlightedLocalIds.value = emptySet()
     return true
 }
 
 /** Clears active 3D parcel object highlight state immediately. */
 internal fun ViewerSession.clearParcelObjectHighlightImpl() {
-    if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
-        _parcelHighlightedLocalIds.value = emptySet()
-    }
+    // Highlight first, ids last (commit point): an observer that sees ids empty
+    // must already see a null highlight, not the stale pre-clear state.
     if (_parcelObjectHighlight.value != null) {
         _parcelObjectHighlight.value = null
+    }
+    if (_parcelHighlightedLocalIds.value.isNotEmpty()) {
+        _parcelHighlightedLocalIds.value = emptySet()
     }
 }
 

@@ -820,7 +820,11 @@ object Env {
         val transmittance = DoubleArray(3) { exp(-combined[it] * relLen * sky.densityMultiplier) }
         var glow = max(1 - lightDot, 0.001) * sky.glow[0]
         glow = glow.pow(sky.glow[2])
-        glow = if (state.sunMoonGlowFactor < 1) 0.0 else state.sunMoonGlowFactor * (glow + 0.25)
+        // Twilight smoothing makes the factor continuous in (0, 1) while the sun is
+        // still up (0.5 at the horizon); the viewer's binary factor<1 gate would kill
+        // the sunset haze-glow lobe for the whole band. Scale by the factor while the
+        // sun is up; moon/night glow stays off, matching the viewer.
+        glow = if (!state.sunUp || state.sunMoonGlowFactor <= 0.0) 0.0 else state.sunMoonGlowFactor * (glow + 0.25)
         val above = DoubleArray(3) { (sky.blueHorizon[it] * blueWeight[it] * (sunlight[it] + sky.ambient[it]) + sky.hazeHorizon * hazeWeight[it] * (sunlight[it] * glow + sky.ambient[it])) * (1 - transmittance[it]) }
         val ambient = DoubleArray(3) { sky.ambient[it] + max(0.0, 1 - sky.ambient[it]) * sky.cloudShadow * 0.5 }
         val dimmed = DoubleArray(3) { sunlight[it] * max(0.0, 1 - sky.cloudShadow) }
