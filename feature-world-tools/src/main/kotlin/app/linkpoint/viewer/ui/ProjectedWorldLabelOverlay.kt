@@ -972,6 +972,8 @@ private fun DrawScope.drawProjectedWorldLabels(
                 useFrostedGlass = frameStyle.useFrostedGlass,
                 useAquaPorcelain = frameStyle.useAquaPorcelain,
                 glassEnabled = glassEnabled,
+                aeroBaseColor = nameplateFill,
+                aeroBorderColor = baseBorderColor,
                 alphaScale = labelAlpha,
             )
             val textAreaLeft = left + padH + measured.voiceLeadingWidth
@@ -1162,47 +1164,17 @@ private fun DrawScope.drawProjectedWorldLabels(
                 ),
             )
         } else if (label.kind == ProjectedWorldLabelKind.RENDER_METADATA) {
-            if (label.text.isBlank()) continue
-            val metaLayout = textMeasurer.measure(
-                text = AnnotatedString(label.text),
-                style = arcBadgeTextStyle,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-                constraints = Constraints(maxWidth = maxTextWidthPx),
-            )
-            val metaPadH = 8.dp.toPx()
-            val metaPadV = 4.dp.toPx()
-            val pillW = metaLayout.size.width.toFloat() + metaPadH * 2f
-            val pillH = metaLayout.size.height.toFloat() + metaPadV * 2f
-            val left = (label.screenX - pillW * 0.5f)
-                .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
-            val top = (label.screenY - pillH)
-                .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-            val metaAccentColor = Color(label.textColorArgb)
-            drawProjectedLabelFrame(
-                frameStyle = frameStyle,
-                framePath = framePath,
-                left = left,
-                top = top,
-                width = pillW,
-                height = pillH,
+            drawProjectedRenderMetadataLabel(
+                label = label,
+                config = config,
+                maxTextWidthPx = maxTextWidthPx,
+                minLeftBound = minLeftBound,
+                minTopBound = minTopBound,
+                edgeInset = edgeInset,
                 chamferCutPx = chamferCutPx,
-                cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
-                fillColor = nameplateFill,
-                borderColor = resolveProjectedMetadataBorderColor(metaAccentColor, look),
-                borderWidthPx = maxOf(borderWidth, labelBorderWidth),
-                useAeroGloss = frameStyle.useAeroGloss,
-                useFrostedGlass = frameStyle.useFrostedGlass,
-                useAquaPorcelain = frameStyle.useAquaPorcelain,
-                glassEnabled = glassEnabled,
-            )
-            drawText(
-                textLayoutResult = metaLayout,
-                color = nameplateTextColor,
-                topLeft = Offset(
-                    x = left + metaPadH,
-                    y = top + metaPadV,
-                ),
+                maxNameplateCornerPx = maxNameplateCornerPx,
+                borderWidth = borderWidth,
+                labelBorderWidth = labelBorderWidth,
             )
         } else {
             val alphaByte = (label.textColorArgb ushr 24) and 0xFF
@@ -1253,6 +1225,63 @@ private fun DrawScope.drawProjectedWorldLabels(
             )
         }
     }
+}
+
+private fun DrawScope.drawProjectedRenderMetadataLabel(
+    label: ProjectedWorldLabel,
+    config: ProjectedWorldLabelDrawConfig,
+    maxTextWidthPx: Int,
+    minLeftBound: Float,
+    minTopBound: Float,
+    edgeInset: Float,
+    chamferCutPx: Float,
+    maxNameplateCornerPx: Float,
+    borderWidth: Float,
+    labelBorderWidth: Float,
+) {
+    if (label.text.isBlank()) return
+    val frameStyle = config.frameStyle
+    val metaLayout = config.textMeasurer.measure(
+        text = AnnotatedString(label.text),
+        style = config.arcBadgeTextStyle,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = maxTextWidthPx),
+    )
+    val metaPadH = 8.dp.toPx()
+    val metaPadV = 4.dp.toPx()
+    val pillW = metaLayout.size.width.toFloat() + metaPadH * 2f
+    val pillH = metaLayout.size.height.toFloat() + metaPadV * 2f
+    val left = (label.screenX - pillW * 0.5f)
+        .coerceIn(minLeftBound, (size.width - config.safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+    val top = (label.screenY - pillH)
+        .coerceIn(minTopBound, (size.height - config.safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+    val metaAccentColor = Color(label.textColorArgb)
+    drawProjectedLabelFrame(
+        frameStyle = frameStyle,
+        framePath = config.framePath,
+        left = left,
+        top = top,
+        width = pillW,
+        height = pillH,
+        chamferCutPx = chamferCutPx,
+        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+        fillColor = config.nameplateFill,
+        borderColor = resolveProjectedMetadataBorderColor(metaAccentColor, config.look),
+        borderWidthPx = maxOf(borderWidth, labelBorderWidth),
+        useAeroGloss = frameStyle.useAeroGloss,
+        useFrostedGlass = frameStyle.useFrostedGlass,
+        useAquaPorcelain = frameStyle.useAquaPorcelain,
+        glassEnabled = config.glassEnabled,
+    )
+    drawText(
+        textLayoutResult = metaLayout,
+        color = config.nameplateTextColor,
+        topLeft = Offset(
+            x = left + metaPadH,
+            y = top + metaPadV,
+        ),
+    )
 }
 
 @Composable

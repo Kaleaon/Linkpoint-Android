@@ -4,7 +4,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +20,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportTransport
@@ -28,20 +34,27 @@ import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.IncidentEvidenceChatClip
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceLockerStore
 import app.linkpoint.viewer.IncidentEvidenceSource
 import app.linkpoint.viewer.IncidentEvidenceSubmissionRecord
 import app.linkpoint.viewer.IncidentEvidenceTarget
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,6 +64,9 @@ class IncidentEvidenceLockerComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private fun sampleDossier(
         submitted: Boolean = false,
@@ -186,6 +202,20 @@ class IncidentEvidenceLockerComposeTest {
         val _ = composeRule.onNodeWithTag("evidence_locker_target_chip_target-b").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("target-b", dossier.selectedTargetId)
+
+        // Verify clipped chat checkbox exposes a localized accessible name and >= 48dp height.
+        val chatCheckbox = composeRule.onNodeWithTag("evidence_locker_chat_checkbox_clip-1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val chatCheckboxCd = chatCheckbox.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name referencing clip sender, got: '$chatCheckboxCd'",
+            chatCheckboxCd.isNotBlank() && chatCheckboxCd.contains("Griefer Alpha"),
+        )
 
         // Toggle clipped chat line checkbox and verify details field updates.
         val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()
@@ -345,5 +375,399 @@ class IncidentEvidenceLockerComposeTest {
         val _ = clipBtn.performClick()
         composeRule.waitForIdle()
         assertEquals(incident.id, clipped?.id)
+    }
+
+    @Test
+    fun evidenceLockerSheetDebouncesDraftPersistenceAndUpdatesSubmitButtonImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "",
+                details = "Initial note",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertIsNotEnabled()
+        val revisionBeforeTyping = app.host.incidentEvidenceLockerStore.revision.value
+
+        composeRule.onNodeWithTag("evidence_locker_summary_field")
+            .performScrollTo()
+            .performTextInput("Debounced grief summary")
+        composeRule.waitForIdle()
+
+        // Submit button enables immediately from local draft state without synchronous disk write.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertIsEnabled()
+        assertEquals(
+            "Typing must not synchronously write to IncidentEvidenceLockerStore on keystroke",
+            revisionBeforeTyping,
+            app.host.incidentEvidenceLockerStore.revision.value,
+        )
+        assertEquals("", app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary)
+
+        // Advance past the debounce window and verify background persistence completes.
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Debounced grief summary"
+        }
+        assertEquals(
+            "Debounced grief summary",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetFlushesPendingDraftBeforeSubmit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Old summary",
+                details = "Old details",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Flushed right before submit")
+        composeRule.waitForIdle()
+
+        // Tap Submit immediately without waiting for the debounce timer.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Flushed right before submit"
+        }
+        assertEquals(
+            "Flushed right before submit",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetFlushesPendingDraftOnDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Initial summary",
+                details = "Initial details",
+            ),
+        )
+        var showSheet by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showSheet) {
+                    IncidentEvidenceLockerSheet(
+                        host = app.host,
+                        onDismiss = { showSheet = false },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_summary_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Persisted on dispose")
+        composeRule.waitForIdle()
+
+        // Dispose immediately before debounce elapses.
+        showSheet = false
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Persisted on dispose"
+        }
+        assertEquals(
+            "Persisted on dispose",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun evidenceLockerSheetChatClipTogglePreservesUnsavedNotesAndReconcilesDetails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val clips = listOf(
+            IncidentEvidenceChatClip(
+                id = "clip-1",
+                senderName = "Griefer Alpha",
+                bodyText = "First spam line",
+                timestampMs = 1_700_000_000_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+            IncidentEvidenceChatClip(
+                id = "clip-2",
+                senderName = "Griefer Alpha",
+                bodyText = "Second spam line",
+                timestampMs = 1_700_000_005_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+        )
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                regionName = "Sandcastle Central",
+                chatClips = clips,
+                details = "Original note",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_details_field").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Unsaved resident observation")
+        composeRule.waitForIdle()
+
+        // Toggle clip-1 off before the debounce fires.
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            val loaded = app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)
+            loaded?.chatClips?.firstOrNull { it.id == "clip-1" }?.includedInDetails == false
+        }
+        val persisted = requireNotNull(app.host.incidentEvidenceLockerStore.getDossier(scope, created.id))
+        assertTrue(persisted.details.contains("Unsaved resident observation"))
+        assertFalse(persisted.details.contains("First spam line"))
+        assertTrue(persisted.details.contains("Second spam line"))
+    }
+
+    @Test
+    fun reportAbuseDialogDebouncesDossierDraftAndFlushesOnCloseWithoutDiscardPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val created = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandbox",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Initial dossier summary",
+                details = "Initial dossier details",
+            ),
+        )
+        var showDialog by mutableStateOf(true)
+        val target = ViewerHost.AbuseReportTarget(
+            abuserName = "Griefer Resident",
+            regionName = "Sandbox",
+            dossierId = created.id,
+            initialCategory = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE,
+            initialSummary = created.summary,
+            initialDetails = created.details,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showDialog) {
+                    ReportAbuseDialog(
+                        host = app.host,
+                        target = target,
+                        onDismiss = { showDialog = false },
+                    )
+                }
+            }
+        }
+
+        val revisionBeforeTyping = app.host.incidentEvidenceLockerStore.revision.value
+        val summaryField = composeRule.onNodeWithTag("report_abuse_summary_field")
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Updated via abuse dialog")
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "ReportAbuseDialog must not write synchronously on every keystroke",
+            revisionBeforeTyping,
+            app.host.incidentEvidenceLockerStore.revision.value,
+        )
+
+        // Closing a dossier-backed report flushes in the background with zero discard prompts.
+        val _ = composeRule.onNodeWithTag("report_abuse_cancel_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse(showDialog)
+        composeRule.onNodeWithTag("report_abuse_discard_confirm").assertDoesNotExist()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary == "Updated via abuse dialog"
+        }
+        assertEquals(
+            "Updated via abuse dialog",
+            app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun typingInEvidenceLockerDoesNotReloadThumbnailAndFlushesOnSubmitAndClose() {
+        val root = tempFolder.newFolder("evidence_compose_typing")
+        val accountScope = "secondlife_alice"
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val created = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Initial",
+                details = "Initial details",
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
+            ),
+        )
+        val revisionBeforeTyping = store.revision.value
+        val thumbLoadCount = AtomicInteger(0)
+        var submittedSummarySnapshot: String? = null
+        var closedDetailsSnapshot: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheetBody(
+                    store = store,
+                    accountScope = accountScope,
+                    initialSelectedId = created.id,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = { id ->
+                        submittedSummarySnapshot = store.getDossier(accountScope, id)?.summary
+                    },
+                    onClose = {
+                        closedDetailsSnapshot = store.getDossier(accountScope, created.id)?.details
+                    },
+                    readThumbnailBytes = { scope, id ->
+                        val _ = thumbLoadCount.incrementAndGet()
+                        store.readScreenshotThumbBytes(scope, id)
+                    },
+                    draftPersistDebounceMs = 5_000L,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Thumbnail should load once on initial open", 1, thumbLoadCount.get())
+
+        // Type multiple edits into summary and details without triggering per-keystroke store writes or thumbnail reloads.
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Rapid")
+        summaryField.performTextInput(" typing")
+        summaryField.performTextInput(" test")
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Debounced typing must not bump store revision per keystroke",
+            revisionBeforeTyping,
+            store.revision.value,
+        )
+        assertEquals(
+            "Typing must not reload thumbnail bytes",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Clicking Submit flushes pending draft immediately before onSubmitDossier runs.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Rapid typing test", submittedSummarySnapshot)
+        assertEquals(
+            "Flushing draft and bumping revision must not reload thumbnail",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Edit details and click Close -> flushes pending draft immediately before onClose runs.
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Flushed on dismiss")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Flushed on dismiss", closedDetailsSnapshot)
+        assertEquals(
+            "Thumbnail must still have loaded only once",
+            1,
+            thumbLoadCount.get(),
+        )
     }
 }

@@ -43,7 +43,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -6750,7 +6750,7 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
-    fun `live ViewerSessionOxpExportAdapter blocks cached assets under RLVa, deduplicates notices, and resumes when RLVa disabled`() = runBlocking {
+    fun `live ViewerSessionOxpExportAdapter blocks cached assets under RLVa, deduplicates notices, and resumes when RLVa disabled`() = runTest {
         val cacheDir = Files.createTempDirectory("oxp-live-rlva-cache").toFile()
         val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
         val controllerId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
@@ -6763,7 +6763,7 @@ class OxpExportImportCoordinatorTest {
         val script2 = UUID.fromString("a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2")
         val soundId = UUID.fromString("b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1")
 
-        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(
                 UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),

@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -231,16 +232,21 @@ internal fun PhototoolsStudioLightRigSection(
             )
         }
 
-        // 5. Color Gel Row: Swatches + Hue & Tint Strength sliders
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Text(
-                text = stringResource(R.string.world_phototools_studio_light_gel_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+        // 5. Color Gel Accordion: Swatches + Hue & Tint Strength sliders
+        var gelExpanded by rememberSaveable {
+            mutableStateOf(
+                isPhototoolsSubPanelSectionDefaultExpanded(PhototoolsSubPanelSectionIds.STUDIO_RIG_COLOR_GEL),
             )
+        }
+        ThemedAccordionSection(
+            title = stringResource(R.string.world_phototools_studio_light_gel_label),
+            expanded = gelExpanded,
+            onToggle = { gelExpanded = !gelExpanded },
+            modifier = Modifier.testTag("phototools_studio_gel_accordion_header"),
+            containerModifier = Modifier.testTag("phototools_studio_gel_accordion"),
+            hasActiveOverride = activeSlotState.gelBlend > 0.01f,
+            activeBadgeTestTag = "phototools_studio_gel_accordion_override_badge",
+        ) {
             ThemedFlowActionRow(
                 modifier = Modifier.testTag("phototools_studio_gel_swatches"),
                 horizontalSpacing = density.listSpacing / 2,
@@ -344,76 +350,91 @@ internal fun PhototoolsStudioLightRigSection(
             )
         }
 
-        // 6. Per-slot Intensity, Thermal Notice, Distance, and Color Temperature sliders
-        val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_studio_light_intensity),
-            value = activeSlotState.intensityCandela,
-            enabled = enabled,
-            onValueChange = { candela ->
-                if (!enabled) return@ThemedLabeledSlider
-                onStudioLightChange(
-                    studioLight.withSlot(
-                        selectedSlot,
-                        activeSlotState.copy(intensityCandela = candela),
-                    ),
-                )
-            },
-            valueRange = 0f..StudioLightState.MAX_INTENSITY_CANDELA,
-            valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
-            sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
-        )
-        if (
-            shouldShowStudioLightThermalCapNotice(
-                studioLightEnabled = studioLight.enabled,
-                thermalCapActive = thermalCapActive,
-            )
-        ) {
-            Text(
-                text = stringResource(
-                    R.string.world_phototools_studio_light_thermal_cap,
-                    StudioLightState.THERMAL_CAP_CANDELA.toInt(),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("phototools_studio_light_thermal_cap"),
+        // 6. Per-slot Intensity, Thermal Notice, Distance, and Color Temperature Accordion
+        var slotTuningExpanded by rememberSaveable {
+            mutableStateOf(
+                isPhototoolsSubPanelSectionDefaultExpanded(PhototoolsSubPanelSectionIds.STUDIO_RIG_SLOT_TUNING),
             )
         }
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_studio_light_distance),
-            value = activeSlotState.distanceMeters,
-            enabled = enabled,
-            onValueChange = { distance ->
-                if (!enabled) return@ThemedLabeledSlider
-                onStudioLightChange(
-                    studioLight.withSlot(
-                        selectedSlot,
-                        activeSlotState.copy(distanceMeters = distance),
-                    ),
+        ThemedAccordionSection(
+            title = stringResource(R.string.world_phototools_studio_light_intensity),
+            expanded = slotTuningExpanded,
+            onToggle = { slotTuningExpanded = !slotTuningExpanded },
+            modifier = Modifier.testTag("phototools_studio_slot_tuning_accordion_header"),
+            containerModifier = Modifier.testTag("phototools_studio_slot_tuning_accordion"),
+            hasActiveOverride = thermalCapActive || studioLight.activePresetId == null,
+            activeBadgeTestTag = "phototools_studio_slot_tuning_accordion_override_badge",
+        ) {
+            val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_studio_light_intensity),
+                value = activeSlotState.intensityCandela,
+                enabled = enabled,
+                onValueChange = { candela ->
+                    if (!enabled) return@ThemedLabeledSlider
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(intensityCandela = candela),
+                        ),
+                    )
+                },
+                valueRange = 0f..StudioLightState.MAX_INTENSITY_CANDELA,
+                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
+                sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
+            )
+            if (
+                shouldShowStudioLightThermalCapNotice(
+                    studioLightEnabled = studioLight.enabled,
+                    thermalCapActive = thermalCapActive,
                 )
-            },
-            valueRange = StudioLightState.MIN_DISTANCE_METERS..StudioLightState.MAX_DISTANCE_METERS,
-            unit = SliderValueUnit.METERS,
-            sliderModifier = Modifier.testTag("phototools_studio_light_distance"),
-        )
-        val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
-        ThemedLabeledSlider(
-            label = stringResource(R.string.world_phototools_studio_light_color_temperature),
-            value = activeSlotState.colorTemperatureKelvin,
-            enabled = enabled,
-            onValueChange = { kelvin ->
-                if (!enabled) return@ThemedLabeledSlider
-                onStudioLightChange(
-                    studioLight.withSlot(
-                        selectedSlot,
-                        activeSlotState.copy(colorTemperatureKelvin = kelvin),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.world_phototools_studio_light_thermal_cap,
+                        StudioLightState.THERMAL_CAP_CANDELA.toInt(),
                     ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("phototools_studio_light_thermal_cap"),
                 )
-            },
-            valueRange = StudioLightState.MIN_COLOR_TEMPERATURE_KELVIN..StudioLightState.MAX_COLOR_TEMPERATURE_KELVIN,
-            valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
-            sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
-        )
+            }
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_studio_light_distance),
+                value = activeSlotState.distanceMeters,
+                enabled = enabled,
+                onValueChange = { distance ->
+                    if (!enabled) return@ThemedLabeledSlider
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(distanceMeters = distance),
+                        ),
+                    )
+                },
+                valueRange = StudioLightState.MIN_DISTANCE_METERS..StudioLightState.MAX_DISTANCE_METERS,
+                unit = SliderValueUnit.METERS,
+                sliderModifier = Modifier.testTag("phototools_studio_light_distance"),
+            )
+            val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
+            ThemedLabeledSlider(
+                label = stringResource(R.string.world_phototools_studio_light_color_temperature),
+                value = activeSlotState.colorTemperatureKelvin,
+                enabled = enabled,
+                onValueChange = { kelvin ->
+                    if (!enabled) return@ThemedLabeledSlider
+                    onStudioLightChange(
+                        studioLight.withSlot(
+                            selectedSlot,
+                            activeSlotState.copy(colorTemperatureKelvin = kelvin),
+                        ),
+                    )
+                },
+                valueRange = StudioLightState.MIN_COLOR_TEMPERATURE_KELVIN..StudioLightState.MAX_COLOR_TEMPERATURE_KELVIN,
+                valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
+                sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
+            )
+        }
     }
 }
 

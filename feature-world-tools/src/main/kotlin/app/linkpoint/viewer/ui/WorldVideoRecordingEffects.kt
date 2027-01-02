@@ -2,9 +2,13 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -13,7 +17,11 @@ import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoStopReason
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+
+private fun VideoRecordingState.keepsScreenAwake(): Boolean = this == VideoRecordingState.STARTING || this == VideoRecordingState.RECORDING
 
 @Composable
 fun WorldVideoRecordingSideEffects(
@@ -30,6 +38,26 @@ fun WorldVideoRecordingSideEffects(
     val currentGetCaptureStatus by rememberUpdatedState(getCaptureStatus)
     val currentOnCaptureStatusChange by rememberUpdatedState(onCaptureStatusChange)
     val currentOnHaptic by rememberUpdatedState(onHaptic)
+    val keepScreenAwake by remember(videoRecordingStateFlow) {
+        videoRecordingStateFlow
+            .map { it.state.keepsScreenAwake() }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = false,
+    )
+    val view = LocalView.current
+
+    DisposableEffect(view, keepScreenAwake) {
+        if (!keepScreenAwake) {
+            onDispose {}
+        } else {
+            val previousKeepScreenOn = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose {
+                view.keepScreenOn = previousKeepScreenOn
+            }
+        }
+    }
 
     LaunchedEffect(videoRecordingStateFlow, context) {
         var lastObservedVideoState = VideoRecordingState.IDLE

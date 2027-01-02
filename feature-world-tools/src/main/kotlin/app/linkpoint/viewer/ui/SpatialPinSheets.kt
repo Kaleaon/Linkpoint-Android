@@ -104,25 +104,17 @@ fun resolveSpatialPinBadgeAccentColor(
     } else {
         containerSurface.copy(alpha = 1f)
     }
-    val containerSurfaces = buildList {
-        add(baseSurface)
-        when (look.surfaceTreatment) {
-            SurfaceTreatment.GLOSS -> {
-                val highlight = ColorContrast.specularHighlightFor(colorScheme)
-                add(ColorContrast.aeroGlossCompositedSurface(baseSurface, highlight))
-            }
-
-            SurfaceTreatment.FROSTED -> {
-                frostedEnvelope.forEach { surface ->
-                    if (surface != Color.Transparent && surface.alpha > 0f) {
-                        add(surface.copy(alpha = 1f))
-                    }
-                }
-            }
-
-            else -> Unit
-        }
-    }.distinct()
+    val containerSurfaces = look.contrastBackdropsFor(
+        baseSurface = baseSurface,
+        colorScheme = colorScheme,
+        highContrast = look.highContrast,
+        specularHighlight = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+            ColorContrast.specularHighlightFor(colorScheme)
+        } else {
+            look.specularHighlight
+        },
+        frostedBackdrops = frostedEnvelope,
+    )
     val minRatio = look.chromeFloor
     val rawAccent = Color(pinColor.argb).copy(alpha = 1f)
     var resolved = rawAccent
@@ -150,7 +142,17 @@ fun resolveSpatialPinBadgeAccentColor(
         }
         resolved = candidate
     }
-    return resolved
+    val finalFills = containerSurfaces.map { surface ->
+        ColorContrast.blend(surface, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+    }
+    if ((containerSurfaces + finalFills).all { ColorContrast.contrastRatio(resolved, it) >= minRatio }) {
+        return resolved
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawAccent,
+        backgrounds = containerSurfaces + finalFills,
+        minRatio = minRatio + 0.1,
+    )
 }
 
 fun spatialPinCategoryIcon(category: SpatialPinCategory): ImageVector = when (category) {

@@ -18,6 +18,8 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -393,14 +395,18 @@ internal fun FriendDetailSheetContent(
                                 context = context,
                                 ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
                                 buildIntent = {
-                                    val revision = (
-                                        host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM]
-                                            ?: 1
-                                        ).coerceAtLeast(1)
+                                    val accountScope = host.activeDeliveryChannelAccountScope(
+                                        BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                    )
+                                    val revision = host.activeDeliveryChannelRevision(
+                                        BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                        accountScope,
+                                    )
                                     BackgroundNotificationManager.buildChannelSettingsIntent(
                                         packageName = context.packageName,
                                         channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
                                         revision = revision,
+                                        accountScope = accountScope,
                                     )
                                 },
                             )

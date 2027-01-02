@@ -128,6 +128,8 @@ class WorldRenderer(
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
     internal val capabilities = WorldRendererCapabilities(context, activeFilamentApi)
+    override val gpuSkinningSupportedState: StateFlow<Boolean?> =
+        MutableStateFlow<Boolean?>(capabilities.gpuSkinningSupported).asStateFlow()
     internal val postProcessingSupported: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
@@ -1069,6 +1071,7 @@ class WorldRenderer(
     internal var appliedPostFxCapped: Boolean = false
     internal var appliedCubemapCaptureActive: Boolean = false
     internal var lastBudgetAllowSecondaryMaps: Boolean = true
+    internal var lastBudgetAllowAvatarSecondaryMaps: Boolean = true
     internal var sunShadowsDirty: Boolean = false
 
     internal val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
@@ -1132,6 +1135,9 @@ class WorldRenderer(
     }
 
     init {
+        projectedLabels.renderMetadataStringsProvider = {
+            app.linkpoint.viewer.world.shared.RenderMetadataOverlayStrings.fromContext(context)
+        }
         initializeWorldRenderer()
     }
 
@@ -1176,6 +1182,8 @@ class WorldRenderer(
                 externalDisplayMirrorPacer.reset()
                 vsyncDirty = true
                 lastAppliedFov = -1.0
+                sunShadowsDirty = true
+                lastEnv = 0L
             }
         }
 

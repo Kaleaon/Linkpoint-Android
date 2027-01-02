@@ -48,6 +48,8 @@ import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -7030,5 +7033,472 @@ class OfflineBuildStudioRendererTest {
             listOf("rebuild:101", "rebuild:102", "rebuild:999", "reclaim", "stageAnchorDirty"),
             events,
         )
+    }
+
+    @Test
+    fun trimCoordinatorEvictsAuxiliaryGpuTexturesOnlyAfterFlushBeforeReclaimAndFlagsReload() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+
+        // Note: main texture controller has 0 resident textures; only auxiliary split PBR textures exist.
+        var flushSucceeds = false
+        var auxiliaryCount = 2
+        val events = ArrayList<String>()
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() {
+                val _ = events.add("cancelLoad")
+            }
+
+            override fun clearSceneGeometry() {
+                val _ = events.add("clearScene")
+            }
+
+            override fun flushAndWait(reason: String): Boolean {
+                val _ = events.add("flush:$flushSucceeds")
+                return flushSucceeds
+            }
+
+            override fun onBeforeDestroyTexture(texture: String) {
+                val _ = events.add("unbind:$texture")
+            }
+
+            override fun destroyTexture(texture: String) {
+                val _ = events.add("destroy:$texture")
+            }
+
+            override fun evictAuxiliaryGpuTextures(): Int {
+                val _ = events.add("evictAuxiliary")
+                val count = auxiliaryCount
+                auxiliaryCount = 0
+                return count
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                val _ = events.add("trimMaterials")
+            }
+
+            override fun reclaimRetiredMaterials() {
+                val _ = events.add("reclaimRetired")
+            }
+
+            override fun clearStagingPool() {
+                val _ = events.add("clearStagingPool")
+            }
+
+            override fun clearSessionCaches() {
+                val _ = events.add("clearSessionCaches")
+            }
+
+            override fun markSceneGeometryDirty() {
+                val _ = events.add("markSceneDirty")
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                val _ = events.add("requestFrame")
+            }
+        }
+
+        // 1. Normal trim flush timeout must NEVER invoke evictAuxiliaryGpuTextures().
+        val timedOutTrim = coordinator.executeNormalTrim(host = host)
+        assertFalse(timedOutTrim.completed)
+        assertEquals(0, timedOutTrim.evictedTextures)
+        assertEquals(2, auxiliaryCount)
+        assertFalse("evictAuxiliary" in events)
+        assertFalse(coordinator.texturesEvictedByTrim)
+
+        // 2. Geometry-only GPU cache flush must NEVER invoke flushAndWait or evictAuxiliaryGpuTextures().
+        events.clear()
+        val geomOnlyFlush = coordinator.executeGpuCacheFlush(
+            flushTextures = false,
+            flushGeometry = true,
+            host = host,
+        )
+        assertTrue(geomOnlyFlush.completed)
+        assertEquals(0, geomOnlyFlush.evictedTextures)
+        assertEquals(2, auxiliaryCount)
+        assertFalse("evictAuxiliary" in events)
+        assertFalse(events.any { it.startsWith("flush:") })
+
+        // Reset reload flag before testing normal trim with auxiliary textures only.
+        coordinator.onTexturesUploaded()
+        assertFalse(coordinator.texturesEvictedByTrim)
+
+        // 3. Normal trim with confirmed flushAndWait evicts auxiliary textures after flush and before reclaim,
+        //    includes their count in BuildStudioTrimResult.evictedTextures, and sets texturesEvictedByTrim.
+        events.clear()
+        flushSucceeds = true
+        val normalTrim = coordinator.executeNormalTrim(host = host)
+        assertTrue(normalTrim.completed)
+        assertEquals(2, normalTrim.evictedTextures)
+        assertEquals(0, auxiliaryCount)
+        assertTrue(coordinator.texturesEvictedByTrim)
+        val flushIdx = events.indexOf("flush:true")
+        val evictAuxIdx = events.indexOf("evictAuxiliary")
+        val reclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue("evictAuxiliary must run after flush", flushIdx in 0 until evictAuxIdx)
+        assertTrue("evictAuxiliary must run before reclaimRetired", evictAuxIdx in 0 until reclaimIdx)
+
+        // 4. GPU cache flush with flushTextures=true timeout must NOT evict auxiliary textures;
+        //    retry with confirmed flushAndWait evicts auxiliary textures before reclaim and counts them.
+        events.clear()
+        auxiliaryCount = 3
+        flushSucceeds = false
+        val timedOutGpuFlush = coordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            host = host,
+        )
+        assertFalse(timedOutGpuFlush.completed)
+        assertEquals(0, timedOutGpuFlush.evictedTextures)
+        assertEquals(3, auxiliaryCount)
+        assertFalse("evictAuxiliary" in events)
+
+        events.clear()
+        flushSucceeds = true
+        val completedGpuFlush = coordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            host = host,
+        )
+        assertTrue(completedGpuFlush.completed)
+        assertEquals(3, completedGpuFlush.evictedTextures)
+        assertEquals(0, auxiliaryCount)
+        val gpuFlushIdx = events.indexOf("flush:true")
+        val gpuEvictAuxIdx = events.indexOf("evictAuxiliary")
+        val gpuReclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(gpuFlushIdx in 0 until gpuEvictAuxIdx)
+        assertTrue(gpuEvictAuxIdx in 0 until gpuReclaimIdx)
+    }
+
+    @Test
+    fun tierTransitionCleanupClearsSplitPbrCachesBeforeReclaimingRetiredMaterials() {
+        val downgradeEvents = ArrayList<String>()
+        applyBuildStudioTierTransitionCleanup(
+            evictedTextures = 0,
+            coreLitSwapped = false,
+            nextExtendedPbrEnabled = false,
+            clearSplitExtendedPbr = {
+                val _ = downgradeEvents.add("clearSplitPbr")
+                2
+            },
+            reclaimRetiredMaterials = {
+                val _ = downgradeEvents.add("reclaimRetired")
+            },
+            scheduleExtendedPbrAttachment = {
+                val _ = downgradeEvents.add("scheduleAttachment")
+            },
+        )
+        assertEquals(listOf("clearSplitPbr", "reclaimRetired"), downgradeEvents)
+
+        // When extended PBR disables with 0 split textures and 0 main evictions, reclaim is skipped.
+        val emptyDowngradeEvents = ArrayList<String>()
+        applyBuildStudioTierTransitionCleanup(
+            evictedTextures = 0,
+            coreLitSwapped = false,
+            nextExtendedPbrEnabled = false,
+            clearSplitExtendedPbr = {
+                val _ = emptyDowngradeEvents.add("clearSplitPbr")
+                0
+            },
+            reclaimRetiredMaterials = {
+                val _ = emptyDowngradeEvents.add("reclaimRetired")
+            },
+            scheduleExtendedPbrAttachment = {
+                val _ = emptyDowngradeEvents.add("scheduleAttachment")
+            },
+        )
+        assertEquals(listOf("clearSplitPbr"), emptyDowngradeEvents)
+
+        // When extended PBR stays enabled, split PBR caches are preserved and optional attachment schedules.
+        val upgradeEvents = ArrayList<String>()
+        applyBuildStudioTierTransitionCleanup(
+            evictedTextures = 1,
+            coreLitSwapped = false,
+            nextExtendedPbrEnabled = true,
+            clearSplitExtendedPbr = {
+                val _ = upgradeEvents.add("clearSplitPbr")
+                1
+            },
+            reclaimRetiredMaterials = {
+                val _ = upgradeEvents.add("reclaimRetired")
+            },
+            scheduleExtendedPbrAttachment = {
+                val _ = upgradeEvents.add("scheduleAttachment")
+            },
+        )
+        assertEquals(listOf("reclaimRetired", "scheduleAttachment"), upgradeEvents)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun splitExtendedPbrPackSchedulerCoalescesConcurrentRequestsAndSkipsMidPackRemovedKeys() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scheduler = BuildStudioSplitExtendedPbrPackScheduler<String, String>(mainDispatcher = dispatcher)
+
+        val ccKey1 = SplitClearcoatKey(
+            clearcoatTextureId = UUID.randomUUID(),
+            clearcoatTransform = TextureTransform(),
+            clearcoatRoughnessTextureId = UUID.randomUUID(),
+            clearcoatRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val ccKeyRemovedMidPack = SplitClearcoatKey(
+            clearcoatTextureId = UUID.randomUUID(),
+            clearcoatTransform = TextureTransform(),
+            clearcoatRoughnessTextureId = UUID.randomUUID(),
+            clearcoatRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+        val sheenKey2 = SplitSheenKey(
+            sheenColorTextureId = UUID.randomUUID(),
+            sheenColorTransform = TextureTransform(),
+            sheenRoughnessTextureId = UUID.randomUUID(),
+            sheenRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+
+        var activeClearcoat = linkedSetOf(ccKey1, ccKeyRemovedMidPack)
+        var activeSheen = linkedSetOf<SplitSheenKey>()
+        val attemptedClearcoat = LinkedHashSet<SplitClearcoatKey>()
+        val attemptedSheen = LinkedHashSet<SplitSheenKey>()
+        val uploadedClearcoat = LinkedHashMap<SplitClearcoatKey, String>()
+        val uploadedSheen = LinkedHashMap<SplitSheenKey, String>()
+        var uploadedAnyCalls = 0
+
+        val pass1Gate = CompletableDeferred<Unit>()
+        val passHistory = ArrayList<Pair<List<SplitClearcoatKey>, List<SplitSheenKey>>>()
+
+        fun scheduleNow() {
+            scheduler.schedule(
+                scope = this,
+                gridKey = { "grid-a" },
+                isDestroyed = { false },
+                isExtendedPbrEnabled = { true },
+                collectActiveKeys = {
+                    val keys = BuildStudioSplitExtendedPbrKeys(
+                        clearcoatKeys = activeClearcoat.toSet(),
+                        sheenKeys = activeSheen.toSet(),
+                    )
+                    val _ = attemptedClearcoat.retainAll(keys.clearcoatKeys)
+                    val _ = attemptedSheen.retainAll(keys.sheenKeys)
+                    keys
+                },
+                isClearcoatMissing = { it !in attemptedClearcoat && it !in uploadedClearcoat },
+                isSheenMissing = { it !in attemptedSheen && it !in uploadedSheen },
+                packWork = { missingCc, missingSh, _ ->
+                    val _ = passHistory.add(missingCc to missingSh)
+                    if (passHistory.size == 1) {
+                        pass1Gate.await()
+                    }
+                    BuildStudioSplitExtendedPbrPackBatch(
+                        packedClearcoat = missingCc.associateWith { "cc-${it.clearcoatTextureId}" },
+                        packedSheen = missingSh.associateWith { "sh-${it.sheenColorTextureId}" },
+                    )
+                },
+                onClearcoatAttempted = { val _ = attemptedClearcoat.add(it) },
+                onSheenAttempted = { val _ = attemptedSheen.add(it) },
+                uploadClearcoat = { key, value ->
+                    uploadedClearcoat[key] = value
+                    true
+                },
+                uploadSheen = { key, value ->
+                    uploadedSheen[key] = value
+                    true
+                },
+                onUploadedAny = { uploadedAnyCalls++ },
+            )
+        }
+
+        // Launch pass 1 with ccKey1 and ccKeyRemovedMidPack.
+        scheduleNow()
+        testScheduler.runCurrent()
+        assertTrue(scheduler.isActive)
+        assertEquals(1, passHistory.size)
+
+        // Rapid edits during active pass 1: remove ccKeyRemovedMidPack, add sheenKey2, and call schedule twice.
+        val _ = activeClearcoat.remove(ccKeyRemovedMidPack)
+        val _ = activeSheen.add(sheenKey2)
+        scheduleNow()
+        scheduleNow()
+        assertTrue(scheduler.hasPendingReschedule)
+        assertEquals(1, passHistory.size)
+
+        // Release pass 1 -> ccKey1 uploads, ccKeyRemovedMidPack is skipped, and one coalesced pass 2 packs sheenKey2.
+        pass1Gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(scheduler.isActive)
+        assertFalse(scheduler.hasPendingReschedule)
+        assertEquals(2, passHistory.size)
+        assertEquals(listOf(ccKey1, ccKeyRemovedMidPack) to emptyList<SplitSheenKey>(), passHistory[0])
+        assertEquals(emptyList<SplitClearcoatKey>() to listOf(sheenKey2), passHistory[1])
+        assertTrue(ccKey1 in uploadedClearcoat)
+        assertFalse("Key removed mid-pack must not upload", ccKeyRemovedMidPack in uploadedClearcoat)
+        assertFalse("Key removed mid-pack must not be marked attempted", ccKeyRemovedMidPack in attemptedClearcoat)
+        assertTrue(sheenKey2 in uploadedSheen)
+        assertEquals(2, uploadedAnyCalls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun splitExtendedPbrPackSchedulerDiscardsStaleResultsOnGenerationBumpGridChangeOrDisabledExtendedPbr() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scheduler = BuildStudioSplitExtendedPbrPackScheduler<String, String>(mainDispatcher = dispatcher)
+
+        val keyA = SplitClearcoatKey(
+            clearcoatTextureId = UUID.randomUUID(),
+            clearcoatTransform = TextureTransform(),
+            clearcoatRoughnessTextureId = UUID.randomUUID(),
+            clearcoatRoughnessTransform = TextureTransform(),
+            targetMaxDimension = 256,
+        )
+
+        var gridKey = "grid-1"
+        var extendedPbrEnabled = true
+        val uploaded = LinkedHashMap<SplitClearcoatKey, String>()
+        val attempted = LinkedHashSet<SplitClearcoatKey>()
+        var uploadNotifyCount = 0
+        var gate = CompletableDeferred<Unit>()
+        var packCalls = 0
+
+        fun scheduleNow() {
+            scheduler.schedule(
+                scope = this,
+                gridKey = { gridKey },
+                isDestroyed = { false },
+                isExtendedPbrEnabled = { extendedPbrEnabled },
+                collectActiveKeys = {
+                    BuildStudioSplitExtendedPbrKeys(clearcoatKeys = setOf(keyA))
+                },
+                isClearcoatMissing = { it !in attempted && it !in uploaded },
+                isSheenMissing = { false },
+                packWork = { missingCc, _, _ ->
+                    packCalls++
+                    gate.await()
+                    BuildStudioSplitExtendedPbrPackBatch(
+                        packedClearcoat = missingCc.associateWith { "packed-$packCalls" },
+                    )
+                },
+                onClearcoatAttempted = { val _ = attempted.add(it) },
+                onSheenAttempted = {},
+                uploadClearcoat = { key, value ->
+                    uploaded[key] = value
+                    true
+                },
+                uploadSheen = { _, _ -> false },
+                onUploadedAny = { uploadNotifyCount++ },
+            )
+        }
+
+        // Case 1: Invalidate (simulating trim / GPU flush) while pack is in flight bumps generation and discards output.
+        val gen0 = scheduler.currentGeneration
+        scheduleNow()
+        testScheduler.runCurrent()
+        assertTrue(scheduler.isActive)
+        scheduler.invalidate()
+        assertEquals(gen0 + 1L, scheduler.currentGeneration)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(uploaded.isEmpty())
+        assertTrue(attempted.isEmpty())
+        assertEquals(0, uploadNotifyCount)
+
+        // Case 2: Extended PBR disabled mid-pack discards output and does not upload or reschedule.
+        gate = CompletableDeferred()
+        scheduleNow()
+        testScheduler.runCurrent()
+        assertTrue(scheduler.isActive)
+        extendedPbrEnabled = false
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(uploaded.isEmpty())
+        assertTrue(attempted.isEmpty())
+        assertEquals(0, uploadNotifyCount)
+
+        // Case 3: Grid change while pack is in flight bumps generation, discards old-grid output, and packs for new grid.
+        extendedPbrEnabled = true
+        gate = CompletableDeferred()
+        val genBeforeGrid = scheduler.currentGeneration
+        scheduleNow()
+        testScheduler.runCurrent()
+        assertTrue(scheduler.isActive)
+        val packCallForOldGrid = packCalls
+        gridKey = "grid-2"
+        val oldGate = gate
+        gate = CompletableDeferred()
+        scheduleNow()
+        assertEquals(genBeforeGrid + 1L, scheduler.currentGeneration)
+        oldGate.complete(Unit)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("packed-${packCallForOldGrid + 1}", uploaded[keyA])
+        assertEquals(1, uploadNotifyCount)
+    }
+
+    @Test
+    fun uploadStudioPrimFacesConsolidatesStaticPrimsAndKeepsPerFaceForFlexiPrims() {
+        val boxFaces = PrimVolume.build(PrimParams()).faces
+        assertTrue("Expected multi-face prim box", boxFaces.size >= 6)
+
+        var consolidatedCalls = 0
+        var perFaceCalls = 0
+        val staticUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = false,
+            uploadConsolidated = { faces ->
+                consolidatedCalls++
+                val plan = Geometry.computeConsolidatedLayout(
+                    vertexCounts = IntArray(faces.size) { faces[it].vertexCount },
+                    indexCounts = IntArray(faces.size) { faces[it].indices.size },
+                )
+                List(faces.size) { idx ->
+                    faces[idx].faceIndex to plan.faceIndexOffsets[idx]
+                }
+            },
+            uploadPerFace = { face ->
+                perFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(1, consolidatedCalls)
+        assertEquals(0, perFaceCalls)
+        assertEquals(boxFaces.size, staticUploaded.size)
+        assertEquals(0, staticUploaded[0].second)
+        assertTrue("Subsequent consolidated faces must have non-zero index offsets", staticUploaded[1].second > 0)
+
+        var flexConsolidatedCalls = 0
+        var flexPerFaceCalls = 0
+        val flexUploaded = uploadStudioPrimFaces(
+            meshFaces = boxFaces,
+            isFlexible = true,
+            uploadConsolidated = { faces ->
+                flexConsolidatedCalls++
+                faces.map { it.faceIndex to 0 }
+            },
+            uploadPerFace = { face ->
+                flexPerFaceCalls++
+                face.faceIndex to 0
+            },
+        )
+        assertEquals(0, flexConsolidatedCalls)
+        assertEquals(boxFaces.size, flexPerFaceCalls)
+        assertEquals(boxFaces.size, flexUploaded.size)
+
+        // Consolidated multi-face buffers must refuse in-place offset-0 vertex mutation so sync falls back to rebuild.
+        assertFalse(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = true))
+        assertTrue(canUpdateStudioFaceVerticesInPlace(hasSharedBuffer = false))
+
+        // Ref-counted shared buffer handle destroys shared buffers exactly once when the last face retires.
+        var destroyCalls = 0
+        val handle = SharedGpuBufferHandle(initialRefCount = boxFaces.size) { destroyCalls++ }
+        repeat(boxFaces.size - 1) {
+            assertFalse(handle.release())
+            assertEquals(0, destroyCalls)
+        }
+        assertTrue(handle.release())
+        assertEquals(1, destroyCalls)
+        assertFalse(handle.release())
+        assertEquals(1, destroyCalls)
     }
 }

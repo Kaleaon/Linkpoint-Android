@@ -48,8 +48,11 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -175,8 +178,9 @@ private val VOICE_METER_BAR_MAXS = listOf(0.85f, 1.0f, 0.95f, 0.9f, 0.75f)
 
 /**
  * 5-bar speaking activity meter for [ChatVoiceBar].
- * Animates bar heights when [isSpeaking] is true and [reducedMotion] is false; switches to
- * static bars when [reducedMotion] is true or the channel is quiet.
+ * Animates bar heights when [isSpeaking] is true, [reducedMotion] is false, and
+ * [LocalDecorativeMotionAllowed] is true; switches to static bars when motion is disallowed
+ * or the channel is quiet.
  */
 @Composable
 fun VoiceActivityMeter(
@@ -185,9 +189,27 @@ fun VoiceActivityMeter(
     reducedMotion: Boolean = false,
 ) {
     val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = isSpeaking,
+        reducedMotion = motion.isMotionCollapsed,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
+    val activeBarColor = ColorContrast.resolveNonTextAccent(
+        candidate = cs.primary,
+        backdrop = cs.surfaceContainer,
+        highContrast = highContrast,
+    )
+    val idleBarColor = ColorContrast.resolveNonTextAccent(
+        candidate = cs.primary,
+        backdrop = cs.surfaceContainer,
+        preferredTintWeight = 0.45f,
+        highContrast = highContrast,
+    )
     val maxBarHeight = 14.dp
-    val fractions: List<Float> = if (isSpeaking && !motion.isMotionCollapsed) {
+    val fractions: List<Float> = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "chat_voice_activity_meter")
         List(5) { index ->
             val animated by transition.animateFloat(
@@ -227,9 +249,9 @@ fun VoiceActivityMeter(
     ) {
         fractions.forEachIndexed { index, fraction ->
             val barColor = if (isSpeaking) {
-                cs.primary
+                activeBarColor
             } else if (index < 3) {
-                cs.primary.copy(alpha = 0.45f)
+                idleBarColor
             } else {
                 cs.outlineVariant
             }

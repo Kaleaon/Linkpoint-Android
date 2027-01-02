@@ -2,10 +2,10 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, and Vehicle HUD row wrapping.",
-  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
-  "contentHash": "sha256:079628500d8f4909a6915c7a5faf50f2921789783d353b836673ffebc04747e3",
-  "sourceContentHash": "sha256:079628500d8f4909a6915c7a5faf50f2921789783d353b836673ffebc04747e3",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, Vehicle HUD row wrapping, and progressive disclosure for profile quick actions, friend detail sheets, group notification rules, event detail dialogs, and merchant reply templates.",
+  "sourceCommit": "b9dab38aedf2585a339bcacf1913a43fe1c0d8e8",
+  "contentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
+  "sourceContentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
@@ -38,7 +38,11 @@
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
+    "preserveKeyboardShortcutsWhenOpen": [
+      "Ctrl+Shift+K",
+      "Ctrl+K",
+      "Cmd+K"
+    ]
   },
   "moreHub": {
     "defaultExpandedCategories": [
@@ -97,7 +101,9 @@
         "manualToggleOverridesSearchAutoExpand": true
       },
       "controls": {
-        "defaultExpandedSections": ["controls_hardware_input"],
+        "defaultExpandedSections": [
+          "controls_hardware_input"
+        ],
         "defaultCollapsedSections": [
           "controls_double_tap_land",
           "controls_action_wheel",
@@ -108,7 +114,9 @@
         "manualToggleOverridesSearchAutoExpand": true
       },
       "developer": {
-        "defaultExpandedSections": ["dev_overview"],
+        "defaultExpandedSections": [
+          "dev_overview"
+        ],
         "defaultCollapsedSections": [
           "dev_3d_hud",
           "dev_keypad_mode",
@@ -154,7 +162,11 @@
   },
   "worldHud": {
     "progressiveDisclosureClusters": true,
-    "defaultTopEssentialsCompact": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
+    "defaultTopEssentialsCompact": [
+      "SOUND",
+      "QUICK_PREFS",
+      "TOOLS_MENU"
+    ],
     "defaultTopEssentialsTablet": [
       "SOUND",
       "QUICK_PREFS",
@@ -170,7 +182,10 @@
       "chatMiniFeedExpanded": false
     },
     "poserDrawer": {
-      "alwaysVisibleSections": ["quick_presets", "body_group_joint"],
+      "alwaysVisibleSections": [
+        "quick_presets",
+        "body_group_joint"
+      ],
       "defaultCollapsedSections": [
         "publish_capture",
         "timeline",
@@ -500,11 +515,16 @@
       "atmosphere_clouds_ibl",
       "surface_reflections"
     ],
-    "nonCollapsibleGroups": ["day_cycle_scrubber"],
+    "nonCollapsibleGroups": [
+      "day_cycle_scrubber"
+    ],
     "showActiveOverrideBadgeWhenModified": true,
     "compactFooter": {
       "singlePrimaryRow": true,
-      "primaryActions": ["apply", "save"],
+      "primaryActions": [
+        "apply",
+        "save"
+      ],
       "overflowActions": [
         "applyToParcel",
         "applyToRegion",
@@ -554,7 +574,11 @@
       "apple_live_activity"
     ],
     "activeMode": {
-      "visibleElements": ["PRESENCE_STATUS", "PRIMARY_ACTION", "VOICE_STATUS"],
+      "visibleElements": [
+        "PRESENCE_STATUS",
+        "PRIMARY_ACTION",
+        "VOICE_STATUS"
+      ],
       "hiddenElements": [
         "PARCEL_AUDIO_BAR",
         "SPLIT_PANE",
@@ -565,7 +589,10 @@
       "maxInteractiveControls": 2
     },
     "ambientAodMode": {
-      "visibleElements": ["PRESENCE_STATUS", "CLOCK_TIMESTAMP"],
+      "visibleElements": [
+        "PRESENCE_STATUS",
+        "CLOCK_TIMESTAMP"
+      ],
       "hiddenElements": [
         "PRIMARY_ACTION",
         "VOICE_STATUS",
@@ -616,7 +643,10 @@
     "showActiveOverrideBadges": true
   },
   "routinesAndRules": {
-    "defaultExpandedSections": ["rule_core", "routine_core"],
+    "defaultExpandedSections": [
+      "rule_core",
+      "routine_core"
+    ],
     "defaultCollapsedSections": [
       "rule_guard_conditions",
       "rule_debounce_cooldown",
@@ -657,5 +687,86 @@
     "minTouchTargetDp": 48,
     "compactMinWidthDp": 216,
     "compactMaxWidthDp": 304
+  },
+  "profileQuickActions": {
+    "maxPrimaryResidentActions": 2,
+    "visiblePrimaryActions": [
+      "im",
+      "offerTeleport"
+    ],
+    "visibleChromeActions": [
+      "close",
+      "overflowMenu"
+    ],
+    "overflowActions": [
+      "pay",
+      "inventoryShare",
+      "requestTeleport",
+      "inviteToGroup",
+      "offerCallingCard",
+      "addFriend",
+      "findOnMap",
+      "friendControls"
+    ],
+    "overflowModerationActions": [
+      "blockToggle",
+      "reportAbuse"
+    ],
+    "moderationInOverflowMenu": true
+  },
+  "friendDetailSheet": {
+    "defaultExpandedSections": [
+      "social"
+    ],
+    "defaultCollapsedSections": [
+      "utilities",
+      "moderation",
+      "permissions",
+      "aliasAndSets",
+      "identityLinksAndNotes"
+    ],
+    "dangerSections": [
+      "moderation"
+    ],
+    "dangerSectionsDefaultCollapsed": true,
+    "showCountBadges": true,
+    "showActiveBadges": true
+  },
+  "groupNotificationRules": {
+    "defaultExpandedSections": [
+      "deliveryMode"
+    ],
+    "defaultCollapsedSections": [
+      "quietHours",
+      "mutedSpamKeywords",
+      "watchedKeywords"
+    ],
+    "showScheduleSummaryWhenCollapsed": true,
+    "showKeywordCountBadgesWhenCollapsed": true
+  },
+  "eventDetailDialog": {
+    "singlePrimaryFooterRow": true,
+    "maxPrimaryFooterActions": 2,
+    "primaryFooterActions": [
+      "teleport",
+      "remindMe"
+    ],
+    "overflowMenuActions": [
+      "createLandmark",
+      "saveToCalendar",
+      "showOnMap",
+      "hostProfile"
+    ]
+  },
+  "merchantReplyTemplates": {
+    "maxInlineRowActionButtons": 1,
+    "rowActionTrigger": "overflowMenu",
+    "overflowMenuActions": [
+      "moveUp",
+      "moveDown",
+      "edit",
+      "delete"
+    ],
+    "minTouchTargetDp": 48
   }
 }

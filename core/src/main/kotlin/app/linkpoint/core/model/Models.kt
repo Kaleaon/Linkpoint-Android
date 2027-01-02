@@ -579,7 +579,6 @@ sealed interface SessionNoticeReason {
     data class GroupBanRequestHttpFailed(val statusCode: Int) : SessionNoticeReason
     data class GroupBanRequestFailed(val detail: String? = null) : SessionNoticeReason
     data class GroupServerMessage(val message: String) : SessionNoticeReason
-    data class GuestHandoffBlocked(val action: GuestHandoffBlockedAction) : SessionNoticeReason
     data object GroupLandContributionNegative : SessionNoticeReason
     data class PaymentFailed(val serverDetail: String? = null) : SessionNoticeReason
     data class InsufficientLindenBalance(val requiredAmount: Int, val currentBalance: Int) : SessionNoticeReason
@@ -668,6 +667,7 @@ sealed interface SessionNoticeReason {
     data class SaveShapeFailed(val isNewShape: Boolean, val detail: String? = null) : SessionNoticeReason
     data class CofSyncFailed(val kind: CofSyncFailureKind) : SessionNoticeReason
     data object GesturesDisabled : SessionNoticeReason
+    data class GuestHandoffBlocked(val action: GuestHandoffBlockedAction) : SessionNoticeReason
     data class Generic(val detail: String) : SessionNoticeReason
 }
 

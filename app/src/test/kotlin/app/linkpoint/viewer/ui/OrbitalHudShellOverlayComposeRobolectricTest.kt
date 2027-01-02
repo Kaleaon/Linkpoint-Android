@@ -1319,6 +1319,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun worldTouchCockpitAndLoupeClearOrbitalHudChromeInLandscape() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         lateinit var hostView: View
         var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
         var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
@@ -1546,6 +1547,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
     fun worldTouchCockpitAndLoupeClearLiquidGlassChromeInLandscape() {
         RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         lateinit var hostView: View
         var measuredOverlayInsets by mutableStateOf(PaddingValues(0.dp))
         var measuredTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
@@ -5296,6 +5298,452 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 "Merged Orbital error banner ($bannerBounds) must omit trailing WindowInsetsSides.End cutout padding ($cutoutRightDp dp) against hinge ($hingeLeftDp)",
                 hingeLeftDp - bannerBounds.right.value < cutoutRightDp * 0.5f,
             )
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun portraitTabletWorldOrbitalRailWrapsContentAndCentersVertically() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val availableHeightDp = 1280f - statusTopDp - navBottomDp - expectedPanelGapDp * 2f
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Portrait 800x1280 World floating Orbital rail height (${railBounds.height}) must wrap content rather than stretch across available height ($availableHeightDp dp)",
+            railBounds.height.value < availableHeightDp - 200f,
+        )
+        assertTrue(
+            "Portrait 800x1280 World floating Orbital rail ($railBounds) must leave vertical breathing room above and below",
+            railBounds.top.value > statusTopDp + expectedPanelGapDp + 100f &&
+                railBounds.bottom.value < 1280f - navBottomDp - expectedPanelGapDp - 100f,
+        )
+        val railCenterY = (railBounds.top.value + railBounds.bottom.value) / 2f
+        assertEquals(
+            "Portrait 800x1280 World floating Orbital rail must center vertically on the start edge",
+            1280f / 2f,
+            railCenterY,
+            4f,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun landscapeTabletWorldOrbitalRailWrapsContentAndCentersVertically() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 1280.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val availableHeightDp = 800f - statusTopDp - navBottomDp - expectedPanelGapDp * 2f
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Landscape 1280x800 World floating Orbital rail height (${railBounds.height}) must wrap content rather than stretch across available height ($availableHeightDp dp)",
+            railBounds.height.value < availableHeightDp - 100f,
+        )
+        val railCenterY = (railBounds.top.value + railBounds.bottom.value) / 2f
+        assertEquals(
+            "Landscape 1280x800 World floating Orbital rail must center vertically on the start edge",
+            800f / 2f,
+            railCenterY,
+            4f,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun dockedNonWorldTabletOrbitalRailRemainsFullHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Nearby",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Docked non-World Orbital rail top must align to status bar + panelGap",
+            statusTopDp + expectedPanelGapDp,
+            railBounds.top.value,
+            2f,
+        )
+        assertEquals(
+            "Docked non-World Orbital rail bottom must stretch to viewport bottom - nav bar - panelGap",
+            1280f - navBottomDp - expectedPanelGapDp,
+            railBounds.bottom.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun compactHeightWorldOrbitalRailStaysBoundedAndShowsBottomOverflow() {
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                OrbitalHudShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        viewportWidthDp = 800.dp,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        val statusTopDp = 24f
+        val navBottomDp = 16f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val expectedPanelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+        val railBounds = composeRule.onNodeWithTag("shell_orbital_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Compact-height 800x360 World floating Orbital rail ($railBounds) must stay inside system bars + panelGap margins",
+            railBounds.top.value >= statusTopDp + expectedPanelGapDp - 1f &&
+                railBounds.bottom.value <= 360f - navBottomDp - expectedPanelGapDp + 1f,
+        )
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertIsDisplayed()
+    }
+
+    @Test
+    fun wideLiquidGlassErrorBannerSuspendsCanopyClearanceAndClearsZenToggle() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        try {
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var reportedTopInsetDp by mutableStateOf(0.dp)
+            var measuredTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
+            var reportedTopCenterClearance by mutableStateOf(ShellTopCenterClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        LocalShellTopCenterClearanceReporter provides { reportedTopCenterClearance = it },
+                    ) {
+                        LiquidGlassShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LayoutPacks.LIQUID_GLASS,
+                            ),
+                        ) {
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                            measuredTopCenterClearance = LocalShellTopCenterClearance.current
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .worldHudOverlayInsetPadding(overlayInsets),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp)
+                                        .testTag("world_zen_toggle"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Wide Liquid Glass must report non-zero full-width top inset while error banner is active ($measuredTopOverlayInsetDp)",
+                measuredTopOverlayInsetDp > 0.dp,
+            )
+            assertEquals(measuredTopOverlayInsetDp.value, reportedTopInsetDp.value, 0.5f)
+            assertEquals(ShellTopCenterClearance.Zero, measuredTopCenterClearance)
+            assertEquals(ShellTopCenterClearance.Zero, reportedTopCenterClearance)
+            assertTrue(
+                "world_zen_toggle ($zenToggleBounds) must not overlap error_recovery_banner ($bannerBounds)",
+                !intersects(zenToggleBounds, bannerBounds) &&
+                    zenToggleBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            assertEquals(0f, measuredTopOverlayInsetDp.value, 0.5f)
+            assertEquals(0f, reportedTopInsetDp.value, 0.5f)
+            assertTrue(
+                "Wide Liquid Glass must restore active top-center clearance after error banner dismisses ($measuredTopCenterClearance)",
+                measuredTopCenterClearance.isActive,
+            )
+            assertEquals(measuredTopCenterClearance, reportedTopCenterClearance)
+        } finally {
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        }
+    }
+
+    @Test
+    fun wideOrbitalErrorBannerSuspendsCanopyClearanceAndClearsZenToggle() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
+        try {
+            lateinit var hostView: View
+            var measuredTopOverlayInsetDp by mutableStateOf(0.dp)
+            var reportedTopInsetDp by mutableStateOf(0.dp)
+            var measuredTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+            var reportedTopLeadingClearance by mutableStateOf(ShellTopLeadingClearance.Zero)
+
+            composeRule.setContent {
+                hostView = LocalView.current
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    CompositionLocalProvider(
+                        LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                        LocalShellTopLeadingClearanceReporter provides { reportedTopLeadingClearance = it },
+                    ) {
+                        OrbitalHudShell(
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                viewportWidthDp = 1024.dp,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            measuredTopOverlayInsetDp = overlayInsets.calculateTopPadding()
+                            measuredTopLeadingClearance = LocalShellTopLeadingClearance.current
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .worldHudOverlayInsetPadding(overlayInsets),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(48.dp)
+                                        .testTag("world_zen_toggle"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = 24f, navBottomDp = 16f)
+            }
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val zenToggleBounds = composeRule.onNodeWithTag("world_zen_toggle")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Wide Orbital must report non-zero full-width top inset while error banner is active ($measuredTopOverlayInsetDp)",
+                measuredTopOverlayInsetDp > 0.dp,
+            )
+            assertEquals(measuredTopOverlayInsetDp.value, reportedTopInsetDp.value, 0.5f)
+            assertEquals(ShellTopLeadingClearance.Zero, measuredTopLeadingClearance)
+            assertEquals(ShellTopLeadingClearance.Zero, reportedTopLeadingClearance)
+            assertTrue(
+                "world_zen_toggle ($zenToggleBounds) must not overlap error_recovery_banner ($bannerBounds)",
+                !intersects(zenToggleBounds, bannerBounds) &&
+                    zenToggleBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+
+            runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            assertEquals(0f, measuredTopOverlayInsetDp.value, 0.5f)
+            assertEquals(0f, reportedTopInsetDp.value, 0.5f)
+            assertTrue(
+                "Wide Orbital must restore active top-leading clearance after error banner dismisses ($measuredTopLeadingClearance)",
+                measuredTopLeadingClearance.isActive,
+            )
+            assertEquals(measuredTopLeadingClearance, reportedTopLeadingClearance)
         } finally {
             runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
         }

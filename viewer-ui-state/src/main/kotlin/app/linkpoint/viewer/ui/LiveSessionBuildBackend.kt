@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
 import app.linkpoint.core.scene.PrimAlignSolver
@@ -944,6 +945,7 @@ class LiveSessionBuildBackend(
         objectId: UUID?,
         name: String,
         source: String,
+        particles: ParticleParams?,
         onError: (String) -> Unit,
     ): ParticleScriptDeployResult {
         if (!canMutate) {

@@ -12,6 +12,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSn
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.tangentFrameSnippet
 import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0Snippet
 
 /**
@@ -75,7 +76,8 @@ internal object GlesLitExtShaders {
             ${d.vIn} highp vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
-            ${d.vIn} vec2 vRawUv;$instanceColorInDecl
+            ${d.vIn} vec2 vRawUv;
+            ${d.vIn} vec4 vTangent;$instanceColorInDecl
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -163,18 +165,7 @@ internal object GlesLitExtShaders {
 
             ${applyWaterFogSnippet(d.highp, "            ", linearSpace = true, useFogInscatterAlpha = true)}
 
-            mat3 cotangentFrame(vec3 N, highp vec3 p, highp vec2 uv) {
-                highp vec3 dp1 = dFdx(p);
-                highp vec3 dp2 = dFdy(p);
-                highp vec2 duv1 = dFdx(uv);
-                highp vec2 duv2 = dFdy(uv);
-                highp vec3 dp2perp = cross(dp2, N);
-                highp vec3 dp1perp = cross(N, dp1);
-                highp vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
-                highp vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
-                highp float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
-                return mat3(T * invmax, B * invmax, N);
-            }
+            ${tangentFrameSnippet("            ")}
 
             ${sampleShadowPcfSnippet("            ")}
 
@@ -433,6 +424,7 @@ internal object GlesLitExtShaders {
                 vec3 sheenColor,
                 float sheenRoughness,
                 float sheenMax,
+                bool hasSss,
                 float sssThickness,
                 float sssPower,
                 vec3 sssColor
@@ -508,7 +500,7 @@ internal object GlesLitExtShaders {
                     float ambDa = min(ambiance * (1.0 + (projNl * projNl * 0.5 + 0.5)) * distAtten, max(1.0 - projNl, 0.0));
                     vec3 projAmb = ambDa * projColor * (ambTex.rgb * ambTex.a * radial) * 3.25 * (albedoLin / 3.14159265) * (1.0 - metallic) * ao;
                     total += (projDirect + projAmb) * projVis;
-                    if (sssThickness > 0.001) {
+                    if (hasSss) {
                         total += evalSkinSubsurface(n, viewDir, projL, projRadiance, albedoLin, sssColor, sssThickness, sssPower) * ((1.0 - metallic) * projVis);
                     }
                 }
@@ -522,6 +514,7 @@ internal object GlesLitExtShaders {
                 vec4 base = tex * $colorVar;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
+                vec4 geomT = vec4(vTangent.xyz, gl_FrontFacing ? vTangent.w : -vTangent.w);
                 vec3 n = geomN;
                 vec3 ccN = geomN;
                 float normalAlpha = 1.0;
@@ -535,7 +528,10 @@ internal object GlesLitExtShaders {
                     vec2 mapXY = normalSample.xy * 2.0 - 1.0;
                     vec3 mapN = vec3(mapXY, sqrt(max(0.0, 1.0 - dot(mapXY, mapXY))));
                     mapN.xy *= uNormalScale;
-                    mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
+                    vec2 normTbnRot = (uLegacyNormalUv > 0.5)
+                        ? vec2(uKhrNormalRot.x, -uKhrNormalRot.y)
+                        : uKhrNormalRot;
+                    mat3 tbn = tangentFrame(geomN, geomT, normTbnRot);
                     n = normalize(tbn * mapN);
                 }
                 if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uExtMapFlags.y > 0.5) {
@@ -543,7 +539,7 @@ internal object GlesLitExtShaders {
                     vec2 ccNormSampleUv = vec2(ccNormUv.x, mix(ccNormUv.y, 1.0 - ccNormUv.y, uExtMapFlipY.y));
                     vec2 ccMapXY = ${d.texFn}(uClearcoatNormalMap, ccNormSampleUv).xy * 2.0 - 1.0;
                     vec3 ccMapN = vec3(ccMapXY * uExtChannelParams.z, sqrt(max(0.0, 1.0 - dot(ccMapXY, ccMapXY))));
-                    mat3 ccTbn = cotangentFrame(geomN, vWorldPos, ccNormUv);
+                    mat3 ccTbn = tangentFrame(geomN, geomT, uKhrClearcoatNormalRot);
                     ccN = normalize(ccTbn * ccMapN);
                 }
 
@@ -678,6 +674,7 @@ internal object GlesLitExtShaders {
                     float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
                     float sssPower = max(uSubsurfaceParams.y, 1.0);
                     vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
+                    bool hasSss = sssThickness > 0.001 || uSubsurfaceParams.y > 0.001;
                     if (uLegacySpecularMode <= 0.5 && uExtMapFlags.z > 0.5 && uExtChannelParams.y > 0.5) {
                         vec2 shUv = khrUv(vUv, uKhrSheenXform, uKhrSheenRot);
                         vec2 shSampleUv = vec2(shUv.x, mix(shUv.y, 1.0 - shUv.y, uExtMapFlipY.z));
@@ -696,7 +693,9 @@ internal object GlesLitExtShaders {
                         vec4 dtTex = ${d.texFn}(uSheenMap, dtSampleUv);
                         float dtMask = floor(uExtChannelParams.w + 0.5);
                         if (mod(dtMask, 2.0) > 0.5) {
-                            sssThickness *= clamp(dtTex.a, 0.0, 1.0);
+                            float effectiveTransmission = (1.0 - sssThickness) * clamp(dtTex.a, 0.0, 1.0);
+                            sssThickness = clamp(1.0 - effectiveTransmission, 0.0, 1.0);
+                            hasSss = hasSss && effectiveTransmission > 0.001;
                         }
                         if (dtMask >= 1.5) {
                             vec3 dtRgb = (uExtMapFlags.z > 1.5) ? srgbToLinear(clamp(dtTex.rgb, 0.0, 1.0)) : clamp(dtTex.rgb, 0.0, 1.0);
@@ -727,10 +726,8 @@ internal object GlesLitExtShaders {
                     vec3 anisoT = vec3(1.0, 0.0, 0.0);
                     vec3 anisoB = vec3(0.0, 1.0, 0.0);
                     if (anisoStrength > 0.001) {
-                        mat3 baseTbn = cotangentFrame(n, vWorldPos, baseUv);
-                        vec3 orthoT = normalize(baseTbn[0] - n * dot(baseTbn[0], n));
-                        vec3 orthoB = normalize(cross(n, orthoT));
-                        anisoT = normalize(orthoT * anisoDir.x + orthoB * anisoDir.y);
+                        mat3 baseTbn = tangentFrame(n, geomT, uKhrBaseRot);
+                        anisoT = normalize(baseTbn[0] * anisoDir.x + baseTbn[1] * anisoDir.y);
                         anisoB = normalize(cross(n, anisoT));
                     }
 
@@ -769,7 +766,7 @@ internal object GlesLitExtShaders {
                         sheenRoughness,
                         sheenMax
                     );
-                    if (sssThickness > 0.001 || (uSubsurfaceParams.y > 0.001 && uExtChannelParams.w <= 0.5)) {
+                    if (hasSss) {
                         direct += evalSkinSubsurface(
                             n,
                             viewDir,
@@ -808,7 +805,7 @@ internal object GlesLitExtShaders {
                                 sheenRoughness,
                                 sheenMax
                             );
-                            if (sssThickness > 0.001 || (uSubsurfaceParams.y > 0.001 && uExtChannelParams.w <= 0.5)) {
+                            if (hasSss) {
                                 direct += evalSkinSubsurface(
                                     n,
                                     viewDir,
@@ -840,6 +837,7 @@ internal object GlesLitExtShaders {
                         sheenColor,
                         sheenRoughness,
                         sheenMax,
+                        hasSss,
                         sssThickness,
                         sssPower,
                         sssColor

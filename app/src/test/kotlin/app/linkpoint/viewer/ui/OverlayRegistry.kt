@@ -991,9 +991,9 @@ object OverlayRegistry {
 
     /**
      * All 22 canonical overlays from `screen-catalog.json` (synced from
-     * `linkpoint-design/docs/screen-catalog.json`).
+     * `linkpoint-design/docs/screen-catalog.json`) with committed Roborazzi golden PNGs.
      */
-    val CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(
+    val PRIMARY_CATALOG_ENTRIES: List<CatalogOverlayEntry> = listOf(
         // --- world-hud-drawer (5) ---
         CatalogOverlayEntry(
             catalogId = "phototools-drawer",
@@ -1503,14 +1503,161 @@ object OverlayRegistry {
         ),
     )
 
-    val CATALOG_BY_ID: Map<String, CatalogOverlayEntry> = CATALOG_ENTRIES.associateBy { it.catalogId }
-    val CATALOG_BY_SURFACE_ID: Map<String, CatalogOverlayEntry> = CATALOG_ENTRIES.associateBy { it.surfaceId }
+    /**
+     * Extended 16 archetype-backed Android overlays cataloged in `screen-catalog.json`
+     * beyond the 22 primary Roborazzi-snapshotted overlays.
+     */
+    val EXTENDED_CATALOG_ENTRIES: List<CatalogOverlayEntry> by lazy {
+        val concreteByPath = CONCRETE_ENTRIES.associateBy { it.relativeFilePath }
+        fun fromConcrete(
+            catalogId: String,
+            displayName: String,
+            archetype: OverlayArchetype,
+            relativeFilePath: String,
+        ): CatalogOverlayEntry {
+            val concrete = requireNotNull(concreteByPath[relativeFilePath]) {
+                "Missing ConcreteOverlayEntry for extended catalog overlay '$catalogId' ($relativeFilePath)"
+            }
+            return CatalogOverlayEntry(
+                catalogId = catalogId,
+                surfaceId = concrete.surfaceId,
+                displayName = displayName,
+                archetype = archetype,
+                sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/$relativeFilePath",
+                rootTag = concrete.rootTag,
+                rendersAsDialog = concrete.rendersAsDialog,
+                setup = concrete.setup,
+                content = concrete.content,
+            )
+        }
+        listOf(
+            fromConcrete(
+                catalogId = "command-palette-sheet",
+                displayName = "Command Palette Sheet",
+                archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+                relativeFilePath = "CommandPaletteSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "contact-sheet-studio-sheet",
+                displayName = "Contact Sheet Studio Sheet",
+                archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+                relativeFilePath = "ContactSheetStudioSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "shared-media-sheet",
+                displayName = "Shared Media Sheet",
+                archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+                relativeFilePath = "SharedMediaSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "snapshot-preview-sheet",
+                displayName = "Snapshot Preview Sheet",
+                archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+                relativeFilePath = "SnapshotPreviewSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "area-search-filter-sheet",
+                displayName = "Area Search Filter Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "AreaSearchFilterSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "exploration-passport-sheet",
+                displayName = "Exploration Passport Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "ExplorationPassportSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "inbound-share-destination-sheet",
+                displayName = "Inbound Share Destination Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "InboundShareDestinationSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "inventory-bulk-permissions-sheet",
+                displayName = "Inventory Bulk Permissions Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "InventoryBulkPermissionsSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "inventory-create-menu-sheet",
+                displayName = "Inventory Create Menu Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "InventoryCreateMenuSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "inventory-filter-sheet",
+                displayName = "Inventory Filter Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "InventoryFilterSheet.kt",
+            ),
+            CatalogOverlayEntry(
+                catalogId = "inventory-gift-bundle-composer-sheet",
+                surfaceId = "inventory_gift_bundle_composer_sheet",
+                displayName = "Inventory Gift Bundle Composer Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGiftBundleComposerSheet.kt",
+                rootTag = "inventory_gift_bundle_composer_sheet",
+                content = { host ->
+                    InventoryGiftBundleComposerSheet(
+                        targets = emptyList(),
+                        inv = host.session.inventory.value,
+                        host = host,
+                        mutationGate = InventoryMutationGateState(),
+                        onDismiss = {},
+                        onDeliverySuccess = { _, _ -> },
+                    )
+                },
+            ),
+            fromConcrete(
+                catalogId = "parcel-status-quick-sheet",
+                displayName = "Parcel Status Quick Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "components/ParcelStatusQuickSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "post-disconnect-chat-sheet",
+                displayName = "Post Disconnect Chat Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "PostDisconnectChatSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "post-unpack-triage-sheet",
+                displayName = "Post Unpack Triage Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "PostUnpackTriageSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "qr-pairing-sheet",
+                displayName = "QR Pairing Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "qr/QrPairingSheet.kt",
+            ),
+            fromConcrete(
+                catalogId = "world-map-photo-memory-sheet",
+                displayName = "World Map Photo Memory Sheet",
+                archetype = OverlayArchetype.CONTENT_READER_SHEET,
+                relativeFilePath = "WorldMapPhotoMemorySheet.kt",
+            ),
+        )
+    }
+
+    val CATALOG_ENTRIES: List<CatalogOverlayEntry> by lazy {
+        PRIMARY_CATALOG_ENTRIES + EXTENDED_CATALOG_ENTRIES
+    }
+
+    val CATALOG_BY_ID: Map<String, CatalogOverlayEntry> by lazy {
+        CATALOG_ENTRIES.associateBy { it.catalogId }
+    }
+    val CATALOG_BY_SURFACE_ID: Map<String, CatalogOverlayEntry> by lazy {
+        CATALOG_ENTRIES.associateBy { it.surfaceId }
+    }
 
     /**
-     * All 22 canonical overlays plus the shared [ThemedCommerceConfirmationDialog] shell,
+     * All 22 primary canonical overlays plus the shared [ThemedCommerceConfirmationDialog] shell,
      * snapshotted by [CatalogOverlayVisualSnapshotTest].
      */
-    val SNAPSHOT_ENTRIES: List<CatalogOverlayEntry> = CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY
+    val SNAPSHOT_ENTRIES: List<CatalogOverlayEntry> = PRIMARY_CATALOG_ENTRIES + COMMERCE_CONFIRMATION_SHELL_ENTRY
 
     /**
      * All concrete overlay files under `app/src/main/kotlin/app/linkpoint/viewer/ui/`

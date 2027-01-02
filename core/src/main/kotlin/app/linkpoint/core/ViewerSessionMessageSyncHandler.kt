@@ -43,7 +43,16 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         checkWaterPrimMarkers(killed.allFullIds)
         return
     }
-    when (val m = Messages.parse(rx.id, rx.body)) {
+    val m = Messages.parse(rx.id, rx.body)
+    if (m is Incoming.Unhandled) return
+    if (handleChatAndScriptMessage(m)) return
+    if (handleRegionAndMapMessage(m, rx, allowMovementRetry)) return
+    if (handleAvatarAndMediaMessage(m, sourceCircuit)) return
+    handleWorldSocialAndInventoryMessage(m)
+}
+
+private fun ViewerSession.handleChatAndScriptMessage(m: Incoming): Boolean {
+    when (m) {
         is Incoming.ChatFromSimulator -> {
             if (m.sourceType == 1 && (m.chatType == ChatType.START_TYPING || m.chatType == ChatType.STOP_TYPING)) {
                 if (m.chatType == ChatType.STOP_TYPING) {
@@ -55,15 +64,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         noteLocalTypingPeer(m.sourceId, m.fromName, typing = true)
                     }
                 }
-                return
+                return true
             }
-            if (m.message.isBlank()) return
+            if (m.message.isBlank()) return true
             // Never filter simulator system alerts (ChatSourceType == 0, CHAT_SOURCE_SYSTEM).
             if (m.sourceType != 0) {
                 val exemptLinden = m.sourceType != 2 && MuteListCodec.isLinden(m.fromName)
                 val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
                 val ownerMuted = m.sourceType == 2 && isMuted(m.ownerId, "", MuteFlags.TEXT_CHAT)
-                if (senderMuted || ownerMuted) return
+                if (senderMuted || ownerMuted) return true
             }
             // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
             val selfId = agentIdBacking
@@ -99,7 +108,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     }
                     enforceRlvaPendingSitRestrictions()
                     dispatchRlvaEffects(effects)
-                    return
+                    return true
                 }
                 recordRlvaRejectedOwnerCommand(
                     objectId = m.sourceId,
@@ -115,16 +124,16 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             if (m.sourceType == 2 && m.chatType == ChatType.OWNER &&
                 lovense.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, "", m.message)
             ) {
-                return
+                return true
             }
             // Firestorm/Linkpoint LSL Client Bridge OwnerSay interception: owner-verified
             // bridge protocol frames update bridge state and are filtered out of local chat.
             if (m.sourceType == 2 && m.chatType == ChatType.OWNER &&
                 lslBridge.handleOwnerSay(m.sourceId, m.fromName, m.ownerId, m.message)
             ) {
-                return
+                return true
             }
-            if (isChatBlockedByAntiSpam(m)) return
+            if (isChatBlockedByAntiSpam(m)) return true
             if (m.chatType == ChatType.DEBUG_MSG) {
                 val nowMs = clock()
                 val pos = Vec3(
@@ -165,9 +174,9 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         )
                     }
                 }
-                return
+                return true
             }
-            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message, fromName = m.fromName) == RlvaIncomingChatDecision.DROP) return
+            if (RlvaChatFilter.evaluateIncoming(rlva, m.sourceType, m.sourceId, m.message, fromName = m.fromName) == RlvaIncomingChatDecision.DROP) return true
             if (m.sourceType == 1) noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
             val isObjectChat = m.sourceType == 2 &&
                 m.chatType != ChatType.START_TYPING &&
@@ -202,7 +211,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     ),
                 )
                 if (!mirrorObjectChatToLocalChat()) {
-                    return
+                    return true
                 }
             }
             val _ = appendLiveChat { chatEntryId ->
@@ -255,21 +264,21 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 0L
             }
             val exemptLinden = m.dialog != ImDialog.MESSAGE_FROM_OBJECT && MuteListCodec.isLinden(m.fromName)
-            if (m.offline != 0 && !seenOfflineImKeys.add(offlineImKey(m))) return
+            if (m.offline != 0 && !seenOfflineImKeys.add(offlineImKey(m))) return true
             if (!exemptLinden && isMuted(m.fromAgentId, m.fromName, propFlag)) {
                 if (m.dialog == ImDialog.INVENTORY_OFFERED || m.dialog == ImDialog.TASK_INVENTORY_OFFERED) {
                     autoDeclineInventoryOffer(m)
                 } else if (m.dialog == ImDialog.MESSAGE_FROM_AGENT && !m.fromGroup && m.offline == 0) {
                     maybeSendPresenceAutoReply(m, isMuted = true, addLocalEcho = false)
                 }
-                return
+                return true
             }
             onInstantMessage(m)
         }
 
         is Incoming.ScriptQuestion -> {
-            if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return
-            if (isScriptDialogBlockedByAntiSpam(m.taskId, null, m.objectName, m.objectOwner)) return
+            if (isMuted(m.taskId, m.objectName) || isMuted(null, m.objectOwner)) return true
+            if (isScriptDialogBlockedByAntiSpam(m.taskId, null, m.objectName, m.objectOwner)) return true
             val experienceId = m.experienceId?.takeIf { it != Messages.NULL_UUID }
             if (experienceId != null) {
                 onExperiencePermissionRequest(
@@ -284,7 +293,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                         questions = m.questions,
                     ),
                 )
-                return
+                return true
             }
             val prompt = ScriptPermissionPrompt(
                 taskId = m.taskId,
@@ -316,8 +325,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.ScriptDialog -> {
             val ownerName = listOf(m.ownerFirstName, m.ownerLastName).filter { it.isNotBlank() }.joinToString(" ")
-            if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return
-            if (isScriptDialogBlockedByAntiSpam(m.objectId, m.ownerId, m.objectName, ownerName)) return
+            if (isMuted(m.objectId, m.objectName) || isMuted(m.ownerId, ownerName)) return true
+            if (isScriptDialogBlockedByAntiSpam(m.objectId, m.ownerId, m.objectName, ownerName)) return true
             val now = clock()
             val replacedDialogs = ArrayList<ScriptDialog>()
             var queuedDialog = ScriptDialog(
@@ -415,7 +424,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             onScriptTeleportRequest(m.objectName, m.simName, m.simPosition, m.lookAt)
         }
 
+        else -> return false
+    }
+    return true
+}
+
+private fun ViewerSession.handleRegionAndMapMessage(m: Incoming, rx: Received, allowMovementRetry: Boolean): Boolean {
+    when (m) {
         is Incoming.RegionHandshake -> {
+            lastRegionHandshake = rx
             lastRegionHandshakeAt = monotonicClock()
             val previousRegion = _region.value
             if (previousRegion != null && previousRegion.name != m.regionName) {
@@ -822,6 +839,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
+        else -> return false
+    }
+    return true
+}
+
+private fun ViewerSession.handleAvatarAndMediaMessage(m: Incoming, sourceCircuit: Circuit?): Boolean {
+    when (m) {
         is Incoming.AvatarProperties -> {
             profileWaits.remove(m.avatarId)?.complete(m)
             onAvatarPropertiesReceived(m)
@@ -1017,8 +1041,8 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.AgentCachedTextureResponse -> {
-            if (m.agentId != agentIdBacking && m.agentId != Messages.NULL_UUID) return
-            val waiter = cachedTextureWaits.remove(m.serialNum) ?: return
+            if (m.agentId != agentIdBacking && m.agentId != Messages.NULL_UUID) return true
+            val waiter = cachedTextureWaits.remove(m.serialNum) ?: return true
             val _ = waiter.complete(m)
         }
 
@@ -1033,13 +1057,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 (m.parentId != MuteListCodec.NULL_UUID && isMuted(m.parentId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) ||
                 isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)
             ) {
-                return
+                return true
             }
             _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Trigger(m.soundId, m.objectId, m.ownerId, app.linkpoint.core.scene.Vec3(m.position[0], m.position[1], m.position[2]), m.gain.coerceIn(0f, 1f)))
         }
 
         is Incoming.AttachedSound -> {
-            if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
+            if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return true
             _soundEvents.tryEmit(
                 app.linkpoint.core.audio.SoundEvent.Attached(
                     soundId = m.soundId,
@@ -1052,7 +1076,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.AttachedSoundGainChange -> {
-            if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
+            if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return true
             _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.GainChange(m.objectId, m.gain.coerceIn(0f, 1f)))
         }
 
@@ -1084,6 +1108,18 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             val _ = onGenericStreaming(m)
         }
 
+        else -> return false
+    }
+    return true
+}
+
+private fun ViewerSession.handleWorldSocialAndInventoryMessage(m: Incoming) {
+    if (handleDirectoryParcelEstateAndXferMessage(m)) return
+    handleGroupSocialInventoryAndCameraMessage(m)
+}
+
+private fun ViewerSession.handleDirectoryParcelEstateAndXferMessage(m: Incoming): Boolean {
+    when (m) {
         is Incoming.DirPlacesReply,
         is Incoming.DirLandReply,
         is Incoming.DirPeopleReply,
@@ -1339,7 +1375,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 val current = _landStatReport.value
                 if (m.reportType != current.reportType) {
                     if (current.isLoading) {
-                        return
+                        return true
                     }
                     landStatEntriesByKey.clear()
                 }
@@ -1364,6 +1400,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         }
 
+        else -> return false
+    }
+    return true
+}
+
+private fun ViewerSession.handleGroupSocialInventoryAndCameraMessage(m: Incoming) {
+    when (m) {
         is Incoming.GroupProfileReply -> {
             synchronized(groupProfilesLock) {
                 groupProfilesBacking[m.profile.groupId] = m.profile
@@ -1743,6 +1786,6 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             _cameraConstraintPlane.value = if (normalLen.isFinite() && normalLen > 1e-6f) plane else null
         }
 
-        is Incoming.Unhandled -> Unit
+        else -> Unit
     }
 }

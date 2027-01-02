@@ -144,6 +144,10 @@ internal fun WorldScreenState.WorldStandardHudOverlayHost(
                 activeDragGuide = active2dDragGuide,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
                 imeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
+                sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
+                sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+                leftToolbarKeepOutBoundsDp = base.sideToolbarReserves.leftRailBounds,
+                rightToolbarKeepOutBoundsDp = base.sideToolbarReserves.rightRailBounds,
             )
         }
         WorldArOrStandardHudContent(
@@ -421,21 +425,20 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !hudEditLayoutMode
     val leftRailButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.LEFT)
     val rightRailButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.RIGHT)
-    val sideRailsVisible = shouldShowWorldSideToolbarDockRails(
+    val sideRailsReserveActive = shouldReserveWorldSideToolbarEdgeBands(
         zenMode = zenMode,
         hasSelectedPick = pick != null,
         isOneHandedActive = effectiveOneHandedMode.isActive,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
         showArPassthroughHud = showArPassthroughHud,
-        anyOverlayOpen = anyOverlayOpen,
+        anyOverlayOpen = anyNon2dEditOverlayOpen,
         dockedViewportHostActive = dockedViewportHostActive,
     )
-    LaunchedEffect(sideRailsVisible, leftRailButtons.isEmpty(), rightRailButtons.isEmpty()) {
-        if (!sideRailsVisible || leftRailButtons.isEmpty()) {
+    LaunchedEffect(sideRailsReserveActive, leftRailButtons.isEmpty(), rightRailButtons.isEmpty()) {
+        if (!sideRailsReserveActive || leftRailButtons.isEmpty()) {
             leftToolbarRailWidthPx = 0
             leftToolbarRailHeightPx = 0
         }
-        if (!sideRailsVisible || rightRailButtons.isEmpty()) {
+        if (!sideRailsReserveActive || rightRailButtons.isEmpty()) {
             rightToolbarRailWidthPx = 0
             rightToolbarRailHeightPx = 0
         }
@@ -443,7 +446,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val chatBarLook = LocalLinkpointLook.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sideToolbarReserves = resolveWorldSideToolbarEdgeBandReserves(
-        visible = sideRailsVisible,
+        visible = sideRailsReserveActive,
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
         leftButtonCount = leftRailButtons.size,
@@ -522,15 +525,9 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !camControlsExpanded
     val liveCaptionState by host.voiceLiveCaptions.state.collectAsStateWithLifecycle()
     val liveVoiceState by host.session.voice.state.collectAsStateWithLifecycle()
-    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlay(
-        supported = liveCaptionState.supported,
-        enabled = liveCaptionState.enabled,
-        voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
-        hasTranscript = liveCaptionState.hasTranscript,
-        zenMode = zenMode,
-        camControlsExpanded = camControlsExpanded,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
-        activeToolPresentationMode = activeTool.presentationMode,
+    val showLiveCaptionsOverlay = shouldShowLiveCaptionsOverlayFor(
+        liveCaptionState = liveCaptionState,
+        liveVoiceState = liveVoiceState,
     )
     val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
         supported = liveCaptionState.supported,

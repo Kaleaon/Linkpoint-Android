@@ -303,7 +303,7 @@ class TextureConsoleSnapshotTest {
     }
 
     @Test
-    fun buildTextureConsoleSnapshotTopKBenchmarkAt2000EntriesAnd256Limit() {
+    fun buildTextureConsoleSnapshotTopKMatchesLegacyAt2000EntriesAnd256Limit() {
         val (resident, tracks) = generateSyntheticDataset(totalCount = 2000, seed = 1337L)
         val maxEntries = 256
 

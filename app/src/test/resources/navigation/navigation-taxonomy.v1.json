@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 3 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
-  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
-  "contentHash": "sha256:d3466f3d32598f01d83c3cb53b646abb67dc0acf2bd3d2dd1ee8c88c4d2c9971",
-  "sourceContentHash": "sha256:d3466f3d32598f01d83c3cb53b646abb67dc0acf2bd3d2dd1ee8c88c4d2c9971",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 32 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 4 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
+  "sourceCommit": "18a08c57129e402ef369f872c1219d0186a544cb",
+  "contentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
+  "sourceContentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -306,7 +306,7 @@
     {
       "id": "PERFORMANCE_DECK",
       "label": "Performance Deck",
-      "category": "World and Assets",
+      "category": "System and Account",
       "platforms": [
         "android"
       ],
@@ -381,6 +381,15 @@
         "android",
         "apple",
         "design"
+      ],
+      "requiresDeveloperMode": false
+    },
+    {
+      "id": "EVIDENCE_LOCKER",
+      "label": "Evidence Locker",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
       ],
       "requiresDeveloperMode": false
     },

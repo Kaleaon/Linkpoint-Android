@@ -224,7 +224,7 @@ internal fun FloaterWindowFrame(
         elbowBadgeLayout.maxBadgeWidth,
     ) { mutableStateOf<Dp?>(null) }
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
-    val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
+    val displayTitle = resolveFloaterDisplayTitle(title = title, chrome = chrome)
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
     val shadedOuterHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
     val shadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
@@ -1038,6 +1038,16 @@ private fun FloaterTitleBarDecoratedTitle(
             chevronColor = badgeColor,
             isFocused = isFocused,
             highContrast = look.highContrast,
+        )
+    }
+    if (chrome.headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED && chrome.isGeometricStepped) {
+        Text(
+            text = "◆",
+            style = MaterialTheme.typography.labelSmall,
+            color = chrome.headerAccentRuleColor,
+            modifier = Modifier.clearAndSetSemantics {
+                testTag = "floater_art_deco_diamond_$panelId"
+            },
         )
     }
     if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {

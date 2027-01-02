@@ -23,6 +23,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -475,7 +477,7 @@ class LandPreflightClientTest {
     }
 
     @Test
-    fun viewerSessionPreflightLandPurchaseUsesSessionCredentialsAndGridHelperUri() = runBlocking {
+    fun viewerSessionPreflightLandPurchaseUsesSessionCredentialsAndGridHelperUri() = runTest {
         val agentId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val sessionId = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val secureSessionId = UUID.fromString("33333333-3333-3333-3333-333333333333")
@@ -487,7 +489,7 @@ class LandPreflightClientTest {
             ),
         )
         val http = RecordingHttp { _, _, _ -> HttpResponse(200, responseXml.toByteArray(Charsets.UTF_8)) }
-        val sessionScope = CoroutineScope(coroutineContext + SupervisorJob())
+        val sessionScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         val session = createTestViewerSession(
             http = http,
             scope = sessionScope,

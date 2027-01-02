@@ -13,6 +13,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -268,19 +273,36 @@ fun AoDanceDeckPane(
             }
         }
 
-        // 2. Synced Group Dance Card
-        ThemedSurface(
-            containerColor = cs.surfaceContainer,
-            useDefaultBorder = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("ao_dance_sync_card"),
+        // 2. Synced Group Dance Accordion (collapsed by default)
+        val syncSubtitle = when {
+            syncedDance.isActive -> pluralStringResource(
+                FeatureWorldToolsR.plurals.world_ao_dance_sync_status,
+                syncedDance.participants.size,
+                syncedDance.participants.size,
+                syncedDance.nextSwitchBar,
+            )
+
+            syncedDance.fallbackToSoloNotice ->
+                stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_fallback_solo)
+
+            else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
+        }
+        var syncExpanded by rememberSaveable {
+            mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.DANCE_SYNCED_GROUP))
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
+            expanded = syncExpanded,
+            onToggle = { syncExpanded = !syncExpanded },
+            modifier = Modifier.testTag("ao_dance_sync_accordion_header"),
+            containerModifier = Modifier.testTag("ao_dance_sync_card"),
+            count = if (syncedDance.isActive) syncedDance.participants.size else null,
+            hasActiveOverride = syncedDance.isActive || syncedDance.pendingInvite != null,
+            activeBadgeTestTag = "ao_dance_sync_accordion_override_badge",
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(tokens.cardPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
             ) {
                 Row(
@@ -288,33 +310,14 @@ fun AoDanceDeckPane(
                     horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = frostedCs.onSurface,
-                        )
-                        val syncSubtitle = when {
-                            syncedDance.isActive -> pluralStringResource(
-                                FeatureWorldToolsR.plurals.world_ao_dance_sync_status,
-                                syncedDance.participants.size,
-                                syncedDance.participants.size,
-                                syncedDance.nextSwitchBar,
-                            )
-
-                            syncedDance.fallbackToSoloNotice ->
-                                stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_fallback_solo)
-
-                            else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
-                        }
-                        Text(
-                            text = syncSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = frostedCs.onSurfaceVariant,
-                            modifier = Modifier.testTag("ao_dance_sync_subtitle"),
-                        )
-                    }
+                    Text(
+                        text = syncSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = frostedCs.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ao_dance_sync_subtitle"),
+                    )
                     if (syncedDance.isActive) {
                         ThemedButton(
                             onClick = onLeaveSyncedGroup,
@@ -404,165 +407,166 @@ fun AoDanceDeckPane(
             }
         }
 
-        // 3. Dance Queue Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedChip(
-                label = stringResource(FeatureWorldToolsR.string.world_ao_dance_add_chip),
-                icon = LinkpointIcons.Action.Add,
-                onClick = onAddDance,
-                modifier = Modifier.testTag("ao_dance_add_button"),
-            )
+        // 3. Dance Queue Accordion (collapsed by default)
+        var queueExpanded by rememberSaveable {
+            mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.DANCE_QUEUE_DETAILS))
         }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
+            expanded = queueExpanded,
+            onToggle = { queueExpanded = !queueExpanded },
+            modifier = Modifier.testTag("ao_dance_queue_accordion_header"),
+            containerModifier = Modifier.testTag("ao_dance_queue_accordion"),
+            count = danceDeck.queue.size,
+            hasActiveOverride = danceDeck.queue.isNotEmpty(),
+            activeBadgeTestTag = "ao_dance_queue_accordion_override_badge",
+        ) {
+            ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
+                ThemedChip(
+                    label = stringResource(FeatureWorldToolsR.string.world_ao_dance_add_chip),
+                    icon = LinkpointIcons.Action.Add,
+                    onClick = onAddDance,
+                    modifier = Modifier.testTag("ao_dance_add_button"),
+                )
+            }
 
-        // 4. Dance Queue Rows
-        if (danceDeck.queue.isEmpty()) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = tokens.microSpacing)
-                    .testTag("ao_dance_queue_empty"),
-            )
-        } else {
-            val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(tokens.microSpacing),
-            ) {
-                danceDeck.queue.forEachIndexed { index, dance ->
-                    val isPlaying = danceDeck.activePlayingAssetId == dance.assetId
-                    val isPreviewing = activePreviewAnimId == dance.assetId
-                    ThemedSurface(
-                        shape = LocalLinkpointLook.current.tileShape,
-                        containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
-                        contentColor = if (isPlaying) playingColors.content else cs.onSurface,
-                        useDefaultBorder = isPlaying || isPreviewing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ao_dance_row_${dance.assetId}"),
-                    ) {
-                        val innerCs = MaterialTheme.colorScheme
-                        AdaptiveCompactEntityHeader(
+            // 4. Dance Queue Rows
+            if (danceDeck.queue.isEmpty()) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(vertical = tokens.microSpacing)
+                        .testTag("ao_dance_queue_empty"),
+                )
+            } else {
+                val playingColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(tokens.microSpacing),
+                ) {
+                    danceDeck.queue.forEachIndexed { index, dance ->
+                        val isPlaying = danceDeck.activePlayingAssetId == dance.assetId
+                        val isPreviewing = activePreviewAnimId == dance.assetId
+                        ThemedSurface(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
+                            contentColor = if (isPlaying) playingColors.content else cs.onSurface,
+                            useDefaultBorder = isPlaying || isPreviewing,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .themedAudioClickable(
-                                    drawBorder = false,
-                                    role = Role.Button,
-                                    onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
-                                ) { onPlayDanceNow(dance.assetId) }
-                                .padding(start = tokens.listSpacing, end = 2.dp, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
-                                .testTag("ao_dance_play_${dance.assetId}"),
-                            horizontalSpacing = tokens.compactSpacing,
-                            verticalSpacing = 2.dp,
-                            leading = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Media.Play,
-                                    contentDescription = null,
-                                    tint = if (isPlaying) playingColors.content else innerCs.onSurfaceVariant,
-                                )
-                            },
-                            title = {
-                                Text(
-                                    text = dance.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("ao_dance_title_${dance.assetId}"),
-                                )
-                                val statusLabel = when {
-                                    isPlaying -> stringResource(FeatureWorldToolsR.string.world_world_ao_playing_now)
-                                    isPreviewing -> stringResource(FeatureWorldToolsR.string.world_ao_dance_status_previewing)
-                                    else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_status_queued)
-                                }
-                                val statusColor = when {
-                                    isPlaying -> playingColors.content
-                                    isPreviewing -> innerCs.tertiary
-                                    else -> innerCs.onSurfaceVariant
-                                }
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = statusColor,
-                                )
-                            },
-                            trailing = {
-                                ThemedIconButton(
-                                    onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_preview_${dance.assetId}"),
-                                ) {
+                                .testTag("ao_dance_row_${dance.assetId}"),
+                        ) {
+                            val innerCs = MaterialTheme.colorScheme
+                            AdaptiveCompactEntityHeader(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .themedAudioClickable(
+                                        drawBorder = false,
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
+                                    ) { onPlayDanceNow(dance.assetId) }
+                                    .padding(start = tokens.listSpacing, end = 2.dp, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
+                                    .testTag("ao_dance_play_${dance.assetId}"),
+                                horizontalSpacing = tokens.compactSpacing,
+                                verticalSpacing = 2.dp,
+                                leading = {
                                     Icon(
-                                        imageVector = if (isPreviewing) {
-                                            LinkpointIcons.Action.VisibilityOff
-                                        } else {
-                                            LinkpointIcons.Action.VisibilityOn
-                                        },
-                                        contentDescription = if (isPreviewing) {
-                                            stringResource(FeatureWorldToolsR.string.world_ao_stop_preview_anim_cd, dance.name)
-                                        } else {
-                                            stringResource(FeatureWorldToolsR.string.world_ao_preview_anim_cd, dance.name)
-                                        },
-                                        tint = if (isPreviewing) innerCs.primary else innerCs.onSurfaceVariant,
+                                        imageVector = LinkpointIcons.Media.Play,
+                                        contentDescription = null,
+                                        tint = if (isPlaying) playingColors.content else innerCs.onSurfaceVariant,
                                     )
-                                }
-                                if (danceDeck.queue.size > 1) {
+                                },
+                                title = {
+                                    Text(
+                                        text = dance.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isPlaying) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("ao_dance_title_${dance.assetId}"),
+                                    )
+                                    val statusLabel = when {
+                                        isPlaying -> stringResource(FeatureWorldToolsR.string.world_world_ao_playing_now)
+                                        isPreviewing -> stringResource(FeatureWorldToolsR.string.world_ao_dance_status_previewing)
+                                        else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_status_queued)
+                                    }
+                                    val statusColor = when {
+                                        isPlaying -> playingColors.content
+                                        isPreviewing -> innerCs.tertiary
+                                        else -> innerCs.onSurfaceVariant
+                                    }
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = statusColor,
+                                    )
+                                },
+                                trailing = {
                                     ThemedIconButton(
-                                        onClick = { onMoveDance(index, index - 1) },
-                                        enabled = index > 0,
+                                        onClick = { onTogglePreviewDance(dance.assetId, dance.name) },
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("ao_dance_move_up_${dance.assetId}"),
+                                            .testTag("ao_dance_preview_${dance.assetId}"),
                                     ) {
                                         Icon(
-                                            imageVector = LinkpointIcons.Nav.ChevronUp,
-                                            contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_move_up_cd, dance.name),
+                                            imageVector = if (isPreviewing) {
+                                                LinkpointIcons.Action.VisibilityOff
+                                            } else {
+                                                LinkpointIcons.Action.VisibilityOn
+                                            },
+                                            contentDescription = if (isPreviewing) {
+                                                stringResource(FeatureWorldToolsR.string.world_ao_stop_preview_anim_cd, dance.name)
+                                            } else {
+                                                stringResource(FeatureWorldToolsR.string.world_ao_preview_anim_cd, dance.name)
+                                            },
+                                            tint = if (isPreviewing) innerCs.primary else innerCs.onSurfaceVariant,
                                         )
+                                    }
+                                    if (danceDeck.queue.size > 1) {
+                                        ThemedIconButton(
+                                            onClick = { onMoveDance(index, index - 1) },
+                                            enabled = index > 0,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("ao_dance_move_up_${dance.assetId}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.ChevronUp,
+                                                contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_move_up_cd, dance.name),
+                                            )
+                                        }
+                                        ThemedIconButton(
+                                            onClick = { onMoveDance(index, index + 1) },
+                                            enabled = index < danceDeck.queue.lastIndex,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("ao_dance_move_down_${dance.assetId}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.ChevronDown,
+                                                contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_move_down_cd, dance.name),
+                                            )
+                                        }
                                     }
                                     ThemedIconButton(
-                                        onClick = { onMoveDance(index, index + 1) },
-                                        enabled = index < danceDeck.queue.lastIndex,
+                                        onClick = { onRemoveDance(dance.assetId) },
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("ao_dance_move_down_${dance.assetId}"),
+                                            .testTag("ao_dance_remove_${dance.assetId}"),
                                     ) {
                                         Icon(
-                                            imageVector = LinkpointIcons.Nav.ChevronDown,
-                                            contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_move_down_cd, dance.name),
+                                            imageVector = LinkpointIcons.Action.Close,
+                                            contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_dance_remove_cd, dance.name),
                                         )
                                     }
-                                }
-                                ThemedIconButton(
-                                    onClick = { onRemoveDance(dance.assetId) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("ao_dance_remove_${dance.assetId}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Close,
-                                        contentDescription = stringResource(FeatureWorldToolsR.string.world_ao_dance_remove_cd, dance.name),
-                                    )
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -591,7 +595,6 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
                 baseSize = 20.dp,
                 containerColor = if (participant.isHost) contentCs.primaryContainer else contentCs.secondaryContainer,
                 contentColor = if (participant.isHost) contentCs.onPrimaryContainer else contentCs.onSecondaryContainer,
-                shape = MaterialTheme.shapes.extraSmall,
                 textStyle = MaterialTheme.typography.labelSmall,
             )
             Text(

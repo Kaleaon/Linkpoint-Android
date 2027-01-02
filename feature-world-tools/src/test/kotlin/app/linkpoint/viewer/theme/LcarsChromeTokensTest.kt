@@ -534,8 +534,9 @@ class LcarsChromeTokensTest {
                         failures += "${palette.key}($mode/$state): expected elbowBadge.separatorColor != Color.Unspecified"
                         continue
                     }
-                    if (badge.separatorWidth < 2.dp || badge.separatorWidth > 3.dp) {
-                        failures += "${palette.key}($mode/$state): separatorWidth=${badge.separatorWidth} outside 2.dp..3.dp"
+                    val expectedSeparatorWidth = LookResolver.lcarsTokensFor(LayoutPacks.LCARS).floaterElbowSeparatorWidth
+                    if (badge.separatorWidth != expectedSeparatorWidth || badge.separatorWidth < 1.dp || badge.separatorWidth > 3.dp) {
+                        failures += "${palette.key}($mode/$state): separatorWidth=${badge.separatorWidth} != expected $expectedSeparatorWidth"
                     }
 
                     val sepVsBadge = ColorContrast.contrastRatio(badge.separatorColor, badge.background)
@@ -1482,7 +1483,7 @@ class LcarsChromeTokensTest {
             LookResolver.multilineInputShapeFor(lcarsStandard),
         )
         assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(lcarsStandard))
-        assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(lcarsCompact))
+        assertEquals(LookResolver.lcarsTokensFor(lcarsCompact).multilineInputShape, LookResolver.multilineInputShapeFor(lcarsCompact))
         assertEquals(16.dp, defaults.pillInputEndClearance)
 
         val palette = Palettes.ALL.first()
@@ -1491,8 +1492,9 @@ class LcarsChromeTokensTest {
             val extra = buildLinkpointExtraColors(palette, pack)
             val resolved = LookResolver.resolve(pack, scheme, extra)
             if (pack.look.card == CardStyle.CAP) {
-                assertEquals(defaults.multilineInputShape, LookResolver.multilineInputShapeFor(pack))
-                assertEquals(defaults.multilineInputShape, resolved.multilineInputShape)
+                val expectedMultiline = LookResolver.lcarsTokensFor(pack).multilineInputShape
+                assertEquals(expectedMultiline, LookResolver.multilineInputShapeFor(pack))
+                assertEquals(expectedMultiline, resolved.multilineInputShape)
             } else {
                 assertEquals(
                     "${pack.key} multilineInputShapeFor must delegate to inputShapeFor",
@@ -1624,8 +1626,11 @@ class LcarsChromeTokensTest {
                 for (isShaded in listOf(false, true)) {
                     val tag = "${palette.key}[active=$isActive,shaded=$isShaded]"
                     val normalChrome = normalLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
-                    if (normalChrome.borderWidth != LayoutPacks.LCARS.borderWidth) {
-                        failures += "$tag(normal): expected ${LayoutPacks.LCARS.borderWidth} borderWidth, got ${normalChrome.borderWidth}"
+                    if (normalChrome.borderWidth != 0.dp) {
+                        failures += "$tag(normal): expected 0.dp borderWidth, got ${normalChrome.borderWidth}"
+                    }
+                    if (normalChrome.border != null) {
+                        failures += "$tag(normal): expected null border when borderWidth is 0.dp, got ${normalChrome.border}"
                     }
 
                     val hcChrome = hcLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)

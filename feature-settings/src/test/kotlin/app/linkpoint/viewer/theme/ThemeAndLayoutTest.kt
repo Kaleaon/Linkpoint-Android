@@ -247,15 +247,27 @@ class ThemeAndLayoutTest {
             val typography = LayoutPacks.typographyFor(pack)
             assertEquals(pack.displayFontFamily, typography.headlineMedium.fontFamily)
             assertEquals(pack.bodyFontFamily, typography.bodyMedium.fontFamily)
-            if (pack.key == LayoutPacks.M3_EXPRESSIVE.key) {
-                assertEquals(RoundedCornerShape(4.dp), shapes.extraSmall)
-                assertEquals(RoundedCornerShape(12.dp), shapes.small)
-                assertEquals(RoundedCornerShape(16.dp), shapes.medium)
-                assertEquals(RoundedCornerShape(24.dp), shapes.large)
-                assertEquals(RoundedCornerShape(28.dp), shapes.extraLarge)
-            } else {
-                assertEquals(shapes.small, shapes.extraSmall)
-                assertEquals(shapes.large, shapes.extraLarge)
+            when (pack.key) {
+                LayoutPacks.M3_EXPRESSIVE.key -> {
+                    assertEquals(RoundedCornerShape(4.dp), shapes.extraSmall)
+                    assertEquals(RoundedCornerShape(12.dp), shapes.small)
+                    assertEquals(RoundedCornerShape(16.dp), shapes.medium)
+                    assertEquals(RoundedCornerShape(24.dp), shapes.large)
+                    assertEquals(RoundedCornerShape(28.dp), shapes.extraLarge)
+                }
+
+                LayoutPacks.LCARS.key -> {
+                    assertEquals(RoundedCornerShape(LayoutPacks.LCARS_CORNER_EXTRA_SMALL), shapes.extraSmall)
+                    assertEquals(RoundedCornerShape(LayoutPacks.LCARS_CORNER_SMALL), shapes.small)
+                    assertEquals(RoundedCornerShape(pack.cornerMedium), shapes.medium)
+                    assertEquals(RoundedCornerShape(pack.cornerLarge), shapes.large)
+                    assertEquals(RoundedCornerShape(pack.cornerLarge), shapes.extraLarge)
+                }
+
+                else -> {
+                    assertEquals(shapes.small, shapes.extraSmall)
+                    assertEquals(shapes.large, shapes.extraLarge)
+                }
             }
         }
         assertEquals(LayoutPacks.RULE_RAIL, LayoutPacks.byKey("art_deco"))
@@ -716,7 +728,7 @@ class ThemeAndLayoutTest {
                     )
                     val expectedCueThickness = when (layout.navChrome) {
                         NavChrome.TOP_PIVOT -> 3.dp
-                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> 1.dp
+                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL, NavChrome.LEFT_RAIL -> 1.dp
                         else -> 2.dp
                     }
                     assertEquals(

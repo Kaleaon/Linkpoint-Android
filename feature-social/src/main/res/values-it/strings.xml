@@ -943,6 +943,24 @@
     <string name="uri_group_inspector_title">Info gruppo</string>
     <string name="venue_profile_auto_revert_summary">Ripristina le impostazioni precedenti all’uscita</string>
     <string name="venue_profile_auto_revert_title">Ripristina automaticamente all’uscita dalla parcella</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="one">%1$d allegato</item>
+        <item quantity="many">%1$d allegati</item>
+        <item quantity="other">%1$d allegati</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">All. illimitati</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Come il mondo</string>
+    <string name="venue_profile_avatar_budgets_draw">Distanza %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">Dettaglio %1$sx</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="one">Max %1$d avatar completo</item>
+        <item quantity="many">Max %1$d avatar completi</item>
+        <item quantity="other">Max %1$d avatar completi</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatar illimitati</string>
+    <string name="venue_profile_avatar_budgets_pbr">Materiale PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Fisica %1$d%%</string>
     <string name="venue_profile_close_cd">Chiudi profilo luogo</string>
     <string name="venue_profile_complexity_k_arc">%1$d mila ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimitato</string>
@@ -963,7 +981,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Non salvato</string>
     <string name="venue_profile_reset_button">Ripristina predefiniti</string>
     <string name="venue_profile_resume_button">Riprendi</string>
+    <string name="venue_profile_row_avatar_budgets">Budget avatar</string>
     <string name="venue_profile_row_complexity">Complessità avatar</string>
+    <string name="venue_profile_row_friends_only">Solo amici</string>
+    <string name="venue_profile_row_governor_priority">Priorità regolatore</string>
     <string name="venue_profile_row_graphics">Grafica</string>
     <string name="venue_profile_row_media">Media parcella</string>
     <string name="venue_profile_row_minimap">Minimappa</string>
@@ -1028,6 +1049,11 @@
     <string name="world_minimap_menu_cd">Opzioni minimappa</string>
     <string name="world_minimap_nearest_avatar_fallback">avatar più vicino</string>
     <string name="world_minimap_north_up">Nord in alto</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">Chiudi dettagli parcella</string>
+    <string name="world_minimap_parcel_for_sale_price">In vendita · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">Di proprietà del gruppo</string>
+    <string name="world_minimap_parcel_loading">Caricamento parcella…</string>
+    <string name="world_minimap_parcel_unnamed">Parcella</string>
     <string name="world_minimap_recenter">Ricentra</string>
     <string name="world_minimap_relationship_blocked">Bloccato</string>
     <string name="world_minimap_relationship_friend">Amico</string>

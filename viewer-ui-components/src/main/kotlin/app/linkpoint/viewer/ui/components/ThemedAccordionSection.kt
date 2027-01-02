@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,8 +139,16 @@ fun resolveThemedAccordionHeaderSurfaceContainerColor(
         isDanger = isDanger,
         highContrast = highContrast,
     )
-    val preCompositeDanger = look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-        look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val preCompositeDanger = when (look.surfaceTreatment) {
+        SurfaceTreatment.GLOSS,
+        SurfaceTreatment.FROSTED,
+        SurfaceTreatment.AQUA_PORCELAIN,
+        -> true
+
+        SurfaceTreatment.STANDARD,
+        SurfaceTreatment.BEVEL,
+        -> false
+    }
     return if (isDanger && !highContrast && preCompositeDanger && headerBg.alpha < 1f) {
         ColorContrast.compositeOver(headerBg, colorScheme.surfaceContainerHigh)
     } else {
@@ -237,6 +248,9 @@ fun ThemedAccordionBodyContainer(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     boxedContentPadding: PaddingValues = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+    shape: Shape? = null,
+    borderColor: Color? = null,
+    enabled: Boolean = true,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -255,6 +269,9 @@ fun ThemedAccordionBodyContainer(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = containerColor,
+            shape = shape,
+            borderColor = borderColor,
+            enabled = enabled,
             modifier = modifier.fillMaxWidth(),
         ) {
             content(resolvedPadding)
@@ -313,59 +330,59 @@ fun resolveThemedAccordionHeaderColors(
             }
         }
     }
-    val backgrounds = when {
-        look.surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast -> {
-            baseSurfaces + baseSurfaces.map { base ->
-                ColorContrast.aeroGlossCompositedSurface(base = base, highlight = specularHighlight)
+    val frostedBackdrops = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast) {
+        val frostedBase = resolveThemedAccordionHeaderSurfaceContainerColor(
+            look = look,
+            colorScheme = colorScheme,
+            isDanger = isDanger,
+            highContrast = false,
+        ).copy(alpha = 1f)
+        val frostedIsLight = ColorContrast.isLightSurface(frostedBase)
+        val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+        val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+        val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+        buildList {
+            if (!isDanger && look.frostedCardEnvelope.isNotEmpty()) {
+                addAll(look.frostedCardEnvelope)
             }
+            addAll(
+                resolveFrostedSurfaceTreatment(
+                    resolvedContainer = frostedBase,
+                    isLight = frostedIsLight,
+                    colorScheme = colorScheme,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                    minTextContrast = textFloor,
+                    minChromeContrast = chromeFloor,
+                ).compositeEnvelope,
+            )
+            addAll(
+                ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = frostedBase,
+                    alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                    highlight = specularHighlight,
+                    isLight = frostedIsLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = overlayColor,
+                    overlayOpacity = overlayOpacity,
+                    overlayBlendMode = overlayBlendMode,
+                    minTextContrast = textFloor,
+                ),
+            )
         }
-
-        look.surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast -> {
-            val frostedBase = resolveThemedAccordionHeaderSurfaceContainerColor(
-                look = look,
-                colorScheme = colorScheme,
-                isDanger = isDanger,
-                highContrast = false,
-            ).copy(alpha = 1f)
-            val frostedIsLight = ColorContrast.isLightSurface(frostedBase)
-            val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
-            val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
-            val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
-            buildList {
-                addAll(baseSurfaces)
-                if (!isDanger && look.frostedCardEnvelope.isNotEmpty()) {
-                    addAll(look.frostedCardEnvelope)
-                }
-                addAll(
-                    resolveFrostedSurfaceTreatment(
-                        resolvedContainer = frostedBase,
-                        isLight = frostedIsLight,
-                        colorScheme = colorScheme,
-                        overlayColor = overlayColor,
-                        overlayOpacity = overlayOpacity,
-                        overlayBlendMode = overlayBlendMode,
-                        minTextContrast = textFloor,
-                        minChromeContrast = chromeFloor,
-                    ).compositeEnvelope,
-                )
-                addAll(
-                    ColorContrast.frostedControlCompositeEnvelope(
-                        baseSurface = frostedBase,
-                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                        highlight = specularHighlight,
-                        isLight = frostedIsLight,
-                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                        overlayColor = overlayColor,
-                        overlayOpacity = overlayOpacity,
-                        overlayBlendMode = overlayBlendMode,
-                        minTextContrast = textFloor,
-                    ),
-                )
-            }.distinct()
-        }
-
-        else -> baseSurfaces
+    } else {
+        emptyList()
     }
+    val backgrounds = baseSurfaces.flatMap { base ->
+        look.contrastBackdropsFor(
+            baseSurface = base,
+            colorScheme = colorScheme,
+            highContrast = highContrast,
+            specularHighlight = specularHighlight,
+            frostedBackdrops = frostedBackdrops,
+        )
+    }.distinct()
     val roleColor = resolveSectionTitleColor(
         role = look.sectionTitleChrome.titleColorRole,
         colorScheme = colorScheme,
@@ -490,6 +507,17 @@ fun ThemedAccordionSection(
     val lp = LocalLinkpoint.current
     val highContrast = LocalHighContrastEnabled.current
     val composeDensity = LocalDensity.current
+    val effectiveMotion = rememberEffectiveLinkpointMotion()
+    val animatedChevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = effectiveMotion.toggleSlideSpec(),
+        label = "themed_accordion_chevron",
+    )
+    val chevronRotation = if (effectiveMotion.isMotionCollapsed) {
+        if (expanded) 180f else 0f
+    } else {
+        animatedChevronRotation
+    }
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
@@ -653,7 +681,6 @@ fun ThemedAccordionSection(
 
     Column(
         modifier = containerModifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -742,18 +769,29 @@ fun ThemedAccordionSection(
                     countBadge()
                 }
                 Icon(
-                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                    imageVector = LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = headerColors.chevronTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
+                        .testTag("themed_accordion_chevron"),
                 )
             }
         }
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = effectiveMotion.expandEnterTransition(),
+            exit = effectiveMotion.shrinkExitTransition(),
+            label = "themed_accordion_body",
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = resolveThemedAccordionBodyStartPadding(look)),
+                    .padding(
+                        top = look.cardStackSpacing,
+                        start = resolveThemedAccordionBodyStartPadding(look),
+                    ),
                 verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 content = content,
             )

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,13 +52,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import java.util.UUID
@@ -124,7 +123,7 @@ internal enum class EepTextureSlot(
 }
 
 /**
- * Horizontal scrollable 5-track EEP Day Cycle track chip strip (Water, Ground, Sky 2..4 with
+ * Horizontal scrollable 5-track EEP Day Cycle track selector (Water, Ground, Sky 2..4 with
  * altitude thresholds) matching the approved EEP Environment Studio mockup and enforcing
  * 48 dp minimum touch target height.
  */
@@ -134,36 +133,30 @@ internal fun EepTrackSelectorStrip(
     onSelectTrack: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val trackScroll = rememberScrollState()
-    val density = LocalLinkpointDensity.current
-    LinkpointHorizontalScrollStrip(
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("eep_track_selector"),
-        scrollState = trackScroll,
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val labels = listOf(
-            stringResource(FeatureWorldToolsR.string.world_eep_track_water),
-            stringResource(FeatureWorldToolsR.string.world_eep_track_ground),
-            stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 2, draft.trackAltitude2.roundToInt()),
-            stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 3, draft.trackAltitude3.roundToInt()),
-            stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 4, draft.trackAltitude4.roundToInt()),
-        )
-        labels.forEachIndexed { idx, label ->
-            ThemedChip(
+    val labels = listOf(
+        stringResource(FeatureWorldToolsR.string.world_eep_track_water),
+        stringResource(FeatureWorldToolsR.string.world_eep_track_ground),
+        stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 2, draft.trackAltitude2.roundToInt()),
+        stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 3, draft.trackAltitude3.roundToInt()),
+        stringResource(FeatureWorldToolsR.string.world_eep_track_altitude_chip, 4, draft.trackAltitude4.roundToInt()),
+    )
+    ThemedSegmentedSelector(
+        options = labels.mapIndexed { idx, label ->
+            ThemedSegmentedOption(
+                value = idx,
                 label = label,
-                selected = draft.selectedTrack == idx,
-                role = Role.Tab,
-                onClick = { onSelectTrack(idx) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("eep_track_$idx"),
+                testTag = "eep_track_$idx",
             )
-        }
-    }
+        },
+        selectedValue = draft.selectedTrack,
+        onSelect = onSelectTrack,
+        modifier = modifier,
+        role = Role.Tab,
+        scrollable = true,
+        compact = true,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "eep_track_selector",
+    )
 }
 
 /**
@@ -257,6 +250,7 @@ internal fun EepDayCycleTimelineCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .edgeDragGestureExclusion()
                     .semantics { contentDescription = timelineDescription }
                     .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1).toFloat() }
                     .linkpointDpadCapture(

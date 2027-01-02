@@ -2650,7 +2650,7 @@ class CapabilityAssetCacheTest {
         val gridADir = File(tempRoot, "grid-a").apply { val _ = mkdirs() }
         val gridBDir = File(tempRoot, "grid-b").apply { val _ = mkdirs() }
         val disk = DiskByteCache(gridADir, 2L * 1024L * 1024L)
-        val scope = liveIoTestScope()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
 
         val blockerId = UUID.randomUUID()
         val queuedSwitchId = UUID.randomUUID()

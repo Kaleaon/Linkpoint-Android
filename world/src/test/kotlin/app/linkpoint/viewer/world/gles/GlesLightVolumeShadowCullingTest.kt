@@ -743,8 +743,12 @@ class GlesLightVolumeShadowCullingTest {
                 sunShadowVolume = sunVol1,
                 projectorShadowFrustums = proj1,
             )
-            assertTrue("BackgroundFramePrepWorker should finish preparing frame", worker.awaitIdleForTest(3_000L))
             assertTrue(
+                "Timed out waiting for BackgroundFramePrepWorker",
+                worker.awaitIdleForTest(3_000L),
+            )
+            assertTrue(
+                "Worker should hold fresh prepared scene for matching shadow volumes",
                 worker.hasFreshOrInFlight(
                     sceneVersion = scene.structuralVersion,
                     camPos = camEye,

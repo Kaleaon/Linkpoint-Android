@@ -47,10 +47,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.SoundChunkPlan
 import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,11 +80,17 @@ data class SoundStudioMultiChunkExport(
     val loopPlayback: Boolean,
 )
 
-internal fun formatStudioTimestamp(seconds: Float): String {
-    val safeSec = seconds.coerceAtLeast(0f)
+internal fun formatStudioTimestamp(
+    seconds: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val safeSec = if (seconds.isFinite()) seconds.coerceAtLeast(0f) else 0f
     val mins = (safeSec / 60f).toInt()
     val remSec = safeSec - (mins * 60f)
-    return String.format(Locale.US, "%d:%04.1f", mins, remSec)
+    return LocaleFormatters.isolateLtr(
+        LocaleFormatters.format("%d:%04.1f", mins, remSec, locale = locale),
+        locale = locale,
+    )
 }
 
 @Composable
@@ -142,8 +151,8 @@ internal fun SoundStudioWaveformScrubber(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.tileShape,
-            containerColor = cs.surfaceContainerLowest,
             enabled = enabled,
+            containerColor = cs.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("mic_studio_waveform"),
@@ -184,8 +193,18 @@ internal fun SoundStudioWaveformScrubber(
                 ) {
                     val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                     val handleTouchWidthPx = with(density) { 48.dp.toPx() }
-                    val activeBarColor = surfaceCs.primary
-                    val inactiveBarColor = surfaceCs.onSurfaceVariant.copy(alpha = 0.35f)
+                    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+                    val activeBarColor = ColorContrast.resolveNonTextAccent(
+                        candidate = surfaceCs.primary,
+                        backdrop = surfaceCs.surfaceContainerLowest,
+                        highContrast = highContrast,
+                    )
+                    val inactiveBarColor = ColorContrast.resolveNonTextAccent(
+                        candidate = surfaceCs.onSurfaceVariant,
+                        backdrop = surfaceCs.surfaceContainerLowest,
+                        preferredTintWeight = 0.35f,
+                        highContrast = highContrast,
+                    )
                     val selectionFillColor = surfaceCs.primary.copy(alpha = 0.08f)
                     val dividerColor = surfaceCs.secondary
                     val playheadColor = surfaceCs.inverseSurface
@@ -369,8 +388,12 @@ internal fun SoundStudioDspChipsRow(
     onToggleNormalize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalLinkpointDensity.current
     ThemedFlowActionRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
+        horizontalSpacing = density.compactSpacing,
+        verticalSpacing = density.compactSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedChip(
             onClick = onToggleFadeIn,
@@ -446,8 +469,8 @@ internal fun SoundStudioAutoSplitCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
         enabled = enabled,
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
             .testTag("mic_studio_autosplit_card"),
@@ -497,6 +520,7 @@ internal fun SoundStudioAutoSplitCard(
 
             ThemedHorizontalDivider()
 
+            val lslToggleLabel = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_toggle_label)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -507,7 +531,7 @@ internal fun SoundStudioAutoSplitCard(
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_toggle_label),
+                        text = lslToggleLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = surfaceCs.onSurface,
                     )
@@ -526,7 +550,9 @@ internal fun SoundStudioAutoSplitCard(
                     checked = includeLslScript,
                     onCheckedChange = onToggleIncludeLsl,
                     enabled = enabled,
-                    modifier = Modifier.testTag("mic_studio_lsl_toggle"),
+                    modifier = Modifier
+                        .semantics { contentDescription = lslToggleLabel }
+                        .testTag("mic_studio_lsl_toggle"),
                 )
             }
         }

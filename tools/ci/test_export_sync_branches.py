@@ -55,6 +55,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def _git(self, cwd: Path, *args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
 
+    # 36 allowlisted exact files + 21 allowlisted directory files in _create_synthetic_repo.
+    SYNTHETIC_IMPORT_BUILD_FILE_COUNT = 57
+
     def _create_synthetic_repo(self) -> tuple[Path, Path, str]:
         base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         remote = base / "remote.git"
@@ -84,7 +87,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
             "app/build.gradle.kts": ("// app build\n", False),
-            "app/google-services.json": ('{"project_info": {"project_id": "demo"}}\n', False),
             "viewer-contracts/build.gradle.kts": ("// viewer-contracts build\n", False),
             "world/build.gradle.kts": ("// world build\n", False),
             "viewer-data/build.gradle.kts": ("// viewer-data build\n", False),
@@ -145,10 +147,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "world/src/test/kotlin/WorldTest.kt": ("class WorldTest\n", False),
             "world/src/testFixtures/kotlin/FakeWorld.kt": ("class FakeWorld\n", False),
             "viewer-data/src/test/kotlin/ViewerDataTest.kt": ("class ViewerDataTest\n", False),
+            "viewer-data/src/testFixtures/kotlin/FakeViewerData.kt": ("class FakeViewerData\n", False),
             "media-audio/src/test/kotlin/MediaAudioTest.kt": ("class MediaAudioTest\n", False),
             "viewer-host/src/test/kotlin/ViewerHostTest.kt": ("class ViewerHostTest\n", False),
+            "viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt": ("class FakeViewerHost\n", False),
             "viewer-theme/src/test/kotlin/ViewerThemeTest.kt": ("class ViewerThemeTest\n", False),
             "viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt": ("class ViewerUiStateTest\n", False),
+            "viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt": ("class FakeViewerUiState\n", False),
             "viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt": ("class ViewerUiComponentsTest\n", False),
             "viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt": ("class ViewerHostUiTest\n", False),
             "feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt": ("class FeatureBuildStudioTest\n", False),
@@ -215,9 +220,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 58)
-        self.assertIn("app/google-services.json", import_files)
-        self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
+        self.assertEqual(len(import_files), self.SYNTHETIC_IMPORT_BUILD_FILE_COUNT)
         self.assertNotIn("app/service-account.json", import_files)
         self.assertNotIn(".env", import_files)
         self.assertIn("config/compose-stability/core.conf", import_files)
@@ -277,10 +280,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "world/src/test/kotlin/WorldTest.kt",
             "world/src/testFixtures/kotlin/FakeWorld.kt",
             "viewer-data/src/test/kotlin/ViewerDataTest.kt",
+            "viewer-data/src/testFixtures/kotlin/FakeViewerData.kt",
             "media-audio/src/test/kotlin/MediaAudioTest.kt",
             "viewer-host/src/test/kotlin/ViewerHostTest.kt",
+            "viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt",
             "viewer-theme/src/test/kotlin/ViewerThemeTest.kt",
             "viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt",
+            "viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt",
             "viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt",
             "viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt",
             "feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt",
@@ -298,7 +304,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         tests_files = sorted(
             p.relative_to(tests_dir).as_posix() for p in tests_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(tests_files), 32)  # 31 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
+        self.assertEqual(len(tests_files), 35)  # 34 test/fixture/benchmark/harness files + SYNC_MANIFEST.json
         self.assertIn("SYNC_MANIFEST.json", tests_files)
         self.assertIn("wear-contract/src/test/kotlin/WearContractTest.kt", tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", tests_files)
@@ -312,10 +318,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/test/kotlin/WorldTest.kt", tests_files)
         self.assertIn("world/src/testFixtures/kotlin/FakeWorld.kt", tests_files)
         self.assertIn("viewer-data/src/test/kotlin/ViewerDataTest.kt", tests_files)
+        self.assertIn("viewer-data/src/testFixtures/kotlin/FakeViewerData.kt", tests_files)
         self.assertIn("media-audio/src/test/kotlin/MediaAudioTest.kt", tests_files)
         self.assertIn("viewer-host/src/test/kotlin/ViewerHostTest.kt", tests_files)
+        self.assertIn("viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt", tests_files)
         self.assertIn("viewer-theme/src/test/kotlin/ViewerThemeTest.kt", tests_files)
         self.assertIn("viewer-ui-state/src/test/kotlin/ViewerUiStateTest.kt", tests_files)
+        self.assertIn("viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt", tests_files)
         self.assertIn("viewer-ui-components/src/test/kotlin/ViewerUiComponentsTest.kt", tests_files)
         self.assertIn("viewer-host-ui/src/test/kotlin/ViewerHostUiTest.kt", tests_files)
         self.assertIn("feature-build-studio/src/test/kotlin/FeatureBuildStudioTest.kt", tests_files)
@@ -333,9 +342,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 58)
-        self.assertEqual(manifest["tests_only_file_count"], 31)
-        self.assertEqual(manifest["tests_only_total_files"], 32)
+        self.assertEqual(manifest["import_build_file_count"], self.SYNTHETIC_IMPORT_BUILD_FILE_COUNT)
+        self.assertEqual(manifest["tests_only_file_count"], 34)
+        self.assertEqual(manifest["tests_only_total_files"], 35)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
         self.assertIn("app/src/benchmark/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
@@ -344,10 +353,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("world/src/test/", manifest["included_prefixes"])
         self.assertIn("world/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-data/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-data/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("media-audio/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-host/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-host/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-theme/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-ui-state/src/test/", manifest["included_prefixes"])
+        self.assertIn("viewer-ui-state/src/testFixtures/", manifest["included_prefixes"])
         self.assertIn("viewer-ui-components/src/test/", manifest["included_prefixes"])
         self.assertIn("viewer-host-ui/src/test/", manifest["included_prefixes"])
         self.assertIn("feature-build-studio/src/test/", manifest["included_prefixes"])
@@ -374,7 +386,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 58)
+        self.assertEqual(len(remote_import_files), self.SYNTHETIC_IMPORT_BUILD_FILE_COUNT)
         self.assertIn("config/compose-stability/core.conf", remote_import_files)
         self.assertIn("config/compose-stability/world.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
@@ -390,11 +402,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertEqual(remote_import_modes["tools/compile_materials.sh"], "100755")
         self.assertEqual(remote_import_modes["tools/ci/setup_filament_matc.sh"], "100755")
         remote_tests_files = self._git(remote, "ls-tree", "-r", "--name-only", "tests-only").splitlines()
-        self.assertEqual(len(remote_tests_files), 32)
+        self.assertEqual(len(remote_tests_files), 35)
         self.assertIn("SYNC_MANIFEST.json", remote_tests_files)
         self.assertIn("app/src/benchmark/res/xml/network_security_config.xml", remote_tests_files)
         self.assertIn("app/src/main/design-tokens/canonical-tokens.json", remote_tests_files)
         self.assertIn("world/src/testFixtures/kotlin/FakeWorld.kt", remote_tests_files)
+        self.assertIn("viewer-data/src/testFixtures/kotlin/FakeViewerData.kt", remote_tests_files)
+        self.assertIn("viewer-host/src/testFixtures/kotlin/FakeViewerHost.kt", remote_tests_files)
+        self.assertIn("viewer-ui-state/src/testFixtures/kotlin/FakeViewerUiState.kt", remote_tests_files)
         self.assertIn("macrobenchmark/build.gradle.kts", remote_tests_files)
         self.assertIn("tools/opensim/live.py", remote_tests_files)
         self.assertIn("tools/j2k/make-fixtures.sh", remote_tests_files)
@@ -799,7 +814,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
             )
             ext_files = self._git(ext_remote, "ls-tree", "-r", "--name-only", "main").splitlines()
             self.assertIn("SYNC_MANIFEST.json", ext_files)
-            self.assertEqual(len(ext_files), 32)
+            self.assertEqual(len(ext_files), 35)
 
             # CLI invocation reads LINKPOINT_TESTS_REPO / TESTS_REPO_TOKEN from env without leaking token.
             (work / "core/src/test/kotlin/CoreTest.kt").write_text("class CoreTestV2\n", encoding="utf-8")
@@ -952,7 +967,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
     def test_missing_required_build_file_fails_export(self) -> None:
         for req_file in (
             "app/build.gradle.kts",
-            "app/google-services.json",
             "config/compose-stability/core.conf",
             "config/compose-stability/world.conf",
             "tools/compile_materials.sh",
@@ -1659,13 +1673,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         # Verify the real repository's gradle.properties contract as well.
         repo_main_props = (REPO_ROOT / "gradle.properties").read_text(encoding="utf-8")
         self.assertRegex(repo_main_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx5120m\b")
-        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx6g\b")
+        self.assertRegex(repo_main_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertNotRegex(repo_main_props, r"(?m)^linkpoint\.exportedImportBuild\s*=")
         repo_tuned_props = export_sync_branches.tune_import_build_gradle_properties(repo_main_props)
         self.assertIn("linkpoint.exportedImportBuild=true\n", repo_tuned_props)
         self.assertEqual(repo_tuned_props, export_sync_branches.tune_import_build_gradle_properties(repo_tuned_props))
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.jvmargs=.*?-Xmx2560m\b")
-        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx6g\b")
+        self.assertRegex(repo_tuned_props, r"(?m)^kotlin\.daemon\.jvmargs=.*?-Xmx4g\b")
         self.assertRegex(repo_tuned_props, r"(?m)^org\.gradle\.workers\.max=2\b")
 
     def test_is_transient_git_error_classifies_transient_and_permanent_errors(self) -> None:
@@ -2196,9 +2210,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
         )
-        (work / "tools/ci/ui_ratcheted_token_allowlists.json").write_text(
-            '{"schema_version": 1}\n', encoding="utf-8"
-        )
         (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
             '{"schema_version": 1}\n', encoding="utf-8"
         )
@@ -2214,7 +2225,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
-            "tools/ci/ui_ratcheted_token_allowlists.json",
             "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
@@ -2231,14 +2241,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
-        self.assertIn("tools/ci/ui_ratcheted_token_allowlists.json", result.tests_only_files)
         self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 58)
+        self.assertEqual(result.import_build_count, self.SYNTHETIC_IMPORT_BUILD_FILE_COUNT)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
@@ -2248,7 +2257,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
-        self.assertNotIn("tools/ci/ui_ratcheted_token_allowlists.json", result.import_build_files)
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -2258,9 +2266,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 19)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 18)
 
-        # Verify against the real repository: all 19 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 18 exact baseline/allowlist/runtime files and all
         # tracked design-token files export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2498,7 +2506,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             {
                 "tools/ci/app_test_shard_timings.json",
                 "tools/ci/canonical_workloads.json",
-                "tools/ci/ui_ratcheted_token_allowlists.json",
                 "tools/ci/ui_token_exemption_manifest.json",
             }.issubset(discovered),
             msg=f"expected scanner to discover known CI JSON manifest references, got: {sorted(discovered)}",

@@ -49,7 +49,6 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -469,33 +468,19 @@ private fun PipelineStepPill(
         done -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.POSITIVE,
             parentSurface = cs.surfaceContainerHigh,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
+            colorScheme = cs,
+            linkpointColors = lp,
+            look = look,
             blendFraction = 0.14f,
-            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-            highContrast = look.highContrast,
         )
 
         active -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.PRIMARY,
             parentSurface = cs.surfaceContainerHigh,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
+            colorScheme = cs,
+            linkpointColors = lp,
+            look = look,
             blendFraction = 0.14f,
-            brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
-            highContrast = look.highContrast,
         )
 
         else -> null
@@ -1134,7 +1119,6 @@ fun ServerFeeQuoteTray(
                     text = badgeLabel,
                     tintColor = badgeTint,
                     tintAlpha = 0.14f,
-                    shape = MaterialTheme.shapes.extraSmall,
                     showBorder = true,
                     fontWeight = FontWeight.SemiBold,
                     softWrap = false,

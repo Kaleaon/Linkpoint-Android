@@ -53,7 +53,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     with(boxScope) {
         with(metrics) {
             val activeToolbarPickerEdge = toolbarButtonsPickerEdge
-            if (activeToolbarPickerEdge != null) {
+            if (activeToolbarPickerEdge != null && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                 HudToolbarToyboxSheet(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
@@ -93,6 +93,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                 ) {
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
+                    val childOwnsChrome = activeTool.ownsModalSheetChrome()
                     val modalToolPaneTitle = when (activeTool) {
                         ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
@@ -118,6 +119,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         closeTestTag = "world_tools_close_button",
                         playTransitionSound = false,
                         headerFocusRequester = activeDrawerFocusRequester,
+                        childOwnsChrome = childOwnsChrome,
                         modifier = Modifier
                             .testTag(if (isToolsMenu) "world_tools_drawer" else "world_active_tool_sheet")
                             .predictiveBackSheetPreview(
@@ -271,6 +273,14 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                 )
                             }
 
+                            ActiveWorldTool.RLVA_AUDIT,
+                            ActiveWorldTool.LOVENSE_CONTROL,
+                            ActiveWorldTool.LSL_BRIDGE,
+                            ActiveWorldTool.AVATAR_HEALTH,
+                            ActiveWorldTool.GESTURES,
+                            ActiveWorldTool.TARGET_PICKER,
+                            -> WorldSelfFramedModalToolContent()
+
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -288,39 +298,6 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
-
-                                    ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
-                                        host = host,
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
-                                        host = host,
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    ActiveWorldTool.LSL_BRIDGE -> LslBridgeControlSheet(
-                                        host = host,
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
-                                        host = host,
-                                        onResetSkeleton = {
-                                            host.avatarPoser.resetAvatarPose()
-                                            renderer.resetAvatarSkeleton(host.session.selfId)
-                                        },
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
 
                                     ActiveWorldTool.COMBAT_STATUS -> CombatStatusSheet(
                                         host = host,
@@ -368,11 +345,11 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                     )
 
                                     ActiveWorldTool.GRIEF_GUARD_TRAY -> {
-                                        val evidenceRevision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
                                         val evidenceAccountScope = host.activeEvidenceAccountScope()
-                                        val evidenceCount = remember(evidenceRevision, evidenceAccountScope) {
-                                            host.incidentEvidenceLockerStore.loadDossiers(evidenceAccountScope).size
-                                        }
+                                        val evidenceDossiers by remember(evidenceAccountScope) {
+                                            host.incidentEvidenceLockerStore.observeDossiers(evidenceAccountScope)
+                                        }.collectAsStateWithLifecycle()
+                                        val evidenceCount = evidenceDossiers.size
                                         GriefGuardQuarantineTraySheet(
                                             panicShield = griefPanicShield,
                                             griefGuardState = griefGuardState,
@@ -421,41 +398,6 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
-
-                                    ActiveWorldTool.GESTURES -> WorldGesturesSheet(
-                                        host = host,
-                                        onOpenManager = {
-                                            activeTool = ActiveWorldTool.NONE
-                                            onOpenMoreDestination("GESTURES")
-                                        },
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-
-                                    ActiveWorldTool.TARGET_PICKER -> WorldTargetPickerSheet(
-                                        host = host,
-                                        onSelectTarget = { hit ->
-                                            val targetId = hit.fullId ?: hit.obj.fullId
-                                            if (!hit.isAvatar) {
-                                                host.session.requestObjectProperties(hit.obj.localId, targetId)
-                                            }
-                                            activeTool = ActiveWorldTool.NONE
-                                            openPick(hit)
-                                        },
-                                        onOpenAreaSearch = {
-                                            activeTool = ActiveWorldTool.NONE
-                                            val onOpenDockedPane = this@WorldModalToolSheetHost.onOpenDockedPane
-                                            if (isSplitCockpitDocked && onOpenDockedPane != null) {
-                                                onOpenDockedPane(SplitCockpitPane.OBJECTS)
-                                            } else {
-                                                onOpenMoreDestination("AREA_SEARCH")
-                                            }
-                                        },
-                                        onClose = { activeTool = ActiveWorldTool.NONE },
-                                        embeddedInSheet = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
 
                                     else -> Unit
                                 }
@@ -536,6 +478,93 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
     }
 }
 
+private fun ActiveWorldTool.ownsModalSheetChrome(): Boolean = when (this) {
+    ActiveWorldTool.RLVA_AUDIT,
+    ActiveWorldTool.LOVENSE_CONTROL,
+    ActiveWorldTool.LSL_BRIDGE,
+    ActiveWorldTool.AVATAR_HEALTH,
+    ActiveWorldTool.GESTURES,
+    ActiveWorldTool.TARGET_PICKER,
+    -> true
+
+    else -> false
+}
+
+@Composable
+private fun WorldScreenState.WorldSelfFramedModalToolContent() {
+    when (activeTool) {
+        ActiveWorldTool.RLVA_AUDIT -> RlvaAuditSheet(
+            host = host,
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
+            host = host,
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ActiveWorldTool.LSL_BRIDGE -> LslBridgeControlSheet(
+            host = host,
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
+            host = host,
+            onResetSkeleton = {
+                host.avatarPoser.resetAvatarPose()
+                renderer.resetAvatarSkeleton(host.session.selfId)
+            },
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            onOpenAnimationExplorer = { activeTool = ActiveWorldTool.ANIMATION_EXPLORER },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ActiveWorldTool.GESTURES -> WorldGesturesSheet(
+            host = host,
+            onOpenManager = {
+                activeTool = ActiveWorldTool.NONE
+                onOpenMoreDestination("GESTURES")
+            },
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        ActiveWorldTool.TARGET_PICKER -> WorldTargetPickerSheet(
+            host = host,
+            onSelectTarget = { hit ->
+                val targetId = hit.fullId ?: hit.obj.fullId
+                if (!hit.isAvatar) {
+                    host.session.requestObjectProperties(hit.obj.localId, targetId)
+                }
+                activeTool = ActiveWorldTool.NONE
+                openPick(hit)
+            },
+            onOpenAreaSearch = {
+                activeTool = ActiveWorldTool.NONE
+                val onOpenDockedPane = this@WorldSelfFramedModalToolContent.onOpenDockedPane
+                if (isSplitCockpitDocked && onOpenDockedPane != null) {
+                    onOpenDockedPane(SplitCockpitPane.OBJECTS)
+                } else {
+                    onOpenMoreDestination("AREA_SEARCH")
+                }
+            },
+            onClose = { activeTool = ActiveWorldTool.NONE },
+            embeddedInSheet = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        else -> Unit
+    }
+}
+
 /** Default caption lane clears the actual chat cluster, including its expanded mini-feed. */
 internal fun computePromotedVoiceCaptionBottomPadding(
     showChatBar: Boolean,
@@ -562,9 +591,25 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    allowVoiceCaptions: Boolean = true,
+): Boolean = allowVoiceCaptions && supported && enabled && (voiceConnected || hasTranscript) &&
     !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+
+internal fun WorldScreenState.shouldShowLiveCaptionsOverlayFor(
+    liveCaptionState: app.linkpoint.viewer.voice.VoiceCaptionState,
+    liveVoiceState: app.linkpoint.core.voice.VoiceSessionState,
+): Boolean = shouldShowLiveCaptionsOverlay(
+    supported = liveCaptionState.supported,
+    enabled = liveCaptionState.enabled,
+    voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+    hasTranscript = liveCaptionState.hasTranscript,
+    zenMode = zenMode,
+    camControlsExpanded = camControlsExpanded,
+    hud2dEditLayoutMode = hud2dEditLayoutMode,
+    activeToolPresentationMode = activeTool.presentationMode,
+    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
+)
 
 internal fun shouldShowLiveCaptionsPlaceholder(
     supported: Boolean,

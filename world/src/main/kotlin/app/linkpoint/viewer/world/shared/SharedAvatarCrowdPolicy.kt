@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -321,9 +322,14 @@ internal fun resolveSkinCadenceNs(
     batterySaverEnabled: Boolean,
     governorTier: AdaptiveFrameGovernor.BudgetTier,
     secondaryPassOnly: Boolean = false,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): Long {
     if (isSelf) return baseCadenceNs
-    val tierMultiplier = nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
+    val tierMultiplier = nonSelfCadenceMultiplier(
+        batterySaverEnabled = batterySaverEnabled,
+        governorTier = governorTier,
+        degradationPriority = degradationPriority,
+    )
     val secondaryMultiplier = if (secondaryPassOnly) SharedAvatarPoseCoordinator.SECONDARY_PASS_CADENCE_MULTIPLIER else 1L
     return when {
         isJellyDolled -> SharedAvatarPoseCoordinator.JELLYDOLL_SKIN_INTERVAL_NS * tierMultiplier * secondaryMultiplier
@@ -336,8 +342,25 @@ internal fun resolveSkinCadenceNs(
 internal fun nonSelfCadenceMultiplier(
     batterySaverEnabled: Boolean,
     governorTier: AdaptiveFrameGovernor.BudgetTier,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): Long = when {
-    batterySaverEnabled || governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> 3L
-    governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> 2L
+    batterySaverEnabled -> 3L
+
+    governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> when (degradationPriority) {
+        GovernorDegradationPriority.PROTECT_AVATARS -> 2L
+
+        GovernorDegradationPriority.BALANCED,
+        GovernorDegradationPriority.PROTECT_WORLD,
+        -> 3L
+    }
+
+    governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> when (degradationPriority) {
+        GovernorDegradationPriority.PROTECT_AVATARS -> 1L
+
+        GovernorDegradationPriority.BALANCED,
+        GovernorDegradationPriority.PROTECT_WORLD,
+        -> 2L
+    }
+
     else -> 1L
 }

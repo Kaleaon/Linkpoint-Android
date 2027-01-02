@@ -18,9 +18,18 @@
     <string name="wear_audio_sounds_on">Звуки часов включены</string>
     <string name="wear_audio_tap_to_mute">Нажмите для отключения</string>
     <string name="wear_audio_tap_to_unmute">Нажмите для включения</string>
+    <string name="wear_camera_active_preset">Пресет: %1$s</string>
     <string name="wear_camera_capturing">Съемка…</string>
     <string name="wear_camera_countdown">Съемка через %1$d…</string>
+    <string name="wear_camera_cycle_preset">Сменить пресет</string>
+    <string name="wear_camera_cycle_preset_with_value">Сменить пресет · %1$s</string>
     <string name="wear_camera_error_viewport">Сначала откройте 3D-вид на телефоне</string>
+    <string name="wear_camera_preset_behind">Сзади</string>
+    <string name="wear_camera_preset_front">Спереди</string>
+    <string name="wear_camera_preset_left">Слева</string>
+    <string name="wear_camera_preset_overhead">Сверху</string>
+    <string name="wear_camera_preset_right">Справа</string>
+    <string name="wear_camera_preset_shoulder">Из-за плеча</string>
     <string name="wear_camera_ready_hint">Делает снимок активного 3D-вида на телефоне</string>
     <string name="wear_camera_saved">Сохранено: %1$s</string>
     <string name="wear_camera_take_snapshot">Сделать снимок</string>
@@ -88,6 +97,8 @@
     </plurals>
     <string name="wear_im_dictate_unavailable">Голосовой ввод недоступен</string>
     <string name="wear_im_empty">Нет непрочитанных IM</string>
+    <string name="wear_im_mark_read">Отметить прочитанным</string>
+    <string name="wear_im_no_unread_preview">Нет непрочитанных сообщений</string>
     <string name="wear_im_quick_reply_brb">Скоро вернусь</string>
     <string name="wear_im_quick_reply_busy">Не могу говорить</string>
     <string name="wear_im_quick_reply_omw">Уже в пути</string>
@@ -161,6 +172,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Нажмите, чтобы отключить</string>
     <string name="wear_off_wrist_away_tap_to_enable">Отсутствие при снятии часов</string>
     <string name="wear_off_wrist_away_unavailable">Авто-отсутствие недоступно</string>
+    <string name="wear_off_wrist_notification_action_stop">Отключить</string>
+    <string name="wear_off_wrist_notification_channel_description">Поддерживает авто-отсутствие при снятии часов, пока подключён телефон</string>
+    <string name="wear_off_wrist_notification_channel_name">Авто-отсутствие</string>
+    <string name="wear_off_wrist_notification_text">Переводит в статус «Отошёл» при снятии часов</string>
+    <string name="wear_off_wrist_notification_title">Авто-отсутствие активно</string>
     <string name="wear_offer_accept_cd">Принять «%1$s» от %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>
@@ -188,6 +204,8 @@
     <string name="wear_presence_online">В сети</string>
     <string name="wear_radar_distance_m">%1$d м</string>
     <string name="wear_radar_empty">Рядом нет аватаров</string>
+    <string name="wear_radar_offer_teleport">Предложить телепорт</string>
+    <string name="wear_radar_send_im">Отправить ЛС</string>
     <string name="wear_radar_title">Радар рядом</string>
     <string name="wear_routines_cancelled">Отменено</string>
     <string name="wear_routines_completed">Готово</string>

@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -254,6 +256,7 @@ fun GroupsTitlesSubView(
                                 )
                             },
                             secondaryContent = { slotModifier ->
+                                val autoSwitchLabel = stringResource(FeatureSocialR.string.group_titles_auto_switch_by_region)
                                 Row(
                                     modifier = slotModifier,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -264,7 +267,7 @@ fun GroupsTitlesSubView(
                                     },
                                 ) {
                                     Text(
-                                        text = stringResource(FeatureSocialR.string.group_titles_auto_switch_by_region),
+                                        text = autoSwitchLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = contentCs.onSurfaceVariant,
                                         maxLines = if (useRow) 1 else 2,
@@ -277,7 +280,9 @@ fun GroupsTitlesSubView(
                                     ThemedSwitch(
                                         checked = rules.autoSwitchEnabled,
                                         onCheckedChange = onSetAutoSwitchEnabled,
-                                        modifier = Modifier.testTag("groups_titles_auto_switch_toggle"),
+                                        modifier = Modifier
+                                            .semantics { contentDescription = autoSwitchLabel }
+                                            .testTag("groups_titles_auto_switch_toggle"),
                                     )
                                 }
                             },
@@ -534,7 +539,8 @@ private fun GroupTitleRowCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            if (row.isActiveTag || row.isDefault || row.assignedRegions.isNotEmpty()) {
+            val hasBadges = row.isActiveTag || row.isDefault || row.assignedRegions.isNotEmpty()
+            if (hasBadges) {
                 AdaptiveContentActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = compactSpacing,

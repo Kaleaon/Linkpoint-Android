@@ -98,11 +98,15 @@ internal fun QuickPrefsEditModeContent(
     onMoveSectionDown: (String) -> Unit,
     onToggleSectionHidden: (String) -> Unit,
     modifier: Modifier = Modifier,
+    developerModeEnabled: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val normalized = layout.normalized(QuickPrefsCatalog.validPrefKeys)
-    val pinnedControls = normalized.pinnedControls
+    val visiblePinnedControls = QuickPrefsCatalog.visiblePinnedControls(
+        pinnedControls = normalized.pinnedControls,
+        developerModeEnabled = developerModeEnabled,
+    )
 
     Column(
         modifier = modifier
@@ -126,7 +130,7 @@ internal fun QuickPrefsEditModeContent(
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     Text(
-                        text = pinnedControls.size.toString(),
+                        text = visiblePinnedControls.size.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.primary,
                     )
@@ -134,7 +138,7 @@ internal fun QuickPrefsEditModeContent(
             },
         )
 
-        if (pinnedControls.isEmpty()) {
+        if (visiblePinnedControls.isEmpty()) {
             Text(
                 text = stringResource(R.string.world_quick_prefs_edit_no_pinned_hint),
                 style = MaterialTheme.typography.bodySmall,
@@ -146,8 +150,7 @@ internal fun QuickPrefsEditModeContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
-                pinnedControls.forEachIndexed { index, pinned ->
-                    val entry = QuickPrefsCatalog.findByPrefKey(pinned.prefKey) ?: return@forEachIndexed
+                visiblePinnedControls.forEachIndexed { index, (pinned, entry) ->
                     val title = pinned.customLabel ?: stringResource(entry.titleRes)
                     val subtitle = QuickPrefsCatalog.controlTypeSummary(entry, pinned)
                     QuickPrefsEditPinnedRow(
@@ -155,7 +158,7 @@ internal fun QuickPrefsEditModeContent(
                         title = title,
                         subtitle = subtitle,
                         canMoveUp = index > 0,
-                        canMoveDown = index < pinnedControls.lastIndex,
+                        canMoveDown = index < visiblePinnedControls.lastIndex,
                         onMoveUp = { onMovePinnedUp(pinned.id) },
                         onMoveDown = { onMovePinnedDown(pinned.id) },
                         onRename = { onEditPinned(pinned) },
@@ -571,6 +574,7 @@ internal fun QuickPrefsAddSettingSheet(
     onUnpinSetting: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    developerModeEnabled: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -578,9 +582,9 @@ internal fun QuickPrefsAddSettingSheet(
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
 
-    val filteredEntries = remember(query, selectedCategory) {
+    val filteredEntries = remember(query, selectedCategory, developerModeEnabled) {
         val needle = query.trim().lowercase(Locale.getDefault())
-        QuickPrefsCatalog.entries.filter { entry ->
+        QuickPrefsCatalog.visibleEntries(developerModeEnabled).filter { entry ->
             val matchesCategory = selectedCategory == null || entry.category == selectedCategory
             if (!matchesCategory) return@filter false
             if (needle.isEmpty()) return@filter true

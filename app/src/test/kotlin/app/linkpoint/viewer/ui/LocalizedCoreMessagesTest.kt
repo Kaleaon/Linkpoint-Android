@@ -300,9 +300,6 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.GroupBanRequestFailed(null))
             add(SessionNoticeReason.GroupBanRequestFailed("Forbidden"))
             add(SessionNoticeReason.GroupServerMessage("Group limit reached"))
-            GuestHandoffBlockedAction.entries.forEach { action ->
-                add(SessionNoticeReason.GuestHandoffBlocked(action))
-            }
             add(SessionNoticeReason.GroupLandContributionNegative)
             add(SessionNoticeReason.PaymentFailed(null))
             add(SessionNoticeReason.PaymentFailed("Transaction declined"))
@@ -392,6 +389,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.SaveShapeFailed(isNewShape = true))
             CofSyncFailureKind.entries.forEach { add(SessionNoticeReason.CofSyncFailed(it)) }
             add(SessionNoticeReason.GesturesDisabled)
+            GuestHandoffBlockedAction.entries.forEach { add(SessionNoticeReason.GuestHandoffBlocked(it)) }
             add(SessionNoticeReason.Generic("Simulator message"))
         }
 

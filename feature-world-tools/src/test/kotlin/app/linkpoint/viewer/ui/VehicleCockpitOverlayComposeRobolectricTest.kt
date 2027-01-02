@@ -4,18 +4,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
@@ -317,5 +321,148 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(1, -1), trimEvents)
         assertEquals(1, centerTrimCount)
+    }
+
+    @Test
+    fun vehicleCockpitThrottleAndTrimRowsWrapCleanlyAtCompactWidthAndLargeFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Box(modifier = Modifier.width(216.dp)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val throttleRowBounds = composeRule.onNodeWithTag("vehicle_cockpit_throttle_row").getUnclippedBoundsInRoot()
+        val trimRowBounds = composeRule.onNodeWithTag("vehicle_cockpit_trim_row").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Throttle row must wrap vertically when 3 chips at 1.5x font scale exceed 216dp width",
+            (throttleRowBounds.bottom - throttleRowBounds.top) > 60.dp,
+        )
+        assertTrue(
+            "Trim row must wrap vertically when 3 chips at 1.5x font scale exceed 216dp width",
+            (trimRowBounds.bottom - trimRowBounds.top) > 60.dp,
+        )
+
+        listOf(
+            "vehicle_cockpit_throttle_forward",
+            "vehicle_cockpit_throttle_stop",
+            "vehicle_cockpit_throttle_reverse",
+            "vehicle_cockpit_trim_left",
+            "vehicle_cockpit_trim_center",
+            "vehicle_cockpit_trim_right",
+        ).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertWidthIsAtLeast(48.dp)
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag right edge (${bounds.right}) must stay within overlay right edge (${overlayBounds.right})",
+                bounds.right <= overlayBounds.right + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun resolveVehicleCockpitMaxWidthDp_clampsToBookPaneWidthAndPreservesDefaultCap() {
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(null))
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(0.dp))
+        assertEquals(304.dp, resolveVehicleCockpitMaxWidthDp(360.dp))
+        assertEquals(296.dp, resolveVehicleCockpitMaxWidthDp(296.dp))
+        assertEquals(288.dp, resolveVehicleCockpitMaxWidthDp(288.dp))
+    }
+
+    @Test
+    fun vehicleCockpitOverlayEnforcesContractWidthBoundsAndWrapsAtTwoHundredPercentFontScale() {
+        var containerWidth by mutableStateOf(420.dp)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Box(modifier = Modifier.width(containerWidth)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wideBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val wideWidth = wideBounds.right - wideBounds.left
+        assertTrue(
+            "Overlay width ($wideWidth) must be at least ${VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp}",
+            wideWidth >= VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp - 1.dp,
+        )
+        assertTrue(
+            "Overlay width ($wideWidth) must not exceed ${VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp}",
+            wideWidth <= VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { containerWidth = VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp }
+        composeRule.waitForIdle()
+
+        val compactBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val compactWidth = compactBounds.right - compactBounds.left
+        assertTrue(
+            "Compact overlay width ($compactWidth) must be at least ${VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp}",
+            compactWidth >= VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp - 1.dp,
+        )
+
+        listOf(
+            "vehicle_cockpit_throttle_forward",
+            "vehicle_cockpit_throttle_stop",
+            "vehicle_cockpit_throttle_reverse",
+            "vehicle_cockpit_trim_left",
+            "vehicle_cockpit_trim_center",
+            "vehicle_cockpit_trim_right",
+        ).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertWidthIsAtLeast(VEHICLE_HUD_MIN_TOUCH_TARGET)
+            val _ = node.assertHeightIsAtLeast(VEHICLE_HUD_MIN_TOUCH_TARGET)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag right edge (${bounds.right}) must stay within compact overlay right edge (${compactBounds.right})",
+                bounds.right <= compactBounds.right + 1.dp,
+            )
+        }
     }
 }

@@ -21,8 +21,6 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "error_recovery_reconnecting_attempt" -> R.string.error_recovery_reconnecting_attempt
     "error_recovery_waiting_network" -> R.string.error_recovery_waiting_network
     "event_reminder_cancel_short" -> R.string.event_reminder_cancel_short
-    "firebase_account_subtitle" -> R.string.firebase_account_subtitle
-    "firebase_account_title" -> R.string.firebase_account_title
     "frame_rate_cap_24" -> R.string.frame_rate_cap_24
     "frame_rate_cap_30" -> R.string.frame_rate_cap_30
     "frame_rate_cap_45" -> R.string.frame_rate_cap_45
@@ -153,6 +151,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "offline_grid_pfs_recovery_available" -> R.string.offline_grid_pfs_recovery_available
     "offline_grid_pfs_save_btn" -> R.string.offline_grid_pfs_save_btn
     "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
+    "offline_outbox_build_allow_in_place_updates_label" -> R.string.offline_outbox_build_allow_in_place_updates_label
     "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
     "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
     "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable
@@ -410,6 +409,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_bloom_strength_summary_battery_saver" -> R.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> R.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_governor_conserve" -> R.string.settings_graphics_bloom_strength_summary_governor_conserve
     "settings_graphics_bloom_strength_summary_needs_glow" -> R.string.settings_graphics_bloom_strength_summary_needs_glow
     "settings_graphics_bloom_strength_summary_thermal" -> R.string.settings_graphics_bloom_strength_summary_thermal
     "settings_graphics_bounce_light_off" -> R.string.settings_graphics_bounce_light_off
@@ -431,6 +431,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_glow_bloom" -> R.string.settings_graphics_glow_bloom
     "settings_graphics_god_rays_summary_battery_saver" -> R.string.settings_graphics_god_rays_summary_battery_saver
     "settings_graphics_god_rays_summary_constrained" -> R.string.settings_graphics_god_rays_summary_constrained
+    "settings_graphics_god_rays_summary_governor_conserve" -> R.string.settings_graphics_god_rays_summary_governor_conserve
     "settings_graphics_god_rays_summary_thermal" -> R.string.settings_graphics_god_rays_summary_thermal
     "settings_graphics_governor_priority_title" -> R.string.settings_graphics_governor_priority_title
     "settings_graphics_max_attachments_per_avatar_label" -> R.string.settings_graphics_max_attachments_per_avatar_label

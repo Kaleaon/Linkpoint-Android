@@ -123,6 +123,7 @@ data class QuickPrefsCatalogEntry(
     val category: SettingsCategory,
     @param:StringRes val titleRes: Int,
     val control: QuickPrefsControlSpec,
+    val developerOnly: Boolean = false,
 )
 
 /**
@@ -143,7 +144,29 @@ object QuickPrefsCatalog {
 
     val validPrefKeys: Set<String> = byPrefKey.keys
 
+    val developerOnlyPrefKeys: List<String> = entries
+        .filter { it.developerOnly }
+        .map { it.prefKey }
+
     fun findByPrefKey(prefKey: String): QuickPrefsCatalogEntry? = byPrefKey[prefKey.trim()]
+
+    fun isVisible(
+        entry: QuickPrefsCatalogEntry,
+        developerModeEnabled: Boolean,
+    ): Boolean = !entry.developerOnly || developerModeEnabled
+
+    fun visibleEntries(developerModeEnabled: Boolean): List<QuickPrefsCatalogEntry> = entries.filter { entry ->
+        isVisible(entry, developerModeEnabled)
+    }
+
+    fun visiblePinnedControls(
+        pinnedControls: List<QuickPrefsPinnedControl>,
+        developerModeEnabled: Boolean,
+    ): List<Pair<QuickPrefsPinnedControl, QuickPrefsCatalogEntry>> = pinnedControls.mapNotNull { pinned ->
+        findByPrefKey(pinned.prefKey)
+            ?.takeIf { entry -> isVisible(entry, developerModeEnabled) }
+            ?.let { entry -> pinned to entry }
+    }
 
     @Composable
     fun controlTypeSummary(
@@ -410,49 +433,7 @@ object QuickPrefsCatalog {
                 options = AvatarPbrMaterialsMode.entries.map { mode ->
                     QuickPrefsChoiceOption(id = mode.key, labelRes = mode.shortLabelRes)
                 },
-                readState = { host ->
-                    val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
-                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
-                    val controlCap = runtimePolicy.capabilities
-                    val avatarQualityState = rememberAvatarQualityUiState(
-                        host = host,
-                        controlCap = controlCap,
-                        budget = runtimePolicy.governorBudget,
-                    )
-                    val pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan
-                    val pbrSecondaryMapsClamped = !pbrAutoDisabledForVulkan &&
-                        avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling
-                    val badgeLabel = when {
-                        pbrAutoDisabledForVulkan -> controlCap.pbrMaterialsBadgeKey?.localizedLabel()
-                        pbrSecondaryMapsClamped -> controlCap.sliderGovernorBadgeKey(true)?.localizedLabel()
-                        else -> null
-                    }
-                    val summary = when {
-                        pbrAutoDisabledForVulkan -> stringResource(
-                            R.string.settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2,
-                        )
-
-                        pbrSecondaryMapsClamped -> {
-                            val effectiveReadout = stringResource(
-                                R.string.settings_graphics_slider_effective_value,
-                                stringResource(mode.shortLabelRes),
-                                stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
-                            )
-                            val ceilingSummary = stringResource(
-                                UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling,
-                            )
-                            "$effectiveReadout — $ceilingSummary"
-                        }
-
-                        else -> null
-                    }
-                    QuickPrefsChoiceState(
-                        selectedId = mode.key,
-                        enabled = !pbrAutoDisabledForVulkan,
-                        summary = summary,
-                        badgeLabel = badgeLabel,
-                    )
-                },
+                readState = { host -> readAvatarPbrQuickPrefsChoiceState(host) },
                 writeSelectedId = { host, key ->
                     AvatarPbrMaterialsMode.entries.firstOrNull { it.key == key }
                         ?.let(host::setAvatarPbrMaterialsMode)
@@ -1262,6 +1243,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.showRenderStats.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setShowRenderStats(v) },
             ),
+            developerOnly = true,
         ),
         catalogEntry(
             prefKey = "show_lag_meter",
@@ -1270,6 +1252,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.showLagMeter.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setShowLagMeter(v) },
             ),
+            developerOnly = true,
         ),
         // ---- Appearance & UI ----
         catalogEntry(
@@ -1554,6 +1537,9 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setPlayTypingAnimation(v) },
             ),
         ),
+    ) + buildGridsSocialAndAdvancedCatalogEntries()
+
+    private fun buildGridsSocialAndAdvancedCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Grids & Navigation ----
         catalogEntry(
             prefKey = "auto_reconnect",
@@ -1610,6 +1596,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.performanceMonitorEnabled.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setPerformanceMonitorEnabled(v) },
             ),
+            developerOnly = true,
         ),
         catalogEntry(
             prefKey = "developer_mode_enabled",
@@ -1618,6 +1605,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.developerModeEnabled.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setDeveloperModeEnabled(v) },
             ),
+            developerOnly = true,
         ),
     )
 
@@ -1625,6 +1613,7 @@ object QuickPrefsCatalog {
         prefKey: String,
         @StringRes titleRes: Int,
         control: QuickPrefsControlSpec,
+        developerOnly: Boolean = false,
     ): QuickPrefsCatalogEntry {
         val resolvedCategory = PrefsKeyRegistry.resolve(prefKey)?.category ?: SettingsCategory.APPEARANCE_UI
         return QuickPrefsCatalogEntry(
@@ -1632,6 +1621,7 @@ object QuickPrefsCatalog {
             category = resolvedCategory,
             titleRes = titleRes,
             control = control,
+            developerOnly = developerOnly,
         )
     }
 
@@ -1652,10 +1642,12 @@ internal fun PinnedQuickPrefsSection(
     host: ViewerHost,
     pinnedControls: List<QuickPrefsPinnedControl>,
     modifier: Modifier = Modifier,
+    developerModeEnabled: Boolean = false,
 ) {
-    val resolved = pinnedControls.mapNotNull { pinned ->
-        QuickPrefsCatalog.findByPrefKey(pinned.prefKey)?.let { entry -> pinned to entry }
-    }
+    val resolved = QuickPrefsCatalog.visiblePinnedControls(
+        pinnedControls = pinnedControls,
+        developerModeEnabled = developerModeEnabled,
+    )
     if (resolved.isEmpty()) return
 
     val cs = MaterialTheme.colorScheme
@@ -1814,6 +1806,54 @@ internal fun PinnedQuickPrefsSection(
             }
         }
     }
+}
+
+@Composable
+private fun readAvatarPbrQuickPrefsChoiceState(host: ViewerHost): QuickPrefsChoiceState {
+    val mode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = runtimePolicy.governorBudget,
+    )
+    val avatarPbrState = controlCap.resolveAvatarPbrControlState(
+        requestedMode = mode,
+        secondaryMapsClampedBySafetyCeiling = avatarQualityState.resolution.secondaryMapsClampedBySafetyCeiling,
+    )
+    val badgeLabel = avatarPbrState.badgeKey?.localizedLabel()
+    val summary = when (avatarPbrState.summaryKey) {
+        AvatarPbrSummaryKey.VULKAN_BELOW_1_2,
+        AvatarPbrSummaryKey.CONSTRAINED_TIER,
+        -> avatarPbrSummaryText(avatarPbrState.summaryKey)
+
+        AvatarPbrSummaryKey.SAFETY_CEILING -> if (avatarPbrState.isSecondaryMapsClamped) {
+            val effectiveReadout = stringResource(
+                R.string.settings_graphics_slider_effective_value,
+                stringResource(mode.shortLabelRes),
+                stringResource(AvatarPbrMaterialsMode.BASE_COLOR_ONLY.shortLabelRes),
+            )
+            val ceilingSummary = avatarPbrSummaryText(AvatarPbrSummaryKey.SAFETY_CEILING)
+            "$effectiveReadout — $ceilingSummary"
+        } else {
+            null
+        }
+
+        AvatarPbrSummaryKey.AVAILABLE -> null
+    }
+    return QuickPrefsChoiceState(
+        selectedId = mode.key,
+        enabled = true,
+        summary = summary,
+        badgeLabel = badgeLabel,
+        isOptionEnabled = { key ->
+            AvatarPbrMaterialsMode.entries
+                .firstOrNull { it.key == key }
+                ?.let(avatarPbrState::isModeEnabled)
+                ?: true
+        },
+    )
 }
 
 private fun snapToStep(

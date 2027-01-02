@@ -1271,4 +1271,122 @@ class QuickPrefsEditModeComposeRobolectricTest {
             host.resetQuickPrefsLayoutSettings()
         }
     }
+
+    @Test
+    fun developerOnlyCatalogEntriesHiddenUntilDeveloperModeEnabled() {
+        val devKeys = listOf(
+            "show_render_stats",
+            "show_lag_meter",
+            "performance_monitor_enabled",
+            "developer_mode_enabled",
+        )
+        for (key in devKeys) {
+            val entry = QuickPrefsCatalog.findByPrefKey(key)
+            assertNotNull("Catalog must contain $key", entry)
+            assertTrue("$key must be marked developerOnly", entry!!.developerOnly)
+        }
+        assertFalse(
+            "Non-developer entry draw_distance_meters must not be developerOnly",
+            QuickPrefsCatalog.findByPrefKey("draw_distance_meters")!!.developerOnly,
+        )
+
+        var developerModeEnabled by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsAddSettingSheet(
+                    pinnedPrefKeys = emptySet(),
+                    onPinSetting = {},
+                    onUnpinSetting = {},
+                    onDismiss = {},
+                    developerModeEnabled = developerModeEnabled,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (key in devKeys) {
+            composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
+            composeRule.waitForIdle()
+        }
+
+        composeRule.runOnIdle { developerModeEnabled = true }
+        composeRule.waitForIdle()
+
+        for (key in devKeys) {
+            composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun pinnedDeveloperControlsHideWhenDeveloperModeOffAndRestoreWhenReenabled() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setDeveloperModeEnabled(true)
+        host.updateQuickPrefsLayoutSettings {
+            QuickPrefsLayoutSettings.DEFAULT.copy(
+                pinnedControls = listOf(
+                    QuickPrefsPinnedControl(id = "pin_render_stats", prefKey = "show_render_stats"),
+                    QuickPrefsPinnedControl(id = "pin_lag_meter", prefKey = "show_lag_meter"),
+                ),
+            )
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    QuickPrefsDrawer(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // With developer mode enabled, pinned developer controls are visible in normal mode.
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_section").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_show_render_stats").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_show_lag_meter").assertIsDisplayed()
+
+            // Enter Edit Mode: both developer pins are listed with count 2.
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_mode_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_count").assertTextContains("2")
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_row_show_render_stats").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_row_show_lag_meter").assertIsDisplayed()
+
+            // Toggle developer mode off: pins disappear from Edit Mode, persisted layout stays intact.
+            composeRule.runOnIdle { host.setDeveloperModeEnabled(false) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_pinned_count").assertTextContains("0")
+            composeRule.onNodeWithTag("quick_prefs_edit_pinned_row_show_render_stats").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_edit_pinned_row_show_lag_meter").assertDoesNotExist()
+            assertEquals(
+                listOf("show_render_stats", "show_lag_meter"),
+                host.quickPrefsLayoutSettings.value.pinnedControls.map { it.prefKey },
+            )
+
+            // Exit Edit Mode: PinnedQuickPrefsSection is not rendered at all while developer mode is off.
+            val _ = composeRule.onNodeWithTag("quick_prefs_edit_done_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_prefs_pinned_section").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_pinned_show_render_stats").assertDoesNotExist()
+
+            // Turn developer mode back on: persisted developer pins reappear automatically.
+            composeRule.runOnIdle { host.setDeveloperModeEnabled(true) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_section").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_show_render_stats").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_pinned_show_lag_meter").assertIsDisplayed()
+        } finally {
+            host.setDeveloperModeEnabled(false)
+            host.resetQuickPrefsLayoutSettings()
+        }
+    }
 }

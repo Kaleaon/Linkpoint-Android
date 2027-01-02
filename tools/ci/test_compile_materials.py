@@ -437,24 +437,61 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
             "sky", "stars", "underwater", "vision_sphere", "water", "weather_precip",
         }
+        # Low-tier shadow casters for DeviceTier.CONSTRAINED GPUs cast PCF
+        # shadows and only bypass VSM via runtime gating whenever
+        # usesLowTierLitMaterials is true
+        # (WorldRenderOptimizationQuality.kt, WorldRendererEnvironmentDelegate.kt,
+        # WorldRendererLifecycle.kt).
+        vsm_gated_low_tier_casters = {
+            "prim_lit_low",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_low",
+            "prim_lit_mask_low_instanced",
+            "terrain_low",
+        }
         materials = sorted((REPO_ROOT / "materials").glob("*.mat"))
         self.assertTrue(materials, "No canonical material sources found")
         names = {p.stem for p in materials}
         self.assertFalse(non_casters - names,
                          f"Unknown non-caster materials: {sorted(non_casters - names)}")
+        self.assertFalse(
+            vsm_gated_low_tier_casters - names,
+            f"Unknown VSM-gated low-tier materials: {sorted(vsm_gated_low_tier_casters - names)}",
+        )
+        self.assertFalse(
+            non_casters & vsm_gated_low_tier_casters,
+            f"Materials classified as both non-caster and VSM-gated low-tier: "
+            f"{sorted(non_casters & vsm_gated_low_tier_casters)}",
+        )
+        allowed_vsm_filtered = non_casters | vsm_gated_low_tier_casters
         for path in materials:
-            match = re.search(r"variantFilter\s*:\s*\[([^\]]*)\]",
-                              path.read_text(encoding="utf-8"))
+            content = path.read_text(encoding="utf-8")
+            match = re.search(r"variantFilter\s*:\s*\[([^\]]*)\]", content)
             filters = {f.strip() for f in match.group(1).split(",")} if match else set()
             with self.subTest(material=path.stem):
+                if path.stem in vsm_gated_low_tier_casters:
+                    self.assertRegex(
+                        content,
+                        r"(?m)^\s*quality\s*:\s*low\b",
+                        f"{path.stem} is classified as VSM-gated low-tier and must declare quality : low",
+                    )
+                    self.assertIn(
+                        "vsm",
+                        filters,
+                        f"{path.stem} is classified as VSM-gated low-tier and must filter vsm",
+                    )
                 if "vsm" in filters:
-                    self.assertIn(path.stem, non_casters,
-                                  f"{path.stem} filters vsm (no MNT|DEP) but is "
-                                  "not a classified non-caster")
+                    self.assertIn(
+                        path.stem,
+                        allowed_vsm_filtered,
+                        f"{path.stem} filters vsm (no MNT|DEP) but is "
+                        "neither a classified non-caster nor a VSM-gated low-tier caster",
+                    )
                 if path.stem.startswith(("prim", "avatar_")):
-                    self.assertNotIn("vsm", filters,
-                                     f"{path.stem} casts shadows; vsm filter "
-                                     "removes its depth-moment variant")
+                    if path.stem not in vsm_gated_low_tier_casters:
+                        self.assertNotIn("vsm", filters,
+                                         f"{path.stem} casts shadows; vsm filter "
+                                         "removes its depth-moment variant")
                     if path.stem.endswith("_instanced"):
                         self.assertIn("skinning", filters,
                                       f"{path.stem} is static-instanced only and must filter skinning")

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -183,7 +184,11 @@ class ThemedToolPanelStyleTest {
                         )
                     }
 
-                    (layout.look.card == CardStyle.RULE || layout.look.card == CardStyle.CHAMFER) &&
+                    (
+                        layout.look.card == CardStyle.RULE ||
+                            layout.look.card == CardStyle.CHAMFER ||
+                            LookResolver.chromeProfileFor(layout) == ChromeProfile.TERMINAL_CRT
+                        ) &&
                         style.containerColor.alpha < 1f &&
                         style.headerBackground.alpha < 1f -> {
                         val effectivePanelSurface = ColorContrast.compositeOver(
@@ -260,15 +265,15 @@ class ThemedToolPanelStyleTest {
             )
         }
 
-        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and HeadStyle.PIVOT light typography
+        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and semibold XMB typography
         val pspStyle = stylesByKey.getValue(LayoutPacks.PSP_XMB.key)
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
         assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
         assertEquals(
-            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography with 0.4.sp tracking",
-            typo.headlineSmall.copy(
-                fontWeight = FontWeight.Light,
+            "PSP XMB must use titleSmall SemiBold typography with 0.4.sp tracking",
+            typo.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = LayoutPacks.PSP_XMB.headerLetterSpacing.sp,
             ),
             pspStyle.titleStyle,
@@ -1025,6 +1030,9 @@ class ThemedToolPanelStyleTest {
         }
         assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BOTTOM_TERMINAL))
         assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.BRUTALIST))
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.LEFT_RAIL))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.SWISS_GRID))
         assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.PIP_BOY))
         assertEquals(3.dp, hudChipActiveCueThickness(NavChrome.TOP_PIVOT))
 
@@ -1044,6 +1052,120 @@ class ThemedToolPanelStyleTest {
                 ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
             )
         }
+    }
+
+    @Test
+    fun artDecoRuleRailHudChipActiveBorderAlignsTo1dpStandardAnd2dpHighContrast() {
+        assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(NavChrome.LEFT_RAIL))
+        assertEquals(1.dp, hudChipActiveCueThickness(NavChrome.LEFT_RAIL))
+        assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.BOTTOM_EDITORIAL))
+        assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(NavChrome.SWISS_GRID))
+        assertEquals(2.dp, hudChipActiveCueThickness(NavChrome.SWISS_GRID))
+
+        val ruleRailPack = LayoutPacks.RULE_RAIL
+        val swissPack = LayoutPacks.SWISS
+        val editorialPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_EDITORIAL }
+
+        for (palette in Palettes.ALL) {
+            val ruleRailCs = buildLinkpointColorScheme(palette, ruleRailPack)
+            val ruleRailExtra = buildLinkpointExtraColors(palette, ruleRailPack)
+            for (highContrast in listOf(false, true)) {
+                val ruleRailLook = LookResolver.resolve(
+                    ruleRailPack,
+                    ruleRailCs,
+                    ruleRailExtra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                val expectedWidth = if (highContrast) 2.dp else 1.dp
+                assertEquals(
+                    "RULE_RAIL/${palette.key} hudChipActiveBorderWidth (highContrast=$highContrast)",
+                    expectedWidth,
+                    ruleRailLook.hudChipActiveBorderWidth,
+                )
+                assertEquals(
+                    "RULE_RAIL/${palette.key} must preserve ShadowPolicy.ELEVATED",
+                    ShadowPolicy.ELEVATED,
+                    ruleRailLook.overlayShadowPolicy,
+                )
+                val chipBorderColor = hudChipBorderColor(
+                    active = false,
+                    accent = ruleRailCs.primary,
+                    navChrome = ruleRailPack.navChrome,
+                    colorScheme = ruleRailCs,
+                    highContrast = highContrast,
+                )
+                val activeCueColor = hudChipActiveBorderColor(
+                    accent = ruleRailCs.primary,
+                    navChrome = ruleRailPack.navChrome,
+                    colorScheme = ruleRailCs,
+                    extra = ruleRailExtra,
+                    highContrast = highContrast,
+                )
+                val activeBorder = hudChipBorder(
+                    showStatefulActiveCue = true,
+                    navChrome = ruleRailPack.navChrome,
+                    resolvedLook = ruleRailLook,
+                    chipBorderColor = chipBorderColor,
+                    activeCueColor = activeCueColor,
+                )
+                assertNotNull(
+                    "RULE_RAIL/${palette.key} active HUD chip border must be non-null (highContrast=$highContrast)",
+                    activeBorder,
+                )
+                assertEquals(
+                    "RULE_RAIL/${palette.key} active HUD chip border width (highContrast=$highContrast)",
+                    expectedWidth,
+                    activeBorder!!.width,
+                )
+                val inactiveBorder = hudChipBorder(
+                    showStatefulActiveCue = false,
+                    navChrome = ruleRailPack.navChrome,
+                    resolvedLook = ruleRailLook,
+                    chipBorderColor = chipBorderColor,
+                    activeCueColor = activeCueColor,
+                )
+                assertNotNull(
+                    "RULE_RAIL/${palette.key} inactive HUD chip border must be non-null (highContrast=$highContrast)",
+                    inactiveBorder,
+                )
+                assertEquals(
+                    "RULE_RAIL/${palette.key} inactive HUD chip border width (highContrast=$highContrast)",
+                    expectedWidth,
+                    inactiveBorder!!.width,
+                )
+                val activeBorderColor = (activeBorder.brush as androidx.compose.ui.graphics.SolidColor).value
+                if (highContrast) {
+                    val cueContrastVsActiveFill = ColorContrast.contrastRatio(activeCueColor, ruleRailCs.primary)
+                    assertTrue(
+                        "RULE_RAIL/${palette.key} high-contrast active cue contrast vs active fill ${"%.2f".format(cueContrastVsActiveFill)}:1 < ${ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR}",
+                        cueContrastVsActiveFill >= ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR - 0.01,
+                    )
+                    val borderContrastVsSurface = ColorContrast.contrastRatio(activeBorderColor, ruleRailLook.cardContrastSurface)
+                    assertTrue(
+                        "RULE_RAIL/${palette.key} high-contrast active border contrast vs cardContrastSurface ${"%.2f".format(borderContrastVsSurface)}:1 < ${ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR}",
+                        borderContrastVsSurface >= ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR - 0.01,
+                    )
+                } else {
+                    val contrastVsActiveFill = ColorContrast.contrastRatio(activeBorderColor, ruleRailCs.primary)
+                    assertTrue(
+                        "RULE_RAIL/${palette.key} standard active HUD chip border contrast vs active fill ${"%.2f".format(contrastVsActiveFill)}:1 < ${ColorContrast.WCAG_AA_CHROME}",
+                        contrastVsActiveFill >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                }
+            }
+        }
+
+        val samplePalette = Palettes.ALL.first()
+        val swissCs = buildLinkpointColorScheme(samplePalette, swissPack)
+        val swissLook = LookResolver.resolve(swissPack, swissCs, buildLinkpointExtraColors(samplePalette, swissPack))
+        assertEquals("SWISS active HUD chip border width must remain 2.dp", 2.dp, swissLook.hudChipActiveBorderWidth)
+
+        val editorialCs = buildLinkpointColorScheme(samplePalette, editorialPack)
+        val editorialLook = LookResolver.resolve(editorialPack, editorialCs, buildLinkpointExtraColors(samplePalette, editorialPack))
+        assertEquals("BOTTOM_EDITORIAL active HUD chip border width must remain 2.dp", 2.dp, editorialLook.hudChipActiveBorderWidth)
     }
 
     @Test
