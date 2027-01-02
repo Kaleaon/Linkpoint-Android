@@ -937,6 +937,7 @@ data class GraphicsControlCapabilities(
 
         else -> when (mode) {
             AntiAliasingMode.NONE -> true
+
             AntiAliasingMode.FXAA ->
                 !batterySaverEnabled &&
                     !thermalProtectionActive &&
@@ -944,6 +945,7 @@ data class GraphicsControlCapabilities(
                     governorBudgetTier != BudgetTier.CONSERVE
 
             AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled && !depthPostFxActive
+
             AntiAliasingMode.TAA -> false
         }
     }
