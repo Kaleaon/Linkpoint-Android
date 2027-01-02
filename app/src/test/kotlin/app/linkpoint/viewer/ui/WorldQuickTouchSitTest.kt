@@ -235,12 +235,12 @@ class WorldQuickTouchSitTest {
         )
 
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva),
+            UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_sit_blocked_rlva),
             sitBlocked.bannerMessage,
         )
         assertFalse("RLVa sit block must suppress confirmation haptic", sitBlocked.performHaptic)
         assertEquals(
-            UiText.StringResource(app.linkpoint.viewer.R.string.world_action_stand_blocked_rlva),
+            UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_stand_blocked_rlva),
             unsitBlocked.bannerMessage,
         )
         assertFalse("RLVa unsit block must suppress confirmation haptic", unsitBlocked.performHaptic)
@@ -356,7 +356,7 @@ class WorldQuickTouchSitTest {
             )
             assertNull(touch.maxDistanceMeters)
             val sit = rlvaSitBlockedNotice(unknown)
-            assertEquals(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva, sit.resId)
+            assertEquals(app.linkpoint.feature.worldtools.R.string.world_action_sit_blocked_rlva, sit.resId)
             assertNull(sit.maxDistanceMeters)
         }
     }
@@ -524,7 +524,7 @@ class WorldQuickTouchSitTest {
             assertEquals(chairId, queriedTarget)
             assertFalse(outcome.performHaptic)
             assertEquals(
-                UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva_max, finiteLimit),
+                UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_sit_blocked_rlva_max, finiteLimit),
                 outcome.bannerMessage,
             )
         }
@@ -551,7 +551,7 @@ class WorldQuickTouchSitTest {
             )
             assertFalse("performHaptic must be false for unknownLimit=$unknownLimit", outcome.performHaptic)
             assertEquals(
-                UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva),
+                UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_sit_blocked_rlva),
                 outcome.bannerMessage,
             )
         }
@@ -604,7 +604,7 @@ class WorldQuickTouchSitTest {
             onTouch = { error("sit must not fall back to touch") },
         )
         assertFalse(outcome.performHaptic)
-        assertEquals(UiText.StringResource(app.linkpoint.viewer.R.string.world_action_stand_blocked_rlva), outcome.bannerMessage)
+        assertEquals(UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_stand_blocked_rlva), outcome.bannerMessage)
     }
 
     @Test
@@ -631,7 +631,7 @@ class WorldQuickTouchSitTest {
             onTouch = { error("sit must not fall back to touch") },
         )
         assertFalse(outcome.performHaptic)
-        assertEquals(UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva), outcome.bannerMessage)
+        assertEquals(UiText.StringResource(app.linkpoint.feature.worldtools.R.string.world_action_sit_blocked_rlva), outcome.bannerMessage)
     }
 
     @Test

@@ -31,7 +31,6 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
@@ -47,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyInventoryCollectionsAndTagsRobolectricTest {
@@ -599,7 +599,7 @@ class PipBoyInventoryCollectionsAndTagsRobolectricTest {
         composeRule.onNodeWithTag("inventory_pipboy_field_tags")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText(app.getString(R.string.inventory_color_label_orange)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.inventory_color_label_orange)).assertIsDisplayed()
         composeRule.onNodeWithText("#armor #vault").assertIsDisplayed()
     }
 
@@ -649,7 +649,7 @@ class PipBoyInventoryCollectionsAndTagsRobolectricTest {
         composeRule.onNodeWithTag("inventory_pipboy_field_type").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_pipboy_field_color_label").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_pipboy_field_tags").assertIsDisplayed()
-        composeRule.onNodeWithText(app.getString(R.string.inventory_color_label_purple)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(FeatureInventoryR.string.inventory_color_label_purple)).assertIsDisplayed()
         composeRule.onNodeWithText("#outfits #favorites").assertIsDisplayed()
     }
 }
