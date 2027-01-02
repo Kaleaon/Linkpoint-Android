@@ -3440,7 +3440,14 @@
     <string name="world_render_metadata_range_label">نطاق البيانات الوصفية</string>
     <string name="world_render_metadata_section_title">بيانات العرض الوصفية</string>
     <string name="world_render_metadata_texture_density">%1$d بكسل/م</string>
-    <string name="world_render_metadata_tris">%1$d مثلث</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="zero">%1$d مثلث</item>
+        <item quantity="one">مثلث واحد (%1$d)</item>
+        <item quantity="two">مثلثان (%1$d)</item>
+        <item quantity="few">%1$d مثلثات</item>
+        <item quantity="many">%1$d مثلثًا</item>
+        <item quantity="other">%1$d مثلث</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$s ألف مثلث</string>
     <string name="world_rlva_inventory_locked_message">الوصول إلى المخزون مقيد حالياً بسبب جلسة RLVa نشطة.</string>
     <string name="world_rlva_location_locked_message">تفاصيل موقع المنطقة مخفية حالياً بسبب جلسة RLVa نشطة.</string>

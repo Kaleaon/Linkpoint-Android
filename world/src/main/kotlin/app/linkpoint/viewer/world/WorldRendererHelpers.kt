@@ -68,6 +68,7 @@ internal fun buildSunShadowOptions(
     maxMapSize: Int,
     cascades: Int,
     splitFractions: FloatArray,
+    cascadeSplitPositions: FloatArray? = null,
     shadowFar: Float,
     contactShadows: Boolean,
 ): LightManager.ShadowOptions {
@@ -77,7 +78,8 @@ internal fun buildSunShadowOptions(
     shadowOptions.shadowCascades = clampedCascades
     if (clampedCascades > 1) {
         shadowOptions.setCascadeSplitPositions(
-            FilamentRenderPolicy.selectCascadeSplitPositions(splitFractions, clampedCascades),
+            cascadeSplitPositions
+                ?: FilamentRenderPolicy.selectCascadeSplitPositions(splitFractions, clampedCascades),
         )
     }
     shadowOptions.stable = true
