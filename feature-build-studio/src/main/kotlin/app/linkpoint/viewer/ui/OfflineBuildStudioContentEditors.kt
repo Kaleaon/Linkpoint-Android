@@ -33,6 +33,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -49,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
@@ -194,6 +196,9 @@ fun OfflineLslScriptEditorModal(
     onSave: (source: String, onError: (String) -> Unit) -> Boolean,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val hostWindowHeightDp = rememberWindowHeightDp()
+    val hostImeVisible = rememberImeVisible()
+    val effectiveFontScale = currentEffectiveFontScale()
     val savedSource = remember(initialSource) { initialSource }
     var editorValue by remember(initialSource) {
         mutableStateOf(
@@ -498,6 +503,16 @@ fun OfflineLslScriptEditorModal(
                 )
             }
 
+            val editorLineBounds = resolveAdaptiveEditorLineBounds(
+                windowHeightDp = hostWindowHeightDp,
+                isImeVisible = hostImeVisible || rememberImeVisible(),
+                effectiveFontScale = effectiveFontScale,
+                standardMinLines = 8,
+                standardMaxLines = 14,
+                compactMinLines = 3,
+                compactMaxLines = 6,
+            )
+            val isCompactEditor = editorLineBounds.minLines < 8
             ThemedTextField(
                 value = editorValue,
                 onValueChange = { next ->
@@ -513,11 +528,11 @@ fun OfflineLslScriptEditorModal(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
                 ),
-                minLines = 8,
-                maxLines = 14,
+                minLines = editorLineBounds.minLines,
+                maxLines = editorLineBounds.maxLines,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 180.dp)
+                    .then(if (isCompactEditor) Modifier else Modifier.heightIn(min = 180.dp))
                     .testTag("offline_script_editor_input"),
             )
 
@@ -565,6 +580,9 @@ fun OfflineNotecardEditorModal(
     onSave: (body: String, onError: (String) -> Unit) -> Boolean,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
+    val hostWindowHeightDp = rememberWindowHeightDp()
+    val hostImeVisible = rememberImeVisible()
+    val effectiveFontScale = currentEffectiveFontScale()
     var body by remember(initialBody) { mutableStateOf(initialBody) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
@@ -625,6 +643,15 @@ fun OfflineNotecardEditorModal(
                 )
             }
 
+            val editorLineBounds = resolveAdaptiveEditorLineBounds(
+                windowHeightDp = hostWindowHeightDp,
+                isImeVisible = hostImeVisible || rememberImeVisible(),
+                effectiveFontScale = effectiveFontScale,
+                standardMinLines = 6,
+                standardMaxLines = 12,
+                compactMinLines = 3,
+                compactMaxLines = 6,
+            )
             ThemedTextField(
                 value = body,
                 onValueChange = {
@@ -635,8 +662,8 @@ fun OfflineNotecardEditorModal(
                 },
                 readOnly = readOnly,
                 label = { Text(viewerStringResource("commerce_inventory_shopping_too_notecard_body_utf_8", "Notecard body")) },
-                minLines = 6,
-                maxLines = 12,
+                minLines = editorLineBounds.minLines,
+                maxLines = editorLineBounds.maxLines,
                 isError = isOverLimit,
                 modifier = Modifier
                     .fillMaxWidth()

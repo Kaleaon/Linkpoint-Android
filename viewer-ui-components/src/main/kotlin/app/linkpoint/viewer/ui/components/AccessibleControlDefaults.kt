@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -42,8 +43,10 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.FocusRingStyle
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
+import app.linkpoint.viewer.theme.ResolvedLook
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -574,6 +577,32 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * [ResolvedLook]-aware overload of [resolveTintedSurfaceColors] deriving
+     * `brutalist = look.usesWireframeChromePolicy` and `highContrast = look.highContrast`.
+     */
+    fun resolveTintedSurfaceColors(
+        parentSurface: Color,
+        tintSource: Color,
+        blendFraction: Float,
+        look: ResolvedLook,
+        rawText: Color = tintSource,
+        rawIcon: Color = tintSource,
+        rawBorder: Color = tintSource,
+        highContrast: Boolean = look.highContrast,
+        backgroundEnvelope: List<Color> = emptyList(),
+    ): StatusBadgeColors = resolveTintedSurfaceColors(
+        parentSurface = parentSurface,
+        tintSource = tintSource,
+        blendFraction = blendFraction,
+        rawText = rawText,
+        rawIcon = rawIcon,
+        rawBorder = rawBorder,
+        brutalist = look.usesWireframeChromePolicy,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
+    )
+
+    /**
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` icon and border, or `>= 7.0:1`
      * text and `>= 4.5:1` icon and border when [highContrast] is `true`, with opaque fills when
      * [brutalist] or [highContrast] is `true`) for [ThemedStatusBadge] across all palettes and
@@ -619,6 +648,37 @@ object AccessibleControlsDefaults {
             backgroundEnvelope = backgroundEnvelope,
         )
     }
+
+    /**
+     * [ResolvedLook]-aware overload of [resolveStatusBadgeColors] deriving
+     * `brutalist = look.usesWireframeChromePolicy`, `highContrast = look.highContrast`, and
+     * `outlineVariant = look.wireframeInactiveBorderColor(colorScheme)`.
+     */
+    fun resolveStatusBadgeColors(
+        tone: StatusBadgeTone,
+        surface: Color,
+        colorScheme: ColorScheme,
+        linkpointColors: LinkpointColors,
+        look: ResolvedLook,
+        blendFraction: Float? = null,
+        highContrast: Boolean = look.highContrast,
+        backgroundEnvelope: List<Color> = emptyList(),
+    ): StatusBadgeColors = resolveStatusBadgeColors(
+        tone = tone,
+        surface = surface,
+        surfaceVariant = colorScheme.surfaceVariant,
+        onSurface = colorScheme.onSurface,
+        onSurfaceVariant = colorScheme.onSurfaceVariant,
+        primary = colorScheme.primary,
+        error = colorScheme.error,
+        ok = linkpointColors.ok,
+        warn = linkpointColors.warn,
+        outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+        blendFraction = blendFraction,
+        brutalist = look.usesWireframeChromePolicy,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
+    )
 
     /**
      * Computes contrast-safe multi-role colors (`>= 4.5:1` primary, title accent, and secondary
@@ -726,6 +786,39 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * [ResolvedLook]-aware overload of [resolveStatusCardColors] deriving
+     * `brutalist = look.usesWireframeChromePolicy`, `highContrast = look.highContrast`, and
+     * `outlineVariant = look.wireframeInactiveBorderColor(colorScheme)`.
+     */
+    fun resolveStatusCardColors(
+        tone: StatusBadgeTone,
+        parentSurface: Color,
+        colorScheme: ColorScheme,
+        linkpointColors: LinkpointColors,
+        look: ResolvedLook,
+        blendFraction: Float? = null,
+        rawTitleAccent: Color? = null,
+        highContrast: Boolean = look.highContrast,
+        backgroundEnvelope: List<Color> = emptyList(),
+    ): StatusCardColors = resolveStatusCardColors(
+        tone = tone,
+        parentSurface = parentSurface,
+        surfaceVariant = colorScheme.surfaceVariant,
+        onSurface = colorScheme.onSurface,
+        onSurfaceVariant = colorScheme.onSurfaceVariant,
+        primary = colorScheme.primary,
+        error = colorScheme.error,
+        ok = linkpointColors.ok,
+        warn = linkpointColors.warn,
+        outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+        blendFraction = blendFraction,
+        rawTitleAccent = rawTitleAccent,
+        brutalist = look.usesWireframeChromePolicy,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
+    )
+
+    /**
      * Resolves the [TeleportMilestoneState] for each teleport stage; callers localize it
      * through [TeleportMilestoneState.labelRes] for the milestone's state description.
      */
@@ -763,6 +856,34 @@ object AccessibleControlsDefaults {
             else -> TeleportMilestoneState.PENDING
         }
     }
+
+    /**
+     * [ResolvedLook]-aware overload of [resolveTeleportMilestoneColors] deriving
+     * `brutalist = look.usesWireframeChromePolicy`, `highContrast = look.highContrast`, and
+     * `outlineVariant = look.wireframeInactiveBorderColor(colorScheme)`.
+     */
+    fun resolveTeleportMilestoneColors(
+        reached: Boolean,
+        isFailed: Boolean,
+        colorScheme: ColorScheme,
+        look: ResolvedLook,
+        error: Color = colorScheme.error,
+        highContrast: Boolean = look.highContrast,
+        backgroundEnvelope: List<Color> = emptyList(),
+    ): MilestoneAccessibleColors = resolveTeleportMilestoneColors(
+        reached = reached,
+        isFailed = isFailed,
+        surface = colorScheme.surface,
+        surfaceVariant = colorScheme.surfaceVariant,
+        onSurface = colorScheme.onSurface,
+        onSurfaceVariant = colorScheme.onSurfaceVariant,
+        primary = colorScheme.primary,
+        error = error,
+        outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+        brutalist = look.usesWireframeChromePolicy,
+        highContrast = highContrast,
+        backgroundEnvelope = backgroundEnvelope,
+    )
 
     /**
      * Computes contrast-safe colors (`>= 4.5:1` text, `>= 3.0:1` border and icon, or `>= 7.0:1`

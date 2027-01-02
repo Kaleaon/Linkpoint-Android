@@ -167,7 +167,7 @@ class GpuTextures(
         TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
         TexturePixelFormat.ETC2_RGB8 -> supportsSrgbEtc2Rgb8
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8, TexturePixelFormat.EAC_RG11 -> false
     }
 
     private val backend = object : TextureCacheBackend<GpuTexture> {
@@ -280,7 +280,7 @@ class GpuTextures(
                 oldTexture.texture,
                 replacement.texture,
                 replacement.requiresShaderSrgbDecode,
-                replacement.pixelFormat == TexturePixelFormat.RG8,
+                replacement.pixelFormat.isTwoChannel,
             )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
@@ -295,7 +295,7 @@ class GpuTextures(
                 oldTexture.texture,
                 replacement.texture,
                 replacement.requiresShaderSrgbDecode,
-                replacement.pixelFormat == TexturePixelFormat.RG8,
+                replacement.pixelFormat.isTwoChannel,
             )
             if (textureDestroyer != null) {
                 textureDestroyer.enqueue(oldTexture.texture)
@@ -370,6 +370,16 @@ class GpuTextures(
         get() = coordinator.collectActiveTextureIds
         set(value) {
             coordinator.collectActiveTextureIds = value
+        }
+
+    /**
+     * Allocation-free scratch-set collector of texture UUIDs currently bound to active scene
+     * surfaces. Takes precedence over [collectActiveTextureIds] when non-null.
+     */
+    var collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)?
+        get() = coordinator.collectActiveTextureIdsInto
+        set(value) {
+            coordinator.collectActiveTextureIdsInto = value
         }
 
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
@@ -799,23 +809,7 @@ class GpuTextures(
                     uploadPreparedMipLevelsTexture(
                         texture = tex,
                         prepareLevels = {
-                            uploadPlan.preparedToUse?.levels
-                                ?: uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
-                                    TextureOps.buildSrgbMipChain(
-                                        rgba = topDownRgba,
-                                        w = d.width,
-                                        h = d.height,
-                                        flipSourceVertically = false,
-                                        packRgb565 = uploadPlan.useCompactRgb565,
-                                    )
-                                }
-                                ?: TextureOps.buildSrgbMipChain(
-                                    rgba = d.levels[0],
-                                    w = d.width,
-                                    h = d.height,
-                                    flipSourceVertically = !d.isTopDown,
-                                    packRgb565 = uploadPlan.useCompactRgb565,
-                                )
+                            resolveCpuSrgbUploadLevels(data = d, uploadPlan = uploadPlan)
                         },
                         levelCountOf = { levelsToUpload -> minOf(mipPlan.levels, levelsToUpload.size) },
                         createDescriptor = { levelsToUpload, level ->
@@ -1081,7 +1075,53 @@ class GpuTextures(
             val preparedToUse: PreparedFilamentTexture?,
             val fallbackTopDownRgbaLevel0: ByteArray? = null,
             val requiresReDecode: Boolean = false,
+            val usePrebuiltTopDownLevels: Boolean = false,
         )
+
+        /**
+         * Resolve the top-down sRGB mip level buffers to upload when
+         * [UncompressedUploadPlan.useCpuSrgbMipChain] is true, reusing off-thread prepared buffers
+         * or pre-built top-down [TextureData.levels] without invoking [TextureOps.buildSrgbMipChain]
+         * on the render thread.
+         */
+        internal fun resolveCpuSrgbUploadLevels(
+            data: TextureData,
+            uploadPlan: UncompressedUploadPlan,
+        ): List<ByteArray> {
+            uploadPlan.preparedToUse?.levels?.let { return it }
+            if (uploadPlan.usePrebuiltTopDownLevels) {
+                if (!uploadPlan.useCompactRgb565) {
+                    return data.levels
+                }
+                var lw = data.width
+                var lh = data.height
+                val levelCount = minOf(uploadPlan.mipPlan.levels, data.levels.size)
+                return List(levelCount) { idx ->
+                    val packed = TextureOps.packRgb565NativeOrder(data.levels[idx], lw * lh)
+                    lw = maxOf(1, lw / 2)
+                    lh = maxOf(1, lh / 2)
+                    packed
+                }
+            }
+            uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
+                return TextureOps.buildSrgbMipChain(
+                    rgba = topDownRgba,
+                    w = data.width,
+                    h = data.height,
+                    flipSourceVertically = false,
+                    packRgb565 = uploadPlan.useCompactRgb565,
+                    preserveAlphaCoverage = data.usage.preservesAlphaCoverage,
+                )
+            }
+            return TextureOps.buildSrgbMipChain(
+                rgba = data.levels[0],
+                w = data.width,
+                h = data.height,
+                flipSourceVertically = !data.isTopDown,
+                packRgb565 = uploadPlan.useCompactRgb565,
+                preserveAlphaCoverage = data.usage.preservesAlphaCoverage,
+            )
+        }
 
         /**
          * Return [prepared] only when its format, compaction state, dimensions, and mip chain
@@ -1161,7 +1201,16 @@ class GpuTextures(
                 }?.levels
                 ?.get(0)
             val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
-            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource
+            val needsAlphaCoverageCpuMips = data.usage.preservesAlphaCoverage && data.hasAlpha && !useRgb565
+            val hasPrebuiltTopDownSrgbMipChain = data.isTopDown &&
+                data.pixelFormat == TexturePixelFormat.RGBA8 &&
+                data.usage.isSrgbColor &&
+                colorSpace == TextureColorSpace.SRGB &&
+                expectedMips > 1 &&
+                data.levels.size >= expectedMips &&
+                hasRawRgba
+            val useCpuSrgbMipChain = ((needsShaderSrgbDecode || needsAlphaCoverageCpuMips) && requestedLevels > 1 && hasPixelSource) ||
+                hasPrebuiltTopDownSrgbMipChain
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
                 formatMipmappable = isFormatMipmappable(internalFormat),
@@ -1189,6 +1238,7 @@ class GpuTextures(
                 preparedToUse = matchedPrepared,
                 fallbackTopDownRgbaLevel0 = fallbackTopDownRgbaLevel0,
                 requiresReDecode = requiresReDecode,
+                usePrebuiltTopDownLevels = matchedPrepared == null && hasPrebuiltTopDownSrgbMipChain,
             )
         }
 
@@ -1355,6 +1405,11 @@ class GpuTextures(
         internal fun selectCompressionProfile(
             isSupported: (Texture.InternalFormat) -> Boolean,
         ): TextureCompressionProfile {
+            val normalFormat = if (isSupported(Texture.InternalFormat.EAC_RG11)) {
+                TexturePixelFormat.EAC_RG11
+            } else {
+                TexturePixelFormat.RG8
+            }
             if (isSupported(Texture.InternalFormat.RGBA_ASTC_4x4)) {
                 val hasSrgbAstc4x4 = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
                 val hasLinearAstc6x6 = isSupported(Texture.InternalFormat.RGBA_ASTC_6x6)
@@ -1378,6 +1433,7 @@ class GpuTextures(
                     worldDiffuseAlphaFormat = worldDiffuse,
                     pressureDiffuseOpaqueFormat = pressureDiffuse,
                     pressureDiffuseAlphaFormat = pressureDiffuse,
+                    normalMapFormat = normalFormat,
                 )
             }
             val hasEtc2Rgba = isSupported(Texture.InternalFormat.ETC2_EAC_RGBA8)
@@ -1388,7 +1444,11 @@ class GpuTextures(
                 else -> TexturePixelFormat.RGBA8
             }
             val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
-            return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+            return TextureCompressionProfile(
+                opaqueFormat = opaque,
+                alphaFormat = alpha,
+                normalMapFormat = normalFormat,
+            )
         }
 
         /**
@@ -1419,7 +1479,7 @@ class GpuTextures(
             isDistant: Boolean = false,
             vramPressureElevated: Boolean = false,
         ): TexturePixelFormat = if (usage.isTangentNormalMap) {
-            if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+            if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else profile.normalMapFormat
         } else {
             profile.formatFor(
                 hasAlpha = hasAlpha,
@@ -1467,6 +1527,8 @@ class GpuTextures(
                     if (useSrgb) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
 
                 TexturePixelFormat.RG8 -> Texture.InternalFormat.RG8
+
+                TexturePixelFormat.EAC_RG11 -> Texture.InternalFormat.EAC_RG11
             }
         }
 
@@ -1491,6 +1553,8 @@ class GpuTextures(
 
                 TexturePixelFormat.ETC2_RGB8 ->
                     if (useSrgb) Texture.CompressedType.ETC2_SRGB8 else Texture.CompressedType.ETC2_RGB8
+
+                TexturePixelFormat.EAC_RG11 -> Texture.CompressedType.EAC_RG11
 
                 TexturePixelFormat.RGBA8,
                 TexturePixelFormat.RG8,

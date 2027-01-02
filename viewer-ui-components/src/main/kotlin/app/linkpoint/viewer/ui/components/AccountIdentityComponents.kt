@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
  * Resolves [accent] to a Compose [Color] guaranteed to meet at least [minContrast] (defaulting to
@@ -74,6 +75,17 @@ fun resolveAccountAccentContainerColor(
     alpha: Float = 0.14f,
 ): Color = accentColor.copy(alpha = alpha).compositeOver(surfaceColor)
 
+/** Resolves the look-driven border specification for [AccountRoleBadgePill]. */
+fun resolveAccountRoleBadgeBorderSpec(
+    look: ResolvedLook,
+    accentColor: Color,
+): ThemedBorderSpec = resolveThemedBorderSpec(
+    look = look,
+    color = accentColor,
+    width = look.controlBorderWidth,
+    shape = look.badgeShape,
+)
+
 /**
  * Compact pill displaying a saved account's role badge (e.g. `Main`, `Store`, `RP`) tinted with
  * the account's contrast-safe accent color.
@@ -94,16 +106,19 @@ fun AccountRoleBadgePill(
         bg = containerColor,
         minRatio = look.textFloor,
     )
+    val borderSpec = resolveAccountRoleBadgeBorderSpec(
+        look = look,
+        accentColor = accentColor,
+    )
     Box(
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .clip(badgeShape)
             .background(containerColor, badgeShape)
             .themedBorder(
-                color = accentColor,
-                width = look.controlBorderWidth,
-                shape = badgeShape,
-                allowOnTonal = true,
+                color = borderSpec.color,
+                width = borderSpec.width,
+                shape = borderSpec.shape,
             )
             .padding(horizontal = density.compactSpacing, vertical = 2.dp),
         contentAlignment = Alignment.Center,

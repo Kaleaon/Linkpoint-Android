@@ -56,10 +56,15 @@ class OfflineBuildStudioState(
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
     private var onSceneMutatedListener: (() -> Unit)? = null
+    private var onSceneReplacedListener: (() -> Unit)? = null
     internal val committedSnapshots = LinkedHashMap<Long, SimObject>()
 
     fun setOnSceneMutatedListener(listener: (() -> Unit)?) {
         onSceneMutatedListener = listener
+    }
+
+    fun setOnSceneReplacedListener(listener: (() -> Unit)?) {
+        onSceneReplacedListener = listener
     }
 
     internal fun markSceneMutated() {
@@ -141,6 +146,7 @@ class OfflineBuildStudioState(
         } else {
             revision++
         }
+        onSceneReplacedListener?.invoke()
     }
 
     /**

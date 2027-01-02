@@ -92,7 +92,6 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "feature-social/build.gradle.kts",
     "feature-world-tools/build.gradle.kts",
     "app/build.gradle.kts",
-    "app/google-services.json",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
     "tools/ci/setup_filament_matc.sh",
@@ -158,7 +157,6 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
         "tools/ci/strict_json.py",
         "tools/ci/thermal_stability_baseline.json",
         "tools/ci/thermal_stability_baseline_physical.json",
-        "tools/ci/ui_ratcheted_token_allowlists.json",
         "tools/ci/ui_token_exemption_manifest.json",
     }
 )
