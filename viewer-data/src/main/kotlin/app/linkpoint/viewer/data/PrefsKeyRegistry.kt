@@ -584,6 +584,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("auto_reconnect", SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_MAX_BANDWIDTH_KBPS, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_KEEP_WIFI_ON, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_PREFERRED_BROWSER_BEHAVIOR, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_ANDROID_HANDOFF_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_LOCAL_HANDOFF_RELEASE_ENABLED, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CELLULAR_DATA_SAVER_MODE, SettingsCategory.GRIDS_NAVIGATION, PrefValueType.STRING))

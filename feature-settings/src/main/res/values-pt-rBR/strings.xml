@@ -717,6 +717,13 @@
     <string name="settings_connection_open_cache_manager">Abrir gerenciador avançado de cache</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconectar automaticamente.</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconectar automaticamente.</string>
+    <string name="settings_connection_web_browser_in_app_all">No app (todos os links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">No app (links do SL)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Abre links da web em uma aba interna para manter o visualizador 3D ativo.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Abre links do Second Life e da grade no app; outros links usam o navegador externo.</string>
+    <string name="settings_connection_web_browser_summary_system">Abre todos os links da web no navegador externo padrão.</string>
+    <string name="settings_connection_web_browser_system">Navegador externo</string>
+    <string name="settings_connection_web_browser_title">Navegador da web</string>
     <string name="settings_controller_action_short_crouch_fly_down">Agachar / Descer</string>
     <string name="settings_controller_action_short_focus_chat">Chat local</string>
     <string name="settings_controller_action_short_interact_reticle">Interagir</string>
@@ -1264,7 +1271,7 @@
     <string name="settings_search_keywords_chat_ai">chat ia resumo respostas inteligentes aicore local</string>
     <string name="settings_search_keywords_chat_behavior">chat comportamento entrada ditado digitação animação indicador balões flutuantes substituição automática comando pose ooc cores do texto horários anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">bate-papo tradução traduzir offline pacote idioma</string>
-    <string name="settings_search_keywords_connection">conexão reconectar wifi bateria segundo plano rede conectividade largura de banda cache alarmes lembretes bandwidth alarms</string>
+    <string name="settings_search_keywords_connection">conexão reconectar wifi bateria segundo plano rede conectividade largura de banda cache alarmes lembretes bandwidth alarms navegador web links externo</string>
     <string name="settings_search_keywords_controls">controles entrada controle teclado tátil vibração</string>
     <string name="settings_search_keywords_diagnostics">desenvolvedor diagnóstico erro relatório registros falha desempenho monitor</string>
     <string name="settings_search_keywords_display_accessibility">tela acessibilidade densidade compacto texto grande janelas flutuantes área de trabalho reduzir movimento tamanho fonte</string>

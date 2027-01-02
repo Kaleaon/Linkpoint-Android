@@ -714,6 +714,13 @@
     <string name="settings_connection_open_cache_manager">Erweiterten Cache-Manager öffnen</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
+    <string name="settings_connection_web_browser_in_app_all">In-App (alle Links)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">In-App (SL-Links)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">Öffnet Weblinks in einem In-App-Browser-Tab, damit der 3D-Viewer aktiv bleibt.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Öffnet Second-Life- und Grid-Links im In-App-Browser; andere Links nutzen den externen Browser.</string>
+    <string name="settings_connection_web_browser_summary_system">Öffnet alle Weblinks in deiner Standard-Browser-App.</string>
+    <string name="settings_connection_web_browser_system">Externer Browser</string>
+    <string name="settings_connection_web_browser_title">Webbrowser</string>
     <string name="settings_controller_action_short_crouch_fly_down">Ducken / Runter</string>
     <string name="settings_controller_action_short_focus_chat">Lokaler Chat</string>
     <string name="settings_controller_action_short_interact_reticle">Interagieren</string>
@@ -1261,7 +1268,7 @@
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
     <string name="settings_search_keywords_chat_behavior">chat verhalten eingabe diktat tippen animation anzeige sprechblasen schwebend auto-ersetzen befehl pose ooc farben textfarben zeitstempel anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">chat übersetzung übersetzen offline sprachpaket</string>
-    <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität bandbreite cache wecker genau erinnerungen bandwidth alarms</string>
+    <string name="settings_search_keywords_connection">verbindung neu verbinden wlan akku hintergrund netzwerk konnektivität bandbreite cache wecker genau erinnerungen bandwidth alarms browser web links extern</string>
     <string name="settings_search_keywords_controls">steuerung eingabe gamepad controller tastatur haptik vibration</string>
     <string name="settings_search_keywords_diagnostics">entwickler diagnose fehler bericht protokolle absturz leistung überwachung</string>
     <string name="settings_search_keywords_display_accessibility">anzeige barrierefreiheit dichte kompakt große schrift schwebende fenster desktop bewegung reduzieren schriftgröße</string>

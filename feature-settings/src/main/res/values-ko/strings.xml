@@ -711,6 +711,13 @@
     <string name="settings_connection_open_cache_manager">고급 캐시 관리자 열기</string>
     <string name="settings_connection_subtitle_reconnect_off">자동 연결 해제</string>
     <string name="settings_connection_subtitle_reconnect_on">자동 연결</string>
+    <string name="settings_connection_web_browser_in_app_all">앱 내(모든 링크)</string>
+    <string name="settings_connection_web_browser_in_app_sl_only">앱 내(SL 링크)</string>
+    <string name="settings_connection_web_browser_summary_in_app_all">3D 뷰어가 활성 상태로 유지되도록 앱 내 브라우저 탭에서 웹 링크를 엽니다.</string>
+    <string name="settings_connection_web_browser_summary_in_app_sl_only">Second Life 및 그리드 링크는 앱 내 탭에서 열고, 기타 링크는 외부 브라우저를 사용합니다.</string>
+    <string name="settings_connection_web_browser_summary_system">모든 웹 링크를 기본 외부 브라우저 앱에서 엽니다.</string>
+    <string name="settings_connection_web_browser_system">외부 브라우저</string>
+    <string name="settings_connection_web_browser_title">웹 브라우저</string>
     <string name="settings_controller_action_short_crouch_fly_down">웅크리기 / 하강</string>
     <string name="settings_controller_action_short_focus_chat">로컬 채팅</string>
     <string name="settings_controller_action_short_interact_reticle">상호작용</string>
@@ -1258,7 +1265,7 @@
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
     <string name="settings_search_keywords_chat_behavior">채팅 동작 입력 받아쓰기 타이핑 애니메이션 표시기 말풍선 머리 위 자동 바꾸기 명령어 포즈 ooc 색상 텍스트 색상 타임스탬프 스팸 방지 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
-    <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크 대역폭 캐시 알람 bandwidth cache alarms</string>
+    <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크 대역폭 캐시 알람 bandwidth cache alarms 브라우저 웹 링크 외부</string>
     <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_accessibility">화면 접근성 밀도 컴팩트 큰 글꼴 플로팅 창 데스크톱 동작 줄이기 글자 크기</string>
