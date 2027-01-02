@@ -215,6 +215,8 @@ interface ViewerUriRouteTarget {
         triggerSource: TriggerSource = TriggerSource.Uri,
     ) = Unit
 
+    fun onImportRoutineRecipe(payload: PairingPayload.RoutineRecipe) = Unit
+
     fun onImportHopTour(payload: PairingPayload.HopTour) = Unit
 
     fun onImportSpatialPins(
@@ -278,6 +280,15 @@ class ViewerUriRouter(
                     ?: sourceLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { TriggerSource.Custom(it) }
                     ?: TriggerSource.Uri
                 target.onRunRoutineTrigger(pairing, resolvedSource)
+                return true
+            }
+
+            is PairingPayload.RoutineRecipe -> {
+                target.onRecordBreadcrumb(
+                    "routine",
+                    "Routine recipe URI received for review: ${pairing.routineName}",
+                )
+                target.onImportRoutineRecipe(pairing)
                 return true
             }
 

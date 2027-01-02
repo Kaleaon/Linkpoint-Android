@@ -321,6 +321,8 @@ internal fun ViewerHost.handleScannedPairingPayloadImpl(payload: PairingPayload)
         is PairingPayload.RoutineTrigger ->
             PairingPayloadCodec.encodeRoutineTrigger(payload.routineId)
 
+        is PairingPayload.RoutineRecipe -> payload.rawPayload
+
         is PairingPayload.HopTour -> payload.rawPayload
 
         is PairingPayload.ResidentPass ->

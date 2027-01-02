@@ -857,7 +857,13 @@ class ObjectExportColladaTabComposeRobolectricTest {
             onRequestProperties()
         }
 
-        override fun requestTaskInventory(localId: Long) = Unit
+        override fun requestTaskInventory(localId: Long) {
+            val fullId = scene.get(localId)?.fullId ?: return
+            if (fullId !in taskInventoryStates.value) {
+                taskInventoryStates.value =
+                    taskInventoryStates.value + (fullId to TaskInventoryLoadState.Loaded(emptyList()))
+            }
+        }
 
         override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? {
             onFetchTexture?.let { return it(textureId) }
