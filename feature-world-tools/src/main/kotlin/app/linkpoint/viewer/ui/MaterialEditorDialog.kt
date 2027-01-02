@@ -587,28 +587,25 @@ fun MaterialEditorContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(density.sectionSpacing)
-                                .testTag("material_editor_load_error"),
+                                .padding(density.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                Text(
-                                    text = loadError,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.error,
-                                )
-                                ThemedButton(
-                                    onClick = onRetryLoad,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("material_editor_retry_load"),
-                                ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
-                                }
-                            }
+                            ThemedInlineStatusBanner(
+                                message = loadError,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                bottomAction = {
+                                    ThemedButton(
+                                        onClick = onRetryLoad,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("material_editor_retry_load"),
+                                    ) {
+                                        Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
+                                    }
+                                },
+                                modifier = Modifier.testTag("material_editor_load_error"),
+                            )
                         }
                     } else {
                         val leadingStudioFocusController = rememberMovableFocusController(useTwoColumnBody)

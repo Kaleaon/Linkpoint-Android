@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,9 +46,11 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -532,16 +535,11 @@ fun InventoryLandmarkInspectorSheet(
                         .testTag("inventory_landmark_inspector_edit_form"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
+                    val nameEmptyError = stringResource(FeatureInventoryR.string.inventory_landmark_edit_name_empty_error)
                     ThemedTextField(
                         value = nameDraft,
                         onValueChange = { nameDraft = it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    ViewerResourceBridge.stringResByName("world_map_bookmark_name_label", "Landmark name"),
-                                ),
-                            )
-                        },
+                        label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_map_bookmark_name_label", "Landmark name"))) },
                         singleLine = true,
                         isError = sanitizedDraftName.isEmpty(),
                         enabled = !isSavingEdit,
@@ -549,16 +547,16 @@ fun InventoryLandmarkInspectorSheet(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .worldTextInputFocus(host.worldInput)
+                            .linkpointFieldError(nameEmptyError.takeIf { sanitizedDraftName.isEmpty() })
                             .testTag("inventory_landmark_inspector_name_input"),
                     )
                     if (sanitizedDraftName.isEmpty()) {
-                        Text(
-                            text = stringResource(FeatureInventoryR.string.inventory_landmark_edit_name_empty_error),
+                        ThemedInlineStatusText(
+                            text = nameEmptyError,
                             style = MaterialTheme.typography.bodySmall,
                             color = contentCs.error,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("inventory_landmark_inspector_name_error"),
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.fillMaxWidth().testTag("inventory_landmark_inspector_name_error"),
                         )
                     }
                     ThemedTextField(

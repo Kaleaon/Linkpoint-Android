@@ -63,11 +63,13 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
@@ -330,10 +332,9 @@ internal fun WorldMapPhotoMemorySheet(
             )
 
             if (externalUriResolvable == false) {
-                Text(
-                    text = stringResource(R.string.world_map_photo_memory_file_missing),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.error,
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_map_photo_memory_file_missing),
+                    tone = StatusBadgeTone.ERROR,
                     modifier = Modifier.testTag("world_map_photo_memory_missing_notice"),
                 )
             }

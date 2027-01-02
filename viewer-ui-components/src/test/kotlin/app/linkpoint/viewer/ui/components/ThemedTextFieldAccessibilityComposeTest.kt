@@ -7,8 +7,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -143,5 +145,82 @@ class ThemedTextFieldAccessibilityComposeTest {
             "Script name is required",
             afterNode.config.getOrNull(SemanticsProperties.Error),
         )
+    }
+
+    @Test
+    fun stringOverloadErrorMessageExposesErrorSemanticsAndPoliteLiveRegion() {
+        var errorText by mutableStateOf<String?>("Passphrases do not match.")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var value by remember { mutableStateOf("secret") }
+                ThemedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("Confirm Passphrase") },
+                    isError = errorText != null,
+                    errorMessage = errorText,
+                    modifier = Modifier.testTag("confirm_passphrase_field"),
+                )
+            }
+        }
+
+        val errorFieldNode = composeRule.onNodeWithTag("confirm_passphrase_field").fetchSemanticsNode()
+        assertEquals(
+            "Passphrases do not match.",
+            errorFieldNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val liveRegionNode = composeRule
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            liveRegionNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        composeRule.runOnIdle { errorText = null }
+        composeRule.waitForIdle()
+
+        val clearedFieldNode = composeRule.onNodeWithTag("confirm_passphrase_field").fetchSemanticsNode()
+        assertNull(clearedFieldNode.config.getOrNull(SemanticsProperties.Error))
+    }
+
+    @Test
+    fun customSupportingTextWithErrorMessagePreservesTagAndPoliteLiveRegion() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                var value by remember { mutableStateOf("") }
+                ThemedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text("Landmark name") },
+                    isError = true,
+                    errorMessage = "Landmark name cannot be empty.",
+                    supportingText = {
+                        Text(
+                            text = "Landmark name cannot be empty.",
+                            modifier = Modifier.testTag("custom_error_tag"),
+                        )
+                    },
+                    modifier = Modifier.testTag("landmark_name_field"),
+                )
+            }
+        }
+
+        val fieldNode = composeRule.onNodeWithTag("landmark_name_field").fetchSemanticsNode()
+        assertEquals(
+            "Landmark name cannot be empty.",
+            fieldNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val _ = composeRule.onNodeWithTag("custom_error_tag", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
     }
 }

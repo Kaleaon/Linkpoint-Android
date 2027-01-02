@@ -717,10 +717,10 @@ private fun EstateToolsConfirmActionDialog(
             )
         }
         if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
-            Text(
-                text = BuyLandModalDefaults.validationSummary(context, passValidation),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = BuyLandModalDefaults.validationSummary(context, passValidation),
+                tone = StatusBadgeTone.ERROR,
+                modifier = Modifier.testTag("estate_buy_pass_validation_error_banner"),
             )
         }
     }

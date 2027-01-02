@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -170,10 +172,11 @@ fun InlineTranslationFooter(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
+                    ThemedInlineStatusText(
                         text = state.message,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.error,
+                        liveRegionMode = LiveRegionMode.Assertive,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -551,16 +554,28 @@ fun OutgoingTranslationPreviewStrip(
                     onClick = onPickLanguage,
                     modifier = Modifier.testTag("chat_reply_language_chip"),
                 )
-                Text(
-                    text = previewLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (previewState.errorMessage != null) contentCs.error else contentCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("chat_reply_preview_text"),
-                )
+                if (!previewState.errorMessage.isNullOrBlank()) {
+                    ThemedInlineStatusText(
+                        text = previewLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.error,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("chat_reply_preview_text"),
+                    )
+                } else {
+                    Text(
+                        text = previewLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("chat_reply_preview_text"),
+                    )
+                }
                 ThemedIconButton(
                     onClick = onClose,
                     modifier = Modifier

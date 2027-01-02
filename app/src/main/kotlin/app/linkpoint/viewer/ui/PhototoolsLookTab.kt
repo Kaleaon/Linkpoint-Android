@@ -620,10 +620,10 @@ internal fun PhototoolsLookTabContent(
                 )
             }
             if (!cameraPassthroughNotice.isNullOrBlank()) {
-                Text(
-                    text = cameraPassthroughNotice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = cameraPassthroughNotice,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.testTag("phototools_passthrough_notice"),
                 )
             }

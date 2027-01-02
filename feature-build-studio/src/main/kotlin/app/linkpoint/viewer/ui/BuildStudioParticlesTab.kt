@@ -994,11 +994,7 @@ private fun BuildStudioParticlesTextureSection(
                     },
                     label = { Text(textureUuidLabel) },
                     isError = textureUuidError,
-                    supportingText = if (textureUuidError) {
-                        { Text(invalidUuidMsg) }
-                    } else {
-                        null
-                    },
+                    errorMessage = invalidUuidMsg.takeIf { textureUuidError },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
