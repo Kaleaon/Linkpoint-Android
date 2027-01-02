@@ -41,6 +41,8 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
     nowNanos: Long = host.session.scene.currentTimeNanos(),
     effectsBudget: ResolvedEffectsBudget = host.resolveEffectsBudget(),
     maxWorldLocalLights: Int = effectsBudget.maxFilamentLocalLights,
+    powerLoadPolicy: FilamentPowerLoadPolicy = host.currentPowerLoadPolicy(),
+    reconcileEntities: Boolean = true,
 ) {
     with(host) {
         if (regionHandle != lastLightRegionHandle) {
@@ -50,9 +52,12 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             lightSyncGate.invalidate()
             lastBudgetedLightCount = 0
             lightSpecsScratch.clear()
+            lastSyncedLightSpecs.clear()
             if (previousRegion != 0L) {
                 freezeFrameEnabled = false
-                evictInactiveCachesOnRegionChange()
+                if (reconcileEntities) {
+                    evictInactiveCachesOnRegionChange()
+                }
             }
         }
         if (!session.scene.hasLights &&
@@ -64,6 +69,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             lightSyncGate.invalidate()
             lastBudgetedLightCount = 0
             lightSpecsScratch.clear()
+            lastSyncedLightSpecs.clear()
             if (stats.lights != 0) {
                 stats = stats.copy(lights = 0)
             }
@@ -71,7 +77,6 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
         }
         val effectiveMaxWorldLocalLights = maxWorldLocalLights.coerceIn(0, effectsBudget.maxFilamentLocalLights)
         val gpuOverloaded = framePacing.isGpuOverloaded
-        val powerLoadPolicy = currentPowerLoadPolicy()
         val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
             0
         } else {
@@ -235,6 +240,10 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
         }
         val specs = lightSpecsScratch
         resolveFilamentLightsInto(nearby, specs)
+        lastSyncedLightSpecs.clear()
+        for (i in 0 until specs.size) {
+            lastSyncedLightSpecs += specs[i]
+        }
         // Projector pass (design §6, E-3 material pass): prefetch each textured
         // spot's projection texture so the material-side `postLighting` term can
         // bind it when resident. `get` returns null while downloading /
@@ -339,149 +348,151 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
         }
         val keep = keepLightsScratch
         keep.clear()
-        for (i in 0 until specs.size) {
-            val spec = specs[i]
-            // Suppressed: each bound projector's light is the material-side
-            // `postLighting` term, not a Filament entity — keeping the entity
-            // would double-count it, and dropping the term would leave the
-            // spot dark. Skipping it here also leaves it out of `keep`, so
-            // the stale sweep below destroys any entity it had.
-            if (spec.localId in boundProjectorIds) continue
-            keep += spec.localId
-            val visibility = visibilityById.getValue(spec.localId)
-            val castsShadow = if (spec.isSpot) {
-                spec.localId in shadowWinners
-            } else {
-                spec.localId in pointShadowWinners
-            }
-            val existing = lightEntities[spec.localId]
-            val targetShadowMapSize = when {
-                !castsShadow -> 0
-                spec.isSpot -> spotShadowMapSize
-                else -> pointShadowMapSize
-            }
-            val targetContactShadows = castsShadow && if (spec.isSpot) spotContactShadows else pointContactShadows
-            if (existing == null) {
-                lightEntities[spec.localId] = createLightEntity(
-                    spec,
-                    visibility,
-                    castsShadow,
-                    targetShadowMapSize,
-                    targetContactShadows,
-                )
-                appliedLightSpecs[spec.localId] = spec
-                appliedLightVisibility[spec.localId] = visibility
-                appliedLightShadow[spec.localId] = castsShadow
-                appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
-                appliedLightShadowContactShadows[spec.localId] = targetContactShadows
-            } else {
-                val applied = appliedLightSpecs[spec.localId]
-                val specChanged = applied != spec
-                val shadowCasterChanged = appliedLightShadow[spec.localId] != castsShadow
-                val shadowOptionsChanged = castsShadow && (
-                    shadowCasterChanged ||
-                        appliedLightShadowMapSize[spec.localId] != targetShadowMapSize ||
-                        appliedLightShadowContactShadows[spec.localId] != targetContactShadows ||
-                        applied?.falloff != spec.falloff
+        if (reconcileEntities) {
+            for (i in 0 until specs.size) {
+                val spec = specs[i]
+                // Suppressed: each bound projector's light is the material-side
+                // `postLighting` term, not a Filament entity — keeping the entity
+                // would double-count it, and dropping the term would leave the
+                // spot dark. Skipping it here also leaves it out of `keep`, so
+                // the stale sweep below destroys any entity it had.
+                if (spec.localId in boundProjectorIds) continue
+                keep += spec.localId
+                val visibility = visibilityById.getValue(spec.localId)
+                val castsShadow = if (spec.isSpot) {
+                    spec.localId in shadowWinners
+                } else {
+                    spec.localId in pointShadowWinners
+                }
+                val existing = lightEntities[spec.localId]
+                val targetShadowMapSize = when {
+                    !castsShadow -> 0
+                    spec.isSpot -> spotShadowMapSize
+                    else -> pointShadowMapSize
+                }
+                val targetContactShadows = castsShadow && if (spec.isSpot) spotContactShadows else pointContactShadows
+                if (existing == null) {
+                    lightEntities[spec.localId] = createLightEntity(
+                        spec,
+                        visibility,
+                        castsShadow,
+                        targetShadowMapSize,
+                        targetContactShadows,
                     )
-                if (specChanged || shadowCasterChanged) {
-                    if (shouldRebuildLightEntity(applied?.isSpot, spec.isSpot)) {
-                        // No LightManager.setType: a point↔spot flip rebuilds the entity.
-                        destroyLightEntity(spec.localId)
-                        lightEntities[spec.localId] = createLightEntity(
-                            spec,
-                            visibility,
-                            castsShadow,
-                            targetShadowMapSize,
-                            targetContactShadows,
-                        )
-                    } else {
-                        val li = lm.getInstance(existing)
-                        if (li != 0) {
-                            lm.setPosition(li, spec.position.x, spec.position.y, spec.position.z)
-                            lm.setColor(li, spec.colorR, spec.colorG, spec.colorB)
-                            lm.setIntensityCandela(li, spec.intensityCandela * visibility)
-                            lm.setFalloff(li, spec.falloff)
-                            if (spec.isSpot) {
-                                val d = spec.direction!!
-                                lm.setDirection(li, d.x, d.y, d.z)
-                                lm.setSpotLightCone(li, spec.spotInner, spec.spotOuter)
-                            }
-                            if (shadowOptionsChanged) {
-                                val shadowOptions = if (spec.isSpot) {
-                                    buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
-                                } else {
-                                    buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
-                                }
-                                lm.setShadowOptions(li, shadowOptions)
-                            }
-                            if (shadowCasterChanged) {
-                                lm.setShadowCaster(li, castsShadow)
-                            }
-                        }
-                    }
                     appliedLightSpecs[spec.localId] = spec
                     appliedLightVisibility[spec.localId] = visibility
                     appliedLightShadow[spec.localId] = castsShadow
                     appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
                     appliedLightShadowContactShadows[spec.localId] = targetContactShadows
-                } else if (shadowOptionsChanged) {
-                    // Shadow budget, scale, or contact-shadow tier changed: update ShadowOptions in place.
-                    val li = lm.getInstance(existing)
-                    if (li != 0) {
-                        val shadowOptions = if (spec.isSpot) {
-                            buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                } else {
+                    val applied = appliedLightSpecs[spec.localId]
+                    val specChanged = applied != spec
+                    val shadowCasterChanged = appliedLightShadow[spec.localId] != castsShadow
+                    val shadowOptionsChanged = castsShadow && (
+                        shadowCasterChanged ||
+                            appliedLightShadowMapSize[spec.localId] != targetShadowMapSize ||
+                            appliedLightShadowContactShadows[spec.localId] != targetContactShadows ||
+                            applied?.falloff != spec.falloff
+                        )
+                    if (specChanged || shadowCasterChanged) {
+                        if (shouldRebuildLightEntity(applied?.isSpot, spec.isSpot)) {
+                            // No LightManager.setType: a point↔spot flip rebuilds the entity.
+                            destroyLightEntity(spec.localId)
+                            lightEntities[spec.localId] = createLightEntity(
+                                spec,
+                                visibility,
+                                castsShadow,
+                                targetShadowMapSize,
+                                targetContactShadows,
+                            )
                         } else {
-                            buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                            val li = lm.getInstance(existing)
+                            if (li != 0) {
+                                lm.setPosition(li, spec.position.x, spec.position.y, spec.position.z)
+                                lm.setColor(li, spec.colorR, spec.colorG, spec.colorB)
+                                lm.setIntensityCandela(li, spec.intensityCandela * visibility)
+                                lm.setFalloff(li, spec.falloff)
+                                if (spec.isSpot) {
+                                    val d = spec.direction!!
+                                    lm.setDirection(li, d.x, d.y, d.z)
+                                    lm.setSpotLightCone(li, spec.spotInner, spec.spotOuter)
+                                }
+                                if (shadowOptionsChanged) {
+                                    val shadowOptions = if (spec.isSpot) {
+                                        buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                                    } else {
+                                        buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                                    }
+                                    lm.setShadowOptions(li, shadowOptions)
+                                }
+                                if (shadowCasterChanged) {
+                                    lm.setShadowCaster(li, castsShadow)
+                                }
+                            }
                         }
-                        lm.setShadowOptions(li, shadowOptions)
-                        if (appliedLightVisibility[spec.localId] != visibility) {
-                            lm.setIntensityCandela(li, spec.intensityCandela * visibility)
-                            appliedLightVisibility[spec.localId] = visibility
+                        appliedLightSpecs[spec.localId] = spec
+                        appliedLightVisibility[spec.localId] = visibility
+                        appliedLightShadow[spec.localId] = castsShadow
+                        appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
+                        appliedLightShadowContactShadows[spec.localId] = targetContactShadows
+                    } else if (shadowOptionsChanged) {
+                        // Shadow budget, scale, or contact-shadow tier changed: update ShadowOptions in place.
+                        val li = lm.getInstance(existing)
+                        if (li != 0) {
+                            val shadowOptions = if (spec.isSpot) {
+                                buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                            } else {
+                                buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                            }
+                            lm.setShadowOptions(li, shadowOptions)
+                            if (appliedLightVisibility[spec.localId] != visibility) {
+                                lm.setIntensityCandela(li, spec.intensityCandela * visibility)
+                                appliedLightVisibility[spec.localId] = visibility
+                            }
                         }
+                        appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
+                        appliedLightShadowContactShadows[spec.localId] = targetContactShadows
+                    } else if (appliedLightVisibility[spec.localId] != visibility) {
+                        // Fade tick only: the spec is unchanged, only the visibility moved.
+                        val li = lm.getInstance(existing)
+                        if (li != 0) lm.setIntensityCandela(li, spec.intensityCandela * visibility)
+                        appliedLightVisibility[spec.localId] = visibility
                     }
-                    appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
-                    appliedLightShadowContactShadows[spec.localId] = targetContactShadows
-                } else if (appliedLightVisibility[spec.localId] != visibility) {
-                    // Fade tick only: the spec is unchanged, only the visibility moved.
-                    val li = lm.getInstance(existing)
-                    if (li != 0) lm.setIntensityCandela(li, spec.intensityCandela * visibility)
-                    appliedLightVisibility[spec.localId] = visibility
                 }
             }
-        }
-        // Collect first: destroyLightEntity removes from lightEntities, which
-        // must not happen while iterating its entries.
-        val stale = staleLightsScratch
-        stale.clear()
-        for (localId in lightEntities.keys) {
-            if (localId !in keep) stale += localId
-        }
-        for (i in 0 until stale.size) destroyLightEntity(stale[i])
-        // Bind (or unbind) up to two projectors into every lit material instance —
-        // empty list when no textured spot is resident, which clears both terms.
-        activeProjectorShadowSlotSize = spotShadowMapSize
-        if (activeProjectorsList != activeBoundProjectors) {
-            activeBoundProjectors = activeProjectorsList
-            activeProjectorFrustums = activeProjectorsList.map { FrustumCuller.fromSpotProjector(it) }
-        }
-        projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
-            hasBoundProjector = activeProjectorsList.isNotEmpty(),
-            effectiveSpotShadowDetail = effectiveSpotShadowDetail,
-            batterySaverEnabled = effectiveBatterySaver,
-            gpuOverloaded = gpuOverloaded,
-        )
-        val hadActiveProjector = materials.hasActiveProjector
-        materials.reproject(
-            projectors = activeProjectorsList,
-            textures = boundProjectorTextures,
-            requiresShaderSrgbDecode = boundProjectorSrgb,
-        )
-        if (hadActiveProjector != materials.hasActiveProjector) {
-            forceSync = true
-        }
-        if (stats.lights != lightEntities.size) {
-            stats = stats.copy(lights = lightEntities.size)
+            // Collect first: destroyLightEntity removes from lightEntities, which
+            // must not happen while iterating its entries.
+            val stale = staleLightsScratch
+            stale.clear()
+            for (localId in lightEntities.keys) {
+                if (localId !in keep) stale += localId
+            }
+            for (i in 0 until stale.size) destroyLightEntity(stale[i])
+            // Bind (or unbind) up to two projectors into every lit material instance —
+            // empty list when no textured spot is resident, which clears both terms.
+            activeProjectorShadowSlotSize = spotShadowMapSize
+            if (activeProjectorsList != activeBoundProjectors) {
+                activeBoundProjectors = activeProjectorsList
+                activeProjectorFrustums = activeProjectorsList.map { FrustumCuller.fromSpotProjector(it) }
+            }
+            projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
+                hasBoundProjector = activeProjectorsList.isNotEmpty(),
+                effectiveSpotShadowDetail = effectiveSpotShadowDetail,
+                batterySaverEnabled = effectiveBatterySaver,
+                gpuOverloaded = gpuOverloaded,
+            )
+            val hadActiveProjector = materials.hasActiveProjector
+            materials.reproject(
+                projectors = activeProjectorsList,
+                textures = boundProjectorTextures,
+                requiresShaderSrgbDecode = boundProjectorSrgb,
+            )
+            if (hadActiveProjector != materials.hasActiveProjector) {
+                forceSync = true
+            }
+            if (stats.lights != lightEntities.size) {
+                stats = stats.copy(lights = lightEntities.size)
+            }
         }
         lightSyncGate.recordSynced(
             sceneVersion = sceneVersion,

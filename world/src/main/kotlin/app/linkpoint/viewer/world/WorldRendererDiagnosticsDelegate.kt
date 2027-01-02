@@ -760,6 +760,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 lightSyncGate.invalidate()
                 lastBudgetedLightCount = 0
                 lightSpecsScratch.clear()
+                lastSyncedLightSpecs.clear()
                 appliedLightVisibility.clear()
                 avatarRevealCoordinator.clear()
             },

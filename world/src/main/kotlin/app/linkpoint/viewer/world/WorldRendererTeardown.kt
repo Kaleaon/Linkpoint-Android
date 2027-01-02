@@ -98,6 +98,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
             lightFader.reset()
             lightSyncGate.invalidate()
+            lastSyncedLightSpecs.clear()
             clearLightSyncScratch()
             primCache.destroyAll { it.destroy(engine) }
             foliageCache.destroyAll { it.destroy(engine) }
@@ -306,6 +307,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     lightEntities.clear()
     lightFader.reset()
     lightSyncGate.invalidate()
+    lastSyncedLightSpecs.clear()
     clearLightSyncScratch()
     particleBatches.clear()
     particleStepCoordinator.clear()
