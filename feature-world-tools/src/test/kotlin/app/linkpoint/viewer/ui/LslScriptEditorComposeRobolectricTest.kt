@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.Manifest
+import android.app.Application
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,10 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,9 +29,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -48,21 +56,27 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.feature.worldtools.TestFeatureWorldToolsApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.voice.ChatVoiceDictationController
+import app.linkpoint.viewer.voice.SpeechRecognitionCallback
+import app.linkpoint.viewer.voice.SpeechRecognizerClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.Closeable
@@ -72,6 +86,9 @@ import java.net.InetAddress
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
 import java.util.UUID
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -81,6 +98,20 @@ class LslScriptEditorComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun installResourceBridge() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { name ->
+                val id = app.resources.getIdentifier(name, "string", app.packageName)
+                if (id != 0) id else FeatureWorldToolsR.string.world_lsl_script_editor_load_error_fallback
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
 
     private fun sampleInventoryScript(): InventoryItem = InventoryItem(
         id = UUID.fromString("11111111-2222-4333-8444-555555555555"),
@@ -966,5 +997,381 @@ class LslScriptEditorComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
         val _ = sourceInput.assertTextContains("Replaced, Avatar!", substring = true)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun ctrlFOpensSearchAndEscapeClosesOnlySearchReturningFocusInCleanEditor() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = { dismissed = true },
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        val _ = sourceInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertIsFocused()
+
+        // Ctrl+F opens the search toolbar and focuses the find input.
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+        val findInput = composeRule.onNodeWithTag("lsl_find_input")
+        val _ = findInput.assertIsFocused()
+
+        // Populate search query and expand replace row.
+        findInput.performTextInput("llSay")
+        val _ = composeRule.onNodeWithTag("lsl_replace_toggle_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_replace_row").assertIsDisplayed()
+
+        // Escape closes only search without dismissing the editor, and returns focus to the editor.
+        val _ = findInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse("Escape while search is open must not dismiss the editor", dismissed)
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+        val _ = sourceInput.assertIsFocused()
+
+        // Re-opening search with Ctrl+F shows clean reset state (empty query, collapsed replace row).
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_find_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("lsl_match_counter").assertTextEquals("0 / 0")
+        composeRule.onNodeWithTag("lsl_replace_row").assertDoesNotExist()
+
+        // Close search with Escape, then a second Escape dismisses the clean editor.
+        val _ = composeRule.onNodeWithTag("lsl_find_input").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        val _ = sourceInput.assertIsFocused()
+
+        val _ = sourceInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Second Escape with search closed must dismiss the clean editor", dismissed)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun escapeClosesSearchWithoutPromptingDiscardOnDirtyEditorThenSecondEscapePromptsDiscard() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    inventoryItem = sampleInventoryScript(),
+                    onDismiss = { dismissed = true },
+                    readOnly = false,
+                    isNewScript = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextInput("// edit\n")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_unsaved_indicator").assertIsDisplayed()
+
+        // Open search via Ctrl+F.
+        val _ = sourceInput.performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_search_toolbar").assertIsDisplayed()
+
+        // First Escape closes only search (no discard prompt, no dismissal) and returns focus to editor.
+        val _ = composeRule.onNodeWithTag("lsl_find_input").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+        val _ = sourceInput.assertIsFocused()
+
+        // Second Escape while dirty triggers the discard confirmation dialog.
+        val _ = sourceInput.performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse(dismissed)
+        val _ = composeRule.onNodeWithTag("lsl_discard_confirm").assertIsDisplayed()
+    }
+
+    @Test
+    fun ctrlFIsNoOpInRestrictedTaskReadOnlyMode() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val restrictedTaskScript = TaskInventoryItem(
+            itemId = UUID.fromString("22222222-3333-4444-8555-666666666666"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000002"),
+            assetId = UUID.fromString("44444444-5555-4666-8777-888888888888"),
+            name = "Locked Script",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = 0,
+            flags = 0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptEditorDialog(
+                    host = app.host,
+                    objectId = UUID.fromString("33333333-4444-4555-8666-777777777777"),
+                    scriptItem = restrictedTaskScript,
+                    onDismiss = {},
+                    canModify = false,
+                    canControlScript = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_read_only_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").requestFocus()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lsl_close_button").performKeyPress(
+            ComposeKeyEvent(
+                AndroidKeyEvent(
+                    0L,
+                    0L,
+                    AndroidKeyEvent.ACTION_DOWN,
+                    AndroidKeyEvent.KEYCODE_F,
+                    0,
+                    AndroidKeyEvent.META_CTRL_ON,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("lsl_search_toolbar").assertDoesNotExist()
+    }
+
+    @Test
+    fun rlvaEditBlockedTaskScriptRendersReadOnlyBlocksEditsAndFileImportAndClosesWithoutDiscardPrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val host = app.host
+        val objId = UUID.fromString("55555555-6666-4777-8888-999999999991")
+        val collarId = UUID.fromString("55555555-6666-4777-8888-999999999999")
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.fromString("55555555-6666-4777-8888-999999999992"),
+            parentId = objId,
+            assetId = null,
+            name = "ModifiableTaskScript",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        var dismissed = false
+
+        host.setRlvaEnabled(true)
+        host.session.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(collarId, "Collar", "@edit=n")
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LslScriptEditorDialog(
+                        host = host,
+                        objectId = objId,
+                        scriptItem = scriptItem,
+                        onDismiss = { dismissed = true },
+                        canModify = true,
+                        isNewScript = true,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Modifiable task script under @edit=n still loads source for read-only viewing
+            // instead of entering TASK_RESTRICTED_READ_ONLY.
+            composeRule.onNodeWithTag("lsl_read_only_state").assertDoesNotExist()
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = sourceInput.assertIsDisplayed()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+
+            // Read-only badge is shown; editing, VM selector, and Save & Compile controls are hidden.
+            val _ = composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("lsl_target_selector").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_save_compile_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_symbol_bar").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_undo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_redo_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_snippet_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_replace_toggle_button").assertDoesNotExist()
+
+            // File import is disabled under @edit=n.
+            val _ = composeRule.onNodeWithTag("lsl_file_menu_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lsl_file_load_item").assertIsDisplayed().assertIsNotEnabled()
+
+            // Text edits on the source field are blocked and never mark the buffer dirty.
+            val _ = runCatching { sourceInput.performTextInput("// blocked\n") }
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+            composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
+
+            // Closing dismisses immediately without showing the discard confirmation dialog.
+            val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+            assertTrue("Expected editor under RLVa @edit=n to dismiss without discard prompt", dismissed)
+        } finally {
+            host.session.rlva.clearAll()
+            host.setRlvaEnabled(false)
+            host.session.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun rlvaEditBlockedWhileOpenCancelsActiveDictationRevertsPreviewAndLocksEditor() {
+        val app = ApplicationProvider.getApplicationContext<TestFeatureWorldToolsApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val objId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa1")
+        val collarId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa9")
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.fromString("66666666-7777-4888-8999-aaaaaaaaaaa2"),
+            parentId = objId,
+            assetId = null,
+            name = "LiveRlvaLockScript",
+            description = "",
+            assetType = 10,
+            invType = 10,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        var activeCallback: SpeechRecognitionCallback? = null
+        var cancelCount = 0
+        val fakeClient = object : SpeechRecognizerClient {
+            override fun setCallback(callback: SpeechRecognitionCallback?) {
+                activeCallback = callback
+            }
+
+            override fun startListening(languageTag: String?) {
+                activeCallback?.onReadyForSpeech()
+            }
+
+            override fun stopListening() = Unit
+
+            override fun cancel() {
+                cancelCount++
+            }
+
+            override fun destroy() = Unit
+        }
+        val controller = ChatVoiceDictationController(clientFactory = { fakeClient })
+        val hooks = ComposerDictationTestHooks(
+            isAvailable = true,
+            controllerFactory = { controller },
+        )
+        var dismissed = false
+
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+        host.session.setRlvaEnabled(false)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                        LslScriptEditorDialog(
+                            host = host,
+                            objectId = objId,
+                            scriptItem = scriptItem,
+                            onDismiss = { dismissed = true },
+                            canModify = true,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Start dictation and stream a partial preview while editable.
+            val _ = composeRule.onNodeWithTag("lsl_dictate_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                activeCallback?.onPartialResults("dictated preview")
+            }
+            composeRule.waitForIdle()
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            val _ = sourceInput.assertTextContains("dictated preview", substring = true)
+
+            // Activate RLVa @edit=n while the dialog and dictation session are active.
+            host.setRlvaEnabled(true)
+            host.session.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@edit=n")
+            composeRule.waitForIdle()
+
+            assertTrue("Expected active dictation to be cancelled when @edit=n activates", cancelCount > 0)
+            composeRule.onNodeWithTag("lsl_dictate_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lsl_read_only_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("lsl_target_selector").assertDoesNotExist()
+            composeRule.onNodeWithTag("lsl_unsaved_indicator").assertDoesNotExist()
+            val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+            assertTrue(
+                "Expected uncommitted dictation preview to be reverted when @edit=n activates",
+                runCatching { sourceInput.assertTextContains("dictated preview", substring = true) }.isFailure,
+            )
+
+            // Closing dismisses cleanly without a discard prompt.
+            val _ = composeRule.onNodeWithTag("lsl_close_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("lsl_discard_confirm").assertDoesNotExist()
+            assertTrue("Expected editor to dismiss without discard prompt after @edit=n lock", dismissed)
+        } finally {
+            host.session.rlva.clearAll()
+            host.setRlvaEnabled(false)
+            host.session.setRlvaEnabled(false)
+        }
     }
 }

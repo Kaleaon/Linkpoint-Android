@@ -422,6 +422,21 @@ class ReportJunitTest(unittest.TestCase):
         lat_idx = shared_argv.index("--latency-dir")
         self.assertEqual(shared_argv[lat_idx + 1], "core/build/reports/live-latency")
 
+    def test_forwards_check_instrumentation_root_to_shared_reporter(self):
+        with mock.patch.object(report_junit._shared, "main", return_value=0) as mock_shared_main:
+            rc = report_junit.main([
+                "--latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
+                "--check-instrumentation-root", ".",
+                "--max-pending-calibration-age-days", "14",
+            ])
+
+        self.assertEqual(rc, 0)
+        shared_argv = mock_shared_main.call_args[0][0]
+        root_idx = shared_argv.index("--check-instrumentation-root")
+        self.assertEqual(shared_argv[root_idx + 1], ".")
+        age_idx = shared_argv.index("--max-pending-calibration-age-days")
+        self.assertEqual(shared_argv[age_idx + 1], "14.0")
+
     def test_renders_latency_metrics_table_alongside_junit_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")
@@ -1704,26 +1719,33 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
                     },
                 }) + "\n")
 
-            rc_pass = report_junit.main([
-                "--results-dir", junit_dir,
-                "--latency-dir", lat_dir,
-                "--latency-baseline", baseline_path,
-                "--test-name", "sparse-baseline",
-                "--min-latency-samples", "2",
-                "--fail-on-latency-regression",
-                "--fail-on-new",
-            ])
+            pass_out = io.StringIO()
+            pass_err = io.StringIO()
+            with mock.patch.object(sys, "stdout", pass_out), mock.patch.object(sys, "stderr", pass_err):
+                rc_pass = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "2",
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                ])
             self.assertEqual(rc_pass, 0)
 
-            rc_fail = report_junit.main([
-                "--results-dir", junit_dir,
-                "--latency-dir", lat_dir,
-                "--latency-baseline", baseline_path,
-                "--test-name", "sparse-baseline",
-                "--min-latency-samples", "3",
-                "--fail-on-latency-regression",
-            ])
+            fail_out = io.StringIO()
+            fail_err = io.StringIO()
+            with mock.patch.object(sys, "stdout", fail_out), mock.patch.object(sys, "stderr", fail_err):
+                rc_fail = report_junit.main([
+                    "--results-dir", junit_dir,
+                    "--latency-dir", lat_dir,
+                    "--latency-baseline", baseline_path,
+                    "--test-name", "sparse-baseline",
+                    "--min-latency-samples", "3",
+                    "--fail-on-latency-regression",
+                ])
             self.assertEqual(rc_fail, 1)
+            self.assertIn("Insufficient Live Latency Samples", fail_out.getvalue())
 
 
 if __name__ == "__main__":

@@ -655,6 +655,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     inventoryShareFeedback.value = null
     pendingInventoryReveal.value = null
     pendingBuildStudioEdit.value = null
+    pendingAttachmentFitter.value = null
     pendingDesktopBuildCommand.value = null
     buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
     abuseReportTarget.value = null
@@ -710,6 +711,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     voiceLiveCaptions.resetForDisconnect()
+    voiceActionCoordinator.reset()
+    parcelVideo.dismissPopOut()
     silencedIncomingCallId.value = null
     incomingCallRingtone.stop()
     VoiceCallNotifications.dismissIncomingCall(app)

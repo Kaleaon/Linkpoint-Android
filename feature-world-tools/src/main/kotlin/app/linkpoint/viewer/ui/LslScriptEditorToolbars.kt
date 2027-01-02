@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -124,6 +127,7 @@ fun LslSearchAndReplaceToolbar(
     goToLineInput: String,
     onGoToLineInputChange: (String) -> Unit,
     onGoToLine: () -> Unit,
+    findFocusRequestToken: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     BoxWithConstraints(
@@ -156,6 +160,7 @@ fun LslSearchAndReplaceToolbar(
                 showReplaceRow = showReplaceRow,
                 onToggleReplaceRow = onToggleReplaceRow,
                 onCloseSearch = onCloseSearch,
+                findFocusRequestToken = findFocusRequestToken,
             )
 
             val motion = rememberEffectiveLinkpointMotion()
@@ -236,10 +241,20 @@ private fun LslFindSection(
     showReplaceRow: Boolean,
     onToggleReplaceRow: () -> Unit,
     onCloseSearch: () -> Unit,
+    findFocusRequestToken: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val hasMatches = matchCount > 0
+    val findFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(findFocusRequestToken) {
+        try {
+            findFocusRequester.requestFocus()
+        } catch (_: Exception) {
+            // Focus target may not be attached yet in headless tests.
+        }
+    }
 
     val findInput = rememberMovableSlot(transitionKey = stackRow) { inputModifier ->
         ThemedTextField(
@@ -257,6 +272,7 @@ private fun LslFindSection(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onNextMatch() }),
             modifier = inputModifier
+                .focusRequester(findFocusRequester)
                 .worldTextInputFocus(host.worldInput)
                 .testTag("lsl_find_input"),
         )

@@ -77,8 +77,8 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
     r")\b"
 )
 # Explicit key-based allowlist for developer-only console/settings screens,
-# network-proxy controls, performance overlays, MCP control center, outbound
-# webhook HMAC signing controls, and expanded technical-detail diagnostic labels.
+# network-proxy controls, performance overlays, MCP control center, and
+# expanded technical-detail diagnostic labels.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
         "automation_outbound_sign_hmac_label",

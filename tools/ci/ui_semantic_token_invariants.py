@@ -399,6 +399,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                     "CameraTextureCaptureDialog.kt",
                     "EepCameraLightingCaptureDialog.kt",
                     "LocalTextureSketchpadDialog.kt",
+                    "RoutineStudioDryRunAndRecipeUi.kt",
                     "SharedFeaturePrimitives.kt",
                     "components/AccessibleControlDefaults.kt",
                     "qr/QrPairingSheet.kt",
@@ -5990,6 +5991,114 @@ _BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE = re.compile(
 _BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE = re.compile(
     r"//\s*guardrail-allow-modifier-alpha:\s*\S"
 )
+_BRUTALIST_GRAPHICS_LAYER_BLOCK_START_RE = re.compile(r"\bgraphicsLayer\s*\{")
+_BRUTALIST_GRAPHICS_LAYER_ALPHA_ASSIGN_RE = re.compile(
+    r"(?<![.\w])(?:this\.)?\balpha\s*=(?!=)"
+)
+_BRUTALIST_GRAPHICS_LAYER_SUB_OPAQUE_FLOAT_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(0?\.\d+)[fF]?\b"
+)
+_BRUTALIST_GRAPHICS_LAYER_ALPHA_CONST_RE = re.compile(
+    r"\b([A-Z][A-Z0-9_]*_ALPHA)\b"
+)
+
+
+def _extract_graphics_layer_rhs(block_body: str, rhs_start: int) -> tuple[str, int]:
+    """Extract the RHS expression of an `alpha = ...` assignment inside a `graphicsLayer` block."""
+    n = len(block_body)
+    idx = rhs_start
+    p_depth = 0
+    b_depth = 0
+    k_depth = 0
+    saw_token = False
+    end_idx = n
+
+    while idx < n:
+        ch = block_body[idx]
+        if ch == "(":
+            p_depth += 1
+            saw_token = True
+        elif ch == ")":
+            p_depth = max(0, p_depth - 1)
+        elif ch == "{":
+            b_depth += 1
+            saw_token = True
+        elif ch == "}":
+            b_depth = max(0, b_depth - 1)
+        elif ch == "[":
+            k_depth += 1
+            saw_token = True
+        elif ch == "]":
+            k_depth = max(0, k_depth - 1)
+        elif p_depth == 0 and b_depth == 0 and k_depth == 0 and ch in ";\n":
+            if ch == ";":
+                end_idx = idx
+                break
+            if saw_token:
+                cur_expr = block_body[rhs_start:idx].rstrip()
+                next_idx = idx + 1
+                while next_idx < n and block_body[next_idx] in " \t\r\n":
+                    next_idx += 1
+                next_line_end = block_body.find("\n", next_idx)
+                next_line = (
+                    block_body[next_idx:next_line_end].strip()
+                    if next_line_end >= 0
+                    else block_body[next_idx:].strip()
+                )
+                if (
+                    _KOTLIN_EXPR_BODY_CONT_END_RE.search(cur_expr) is None
+                    and _KOTLIN_EXPR_BODY_CONT_START_RE.match(next_line) is None
+                ):
+                    end_idx = idx
+                    break
+        elif not ch.isspace():
+            saw_token = True
+        idx += 1
+
+    return block_body[rhs_start:end_idx].strip(), end_idx
+
+
+def _strip_if_conditions(expr: str) -> str:
+    """Strip parenthesized `if (...)` condition clauses so thresholds in conditions are not misread as alpha values."""
+    out: list[str] = []
+    pos = 0
+    for match in re.finditer(r"\bif\s*\(", expr):
+        if match.start() < pos:
+            continue
+        open_idx = match.end() - 1
+        close_idx = _find_matching_delimiter(expr, open_idx, "(", ")")
+        if close_idx < 0:
+            continue
+        out.append(expr[pos : open_idx + 1])
+        out.append(")")
+        pos = close_idx + 1
+    out.append(expr[pos:])
+    return "".join(out)
+
+
+def _find_sub_opaque_graphics_layer_alpha_desc(
+    rhs: str,
+    file_alpha_constants: dict[str, float],
+) -> str | None:
+    """Return a description if `rhs` evaluates using a sub-opaque float literal or `*_ALPHA` constant."""
+    value_expr = _strip_if_conditions(rhs)
+    for const_match in _BRUTALIST_GRAPHICS_LAYER_ALPHA_CONST_RE.finditer(value_expr):
+        const_name = const_match.group(1)
+        if const_name in file_alpha_constants:
+            alpha = file_alpha_constants[const_name]
+            if 0.0 < alpha < 1.0:
+                return f"{const_name} ({alpha}f)"
+        elif const_name in _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS:
+            return const_name
+    for float_match in _BRUTALIST_GRAPHICS_LAYER_SUB_OPAQUE_FLOAT_RE.finditer(value_expr):
+        literal = float_match.group(1)
+        try:
+            alpha = float(literal)
+        except ValueError:
+            continue
+        if 0.0 < alpha < 1.0:
+            return f"{literal}f"
+    return None
 
 
 def _extract_brutalist_wash_alpha_constants(masked: str) -> dict[str, float]:
@@ -6235,7 +6344,13 @@ def find_unguarded_brutalist_ui_wash_violations(
         or "resolveStatusCardColors" in source
     )
     has_modifier_alpha = ".alpha" in source
-    if not has_copy_alpha and not has_tinted_helper and not has_modifier_alpha:
+    has_graphics_layer_alpha = "graphicsLayer" in source and "alpha" in source
+    if (
+        not has_copy_alpha
+        and not has_tinted_helper
+        and not has_modifier_alpha
+        and not has_graphics_layer_alpha
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
@@ -6426,6 +6541,68 @@ def find_unguarded_brutalist_ui_wash_violations(
                 f"(use opaque semantic state styling, Modifier.themedEnabledState(...), or guard against "
                 f"ChromeProfile.BRUTALIST): {raw_line}"
             )
+    if has_graphics_layer_alpha and "graphicsLayer" in masked:
+        reported_gl_alpha_lines: set[int] = set()
+        for gl_match in _BRUTALIST_GRAPHICS_LAYER_BLOCK_START_RE.finditer(masked):
+            open_brace_idx = gl_match.end() - 1
+            close_brace_idx = _find_matching_delimiter(masked, open_brace_idx, "{", "}")
+            if close_brace_idx <= open_brace_idx:
+                continue
+            block_body = masked[open_brace_idx + 1 : close_brace_idx]
+            if "alpha" not in block_body:
+                continue
+            for assign_match in _BRUTALIST_GRAPHICS_LAYER_ALPHA_ASSIGN_RE.finditer(block_body):
+                prefix = block_body[max(0, assign_match.start() - 8) : assign_match.start()]
+                if re.search(r"\b(?:val|var)\s+$", prefix) is not None:
+                    continue
+                rhs, rhs_end_rel = _extract_graphics_layer_rhs(block_body, assign_match.end())
+                if not rhs:
+                    continue
+                if _BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE.match(rhs) is not None:
+                    continue
+                if _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE.search(rhs) is not None:
+                    continue
+                if _is_verified_transient_alpha_animation(masked, rhs):
+                    continue
+                alpha_desc = _find_sub_opaque_graphics_layer_alpha_desc(rhs, file_alpha_constants)
+                if alpha_desc is None:
+                    continue
+                abs_assign_start = open_brace_idx + 1 + assign_match.start()
+                abs_rhs_end = open_brace_idx + 1 + rhs_end_rel
+                line_idx = _line_index_for_offset(line_starts, abs_assign_start)
+                rhs_end_line_idx = _line_index_for_offset(line_starts, abs_rhs_end)
+                if line_idx in reported_gl_alpha_lines:
+                    continue
+                enclosing_fn_start = 0
+                enclosing_skin_only = False
+                for hdr_idx, hdr_skin_only in fn_headers:
+                    if hdr_idx <= line_idx:
+                        enclosing_fn_start = hdr_idx
+                        enclosing_skin_only = hdr_skin_only
+                    else:
+                        break
+                if enclosing_skin_only:
+                    continue
+                guard_start = max(enclosing_fn_start, line_idx - 24)
+                win_start = max(enclosing_fn_start, line_idx - 4)
+                win_end = min(n_lines, max(line_idx + 4, rhs_end_line_idx + 1))
+                guard_window_masked = "\n".join(masked_lines[guard_start:win_end])
+                window_raw = "\n".join(raw_lines[win_start:win_end])
+                if (
+                    _BRUTALIST_UI_WASH_GUARD_RE.search(guard_window_masked) is not None
+                    or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
+                    or _BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE.search(window_raw) is not None
+                ):
+                    continue
+                if exempt_line_ranges and _is_line_in_ranges(line_idx + 1, exempt_line_ranges):
+                    continue
+                reported_gl_alpha_lines.add(line_idx)
+                raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+                violations.append(
+                    f"{display_path}:{line_idx + 1}: unguarded sub-opaque graphicsLayer alpha = {alpha_desc} UI wash "
+                    f"(use opaque semantic state styling or guard with usesWireframeChromePolicy / "
+                    f"ChromeProfile.BRUTALIST): {raw_line}"
+                )
     return violations
 
 

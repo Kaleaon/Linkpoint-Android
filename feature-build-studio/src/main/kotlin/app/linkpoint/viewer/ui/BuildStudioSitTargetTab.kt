@@ -128,6 +128,7 @@ fun BuildStudioSitTargetTab(
                     .fillMaxWidth()
                     .testTag("sit_target_linkset_card"),
             ) {
+                val cardCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
@@ -139,14 +140,14 @@ fun BuildStudioSitTargetTab(
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = cardCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stringResource(BuildStudioR.string.world_build_studio_sit_target_linkset_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = cardCs.onSurfaceVariant,
                     )
                     LinkpointHorizontalScrollStrip(
                         horizontalArrangement = Arrangement.spacedBy(listSpacing),
@@ -249,7 +250,7 @@ fun BuildStudioSitTargetTab(
                         text = stringResource(BuildStudioR.string.world_build_studio_sit_target_offset_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -437,7 +438,7 @@ fun BuildStudioSitTargetTab(
                     val monoFont = LocalLinkpointLook.current.monoFontFamily
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
-                        embeddedInAccordion = true,
+                        useDefaultBorder = false,
                         containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -447,7 +448,7 @@ fun BuildStudioSitTargetTab(
                             Text(
                                 text = generatedLsl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = monoFont),
-                                color = cs.onSurface,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(density.compactSpacing),
                             )
                         }

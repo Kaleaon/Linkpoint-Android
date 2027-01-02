@@ -290,6 +290,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_cache_shared_shopping_wishlists_label" -> R.string.settings_cache_shared_shopping_wishlists_label
     "settings_cache_shared_snapshot_journal_index_label" -> R.string.settings_cache_shared_snapshot_journal_index_label
     "settings_cache_shared_snapshot_journal_thumbnails_label" -> R.string.settings_cache_shared_snapshot_journal_thumbnails_label
+    "settings_cache_shared_sound_studio_chunks_label" -> R.string.settings_cache_shared_sound_studio_chunks_label
     "settings_cache_shared_spatial_pins_label" -> R.string.settings_cache_shared_spatial_pins_label
     "settings_cache_shared_studio_build_sync_label" -> R.string.settings_cache_shared_studio_build_sync_label
     "settings_cache_shared_studio_local_textures_label" -> R.string.settings_cache_shared_studio_local_textures_label
@@ -423,6 +424,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "settings_graphics_badge_vulkan_below_1_2" -> R.string.settings_graphics_badge_vulkan_below_1_2
     "settings_graphics_bloom_strength_summary_battery_saver" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_battery_saver
     "settings_graphics_bloom_strength_summary_constrained" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_constrained
+    "settings_graphics_bloom_strength_summary_es2" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_es2
     "settings_graphics_bloom_strength_summary_governor_conserve" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_governor_conserve
     "settings_graphics_bloom_strength_summary_needs_glow" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_needs_glow
     "settings_graphics_bloom_strength_summary_thermal" -> FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_thermal
