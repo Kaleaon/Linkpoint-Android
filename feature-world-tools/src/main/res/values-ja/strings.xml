@@ -2934,6 +2934,12 @@
     <string name="world_lsl_script_editor_file_saved">%1$s を保存しました</string>
     <string name="world_lsl_script_editor_goto_action">移動</string>
     <string name="world_lsl_script_editor_goto_line_placeholder">行番号</string>
+    <string name="world_lsl_script_editor_help_browser_unavailable">LSLヘルプを開くブラウザアプリがありません。</string>
+    <string name="world_lsl_script_editor_help_keyword">キーワードヘルプ</string>
+    <string name="world_lsl_script_editor_help_keyword_named">キーワードヘルプ: %1$s</string>
+    <string name="world_lsl_script_editor_help_library">スクリプトライブラリ</string>
+    <string name="world_lsl_script_editor_help_menu">ヘルプ</string>
+    <string name="world_lsl_script_editor_help_portal">LSLポータルヘルプ</string>
     <string name="world_lsl_script_editor_history_badge_compiled">コンパイル成功</string>
     <string name="world_lsl_script_editor_history_badge_failed">コンパイル失敗</string>
     <string name="world_lsl_script_editor_history_button">リビジョン履歴と差分</string>
@@ -3005,6 +3011,11 @@
     <string name="world_lsl_script_editor_stopped">停止</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">%1$s を挿入</string>
     <string name="world_lsl_script_editor_target_selector_cd">コンパイラターゲット: %1$s</string>
+    <string name="world_lsl_script_editor_text_size">文字サイズ</string>
+    <string name="world_lsl_script_editor_text_size_decrease">文字サイズを小さくする</string>
+    <string name="world_lsl_script_editor_text_size_increase">文字サイズを大きくする</string>
+    <string name="world_lsl_script_editor_text_size_reset">リセット</string>
+    <string name="world_lsl_script_editor_text_size_reset_cd">文字サイズを標準に戻す</string>
     <string name="world_lsl_script_editor_unsaved_changes">変更を中止</string>
     <string name="world_lsl_script_editor_upload_anyway">そのままアップロード</string>
     <string name="world_lsl_source_code_cd">LSL スクリプトソースコード</string>

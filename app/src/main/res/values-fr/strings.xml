@@ -181,6 +181,8 @@
     <string name="desktop_camera_hud_close_cd">Fermer le HUD des contrôles caméra</string>
     <string name="desktop_camera_hud_mode_look">VUE</string>
     <string name="desktop_camera_hud_mode_orb">ORBITE</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mode vue subjective</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Mode orbite</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Basculer entre le mode caméra orbite et vue subjective</string>
     <string name="desktop_camera_hud_orbit_down_cd">Pivoter la caméra vers le bas</string>
     <string name="desktop_camera_hud_orbit_left_cd">Pivoter la caméra vers la gauche</string>

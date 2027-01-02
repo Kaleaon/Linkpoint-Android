@@ -173,6 +173,8 @@
     <string name="desktop_camera_hud_close_cd">Kamera-Steuerungs-HUD schließen</string>
     <string name="desktop_camera_hud_mode_look">BLICK</string>
     <string name="desktop_camera_hud_mode_orb">ORBIT</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Mouselook-Modus</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Orbit-Modus</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Zwischen Orbit- und Mouselook-Kameramodus wechseln</string>
     <string name="desktop_camera_hud_orbit_down_cd">Kamera nach unten schwenken</string>
     <string name="desktop_camera_hud_orbit_left_cd">Kamera nach links schwenken</string>

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -55,6 +54,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.adaptivePanelListHeight
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -1062,7 +1062,7 @@ private fun BodyShapeStudioTwoPaneContainer(
                 modifier = if (unifiedScroll && !useTwoColumnLayout) {
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .adaptivePanelListHeight(fallbackMaxHeight = 360.dp)
                         .testTag("shape_studio_list")
                 } else {
                     Modifier.testTag("shape_studio_list")
