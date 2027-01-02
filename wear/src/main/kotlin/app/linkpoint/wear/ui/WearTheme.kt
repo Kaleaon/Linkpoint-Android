@@ -25,6 +25,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.protolayout.types.LayoutColor
+import app.linkpoint.core.wear.WearColorVisionMode
 import java.util.Locale
 import androidx.wear.compose.material3.ColorScheme as WearComposeColorScheme
 import androidx.wear.protolayout.material3.ColorScheme as WearProtoLayoutColorScheme
@@ -173,9 +174,17 @@ fun wearProtoLayoutColorScheme(palette: WearResolvedPalette): WearProtoLayoutCol
 fun LinkpointWearTheme(
     paletteKey: String = GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY,
     layoutPackKey: String = "",
+    highContrast: Boolean = false,
+    colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     content: @Composable () -> Unit,
 ) {
-    val resolvedPalette = remember(paletteKey) { WearStatusPalette.resolve(paletteKey) }
+    val resolvedPalette = remember(paletteKey, highContrast, colorVisionMode) {
+        WearStatusPalette.resolve(
+            paletteKey = paletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
+        )
+    }
     val chromeStyle = remember(layoutPackKey, resolvedPalette) {
         WearChromeStyle.resolve(layoutPackKey, resolvedPalette)
     }

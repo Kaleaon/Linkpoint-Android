@@ -705,12 +705,14 @@ fun LocalMeshManagerSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = sheetTitle,
+        title = sheetTitle,
+        titleTestTag = "local_mesh_title",
+        subtitle = stringResource(BuildStudioR.string.world_local_mesh_subtitle),
         canDismiss = !isBusy,
         accentColor = cs.primary,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 260.dp,
+        compactBodyHeaderReserve = 200.dp,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("local_mesh_manager_sheet"),
@@ -813,21 +815,6 @@ fun LocalMeshManagerSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                        Text(
-                            text = sheetTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentCs.onSurface,
-                            modifier = Modifier.testTag("local_mesh_title"),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_local_mesh_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                    }
-
                     // Two-segment target bar: Selected Prim | Worn Attachment
                     AdaptiveActionButtonGroup(
                         modifier = Modifier.selectableGroup(),

@@ -276,6 +276,7 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     ThemedDropdownMenuItem(
                         text = {
+                            val menuCs = MaterialTheme.colorScheme
                             Text(
                                 text = stringResource(
                                     if (isBlocked) {
@@ -284,14 +285,15 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                                         R.string.shell_more_block
                                     },
                                 ),
-                                color = if (isBlocked) cs.onSurface else cs.error,
+                                color = if (isBlocked) menuCs.onSurface else menuCs.error,
                             )
                         },
                         leadingIcon = {
+                            val menuCs = MaterialTheme.colorScheme
                             Icon(
                                 LinkpointIcons.Action.BlockBan,
                                 contentDescription = null,
-                                tint = if (isBlocked) cs.onSurfaceVariant else cs.error,
+                                tint = if (isBlocked) menuCs.onSurfaceVariant else menuCs.error,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -329,16 +331,18 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                     )
                     ThemedDropdownMenuItem(
                         text = {
+                            val menuCs = MaterialTheme.colorScheme
                             Text(
                                 text = stringResource(R.string.report_abuse_title),
-                                color = cs.error,
+                                color = menuCs.error,
                             )
                         },
                         leadingIcon = {
+                            val menuCs = MaterialTheme.colorScheme
                             Icon(
                                 LinkpointIcons.Status.ReportAbuse,
                                 contentDescription = null,
-                                tint = cs.error,
+                                tint = menuCs.error,
                                 modifier = Modifier.size(18.dp),
                             )
                         },

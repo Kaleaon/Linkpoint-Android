@@ -62,6 +62,7 @@ import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -192,6 +193,133 @@ class WorldMinimapAutopilotHudTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_autopilot_strip").assertDoesNotExist()
+    }
+
+    private fun collectNodeTreeText(node: androidx.compose.ui.semantics.SemanticsNode): String {
+        val own = node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text }
+        val childTexts = node.children.map { collectNodeTreeText(it) }.filter { it.isNotEmpty() }
+        return (own + childTexts).joinToString(" ")
+    }
+
+    @Test
+    fun worldAutopilotTopBannerHidesRawCoordinatesWhenLocalDisplayPrivacyHidesLocation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hiddenLocationLabel = app.getString(R.string.shell_root_location_hidden)
+        val waypoint = WaypointTarget(x = 150f, y = 160f, z = 25f, label = null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDisplayPrivacyPolicy provides NotificationPrivacyPolicy(hideLocation = true),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldAutopilotTopBanner(
+                        host = app.host,
+                        waypoint = waypoint,
+                        autoPilotState = AutoPilotState.Idle,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stripNode = composeRule.onNodeWithTag("world_autopilot_strip").assertIsDisplayed()
+        val stripText = collectNodeTreeText(stripNode.fetchSemanticsNode())
+        assertTrue(
+            "Autopilot strip must display hidden-location label when hideLocation is true (was: '$stripText')",
+            stripText.contains(hiddenLocationLabel),
+        )
+        assertFalse(
+            "Autopilot strip must not leak raw coordinates when hideLocation is true (was: '$stripText')",
+            stripText.contains("150, 160"),
+        )
+
+        val liveNode = composeRule.onNodeWithTag("waypoint_autopilot_live_status").assertExists()
+        val liveDesc = liveNode.fetchSemanticsNode().config
+            .getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+            .joinToString(" ")
+        assertTrue(
+            "TalkBack live status must announce hidden-location label when hideLocation is true (was: '$liveDesc')",
+            liveDesc.contains(hiddenLocationLabel),
+        )
+        assertFalse(
+            "TalkBack live status must not leak raw coordinates when hideLocation is true (was: '$liveDesc')",
+            liveDesc.contains("150, 160"),
+        )
+    }
+
+    @Test
+    fun waypointAutopilotStripHidesRawCoordinatesWhenRlvaCanShowLocationIsFalseAndOnToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hiddenLocationLabel = app.getString(R.string.shell_root_location_hidden)
+        var waypoint by mutableStateOf(WaypointTarget(x = 188f, y = 212f, z = 25f, label = null))
+        var canShowLocation by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WaypointAutopilotStrip(
+                    selfPos = Vec3(128f, 128f, 25f),
+                    waypoint = waypoint,
+                    autoPilotState = AutoPilotState.Idle,
+                    onStop = {},
+                    rlvaCanShowLocation = canShowLocation,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialStripText = collectNodeTreeText(
+            composeRule.onNodeWithTag("world_autopilot_strip").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Coordinates should be visible when rlvaCanShowLocation is true (was: '$initialStripText')",
+            initialStripText.contains("(188, 212)"),
+        )
+
+        composeRule.runOnUiThread { canShowLocation = false }
+        composeRule.waitForIdle()
+
+        val maskedStripText = collectNodeTreeText(
+            composeRule.onNodeWithTag("world_autopilot_strip").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Strip must show hidden-location label after toggling rlvaCanShowLocation=false (was: '$maskedStripText')",
+            maskedStripText.contains(hiddenLocationLabel),
+        )
+        assertFalse(
+            "Strip must not leak raw coordinates after toggling rlvaCanShowLocation=false (was: '$maskedStripText')",
+            maskedStripText.contains("188, 212"),
+        )
+
+        val maskedLiveDesc = composeRule.onNodeWithTag("waypoint_autopilot_live_status")
+            .assertExists()
+            .fetchSemanticsNode()
+            .config
+            .getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+            .joinToString(" ")
+        assertTrue(
+            "Live status must update to hidden-location label on privacy toggle (was: '$maskedLiveDesc')",
+            maskedLiveDesc.contains(hiddenLocationLabel),
+        )
+        assertFalse(
+            "Live status must not retain raw coordinates after privacy toggle (was: '$maskedLiveDesc')",
+            maskedLiveDesc.contains("188, 212"),
+        )
+
+        // Blank waypoint label must also fall back to hidden-location label rather than raw coordinates.
+        composeRule.runOnUiThread { waypoint = WaypointTarget(x = 64f, y = 92f, z = 25f, label = "   ") }
+        composeRule.waitForIdle()
+
+        val blankLabelStripText = collectNodeTreeText(
+            composeRule.onNodeWithTag("world_autopilot_strip").assertIsDisplayed().fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Blank waypoint label must show hidden-location label (was: '$blankLabelStripText')",
+            blankLabelStripText.contains(hiddenLocationLabel),
+        )
+        assertFalse(
+            "Blank waypoint label must not leak raw coordinates (was: '$blankLabelStripText')",
+            blankLabelStripText.contains("64, 92"),
+        )
     }
 
     @Test

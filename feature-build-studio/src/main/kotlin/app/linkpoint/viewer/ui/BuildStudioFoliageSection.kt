@@ -115,6 +115,7 @@ fun BuildStudioFoliageSection(
     selection: FoliageRezzerSelectionState,
     onStatus: (String, Boolean) -> Unit,
     showCardChrome: Boolean = true,
+    embeddedInAccordion: Boolean = false,
 ) {
     val resources = LocalContext.current.resources
     val density = LocalLinkpointLook.current.densityTokens
@@ -345,7 +346,7 @@ fun BuildStudioFoliageSection(
             }
         }
     }
-    if (showCardChrome) {
+    if (showCardChrome && !embeddedInAccordion) {
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
