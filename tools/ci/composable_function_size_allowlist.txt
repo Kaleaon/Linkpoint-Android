@@ -8,7 +8,6 @@
 # (or run `python3 tools/ci/check_composable_function_size.py --write-allowlist`).
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
-app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveNonWorldSplitHost.kt::NonWorldSplitHost 534
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchFilterSheet.kt::AreaSearchFilterSheet 635
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt::AreaSearchPanel 985
 app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchResultRow.kt::AreaSearchResultRow 502
@@ -47,7 +46,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 798
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 796
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 875
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 694
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
@@ -100,7 +99,6 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 723
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 543
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 723
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 505
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::AppearanceBottomSheet 770
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt::AvatarRenderSettingsScreen 519

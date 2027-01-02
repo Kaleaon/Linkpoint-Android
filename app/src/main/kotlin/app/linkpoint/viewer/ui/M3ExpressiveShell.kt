@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
@@ -25,12 +30,15 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
@@ -50,6 +58,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 
 internal fun resolveM3ExpressiveBodySheetShape(
     selectedDestination: NavDestination,
@@ -196,7 +205,7 @@ internal fun M3ExpressiveShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                tint = LocalContentColor.current,
                                 modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                 iconSize = if (isCompressed) 18.dp else 24.dp,
                                 active = active,
@@ -304,6 +313,9 @@ internal fun M3ExpressiveShell(
                     ((bookLeadingPaneWidthDp ?: explicitWidth) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
                 }
                 val selectedBarIconColor = selectedCompressedRailTextColor
+                val motion = rememberEffectiveLinkpointMotion()
+                val toggleFloatSpec = remember(motion) { motion.toggleSlideSpec<Float>() }
+                val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
                 Column {
                     if (portraitNavTopDividerThickness != null) {
                         val dividerContent: @Composable () -> Unit = {
@@ -357,75 +369,24 @@ internal fun M3ExpressiveShell(
                             overflowTabHorizontalPadding = nonScrollTabHorizontalPadding,
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            Column(
-                                modifier = itemModifier
-                                    .defaultMinSize(
-                                        minWidth = if (isScrollable) 56.dp else 48.dp,
-                                        minHeight = 52.dp,
-                                    )
-                                    .clip(tabContainerShape)
-                                    .shellTabSelectable(
-                                        selected = active,
-                                        shape = tabContainerShape,
-                                        onClick = { state.onSelectDestination(dest) },
-                                    )
-                                    .semantics { selected = active }
-                                    .padding(
-                                        horizontal = if (isScrollable) {
-                                            densityTokens.microSpacing
-                                        } else {
-                                            nonScrollTabHorizontalPadding
-                                        },
-                                        vertical = if (isScrollable) densityTokens.compactSpacing else densityTokens.microSpacing,
-                                    )
-                                    .testTag("nav_tab_${dest.testTagKey}"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .then(
-                                            if (isScrollable) {
-                                                Modifier
-                                                    .widthIn(min = 48.dp, max = 64.dp)
-                                                    .heightIn(min = 32.dp)
-                                            } else {
-                                                Modifier
-                                                    .widthIn(max = 64.dp)
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 32.dp)
-                                            },
-                                        )
-                                        .clip(navShape)
-                                        .background(if (active) cs.primaryContainer else Color.Transparent)
-                                        .padding(
-                                            horizontal = if (isScrollable) {
-                                                densityTokens.textButtonHorizontalPadding
-                                            } else {
-                                                0.dp
-                                            },
-                                            vertical = densityTokens.microSpacing,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) selectedBarIconColor else cs.onSurfaceVariant,
-                                        iconSize = 24.dp,
-                                        active = active,
-                                    )
-                                }
-                                Text(
-                                    text = localizedTabLabel(dest),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) selectedBarTextColor else cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    softWrap = false,
-                                )
-                            }
+                            M3ExpressiveCompactDockTab(
+                                destination = dest,
+                                active = active,
+                                isScrollable = isScrollable,
+                                badgeCount = state.badgeCount(dest),
+                                tabContainerShape = tabContainerShape,
+                                navShape = navShape,
+                                indicatorColor = cs.primaryContainer,
+                                selectedIconColor = selectedBarIconColor,
+                                selectedLabelColor = selectedBarTextColor,
+                                unselectedContentColor = cs.onSurfaceVariant,
+                                nonScrollTabHorizontalPadding = nonScrollTabHorizontalPadding,
+                                isMotionCollapsed = motion.isMotionCollapsed,
+                                toggleFloatSpec = toggleFloatSpec,
+                                toggleColorSpec = toggleColorSpec,
+                                onClick = { state.onSelectDestination(dest) },
+                                modifier = itemModifier,
+                            )
                         }
                     }
                 }
@@ -450,6 +411,125 @@ internal fun M3ExpressiveShell(
                 }
             },
             content = content,
+        )
+    }
+}
+
+@Composable
+private fun M3ExpressiveCompactDockTab(
+    destination: NavDestination,
+    active: Boolean,
+    isScrollable: Boolean,
+    badgeCount: Int,
+    tabContainerShape: Shape,
+    navShape: Shape,
+    indicatorColor: Color,
+    selectedIconColor: Color,
+    selectedLabelColor: Color,
+    unselectedContentColor: Color,
+    nonScrollTabHorizontalPadding: Dp,
+    isMotionCollapsed: Boolean,
+    toggleFloatSpec: FiniteAnimationSpec<Float>,
+    toggleColorSpec: FiniteAnimationSpec<Color>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val densityTokens = LocalLinkpointDensity.current
+    val targetPillProgress = if (active) 1f else 0f
+    val animatedPillProgress by animateFloatAsState(
+        targetValue = targetPillProgress,
+        animationSpec = toggleFloatSpec,
+        label = "m3_expressive_dock_pill_progress",
+    )
+    val pillProgress = if (isMotionCollapsed) targetPillProgress else animatedPillProgress
+    val pillScaleX = (0.5f + 0.5f * pillProgress).coerceAtLeast(0f)
+    val pillAlpha = pillProgress.coerceIn(0f, 1f)
+
+    val targetIconTint = if (active) selectedIconColor else unselectedContentColor
+    val animatedIconTint by animateColorAsState(
+        targetValue = targetIconTint,
+        animationSpec = toggleColorSpec,
+        label = "m3_expressive_dock_icon_tint",
+    )
+    val iconTint = if (isMotionCollapsed) targetIconTint else animatedIconTint
+
+    val targetLabelColor = if (active) selectedLabelColor else unselectedContentColor
+    val animatedLabelColor by animateColorAsState(
+        targetValue = targetLabelColor,
+        animationSpec = toggleColorSpec,
+        label = "m3_expressive_dock_label_color",
+    )
+    val labelColor = if (isMotionCollapsed) targetLabelColor else animatedLabelColor
+
+    Column(
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = if (isScrollable) 56.dp else 48.dp,
+                minHeight = 52.dp,
+            )
+            .clip(tabContainerShape)
+            .shellTabSelectable(
+                selected = active,
+                shape = tabContainerShape,
+                onClick = onClick,
+            )
+            .semantics { selected = active }
+            .padding(
+                horizontal = if (isScrollable) {
+                    densityTokens.microSpacing
+                } else {
+                    nonScrollTabHorizontalPadding
+                },
+                vertical = if (isScrollable) densityTokens.compactSpacing else densityTokens.microSpacing,
+            )
+            .testTag("nav_tab_${destination.testTagKey}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+    ) {
+        Box(
+            modifier = Modifier
+                .then(
+                    if (isScrollable) {
+                        Modifier
+                            .width(64.dp)
+                            .heightIn(min = 32.dp)
+                    } else {
+                        Modifier
+                            .widthIn(max = 64.dp)
+                            .fillMaxWidth()
+                            .heightIn(min = 32.dp)
+                    },
+                )
+                .testTag("nav_tab_pill_${destination.testTagKey}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        scaleX = pillScaleX
+                        alpha = pillAlpha
+                    }
+                    .clip(navShape)
+                    .background(indicatorColor),
+            )
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = Modifier.padding(vertical = densityTokens.microSpacing),
+                iconSize = 24.dp,
+                active = active,
+            )
+        }
+        Text(
+            text = localizedTabLabel(destination),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = labelColor,
+            maxLines = 1,
+            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+            softWrap = false,
         )
     }
 }

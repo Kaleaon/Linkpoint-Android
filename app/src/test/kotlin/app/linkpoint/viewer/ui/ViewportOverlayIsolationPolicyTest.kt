@@ -18,6 +18,7 @@ class ViewportOverlayIsolationPolicyTest {
         val allowsProjectedWorldUi: Boolean,
         val allowsViewportLookCompare: Boolean,
         val allowsModalSheet: Boolean,
+        val allowsShellFloatingMediaBar: Boolean,
     )
 
     private val isolatedModeMatrix = listOf(
@@ -28,6 +29,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = true,
             allowsModalSheet = true,
+            allowsShellFloatingMediaBar = true,
         ),
         ModeCase(
             name = "zenMode",
@@ -36,6 +38,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "capturingPhoto",
@@ -44,6 +47,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "capturing360",
@@ -52,6 +56,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "isHidingCaptureOverlaysForSnapshot",
@@ -60,6 +65,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "2D UI window snapshot (capturingPhoto + isHidingCaptureOverlaysForSnapshot)",
@@ -71,6 +77,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "showSnapshotPreview",
@@ -79,6 +86,16 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
+        ),
+        ModeCase(
+            name = "showContactSheetStudio",
+            state = ViewportOverlayIsolationState(showContactSheetStudio = true),
+            allowsCaptureChrome = true,
+            allowsProjectedWorldUi = true,
+            allowsViewportLookCompare = true,
+            allowsModalSheet = true,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "hud2dEditLayoutMode",
@@ -87,6 +104,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "hudEditLayoutMode",
@@ -95,6 +113,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
             allowsModalSheet = true,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "cameraPassthroughActive",
@@ -103,6 +122,16 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = false,
             allowsViewportLookCompare = false,
             allowsModalSheet = true,
+            allowsShellFloatingMediaBar = false,
+        ),
+        ModeCase(
+            name = "timelapseDimScreenActive",
+            state = ViewportOverlayIsolationState(timelapseDimScreenActive = true),
+            allowsCaptureChrome = true,
+            allowsProjectedWorldUi = true,
+            allowsViewportLookCompare = true,
+            allowsModalSheet = true,
+            allowsShellFloatingMediaBar = false,
         ),
         ModeCase(
             name = "isInPip",
@@ -111,6 +140,7 @@ class ViewportOverlayIsolationPolicyTest {
             allowsProjectedWorldUi = true,
             allowsViewportLookCompare = false,
             allowsModalSheet = false,
+            allowsShellFloatingMediaBar = false,
         ),
     )
 
@@ -136,6 +166,11 @@ class ViewportOverlayIsolationPolicyTest {
                 "MODAL_SHEET mismatch for ${case.name}",
                 case.allowsModalSheet,
                 case.state.allows(ViewportOverlayTier.MODAL_SHEET),
+            )
+            assertEquals(
+                "SHELL_FLOATING_MEDIA_BAR mismatch for ${case.name}",
+                case.allowsShellFloatingMediaBar,
+                case.state.allows(ViewportOverlayTier.SHELL_FLOATING_MEDIA_BAR),
             )
         }
     }

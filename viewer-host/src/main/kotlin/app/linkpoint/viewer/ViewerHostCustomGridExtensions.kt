@@ -415,9 +415,17 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
 internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     gridCacheKey: String,
     exclusiveScopesToPurge: Set<String> = emptySet(),
+    accountIdentitiesToEvict: Set<String> = emptySet(),
     legacyGridKey: String? = null,
     clearDiskCache: () -> Unit = { caches.clearGrid(gridCacheKey) },
 ) {
+    teardownAccountAndGridSideEffects(
+        accountScopes = exclusiveScopesToPurge,
+        accountIdentities = accountIdentitiesToEvict,
+        gridCacheKey = gridCacheKey,
+        clearRecentPeople = true,
+        syncNotificationGroups = false,
+    )
     cancelPendingAppSearchSyncsForGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
@@ -598,6 +606,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val removedCacheKeyInUse = updated.any { GridCacheKey.fromGrid(it) == removedCacheKey } ||
             Grid.ALL.any { GridCacheKey.fromGrid(it) == removedCacheKey }
         val affectedScopes = LinkedHashSet<String>()
+        val affectedIdentities = LinkedHashSet<String>()
         val removedAccountToneUris = LinkedHashSet<String>()
         val legacyChatKeysByScope = LinkedHashMap<String, String>()
         for (profile in existingSavedAccounts) {
@@ -610,6 +619,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
             if (removedProfile) {
                 val accountScope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName, existingCustomGrids)
                 val _ = affectedScopes.add(accountScope)
+                val _ = affectedIdentities.add(profile.normalizedIdentity())
                 profile.notificationToneUri?.trim()?.takeIf(String::isNotEmpty)?.let { uri ->
                     val _ = removedAccountToneUris.add(uri)
                 }
@@ -623,11 +633,11 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         val survivingScopes = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
             prefs.canonicalAccountScope(profile.gridKey, profile.residentName, updated)
         }
-        val exclusiveScopesToPurge = if (removedCacheKeyInUse) {
-            affectedScopes - survivingScopes
-        } else {
-            affectedScopes
+        val survivingIdentities = remainingSavedAccounts.mapTo(LinkedHashSet()) { profile ->
+            profile.normalizedIdentity()
         }
+        val exclusiveScopesToPurge = affectedScopes - survivingScopes
+        val exclusiveIdentitiesToPurge = affectedIdentities - survivingIdentities
         if (retainedMatchesKey || (!removedCacheKeyInUse && retainedMatchesDeleted)) {
             retainedGrid = null
         }
@@ -653,6 +663,13 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         cachedFavoritesRevision.value += 1L
+        teardownAccountAndGridSideEffects(
+            accountScopes = exclusiveScopesToPurge,
+            accountIdentities = exclusiveIdentitiesToPurge,
+            gridCacheKey = if (removedCacheKeyInUse) null else removedCacheKey,
+            clearRecentPeople = true,
+            syncNotificationGroups = true,
+        )
         if (wasSelectedGrid || (!removedCacheKeyInUse && wasActiveGrid)) {
             reloadGridScopedPrefs(prefs.activeGridCacheKey, prefs.gridKey)
         }
@@ -729,6 +746,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 purgeUnusedGridStorageLocked(
                                     gridCacheKey = removedCacheKey,
                                     exclusiveScopesToPurge = exclusiveScopesToPurge,
+                                    accountIdentitiesToEvict = exclusiveIdentitiesToPurge,
                                     legacyGridKey = cleanKey,
                                     clearDiskCache = { caches.clearGrid(removedCacheKey) },
                                 )

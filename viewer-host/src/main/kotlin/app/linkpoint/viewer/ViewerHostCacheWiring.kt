@@ -756,8 +756,34 @@ private fun ViewerHostRuntime.additionalPreservedStorageContributors(): List<Ext
         clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     ),
     ExternalStorageContributor(
-        id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+        id = AssetCacheManager.CONTRIBUTOR_INCIDENT_EVIDENCE_LOCKER,
         purgePriority = 35,
+        bytesUsedProvider = { incidentEvidenceLockerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { incidentEvidenceLockerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            incidentEvidenceLockerStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_GROUP_TITLE_REGION_RULES,
+        purgePriority = 36,
+        bytesUsedProvider = { groupTitleRegionRuleStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+        perGridBytesProvider = { groupTitleRegionRuleStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+        reclaimer = { bytesToFree ->
+            groupTitleRegionRuleStoreRef?.reclaimBytes(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountKey(),
+            ) ?: PurgeResult()
+        },
+        clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+    ),
+    ExternalStorageContributor(
+        id = AssetCacheManager.CONTRIBUTOR_IM_INBOX_TRIAGE,
+        purgePriority = 37,
         bytesUsedProvider = { imInboxTriageStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
         perGridBytesProvider = { imInboxTriageStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
         reclaimer = { bytesToFree ->

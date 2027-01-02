@@ -19,6 +19,10 @@ import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
 import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
 import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
+import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -53,6 +57,12 @@ class ImInboxTriageLifecycleRobolectricTest {
             pluralProvider = ViewerHostPluralResourceProvider { android.R.string.ok },
             drawableProvider = ViewerHostDrawableResourceProvider { android.R.drawable.ic_dialog_info },
             mipmapProvider = ViewerHostMipmapResourceProvider { android.R.drawable.sym_def_app_icon },
+        )
+        MediaAudioHostBridge.install(
+            resourceProvider = object : MediaAudioResourceProvider {
+                override fun stringResId(key: MediaAudioStringKey): Int = android.R.string.ok
+                override fun pluralsResId(key: MediaAudioPluralsKey): Int = 0
+            },
         )
     }
 
