@@ -396,6 +396,98 @@ class MergeStringsXmlTest(unittest.TestCase):
             )
             self._assert_sorted_valid_catalog(merged_text)
 
+    def test_git_merge_integration_wildcard_rule_covers_library_main_and_test_catalogs(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+
+            def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    ["git", *args],
+                    cwd=repo,
+                    capture_output=True,
+                    text=True,
+                    check=check,
+                )
+
+            git("init")
+            git("config", "user.name", "Test User")
+            git("config", "user.email", "test@example.com")
+            git("config", "commit.gpgsign", "false")
+            git("config", "merge.android-strings.name", "Android string XML key-level merge driver")
+            git(
+                "config",
+                "merge.android-strings.driver",
+                f"{sys.executable} {MERGE_SCRIPT} %O %A %B %L",
+            )
+
+            (repo / ".gitattributes").write_text(
+                "**/src/*/res/values*/strings*.xml merge=android-strings\n",
+                encoding="utf-8",
+            )
+            catalog_rel_paths = (
+                "feature-settings/src/main/res/values/strings.xml",
+                "feature-settings/src/test/res/values/strings.xml",
+            )
+            base_xml = (
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="alpha">Alpha</string>\n'
+                '    <string name="omega">Omega</string>\n'
+                '</resources>\n'
+            )
+            for rel_path in catalog_rel_paths:
+                catalog = repo / rel_path
+                catalog.parent.mkdir(parents=True, exist_ok=True)
+                catalog.write_text(base_xml, encoding="utf-8")
+
+            git("add", ".gitattributes", *catalog_rel_paths)
+            git("commit", "-m", "base")
+
+            attr_check = git("check-attr", "merge", *catalog_rel_paths)
+            for rel_path in catalog_rel_paths:
+                self.assertIn(f"{rel_path}: merge: android-strings", attr_check.stdout)
+
+            git("checkout", "-b", "branch-theirs")
+            theirs_xml = (
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="alpha">Alpha</string>\n'
+                '    <string name="beta_theirs">From theirs</string>\n'
+                '    <string name="omega">Omega</string>\n'
+                '</resources>\n'
+            )
+            for rel_path in catalog_rel_paths:
+                (repo / rel_path).write_text(theirs_xml, encoding="utf-8")
+            git("commit", "-am", "add beta_theirs")
+
+            git("checkout", "-")
+            ours_xml = (
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="alpha">Alpha</string>\n'
+                '    <string name="beta_ours">From ours</string>\n'
+                '    <string name="omega">Omega</string>\n'
+                '</resources>\n'
+            )
+            for rel_path in catalog_rel_paths:
+                (repo / rel_path).write_text(ours_xml, encoding="utf-8")
+            git("commit", "-am", "add beta_ours")
+
+            merge = git("merge", "--no-edit", "branch-theirs", check=False)
+            self.assertEqual(merge.returncode, 0, msg=f"stdout:\n{merge.stdout}\nstderr:\n{merge.stderr}")
+            expected_xml = (
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="alpha">Alpha</string>\n'
+                '    <string name="beta_ours">From ours</string>\n'
+                '    <string name="beta_theirs">From theirs</string>\n'
+                '    <string name="omega">Omega</string>\n'
+                '</resources>\n'
+            )
+            for rel_path in catalog_rel_paths:
+                merged_text = (repo / rel_path).read_text(encoding="utf-8")
+                self.assertEqual(merged_text, expected_xml, msg=f"Mismatch in {rel_path}")
+                self._assert_sorted_valid_catalog(merged_text)
+
 
 if __name__ == "__main__":
     unittest.main()

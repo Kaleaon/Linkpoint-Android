@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.EffectsQualityTier
+import app.linkpoint.core.env.RegionWaterMeshConfig
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesWaterMeshGlOps
@@ -278,6 +281,119 @@ class GlesWaterLodAndVertexWavesTest {
         assertEquals(4, GlesWaterUniformPolicy.WAVE_DIRECTION_01.size)
         assertEquals(4, GlesWaterUniformPolicy.WAVE_DIRECTION_23.size)
         assertEquals(1.7f, GlesWaterUniformPolicy.WAVE_AMPLITUDE.sum(), 1e-6f)
+    }
+
+    @Test
+    fun glesMeshControllerDowngradesImmediatelyDebouncesUpgradeAndPreservesPolicyAcrossContextLoss() {
+        val glOps = RecordingWaterMeshGlOps()
+        val controller = GlesWaterMeshTierController(
+            initialTier = DeviceTier.HIGH_END,
+            glOps = glOps,
+            upgradeHysteresisFrames = 3,
+        )
+
+        assertTrue(controller.initialize())
+        assertTrue(controller.usesLodGrid)
+        assertTrue(controller.waterCameraFollow)
+        assertEquals(0.22f, controller.waveDisplacementScale, 1e-6f)
+        val initialLod = glOps.uploadedBuffers.single()
+
+        // Battery Saver downgrades immediately to flat quad and deletes LOD buffers.
+        val batterySaverConfig = RegionWaterMeshPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+            batterySaverEnabled = true,
+        )
+        assertTrue(controller.updatePolicy(batterySaverConfig))
+        assertFalse(controller.usesLodGrid)
+        assertFalse(controller.waterCameraFollow)
+        assertEquals(0f, controller.waveDisplacementScale, 0f)
+        assertEquals(6, controller.indexCount)
+        assertEquals(60L, controller.totalBytes)
+        assertEquals(listOf(initialLod), glOps.deletedBuffers)
+
+        // Context loss while constrained preserves FLAT_QUAD config on re-initialize.
+        controller.handleContextLost()
+        assertTrue(controller.initialize())
+        assertFalse(controller.usesLodGrid)
+        assertEquals(6, controller.indexCount)
+        val reinitFlat = glOps.uploadedBuffers.last()
+
+        // Transient recovery (< 3 frames) interrupted by thermal throttling causes zero uploads.
+        val unconstrainedHigh = RegionWaterMeshPolicy.resolve(
+            deviceTier = DeviceTier.HIGH_END,
+            effectsBudgetTier = EffectsQualityTier.HIGH,
+        )
+        val uploadsBeforeRecovery = glOps.uploadedBuffers.size
+        assertFalse(controller.updatePolicy(unconstrainedHigh))
+        assertFalse(controller.updatePolicy(unconstrainedHigh))
+        assertFalse(
+            controller.updatePolicy(
+                RegionWaterMeshPolicy.resolve(
+                    deviceTier = DeviceTier.HIGH_END,
+                    effectsBudgetTier = EffectsQualityTier.HIGH,
+                    thermalThrottling = true,
+                ),
+            ),
+        )
+        assertEquals(uploadsBeforeRecovery, glOps.uploadedBuffers.size)
+        assertFalse(controller.usesLodGrid)
+
+        // Sustained 3 unconstrained frames upgrade back to WaterLodGrid and delete flat quad.
+        assertFalse(controller.updatePolicy(unconstrainedHigh))
+        assertFalse(controller.updatePolicy(unconstrainedHigh))
+        assertTrue(controller.updatePolicy(unconstrainedHigh))
+        assertTrue(controller.usesLodGrid)
+        assertTrue(controller.waterCameraFollow)
+        assertEquals(0.22f, controller.waveDisplacementScale, 1e-6f)
+        assertEquals(reinitFlat, glOps.deletedBuffers.last())
+
+        // Failed downgrade upload keeps previous LOD buffers intact.
+        glOps.failNextUpload = true
+        assertFalse(controller.updatePolicy(RegionWaterMeshConfig.FLAT_QUAD))
+        assertTrue(controller.usesLodGrid)
+        assertEquals(0.22f, controller.waveDisplacementScale, 1e-6f)
+    }
+
+    @Test
+    fun uniformPolicyMatchesFilamentAcrossPresetPowerThermalConserveAndGpuOverloadTransitions() {
+        for (tier in DeviceTier.entries) {
+            for (budgetTier in EffectsQualityTier.entries) {
+                for (battery in listOf(false, true)) {
+                    for (thermal in listOf(false, true)) {
+                        for (conserve in listOf(false, true)) {
+                            for (gpuOverloaded in listOf(false, true)) {
+                                val expected = RegionWaterMeshPolicy.resolve(
+                                    deviceTier = tier,
+                                    effectsBudgetTier = budgetTier,
+                                    batterySaverEnabled = battery,
+                                    thermalThrottling = thermal,
+                                    conserveMode = conserve,
+                                    gpuOverloaded = gpuOverloaded,
+                                )
+                                val fromParams = GlesWaterUniformPolicy.resolveRegionVertexWaves(
+                                    usesLodGrid = expected.usesLodGrid,
+                                    deviceTier = tier,
+                                    effectsBudgetTier = budgetTier,
+                                    batterySaverEnabled = battery,
+                                    thermalThrottling = thermal,
+                                    conserveMode = conserve,
+                                    gpuOverloaded = gpuOverloaded,
+                                )
+                                val fromConfig = GlesWaterUniformPolicy.resolveRegionVertexWaves(
+                                    usesLodGrid = expected.usesLodGrid,
+                                    config = expected,
+                                )
+                                assertEquals(fromConfig, fromParams)
+                                assertEquals(if (expected.usesLodGrid) 1f else 0f, fromParams.cameraFollow, 0f)
+                                assertEquals(expected.waveDisplacementScale, fromParams.displacementScale, 1e-6f)
+                                assertEquals(if (expected.usesLodGrid) 1f else 0f, fromParams.dynamicWaves, 0f)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

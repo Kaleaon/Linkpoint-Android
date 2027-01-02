@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlin.math.roundToInt
@@ -336,6 +337,7 @@ fun BodyShapeMorphBlenderCard(
                                     onSelectTarget(item)
                                 },
                                 enabled = !isSyncInProgress,
+                                selected = selected,
                                 role = ThemedSurfaceRole.TILE,
                                 borderColor = if (selected) cs.primary else null,
                                 contentPadding = PaddingValues(horizontal = density.listSpacing, vertical = density.compactSpacing),
@@ -546,7 +548,13 @@ fun BodyShapeMorphBlenderCard(
                         onClick = onCancel,
                         enabled = !isSyncInProgress,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.screenPadding,
+                            ),
+                            vertical = density.compactSpacing,
+                        ),
                         testTag = "shape_morph_cancel",
                     ),
                     AdaptiveCardButtonAction(
@@ -554,7 +562,13 @@ fun BodyShapeMorphBlenderCard(
                         onClick = onApply,
                         enabled = canScrub && morph.blendFactor > 0f,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.screenPadding,
+                            ),
+                            vertical = density.compactSpacing,
+                        ),
                         testTag = "shape_morph_apply",
                     ),
                 ),

@@ -18,9 +18,11 @@ import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedCinematicGrade
 import app.linkpoint.core.scene.ResolvedFaceAlpha
+import app.linkpoint.core.scene.SUN_SHADOW_FAR_MAX
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.core.scene.resolveSunShadowFar
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 /**
@@ -284,6 +286,31 @@ object WorldRenderOptimization {
         budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
         batterySaverEnabled: Boolean = false,
     ): ShadowCasterThresholds = resolveShadowCasterThresholdsImpl(deviceTier = deviceTier, budgetTier = budgetTier, batterySaverEnabled = batterySaverEnabled)
+
+    /**
+     * Resolve the effective Filament directional sun `shadowFar` distance from
+     * [drawDistanceMeters], the active tier caster ceiling from [resolveShadowCasterThresholds],
+     * and [cameraFar].
+     *
+     * Keeps Filament's shadow frustum and secondary-pass off-frustum avatar visibility aligned
+     * with the active shadow-caster horizon (`96m` default, `64m` BALANCED, `48m` CONSTRAINED,
+     * `32m` CONSERVE or Battery Saver).
+     */
+    fun resolveFilamentSunShadowFar(
+        drawDistanceMeters: Float,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        batterySaverEnabled: Boolean = false,
+        cameraFar: Float = SUN_SHADOW_FAR_MAX,
+    ): Float = resolveSunShadowFar(
+        drawDistanceMeters = drawDistanceMeters,
+        casterCeilingMeters = resolveShadowCasterThresholds(
+            deviceTier = deviceTier,
+            budgetTier = budgetTier,
+            batterySaverEnabled = batterySaverEnabled,
+        ).maxDistanceMeters,
+        cameraFar = cameraFar,
+    )
     const val SCREEN_SIZE_CULL_MIN_PX_HIGH_END = 1.5f
     const val SCREEN_SIZE_CULL_MIN_PX_STANDARD = 2.0f
     const val SCREEN_SIZE_CULL_MIN_PX_CONSTRAINED = 3.0f

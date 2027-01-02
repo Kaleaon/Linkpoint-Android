@@ -24,11 +24,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -90,9 +92,11 @@ object WinampVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpWinampLoginDeck",
         "compactPhone360dpWinampShell",
         "compactPhone360dpWinampShellActiveEq",
+        "compactPhone360dpWinampShellFontScale200",
         "compactPhone360dpWinampShellHighContrast",
         "compactPhone360dpWinampShellLight",
         "compactPhone360dpWinampShellLightHighContrast",
+        "compactPhone360dpWinampShellRtl",
         "compactPhone360dpWinampSnackbarOverlay",
         "desktop1440dpWinampShell",
         "tablet1024dpWideRailWinampShellActiveEq",
@@ -166,6 +170,8 @@ class WinampVisualSnapshotTest {
     private fun captureRootSnapshot(
         settleTimeMs: Long = 0L,
         interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
+        fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val configName = WinampVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -173,17 +179,22 @@ class WinampVisualSnapshotTest {
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            fontScale = fontScale,
+            layoutDirection = layoutDirection,
             interactionMode = interactionMode,
         )
     }
 
     @Composable
     private fun WinampDeterministicFixture(
+        fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
-            LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
+            LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            LocalLayoutDirection provides layoutDirection,
             LocalDecorativeMotionAllowed provides false,
         ) {
             content()
@@ -301,6 +312,88 @@ class WinampVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellFontScale200() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                WinampDeterministicFixture(fontScale = 2.0f) {
+                    WinampShellFixture(app = app, isWide = false) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Now Playing",
+                                subtitle = "Parcel Audio Stream",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Station: SomaFM Groove Salad",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Bitrate: 128 kbps · Stereo · 44.1 kHz",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot(fontScale = 2.0f)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture(layoutDirection = LayoutDirection.Rtl) {
+                WinampShellFixture(app = app, isWide = false) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Now Playing",
+                            subtitle = "Parcel Audio Stream",
+                            onClose = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Station: SomaFM Groove Salad",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Bitrate: 128 kbps · Stereo · 44.1 kHz",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(layoutDirection = LayoutDirection.Rtl)
     }
 
     @Test

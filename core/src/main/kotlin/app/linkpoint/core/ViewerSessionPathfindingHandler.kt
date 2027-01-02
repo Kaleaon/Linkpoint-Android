@@ -12,6 +12,7 @@ import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingState
 import app.linkpoint.core.model.PathfindingWalkability
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.Vec3
@@ -483,7 +484,18 @@ internal class ViewerSessionPathfindingHandler(
         status
     }
 
+    private fun checkRlvaLandEditAllowed(objectId: UUID? = null): PathfindingException? {
+        val decision = session.worldInteractionRlvaGate.requireRlvaLandEditAllowed(objectId = objectId)
+        if (decision !is WorldInteractionRlvaGate.Decision.Blocked) return null
+        val error = when (decision.typedReason) {
+            SessionNoticeReason.RlvaInteractRestricted -> PathfindingError.RlvaInteractRestricted
+            else -> PathfindingError.RlvaEditRestricted
+        }
+        return PathfindingException(error = error, message = decision.reason)
+    }
+
     suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> {
+        checkRlvaLandEditAllowed()?.let { return recordFailure(it) }
         val capUrl = resolveMutationCapabilityUrl(
             capabilityName = Caps.CAP_NAV_MESH_GENERATION_STATUS,
             permissionError = PathfindingError.PermissionDeniedNavMesh,
@@ -562,6 +574,7 @@ internal class ViewerSessionPathfindingHandler(
         useType: PathfindingLinksetUseType,
         walkability: PathfindingWalkability? = null,
     ): Result<Unit> {
+        checkRlvaLandEditAllowed(objectId = objectId)?.let { return recordFailure(it) }
         val capUrl = resolveMutationCapabilityUrl(
             capabilityName = Caps.CAP_OBJECT_NAV_MESH_PROPERTIES,
             permissionError = PathfindingError.PermissionDeniedNavMesh,
@@ -621,6 +634,7 @@ internal class ViewerSessionPathfindingHandler(
     }
 
     suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> {
+        checkRlvaLandEditAllowed()?.let { return recordFailure(it) }
         val capUrl = resolveMutationCapabilityUrl(
             capabilityName = Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES,
             permissionError = PathfindingError.PermissionDeniedTerrain,

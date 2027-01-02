@@ -60,7 +60,7 @@ object SharedCrowdBudgetPolicy {
         return CrowdBudgetResolution(
             maxNonImpostorAvatars = effectiveMaxNonImpostors,
             maxActiveWorldAnimesh = tierPolicy.resolveEffectiveMaxActiveWorldAnimesh(
-                scale = budget.crowdCapScale,
+                scale = budget.worldAnimeshCapScale,
                 ceiling = budget.maxActiveWorldAnimeshCeiling,
             ),
             minWorldGeometryShare = tierPolicy.resolveEffectiveMinWorldGeometryShare(

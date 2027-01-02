@@ -44,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +67,7 @@ import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -76,8 +76,8 @@ import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedDropdownSelector
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -86,8 +86,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
-import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
-import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -765,6 +764,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                 ?: stringResource(R.string.evidence_locker_dossier_chip_label, index + 1)
             ThemedSurface(
                 onClick = { onSelectDossier(dossier.id) },
+                selected = selected,
                 role = ThemedSurfaceRole.TILE,
                 containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerLow,
                 borderColor = if (selected) cs.primary else null,
@@ -890,7 +890,10 @@ private fun IncidentEvidenceFrozenSceneCard(
                             ),
                         )
                         .padding(
-                            horizontal = density.cardPadding,
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
                             vertical = density.compactSpacing,
                         ),
                 ) {
@@ -930,7 +933,10 @@ private fun IncidentEvidenceFrozenSceneCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = density.screenPadding,
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.screenPadding,
+                        ),
                         vertical = density.listSpacing,
                     ),
             )
@@ -964,11 +970,9 @@ private fun IncidentEvidenceTargetsSection(
             activeDossier.targets.forEach { target ->
                 val isSelected = activeDossier.selectedTarget?.id == target.id
                 ThemedSurface(
-                    onClick = {
-                        if (!activeDossier.isSubmitted && !isSubmitting) {
-                            onSelectTarget(activeDossier.id, target.id)
-                        }
-                    },
+                    onClick = { onSelectTarget(activeDossier.id, target.id) },
+                    enabled = !activeDossier.isSubmitted && !isSubmitting,
+                    selected = isSelected,
                     role = ThemedSurfaceRole.TILE,
                     containerColor = if (isSelected) selectedTargetFill else cs.surfaceContainerLow,
                     borderColor = if (isSelected) cs.error else null,
@@ -1040,7 +1044,13 @@ private fun IncidentEvidenceChatClipsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(density.cardPadding),
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.cardPadding,
+                        ),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
@@ -1111,7 +1121,13 @@ private fun IncidentEvidenceGriefGuardSection(
                     text = IncidentEvidenceFormatting.formatGriefGuardLine(guard),
                     style = MaterialTheme.typography.bodySmall,
                     color = surfaceCs.onSurface,
-                    modifier = Modifier.padding(density.cardPadding),
+                    modifier = Modifier.padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = density.cardPadding,
+                        ),
+                        vertical = density.cardPadding,
+                    ),
                 )
             }
         }
@@ -1136,74 +1152,35 @@ private fun IncidentEvidenceDetailsForm(
     val density = LocalLinkpointDensity.current
     Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
         val canEdit = !activeDossier.isSubmitted && !isSubmitting
-        Box(modifier = Modifier.fillMaxWidth()) {
-            ThemedSurface(
-                onClick = { onCategoryMenuOpenChange(true) },
-                enabled = canEdit,
-                containerColor = cs.surfaceContainerLow,
-                borderColor = if (activeDossier.selectedCategory != null) cs.primary else null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .themedEnabledState(canEdit)
-                    .linkpointExpandableSemantics(
-                        expanded = categoryMenuOpen,
-                        role = Role.DropdownList,
-                    )
-                    .testTag("evidence_locker_category_selector"),
-            ) {
-                val surfaceCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = density.cardPadding,
-                            vertical = density.compactSpacing,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = activeDossier.selectedCategory?.let { stringResource(it.labelRes()) }
-                            ?: stringResource(R.string.report_abuse_category_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (activeDossier.selectedCategory != null) surfaceCs.onSurface else surfaceCs.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                        contentDescription = null,
-                        tint = surfaceCs.onSurfaceVariant,
-                    )
-                }
-            }
-            ThemedDropdownMenu(
-                expanded = categoryMenuOpen,
-                onDismissRequest = { onCategoryMenuOpenChange(false) },
-                modifier = Modifier
-                    .adaptiveViewportMaxHeight(
-                        viewportFraction = 0.45f,
-                        fallbackMaxHeight = 320.dp,
-                    )
-                    .testTag("evidence_locker_category_menu"),
-            ) {
-                AbuseReportCategory.entries.forEach { cat ->
-                    ThemedDropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(cat.labelRes()),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        },
-                        onClick = {
-                            onCategoryMenuOpenChange(false)
-                            onSelectCategory(activeDossier.id, cat)
-                        },
-                        modifier = Modifier.testTag("evidence_locker_category_${cat.id}"),
-                    )
-                }
+        ThemedDropdownSelector(
+            label = stringResource(R.string.report_abuse_category_label),
+            selectedValue = activeDossier.selectedCategory?.let { stringResource(it.labelRes()) }
+                ?: stringResource(R.string.report_abuse_category_placeholder),
+            expanded = categoryMenuOpen,
+            onExpandedChange = onCategoryMenuOpenChange,
+            enabled = canEdit,
+            modifier = Modifier.testTag("evidence_locker_category_selector"),
+            menuModifier = Modifier
+                .adaptiveViewportMaxHeight(
+                    viewportFraction = 0.45f,
+                    fallbackMaxHeight = 320.dp,
+                )
+                .testTag("evidence_locker_category_menu"),
+        ) {
+            AbuseReportCategory.entries.forEach { cat ->
+                ThemedDropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(cat.labelRes()),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    onClick = {
+                        onCategoryMenuOpenChange(false)
+                        onSelectCategory(activeDossier.id, cat)
+                    },
+                    modifier = Modifier.testTag("evidence_locker_category_${cat.id}"),
+                )
             }
         }
 
