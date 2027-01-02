@@ -1034,6 +1034,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">プレゼント, 抽選, 登録</string>
     <string name="settings_keyword_alerts_preview_body">やあ Kalea、広場でライブ音楽イベントが5分後に始まるよ！</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">%2$s 上の %1$s のキーワード通知リストを消去し、通知設定をデフォルトに戻しますか？</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">キーワード通知をリセットしますか？</string>
     <string name="settings_keyword_alerts_subtitle">メンションを強調表示しミュート中チャンネルでも通知</string>
     <string name="settings_keyword_alerts_title">キーワード通知</string>
     <string name="settings_keyword_alerts_watch_channels_label">監視するチャンネル</string>
@@ -1238,6 +1240,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">自分のオブジェクトおよび下記の信頼できる住人からのRLVa @コマンドを許可します。</string>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
+    <string name="settings_rlva_reset_confirm_message">%2$s 上の %1$s の RLVa ルール、信頼ポリシー、信頼済みオーナーをデフォルトに戻しますか？</string>
+    <string name="settings_rlva_reset_confirm_title">RLVa 設定をリセットしますか？</string>
     <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。上で住人を検索するかアバターUUIDを貼り付けてオブジェクトを許可してください。</string>
     <string name="settings_rlva_trusted_owner_invalid">リストから住人を選択するか、有効なゼロ以外のUUIDを入力してください。</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">RLVaの信頼できる所有者から%1$sを削除しました</string>
@@ -1384,6 +1388,9 @@
     <string name="shell_bug_report_crash_announcement">前回のセッションのクラッシュを検出しました: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">クラッシュを検出 — バグレポートを送信</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">カスタム .mat シェーダーは、ネイティブのオンデバイスをモバイル OpenGL ES .filamat バイナリとキャッシュの永続化にコンパイルします。</string>
+    <string name="shell_bug_report_delete_confirm_action">削除</string>
+    <string name="shell_bug_report_delete_confirm_message">この端末から「%1$s」を完全に削除しますか？この操作は元に戻せません。</string>
+    <string name="shell_bug_report_delete_confirm_title">保存済みのバグレポートを削除しますか？</string>
     <string name="shell_bug_report_delete_report_cd">レポートを削除</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D シーンレポート</string>
     <string name="shell_bug_report_detail_stack_trace">スタックトレース</string>
@@ -1544,6 +1551,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">%1$s をピン留め</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">ピン留め済み</string>
     <string name="shell_help_hypergrid_passport_remove_cd">%1$s を削除</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">Hypergrid パスポートから %1$s を削除しました</string>
     <string name="shell_help_hypergrid_passport_reset">パスポートをリセット</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">リセット</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">このアカウントに記録されたすべての Hypergrid パスポートスタンプを削除しますか？</string>

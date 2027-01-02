@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.model.HypergridPassportEntry
 import app.linkpoint.core.model.HypergridPassportReducer
 import app.linkpoint.core.model.HypergridPassportSnapshot
 import app.linkpoint.core.tools.SlurlParser
@@ -83,6 +84,12 @@ class HypergridPassportController(
     fun removeEntry(entryId: String) {
         val _ = snapshotStore.mutate { snap ->
             HypergridPassportReducer.removeEntry(snap, entryId)
+        }
+    }
+
+    fun restoreEntry(entry: HypergridPassportEntry) {
+        val _ = snapshotStore.mutate { snap ->
+            HypergridPassportReducer.restoreEntry(snap, entry)
         }
     }
 

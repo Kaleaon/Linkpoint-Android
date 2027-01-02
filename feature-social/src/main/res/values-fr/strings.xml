@@ -741,6 +741,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Réponse auto hors amis</string>
     <string name="social_presence_non_friends_auto_response_summary">Répond automatiquement aux MI en direct des résidents absents de votre liste d\'amis</string>
     <string name="social_presence_non_friends_auto_response_title">Réponse auto aux non-amis</string>
+    <string name="social_presence_reset_confirm_message">Réinitialiser les réponses automatiques Absent et Occupé ainsi que les règles de présence par défaut pour %1$s sur %2$s ?</string>
+    <string name="social_presence_reset_confirm_title">Réinitialiser les paramètres de présence ?</string>
     <string name="social_presence_standalone_auto_reply_label">Réponse auto autonome</string>
     <string name="social_presence_standalone_auto_response_summary">Répond automatiquement aux MI en direct tout en restant En ligne</string>
     <string name="social_presence_status_chip_action">Statut de présence %1$s. Appuyez pour modifier.</string>
@@ -1044,6 +1046,11 @@
     <string name="world_minimap_callout_walk">Marcher</string>
     <string name="world_minimap_chat_rings">Anneaux de portée du chat</string>
     <string name="world_minimap_clear_all_marks">Effacer tous les marqueurs</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">%1$d marqueur d\'avatar effacé</item>
+        <item quantity="many">%1$d marqueurs d\'avatar effacés</item>
+        <item quantity="other">%1$d marqueurs d\'avatar effacés</item>
+    </plurals>
     <string name="world_minimap_close_cd">Fermer la minicarte</string>
     <string name="world_minimap_masked_resident_name">Un résident</string>
     <string name="world_minimap_menu_cd">Options de la minicarte</string>

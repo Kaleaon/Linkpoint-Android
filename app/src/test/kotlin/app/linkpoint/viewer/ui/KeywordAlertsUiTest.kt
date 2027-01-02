@@ -519,6 +519,10 @@ class KeywordAlertsUiTest {
         val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_reset")
             .performScrollTo()
             .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("confirm_destructive_confirm")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.mainClock.advanceTimeBy(450L)
         composeRule.waitForIdle()
 

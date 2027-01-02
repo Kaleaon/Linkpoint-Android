@@ -159,6 +159,18 @@ class PerAccountSocialKeywordRlvaReloadTest {
         val _ = composeRule.onNodeWithTag("presence_account_scope_reset").performClick()
         composeRule.waitForIdle()
 
+        // Dismissing the confirmation dialog leaves Luna's settings intact
+        val _ = composeRule.onNodeWithTag("confirm_destructive_dismiss").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Luna custom away", host.session.presenceConfig.value.awayMessage)
+        assertTrue(host.session.presenceConfig.value.autoResponseEnabled)
+
+        // Confirming the dialog resets Luna's settings
+        val _ = composeRule.onNodeWithTag("presence_account_scope_reset").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
         assertEquals(PresenceConfig.DEFAULT_AWAY_MESSAGE, host.session.presenceConfig.value.awayMessage)
         assertFalse(host.session.presenceConfig.value.autoResponseEnabled)
 
@@ -192,6 +204,18 @@ class PerAccountSocialKeywordRlvaReloadTest {
         val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Saved for Luna Vance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_reset").performClick()
+        composeRule.waitForIdle()
+
+        // Dismissing leaves keyword alerts intact
+        val _ = composeRule.onNodeWithTag("confirm_destructive_dismiss").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.keywordAlertConfig.value.enabled)
+        assertEquals("auction", host.keywordAlertConfig.value.rawKeywords)
+
+        // Confirming resets keyword alerts
+        val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_reset").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("confirm_destructive_confirm").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         assertFalse(host.keywordAlertConfig.value.enabled)

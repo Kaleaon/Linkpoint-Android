@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Control captured. Use arrows to adjust, Back to exit.</string>
     <string name="account_scope_grid_subtitle">%1$s · Changes apply only to this account</string>
     <string name="account_scope_reset_action">Reset for this account</string>
+    <string name="account_scope_reset_confirm_action">Reset</string>
+    <string name="account_scope_reset_confirm_message">Reset these settings to defaults for %1$s on %2$s? Other accounts on this device won\'t be affected.</string>
+    <string name="account_scope_reset_confirm_title">Reset account settings?</string>
     <string name="account_scope_saved_for">Saved for %1$s</string>
     <string name="alpha_body_map_action_next_zone">Next body zone</string>
     <string name="alpha_body_map_action_previous_zone">Previous body zone</string>
@@ -3459,6 +3462,8 @@
     <string name="social_rlva_hub_title">RLVa Safety Hub</string>
     <string name="social_rlva_last_blocked_preview">Last blocked: %1$s from %2$s</string>
     <string name="social_rlva_log_clear">Clear Log</string>
+    <string name="social_rlva_log_clear_confirm_message">This permanently removes all recorded RLVa command audit entries for this session.</string>
+    <string name="social_rlva_log_clear_confirm_title">Clear RLVa command log?</string>
     <string name="social_rlva_log_empty">No RLVa commands recorded yet in this session.</string>
     <string name="social_rlva_log_entry_meta" translatable="false">%1$s · %2$s</string>
     <string name="social_rlva_log_owner_trusted">Owner trusted</string>

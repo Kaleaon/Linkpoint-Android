@@ -713,6 +713,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Non-friend auto-reply</string>
     <string name="social_presence_non_friends_auto_response_summary">Reply automatically to live IMs from residents not on your friends list</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Response to Non-Friends</string>
+    <string name="social_presence_reset_confirm_message">Reset Away and Busy auto-responses and presence rules to defaults for %1$s on %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Reset presence settings?</string>
     <string name="social_presence_standalone_auto_reply_label">Standalone auto-reply</string>
     <string name="social_presence_standalone_auto_response_summary">Reply automatically to live IMs while staying Online</string>
     <string name="social_presence_status_chip_action">Presence status %1$s. Tap to change.</string>
@@ -1008,6 +1010,10 @@
     <string name="world_minimap_callout_walk">Walk</string>
     <string name="world_minimap_chat_rings">Chat Distance Rings</string>
     <string name="world_minimap_clear_all_marks">Clear all marks</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">Cleared %1$d avatar mark</item>
+        <item quantity="other">Cleared %1$d avatar marks</item>
+    </plurals>
     <string name="world_minimap_close_cd">Close Mini-Map</string>
     <string name="world_minimap_masked_resident_name">A resident</string>
     <string name="world_minimap_menu_cd">Mini-Map options</string>

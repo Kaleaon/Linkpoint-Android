@@ -228,12 +228,20 @@ fun PresenceSettingsDialog(
                 .compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            val presenceBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+            val presenceBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
             AccountScopeBanner(
                 residentName = activeResidentName,
                 gridLabel = activeGrid.label,
                 onResetForAccount = { host.resetPresenceSettingsForActiveAccount() },
                 modifier = Modifier.testTag("presence_account_scope_banner"),
                 resetButtonTestTag = "presence_account_scope_reset",
+                confirmResetTitle = stringResource(FeatureSocialR.string.social_presence_reset_confirm_title),
+                confirmResetMessage = stringResource(
+                    FeatureSocialR.string.social_presence_reset_confirm_message,
+                    presenceBannerResident,
+                    presenceBannerGrid,
+                ),
             )
             ThemedSectionTitle(stringResource(FeatureSocialR.string.social_presence_away_busy_rules_section))
             Text(

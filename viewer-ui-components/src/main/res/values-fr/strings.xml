@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Contrôle capturé. Utilisez les flèches pour ajuster et Retour pour quitter.</string>
     <string name="account_scope_grid_subtitle">%1$s · Les modifications s\'appliquent uniquement à ce compte</string>
     <string name="account_scope_reset_action">Réinitialiser pour ce compte</string>
+    <string name="account_scope_reset_confirm_action">Réinitialiser</string>
+    <string name="account_scope_reset_confirm_message">Réinitialiser ces paramètres par défaut pour %1$s sur %2$s ? Les autres comptes de cet appareil ne seront pas affectés.</string>
+    <string name="account_scope_reset_confirm_title">Réinitialiser les paramètres du compte ?</string>
     <string name="account_scope_saved_for">Enregistré pour %1$s</string>
     <string name="alpha_body_map_action_next_zone">Zone corporelle suivante</string>
     <string name="alpha_body_map_action_previous_zone">Zone corporelle précédente</string>
@@ -3578,6 +3581,8 @@
     <string name="social_rlva_hub_title">Centre de sécurité RLVa</string>
     <string name="social_rlva_last_blocked_preview">Dernier bloqué : %1$s de %2$s</string>
     <string name="social_rlva_log_clear">Effacer le journal</string>
+    <string name="social_rlva_log_clear_confirm_message">Cette action supprime définitivement toutes les entrées du journal d\'audit des commandes RLVa pour cette session.</string>
+    <string name="social_rlva_log_clear_confirm_title">Effacer le journal des commandes RLVa ?</string>
     <string name="social_rlva_log_empty">Aucune commande RLVa enregistrée dans cette session.</string>
     <string name="social_rlva_log_owner_trusted">Propriétaire approuvé</string>
     <string name="social_rlva_log_status_applied">Appliqué</string>

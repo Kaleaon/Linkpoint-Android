@@ -142,6 +142,38 @@ object HypergridPassportReducer {
         return HypergridPassportSnapshot(entries = remaining)
     }
 
+    /**
+     * Restores a previously removed passport stamp (for example, after tapping Undo) without
+     * clobbering concurrent edits. If a stamp with the same canonical ID was re-added in the
+     * meantime, preserves the newer arrival timestamp while merging pin state and visit count.
+     */
+    fun restoreEntry(
+        snapshot: HypergridPassportSnapshot,
+        entry: HypergridPassportEntry,
+    ): HypergridPassportSnapshot {
+        val cleanHost = entry.gridHost.trim().take(MAX_HOST_LENGTH)
+        val cleanRegion = entry.regionName.trim().take(MAX_REGION_LENGTH)
+        if (cleanHost.isEmpty() || cleanRegion.isEmpty()) return snapshot
+        val id = canonicalEntryId(cleanHost, cleanRegion)
+        val existing = snapshot.entries.firstOrNull { it.id == id }
+        val restored = if (existing != null) {
+            existing.copy(
+                visitCount = maxOf(existing.visitCount, entry.visitCount),
+                firstVisitedAtMs = minOf(existing.firstVisitedAtMs, entry.firstVisitedAtMs),
+                lastVisitedAtMs = maxOf(existing.lastVisitedAtMs, entry.lastVisitedAtMs),
+                pinned = existing.pinned || entry.pinned,
+            )
+        } else {
+            entry.copy(
+                id = id,
+                gridHost = cleanHost,
+                regionName = cleanRegion,
+            )
+        }
+        val merged = snapshot.entries.filterNot { it.id == id } + restored
+        return HypergridPassportSnapshot(entries = normalizeEntries(merged))
+    }
+
     /** Clears all stamps in the passport. */
     fun clearAll(): HypergridPassportSnapshot = HypergridPassportSnapshot()
 

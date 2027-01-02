@@ -1040,6 +1040,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">omaggio, lotteria, iscriviti</string>
     <string name="settings_keyword_alerts_preview_body">Ehi Kalea, l\'evento di musica dal vivo inizia in piazza tra cinque minuti!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Cancellare gli elenchi di avvisi parole chiave e ripristinare le impostazioni predefinite per %1$s su %2$s?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Ripristinare gli avvisi parole chiave?</string>
     <string name="settings_keyword_alerts_subtitle">Evidenzia le menzioni e ignora i canali silenziati</string>
     <string name="settings_keyword_alerts_title">Avvisi parole chiave</string>
     <string name="settings_keyword_alerts_watch_channels_label">Canali monitorati</string>
@@ -1244,6 +1246,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Consente comandi @ RLVa dai tuoi oggetti e dai residenti attendibili elencati di seguito.</string>
     <string name="settings_rlva_owner_verification_title">Verifica proprietario comandi</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Rimuovi proprietario attendibile %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">Ripristinare regole RLVa, criteri di fiducia e proprietari fidati ai valori predefiniti per %1$s su %2$s?</string>
+    <string name="settings_rlva_reset_confirm_title">Ripristinare le impostazioni RLVa?</string>
     <string name="settings_rlva_trusted_owner_empty">Nessun proprietario attendibile aggiunto. Cerca un residente o incolla sopra l\'UUID di un avatar per autorizzare i suoi oggetti.</string>
     <string name="settings_rlva_trusted_owner_invalid">Seleziona un residente dall\'elenco o inserisci un UUID valido diverso da zero.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">Rimosso %1$s dai proprietari attendibili RLVa</string>
@@ -1390,6 +1394,9 @@
     <string name="shell_bug_report_crash_announcement">Crash rilevato dalla sessione precedente: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Arresto anomalo rilevato — Invia segnalazione</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Gli shader .mat personalizzati vengono compilati nativamente sul dispositivo in binari OpenGL ES .filamat e salvati nella cache.</string>
+    <string name="shell_bug_report_delete_confirm_action">Elimina</string>
+    <string name="shell_bug_report_delete_confirm_message">Eliminare definitivamente \"%1$s\" da questo dispositivo? Questa azione non può essere annullata.</string>
+    <string name="shell_bug_report_delete_confirm_title">Eliminare il report di errore salvato?</string>
     <string name="shell_bug_report_delete_report_cd">Elimina segnalazione</string>
     <string name="shell_bug_report_detail_3d_scene_report">Rapporto scena 3D</string>
     <string name="shell_bug_report_detail_stack_trace">Traccia dello stack</string>
@@ -1550,6 +1557,7 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">Fissa %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Fissato</string>
     <string name="shell_help_hypergrid_passport_remove_cd">Rimuovi %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">%1$s rimosso dal passaporto Hypergrid</string>
     <string name="shell_help_hypergrid_passport_reset">Reimposta passaporto</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Reimposta</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Rimuovere tutti i timbri del passaporto Hypergrid registrati per questo account?</string>

@@ -1034,6 +1034,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">抽奖, 赠品, 订阅</string>
     <string name="settings_keyword_alerts_preview_body">嘿 Kalea，广场的现场音乐活动五分钟后就要开始了！</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">清除 %2$s 上 %1$s 的关键词提醒列表并恢复默认提醒设置？</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">重置关键词提醒？</string>
     <string name="settings_keyword_alerts_subtitle">高亮提及内容并绕过已静音的频道</string>
     <string name="settings_keyword_alerts_title">关键词提醒</string>
     <string name="settings_keyword_alerts_watch_channels_label">监控频道</string>
@@ -1238,6 +1240,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">允许来自你自己的物体以及下方列出的受信任居民的 RLVa @命令。</string>
     <string name="settings_rlva_owner_verification_title">命令所有者验证</string>
     <string name="settings_rlva_remove_trusted_owner_cd">删除信任的拥有者 %1$s</string>
+    <string name="settings_rlva_reset_confirm_message">将 %2$s 上 %1$s 的 RLVa 规则、信任策略和受信任所有者重置为默认值？</string>
+    <string name="settings_rlva_reset_confirm_title">重置 RLVa 设置？</string>
     <string name="settings_rlva_trusted_owner_empty">尚未添加受信任所有者。在上方搜索居民或粘贴虚拟形象 UUID 以允许其物体。</string>
     <string name="settings_rlva_trusted_owner_invalid">请从列表中选择居民或输入有效的非零 UUID。</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">已将 %1$s 从 RLVa 受信任所有者中移除</string>
@@ -1384,6 +1388,9 @@
     <string name="shell_bug_report_crash_announcement">检测到上次会话的崩溃：%1$s</string>
     <string name="shell_bug_report_crash_banner_title">检测到崩溃 — 发送错误报告</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">自定义 .mat 着色器会在设备上原生编译为移动端 OpenGL ES .filamat 二进制文件并保留在缓存中。</string>
+    <string name="shell_bug_report_delete_confirm_action">删除</string>
+    <string name="shell_bug_report_delete_confirm_message">从此设备永久删除“%1$s”？此操作无法撤销。</string>
+    <string name="shell_bug_report_delete_confirm_title">删除已保存的错误报告？</string>
     <string name="shell_bug_report_delete_report_cd">删除报告</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D 场景报告</string>
     <string name="shell_bug_report_detail_stack_trace">堆栈跟踪</string>
@@ -1544,6 +1551,7 @@
     <string name="shell_help_hypergrid_passport_pin_cd">置顶 %1$s</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">已置顶</string>
     <string name="shell_help_hypergrid_passport_remove_cd">移除 %1$s</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">已从 Hypergrid 护照中移除 %1$s</string>
     <string name="shell_help_hypergrid_passport_reset">重置护照</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">重置</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">要移除此账号记录的所有 Hypergrid 护照印章吗？</string>

@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">Элемент управления захвачен. Используйте стрелки для настройки и «Назад» для выхода.</string>
     <string name="account_scope_grid_subtitle">%1$s · Изменения применяются только к этому аккаунту</string>
     <string name="account_scope_reset_action">Сбросить для этого аккаунта</string>
+    <string name="account_scope_reset_confirm_action">Сбросить</string>
+    <string name="account_scope_reset_confirm_message">Сбросить эти настройки к значениям по умолчанию для %1$s в %2$s? Другие аккаунты на этом устройстве не будут затронуты.</string>
+    <string name="account_scope_reset_confirm_title">Сбросить настройки аккаунта?</string>
     <string name="account_scope_saved_for">Сохранено для %1$s</string>
     <string name="alpha_body_map_action_next_zone">Следующая зона тела</string>
     <string name="alpha_body_map_action_previous_zone">Предыдущая зона тела</string>
@@ -3710,6 +3713,8 @@
     <string name="social_rlva_hub_title">Центр безопасности RLVa</string>
     <string name="social_rlva_last_blocked_preview">Последняя блокировка: %1$s от %2$s</string>
     <string name="social_rlva_log_clear">Очистить журнал</string>
+    <string name="social_rlva_log_clear_confirm_message">Все записанные в этой сессии записи журнала аудита команд RLVa будут удалены безвозвратно.</string>
+    <string name="social_rlva_log_clear_confirm_title">Очистить журнал команд RLVa?</string>
     <string name="social_rlva_log_empty">В этой сессии команды RLVa ещё не записывались.</string>
     <string name="social_rlva_log_owner_trusted">Владелец в доверенных</string>
     <string name="social_rlva_log_status_applied">Применено</string>

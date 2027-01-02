@@ -3,6 +3,9 @@
     <string name="a11y_dpad_capture_active">已捕获控件。使用方向键调整，按返回键退出。</string>
     <string name="account_scope_grid_subtitle">%1$s · 更改仅适用于此账号</string>
     <string name="account_scope_reset_action">重置此账号设置</string>
+    <string name="account_scope_reset_confirm_action">重置</string>
+    <string name="account_scope_reset_confirm_message">将 %2$s 上 %1$s 的这些设置重置为默认值？此设备上的其他账户不受影响。</string>
+    <string name="account_scope_reset_confirm_title">重置账户设置？</string>
     <string name="account_scope_saved_for">已为 %1$s 保存</string>
     <string name="alpha_body_map_action_next_zone">下一个身体区域</string>
     <string name="alpha_body_map_action_previous_zone">上一个身体区域</string>
@@ -3314,6 +3317,8 @@
     <string name="social_rlva_hub_title">RLVa 安全中心</string>
     <string name="social_rlva_last_blocked_preview">最近阻止：来自 %2$s 的 %1$s</string>
     <string name="social_rlva_log_clear">清空日志</string>
+    <string name="social_rlva_log_clear_confirm_message">这将永久删除本次会话中记录的所有 RLVa 命令审计条目。</string>
+    <string name="social_rlva_log_clear_confirm_title">清除 RLVa 命令日志？</string>
     <string name="social_rlva_log_empty">本次会话尚未记录任何 RLVa 命令。</string>
     <string name="social_rlva_log_owner_trusted">已信任所有者</string>
     <string name="social_rlva_log_status_applied">已应用</string>

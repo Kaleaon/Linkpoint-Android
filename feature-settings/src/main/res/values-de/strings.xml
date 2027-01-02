@@ -1037,6 +1037,8 @@
     <string name="settings_keyword_alerts_negative_placeholder">Gewinnspiel, Verlosung, abonnieren</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, das Live-Musik-Event startet in fünf Minuten auf dem Platz!</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_reset_confirm_message">Deine Stichwortalarmlisten leeren und Standard-Alarmeinstellungen für %1$s auf %2$s wiederherstellen?</string>
+    <string name="settings_keyword_alerts_reset_confirm_title">Stichwortalarme zurücksetzen?</string>
     <string name="settings_keyword_alerts_subtitle">Erwähnungen hervorheben und stummgeschaltete Kanäle umgehen</string>
     <string name="settings_keyword_alerts_title">Schlüsselwort-Benachrichtigungen</string>
     <string name="settings_keyword_alerts_watch_channels_label">Überwachte Kanäle</string>
@@ -1241,6 +1243,8 @@
     <string name="settings_rlva_mode_trusted_owners_desc">Erlaubt RLVa-@Befehle von eigenen Objekten und von den unten aufgeführten vertrauenswürdigen Bewohnern.</string>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
+    <string name="settings_rlva_reset_confirm_message">RLVa-Regeln, Vertrauensrichtlinien und vertrauenswürdige Besitzer für %1$s auf %2$s auf Standardwerte zurücksetzen?</string>
+    <string name="settings_rlva_reset_confirm_title">RLVa-Einstellungen zurücksetzen?</string>
     <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Suche oben nach einem Bewohner oder füge eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Wähle einen Bewohner aus der Liste oder gib eine gültige UUID ungleich Null ein.</string>
     <string name="settings_rlva_trusted_owner_removed_snackbar">%1$s aus den vertrauenswürdigen RLVa-Eigentümern entfernt</string>
@@ -1387,6 +1391,9 @@
     <string name="shell_bug_report_crash_announcement">Absturz aus vorheriger Sitzung erkannt: %1$s</string>
     <string name="shell_bug_report_crash_banner_title">Absturz erkannt — Fehlerbericht senden</string>
     <string name="shell_bug_report_custom_mat_shaders_compile_natively">Benutzerdefinierte .mat Shader kompilieren nativ auf dem Gerät in mobile OpenGL ES .filamat Binärdateien und bleiben im Cache bestehen.</string>
+    <string name="shell_bug_report_delete_confirm_action">Löschen</string>
+    <string name="shell_bug_report_delete_confirm_message">\"%1$s\" dauerhaft von diesem Gerät löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="shell_bug_report_delete_confirm_title">Gespeicherten Fehlerbericht löschen?</string>
     <string name="shell_bug_report_delete_report_cd">Bericht löschen</string>
     <string name="shell_bug_report_detail_3d_scene_report">3D-Szenenbericht</string>
     <string name="shell_bug_report_detail_stack_trace">Stacktrace</string>
@@ -1547,6 +1554,7 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="shell_help_hypergrid_passport_pin_cd">%1$s anheften</string>
     <string name="shell_help_hypergrid_passport_pinned_badge">Angeheftet</string>
     <string name="shell_help_hypergrid_passport_remove_cd">%1$s entfernen</string>
+    <string name="shell_help_hypergrid_passport_removed_undo">%1$s aus dem Hypergrid-Pass entfernt</string>
     <string name="shell_help_hypergrid_passport_reset">Reisepass zurücksetzen</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_action">Zurücksetzen</string>
     <string name="shell_help_hypergrid_passport_reset_confirm_message">Alle gespeicherten Hypergrid-Reisepassstempel für dieses Konto entfernen?</string>
