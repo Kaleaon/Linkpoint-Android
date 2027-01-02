@@ -13,9 +13,8 @@ other discovered production module roots) for statement-level ``if/else`` (inclu
 compact unified scroll, compact height, or chrome unpinning that emit composable UI
 in both branches without preserving slot identity via ``movableContentOf``.
 
-Existing legacy sites are tracked in ``tools/ci/ime_branch_swaps_allowlist.txt`` as a
-downward-only ratchet baseline so CI fails immediately on any newly introduced branch
-swap and requires shrinking or removing allowlist entries as legacy sites are fixed.
+Permanent zero-allowlist enforcement: CI fails immediately on any unguarded branch swap
+across all production Kotlin source roots.
 """
 
 from __future__ import annotations
@@ -37,24 +36,6 @@ from kotlin_lexing_helpers import (  # noqa: E402
     skip_fun_declaration,
 )
 from kotlin_source_roots import discover_production_kotlin_roots  # noqa: E402
-
-DEFAULT_ALLOWLIST_REL = Path("tools/ci/ime_branch_swaps_allowlist.txt")
-
-ALLOWLIST_HEADER = """# Downward-only ratcheted baseline allowlist for legacy unguarded IME,
-# soft-key bar, compact unified scroll, and compact-height composition branch swaps
-# across production Kotlin source roots.
-#
-# Do NOT add new files or increase site budgets here. To fix a violation, either:
-#   1. Keep a single stable outer composition tree around the content slot and
-#      conditionally render only sibling chrome (e.g. `if (showSoftKeyBar) { SoftKeyBar() }`), or
-#   2. Wrap the moved content slot in `remember { movableContentOf { ... } }` backed by
-#      `rememberUpdatedState(...)` and invoke the movable slot in both branches.
-#
-# As legacy call sites are fixed, lower or remove the corresponding allowlist entry
-# (or run `python3 tools/ci/check_ime_branch_swaps.py --write-allowlist`).
-#
-# Format: <repo-relative-path> <max_branch_swaps>
-"""
 
 _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "imeVisible",
@@ -898,107 +879,12 @@ def scan_repository(repo_root: Path) -> list[BranchSwapFinding]:
     return all_findings
 
 
-def load_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse ``<repo-relative-path> <max_branch_swaps>`` entries from an allowlist file."""
-    entries: dict[str, int] = {}
-    errors: list[str] = []
-    if not allowlist_path.is_file():
-        return entries, [f"allowlist file is missing: {allowlist_path}"]
-
-    for line_no, raw_line in enumerate(
-        allowlist_path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) != 2:
-            errors.append(
-                f"{allowlist_path}:{line_no}: expected '<repo-relative-path> <count>', got {raw_line!r}"
-            )
-            continue
-        rel_path, raw_count = parts
-        try:
-            count = int(raw_count)
-        except ValueError:
-            errors.append(
-                f"{allowlist_path}:{line_no}: invalid integer count {raw_count!r} for {rel_path}"
-            )
-            continue
-        if count <= 0:
-            errors.append(
-                f"{allowlist_path}:{line_no}: allowlist budget must be > 0 for {rel_path} (remove entry instead)"
-            )
-            continue
-        if rel_path in entries:
-            errors.append(f"{allowlist_path}:{line_no}: duplicate allowlist entry for {rel_path}")
-            continue
-        entries[rel_path] = count
-    return entries, errors
-
-
-def format_allowlist(findings: Sequence[BranchSwapFinding]) -> str:
-    counts_by_file: dict[str, int] = {}
-    for finding in findings:
-        counts_by_file[finding.rel_path] = counts_by_file.get(finding.rel_path, 0) + 1
-    lines = [ALLOWLIST_HEADER.rstrip("\n")]
-    for rel_path in sorted(counts_by_file):
-        lines.append(f"{rel_path} {counts_by_file[rel_path]}")
-    return "\n".join(lines) + "\n"
-
-
 def check_ime_branch_swaps(
     repo_root: Path,
-    *,
-    allowlist_path: Path | None = None,
-    use_allowlist: bool = True,
 ) -> tuple[list[str], list[BranchSwapFinding]]:
     """Run the IME/soft-key/compact-scroll branch-swap check against ``repo_root``."""
     findings = scan_repository(repo_root)
-    if not use_allowlist:
-        return [f.format_diagnostic() for f in findings], findings
-
-    resolved_allowlist = (
-        allowlist_path if allowlist_path is not None else (repo_root / DEFAULT_ALLOWLIST_REL)
-    )
-    allowlist, parse_errors = load_allowlist(resolved_allowlist)
-    errors: list[str] = list(parse_errors)
-
-    findings_by_file: dict[str, list[BranchSwapFinding]] = {}
-    for finding in findings:
-        findings_by_file.setdefault(finding.rel_path, []).append(finding)
-
-    for rel_path in sorted(findings_by_file):
-        file_findings = findings_by_file[rel_path]
-        budget = allowlist.get(rel_path, 0)
-        if budget == 0:
-            for finding in file_findings:
-                errors.append(finding.format_diagnostic())
-        elif len(file_findings) > budget:
-            errors.append(
-                f"{rel_path}: observed {len(file_findings)} unguarded branch swaps, "
-                f"exceeding allowlist budget {budget}:"
-            )
-            for finding in file_findings:
-                errors.append(f"  - {finding.format_diagnostic()}")
-
-    # Downward-only ratchet: fail on stale entries whose count has decreased or reached 0.
-    for rel_path in sorted(allowlist):
-        budget = allowlist[rel_path]
-        observed = len(findings_by_file.get(rel_path, ()))
-        if observed < budget:
-            if observed == 0:
-                errors.append(
-                    f"{rel_path}: stale allowlist entry (budget={budget}, observed=0). "
-                    f"Remove it from {DEFAULT_ALLOWLIST_REL.as_posix()} to ratchet the baseline."
-                )
-            else:
-                errors.append(
-                    f"{rel_path}: allowlist budget={budget} exceeds observed={observed}. "
-                    f"Lower the budget in {DEFAULT_ALLOWLIST_REL.as_posix()} to ratchet the baseline."
-                )
-
-    return errors, findings
+    return [f.format_diagnostic() for f in findings], findings
 
 
 def _default_repo_root() -> Path:
@@ -1019,54 +905,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=_default_repo_root(),
         help="Path to the repository root (default: auto-detected).",
     )
-    parser.add_argument(
-        "--allowlist",
-        type=Path,
-        default=None,
-        help=f"Optional path to the ratcheted allowlist file (default: {DEFAULT_ALLOWLIST_REL}).",
-    )
-    parser.add_argument(
-        "--no-allowlist",
-        action="store_true",
-        help="Ignore the allowlist and report every candidate unguarded branch swap.",
-    )
-    parser.add_argument(
-        "--write-allowlist",
-        action="store_true",
-        help="Write the current observed findings to the allowlist file and exit 0.",
-    )
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root.resolve()
-    allowlist_path = (
-        args.allowlist.resolve()
-        if args.allowlist is not None
-        else (repo_root / DEFAULT_ALLOWLIST_REL)
-    )
-
-    if args.write_allowlist:
-        findings = scan_repository(repo_root)
-        allowlist_path.write_text(format_allowlist(findings), encoding="utf-8")
-        print(
-            f"[check_ime_branch_swaps] Wrote {len(findings)} findings across "
-            f"{len({f.rel_path for f in findings})} files to {allowlist_path}"
-        )
-        return 0
-
-    errors, findings = check_ime_branch_swaps(
-        repo_root,
-        allowlist_path=allowlist_path,
-        use_allowlist=not args.no_allowlist,
-    )
+    errors, _findings = check_ime_branch_swaps(repo_root)
     if errors:
         for err in errors:
             print(f"check_ime_branch_swaps error: {err}", file=sys.stderr)
         return 1
 
-    print(
-        f"[check_ime_branch_swaps] OK: 0 unguarded new IME/compact-scroll branch swaps "
-        f"({len(findings)} allowlisted legacy sites)."
-    )
+    print("[check_ime_branch_swaps] OK: 0 unguarded IME/compact-scroll branch swaps.")
     return 0
 
 

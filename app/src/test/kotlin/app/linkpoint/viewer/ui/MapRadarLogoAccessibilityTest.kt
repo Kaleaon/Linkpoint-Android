@@ -310,16 +310,22 @@ class MapRadarLogoAccessibilityTest {
         assertFalse(RadarAccessibility.handleRadarKeyEvent(Key.Escape, KeyEventType.KeyDown) { keyActivated++ })
         assertEquals(2, keyActivated)
 
-        // Verify clickable resident & radar object rows carry Role.Button and selected state in PeopleScreens.kt
-        val peopleSource = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        // Verify clickable resident & radar object rows carry button semantics and selected state in PeopleFriendsTab.kt / PeopleRadarListSections.kt
+        val friendsSource = KotlinPackageSourceLookup.readAppSource("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt")
+        val radarListSource = KotlinPackageSourceLookup.readAppSource("app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt")
+        assertTrue(
+            "FriendsScreen clickable friend rows should use clickable ThemedCard with selected semantics",
+            friendsSource.contains("ThemedCard(\n        onClick = onRowClick,") &&
+                friendsSource.contains(".semantics { selected = isSelected }"),
+        )
         assertEquals(
-            "FriendsScreen, RadarScreen avatar, and RadarScreen object clickable rows should specify role = Role.Button",
-            3,
-            Regex("""role\s*=\s*Role\.Button""").findAll(peopleSource).count(),
+            "RadarScreen avatar and RadarScreen object clickable rows should specify role = Role.Button",
+            2,
+            Regex("""role\s*=\s*Role\.Button""").findAll(radarListSource).count(),
         )
         assertTrue(
             "RadarScreen resident rows should expose selected semantics",
-            peopleSource.contains(".semantics { selected = isSelected }"),
+            radarListSource.contains(".semantics { selected = isSelected }"),
         )
     }
 

@@ -668,7 +668,7 @@ jobs:
     needs: [detect-changes]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 12 || 18 }}
     outputs:
       has_build_cache_delta: ${{ steps.package-build-cache-delta.outputs.has_entries }}
     steps:
@@ -873,7 +873,7 @@ jobs:
     needs: [detect-changes, lib-compile-debug]
     if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: ${{ github.event_name == 'merge_group' && 13 || 18 }}
     outputs:
       has_build_cache_delta: ${{ steps.package-build-cache-delta.outputs.has_entries }}
     steps:
@@ -1159,6 +1159,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1644,6 +1645,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Download PR lib-debug Gradle build-cache delta artifact (app-benchmark-dex-check)
@@ -1819,6 +1821,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2046,6 +2049,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2213,6 +2217,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -2691,6 +2696,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore dedicated Gradle lint build cache (app-lint-release)
@@ -2891,6 +2897,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore dedicated Gradle lint build cache (lib-lint-release)
@@ -3120,6 +3127,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-build)
@@ -3345,6 +3353,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -3381,6 +3390,18 @@ jobs:
             find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
+
+      - name: Restore Gradle build-logic cache (app-instrumentation)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: app-instrumentation
+          key-version: v5
+          task-signature: ":app:pixel6Api34AtdDebugAndroidTest -Plinkpoint.debugAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Plinkpoint.enableSpotless=false --no-configuration-cache"
+          path: |
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (app-instrumentation)
         id: restore-ccache
@@ -3552,6 +3573,17 @@ jobs:
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
         run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
+      - name: Save Gradle build-logic cache (app-instrumentation)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && hashFiles('build-logic/build/**') != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
       - name: Check local ccache (app-instrumentation)
         id: check-ccache
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.app-instrumentation-tests.outcome != 'skipped'
@@ -3626,6 +3658,7 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Download PR lib-debug Gradle build-cache delta artifact (app-macrobenchmark)
@@ -3661,6 +3694,19 @@ jobs:
             find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
+
+      - name: Restore Gradle configuration and build-logic cache (app-macrobenchmark)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: app-macrobenchmark
+          key-version: v5
+          task-signature: ":macrobenchmark:checkBenchmarkAarMetadata :macrobenchmark:assembleBenchmark :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest -Plinkpoint.benchmarkAbis=x86_64 -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Plinkpoint.enableSpotless=false"
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
 
       - name: Set up and restore ccache (app-macrobenchmark)
         id: restore-ccache
@@ -3852,6 +3898,18 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
             macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
           if-no-files-found: ignore
+
+      - name: Save Gradle configuration and build-logic cache (app-macrobenchmark)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && hashFiles('build-logic/build/**') != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
       - name: Check local ccache (app-macrobenchmark)
         id: check-ccache
@@ -4112,6 +4170,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -4342,6 +4401,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 

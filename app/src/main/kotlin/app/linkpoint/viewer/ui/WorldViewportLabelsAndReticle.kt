@@ -641,7 +641,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .themedBorder(
                         color = lp.reticleHalo,
-                        width = 2.dp,
+                        width = look.emphasisBorderWidth(2.dp),
                         shape = look.buttonShape,
                         allowOnTonal = true,
                     )
@@ -653,7 +653,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                         .size(16.dp)
                         .themedBorder(
                             color = cs.primary,
-                            width = 1.5.dp,
+                            width = look.emphasisBorderWidth(1.5.dp),
                             shape = look.buttonShape,
                             allowOnTonal = true,
                         ),
@@ -668,7 +668,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .themedBorder(
                         color = lp.reticleHalo,
-                        width = 2.dp,
+                        width = look.emphasisBorderWidth(2.dp),
                         shape = CircleShape,
                         allowOnTonal = true,
                     )
@@ -680,7 +680,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                         .size(16.dp)
                         .themedBorder(
                             color = cs.primary,
-                            width = 1.5.dp,
+                            width = look.emphasisBorderWidth(1.5.dp),
                             shape = CircleShape,
                             allowOnTonal = true,
                         ),

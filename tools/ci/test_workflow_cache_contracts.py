@@ -21,6 +21,9 @@ Verifies across all files in ``.github/workflows/`` that:
    ``workflow_call``, ``push``, ``schedule``, and ``workflow_dispatch``
    workflows) requires ``github.ref == 'refs/heads/main'`` as a top-level
    ``&&`` clause in either the job ``if:`` or step ``if:`` guard.
+7. Every ``actions/cache/restore`` step targeting
+   ``~/.gradle/caches/build-cache-1`` whose ``restore-keys`` include
+   ``app-debug-`` also includes ``lib-debug-`` in ``restore-keys``.
 """
 
 from __future__ import annotations
@@ -886,6 +889,54 @@ def find_incompatible_ccache_fallback_profiles(
     return errors
 
 
+def find_missing_lib_debug_fallback_keys(
+    workflow_name: str, workflow: dict
+) -> list[str]:
+    """Flag actions/cache/restore steps targeting ~/.gradle/caches/build-cache-1
+    that list app-debug- in restore-keys without also listing lib-debug-."""
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            uses = str(step.get("uses") or "")
+            if not (
+                uses == "actions/cache/restore"
+                or uses.startswith("actions/cache/restore@")
+            ):
+                continue
+            with_cfg = step.get("with") or {}
+            paths = [
+                line.strip()
+                for line in str(with_cfg.get("path") or "").splitlines()
+                if line.strip()
+            ]
+            if "~/.gradle/caches/build-cache-1" not in paths:
+                continue
+            restore_keys = [
+                line.strip()
+                for line in str(with_cfg.get("restore-keys") or "").splitlines()
+                if line.strip()
+            ]
+            has_app_debug = any("app-debug-" in key for key in restore_keys)
+            has_lib_debug = any("lib-debug-" in key for key in restore_keys)
+            if has_app_debug and not has_lib_debug:
+                step_label = str(step.get("name") or step.get("id") or "<unnamed>")
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_label}'): "
+                    f"actions/cache/restore targeting ~/.gradle/caches/build-cache-1 "
+                    f"lists 'app-debug-' in restore-keys without 'lib-debug-' "
+                    f"(restore-keys={restore_keys!r})"
+                )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
@@ -897,6 +948,7 @@ def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
         + find_unpaired_no_configuration_cache(workflow_name, workflow)
         + find_unguarded_scheduled_dispatch_cache_saves(workflow_name, workflow)
         + find_incompatible_ccache_fallback_profiles(workflow_name, workflow)
+        + find_missing_lib_debug_fallback_keys(workflow_name, workflow)
     )
 
 
@@ -1041,9 +1093,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             sorted((wf, job) for wf, job, _ in non_readonly_setup_gradle),
             [
                 ("reusable-verify.yml", "app-checks"),
-                ("warm-lint-caches.yml", "warm-app-debug"),
             ],
-            "Expected reusable-verify.yml:app-checks and warm-lint-caches.yml:warm-app-debug to be the sole writable setup-gradle jobs",
+            "Expected reusable-verify.yml:app-checks to be the sole writable setup-gradle job",
         )
         for wf, job, writer_with in non_readonly_setup_gradle:
             with self.subTest(workflow=wf, job=job):
@@ -1121,6 +1172,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}",
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                     "gradle-build-cache-v2-${{ runner.os }}-core-",
                 ],
@@ -1130,6 +1182,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 [
                     "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                     "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                     "gradle-build-cache-v2-${{ runner.os }}-core-",
                 ],
             ),
@@ -1268,6 +1321,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             restore_keys,
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
             ],
@@ -2539,6 +2593,104 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertFalse(any("valid-composite-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
+
+    def test_synthetic_missing_lib_debug_fallback_keys_are_rejected(self) -> None:
+        synthetic_wf = {
+            "jobs": {
+                "missing-lib-debug": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-app-then-lib": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-lib-then-app": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": (
+                                    "gradle-build-cache-v2-${{ runner.os }}-lib-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-debug-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-app-build-\n"
+                                    "gradle-build-cache-v2-${{ runner.os }}-core-\n"
+                                ),
+                            },
+                        }
+                    ]
+                },
+                "valid-core-only": {
+                    "steps": [
+                        {
+                            "name": "Restore shared Gradle build cache",
+                            "id": "restore-build-cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.gradle/caches/build-cache-1",
+                                "key": "gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}",
+                                "restore-keys": "gradle-build-cache-v2-${{ runner.os }}-core-\n",
+                            },
+                        }
+                    ]
+                },
+                "valid-different-path": {
+                    "steps": [
+                        {
+                            "name": "Restore unrelated cache",
+                            "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                            "with": {
+                                "path": "~/.cache/other",
+                                "key": "other-app-debug-1",
+                                "restore-keys": "other-app-debug-\n",
+                            },
+                        }
+                    ]
+                },
+            }
+        }
+        errors = find_missing_lib_debug_fallback_keys("synthetic-lib-debug.yml", synthetic_wf)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("synthetic-lib-debug.yml", errors[0])
+        self.assertIn("missing-lib-debug", errors[0])
+        self.assertIn("Restore shared Gradle build cache", errors[0])
+        self.assertFalse(any("valid-app-then-lib" in e for e in errors), errors)
+        self.assertFalse(any("valid-lib-then-app" in e for e in errors), errors)
+        self.assertFalse(any("valid-core-only" in e for e in errors), errors)
+        self.assertFalse(any("valid-different-path" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

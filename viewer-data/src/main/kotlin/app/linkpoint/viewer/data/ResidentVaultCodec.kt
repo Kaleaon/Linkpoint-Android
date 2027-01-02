@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
@@ -13,6 +14,8 @@ import java.io.FileOutputStream
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.time.Instant
@@ -156,6 +159,14 @@ object ResidentVaultCodec {
     private const val STREAM_BUFFER_BYTES: Int = 64 * 1024
     private const val AUTO_BACKUP_ZIP_TRAILER_MARGIN_BYTES: Long = 16L * 1024L
 
+    internal const val STAGING_EXPORT_PREFIX: String = "vault_export_"
+    internal const val STAGING_INSPECT_PREFIX: String = "vault_inspect_"
+    internal const val STAGING_RESTORE_DIR_PREFIX: String = "vault_restore_"
+    internal const val STAGING_AUTOBACKUP_RESTORE_DIR_PREFIX: String = "autobackup_restore_"
+
+    private val stageLock = Any()
+    private val inFlightStagingPaths = HashSet<String>()
+
     private val headerJson = Json {
         ignoreUnknownKeys = false
         encodeDefaults = true
@@ -247,7 +258,8 @@ object ResidentVaultCodec {
         if (!stagingParentDir.exists()) {
             val _ = stagingParentDir.mkdirs()
         }
-        val tempZip = File(stagingParentDir, "vault_export_${UUID.randomUUID()}.zip.tmp")
+        val tempZip = File(stagingParentDir, "${STAGING_EXPORT_PREFIX}${UUID.randomUUID()}.zip.tmp")
+        registerInFlightStagingPath(tempZip)
         try {
             // 1. Stream ZIP payload to a temporary file on disk (O(1) heap).
             writeVaultZip(
@@ -316,6 +328,7 @@ object ResidentVaultCodec {
             throw IOException("Failed to encrypt resident vault", e)
         } finally {
             val _ = runCatching { tempZip.delete() }
+            unregisterInFlightStagingPath(tempZip)
         }
     }
 
@@ -347,7 +360,8 @@ object ResidentVaultCodec {
         if (!stagingParentDir.exists()) {
             val _ = stagingParentDir.mkdirs()
         }
-        val tempZip = File(stagingParentDir, "vault_inspect_${UUID.randomUUID()}.zip.tmp")
+        val tempZip = File(stagingParentDir, "${STAGING_INSPECT_PREFIX}${UUID.randomUUID()}.zip.tmp")
+        registerInFlightStagingPath(tempZip)
         return try {
             val header = when (val decrypted = decryptVaultToTempZip(vaultFile, passphrase, tempZip)) {
                 is DecryptOutcome.Failure -> {
@@ -363,6 +377,7 @@ object ResidentVaultCodec {
             )
         } finally {
             val _ = runCatching { tempZip.delete() }
+            unregisterInFlightStagingPath(tempZip)
         }
     }
 
@@ -394,8 +409,10 @@ object ResidentVaultCodec {
             )
         }
 
-        val workDir = File(stagingParentDir, "vault_restore_${UUID.randomUUID()}")
+        val workDir = File(stagingParentDir, "${STAGING_RESTORE_DIR_PREFIX}${UUID.randomUUID()}")
+        registerInFlightStagingPath(workDir)
         if (!workDir.mkdirs()) {
+            unregisterInFlightStagingPath(workDir)
             return ResidentVaultRestoreResult.Failure(
                 error = ResidentVaultError.IO_ERROR,
                 detail = "Unable to create vault restore staging directory",
@@ -436,6 +453,7 @@ object ResidentVaultCodec {
             )
         } finally {
             val _ = runCatching { workDir.deleteRecursively() }
+            unregisterInFlightStagingPath(workDir)
         }
     }
 
@@ -525,8 +543,10 @@ object ResidentVaultCodec {
                 detail = "Auto Backup resident stores ZIP exceeds budget",
             )
         }
-        val workDir = File(stagingParentDir, "autobackup_restore_${UUID.randomUUID()}")
+        val workDir = File(stagingParentDir, "${STAGING_AUTOBACKUP_RESTORE_DIR_PREFIX}${UUID.randomUUID()}")
+        registerInFlightStagingPath(workDir)
         if (!workDir.mkdirs()) {
+            unregisterInFlightStagingPath(workDir)
             return ResidentVaultRestoreResult.Failure(
                 error = ResidentVaultError.IO_ERROR,
                 detail = "Unable to create Auto Backup restore staging directory",
@@ -551,8 +571,186 @@ object ResidentVaultCodec {
             )
         } finally {
             val _ = runCatching { workDir.deleteRecursively() }
+            unregisterInFlightStagingPath(workDir)
         }
     }
+
+    /**
+     * Returns total bytes currently occupied by managed vault and Auto Backup staging files
+     * under [stagingParentDir], skipping symlinks and non-matching entries.
+     */
+    fun stagedBytesUsed(stagingParentDir: File): Long = synchronized(stageLock) {
+        val (_, files) = managedStagingEntries(stagingParentDir)
+        files.sumOf { it.length().coerceAtLeast(0L) }
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes oldest-first from orphaned vault and Auto Backup
+     * staging files under [stagingParentDir], preserving any in-flight staging files or
+     * directories and skipping symlinks.
+     */
+    fun reclaimStaleBytes(
+        stagingParentDir: File,
+        bytesToFree: Long,
+    ): PurgeResult = synchronized(stageLock) {
+        if (bytesToFree <= 0L) return@synchronized PurgeResult()
+        val candidates = ArrayList<File>()
+        val staleDirs = ArrayList<File>()
+        collectStaleStagingEntries(
+            stagingParentDir = stagingParentDir,
+            candidates = candidates,
+            staleDirs = staleDirs,
+        )
+        candidates.sortWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved++
+                bytesFreed += size
+            }
+        }
+        pruneEmptyDirectories(staleDirs)
+        PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+    }
+
+    /**
+     * Sweeps all orphaned vault and Auto Backup staging files and empty staging directories
+     * under [stagingParentDir], preserving any in-flight staging paths and skipping symlinks.
+     */
+    fun cleanupStaleFiles(stagingParentDir: File): Int = synchronized(stageLock) {
+        val candidates = ArrayList<File>()
+        val staleDirs = ArrayList<File>()
+        collectStaleStagingEntries(
+            stagingParentDir = stagingParentDir,
+            candidates = candidates,
+            staleDirs = staleDirs,
+        )
+        var deleted = 0
+        for (file in candidates) {
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                deleted++
+            }
+        }
+        pruneEmptyDirectories(staleDirs)
+        deleted
+    }
+
+    internal fun registerInFlightStagingPathForTesting(file: File) {
+        registerInFlightStagingPath(file)
+    }
+
+    internal fun unregisterInFlightStagingPathForTesting(file: File) {
+        unregisterInFlightStagingPath(file)
+    }
+
+    private fun registerInFlightStagingPath(file: File) {
+        synchronized(stageLock) {
+            val _ = inFlightStagingPaths.add(canonicalPathOrAbsolute(file))
+        }
+    }
+
+    private fun unregisterInFlightStagingPath(file: File) {
+        synchronized(stageLock) {
+            val _ = inFlightStagingPaths.remove(canonicalPathOrAbsolute(file))
+        }
+    }
+
+    private fun collectStaleStagingEntries(
+        stagingParentDir: File,
+        candidates: MutableList<File>,
+        staleDirs: MutableList<File>,
+    ) {
+        val (dirs, files) = managedStagingEntries(stagingParentDir)
+        val staleDirCanonicals = HashSet<String>()
+        for (dir in dirs) {
+            val canonical = canonicalPathOrAbsolute(dir)
+            if (canonical in inFlightStagingPaths || directoryContainsInFlightPath(canonical)) continue
+            val _ = staleDirs.add(dir)
+            val _ = staleDirCanonicals.add(canonical)
+        }
+        val dirCanonicals = dirs.map { canonicalPathOrAbsolute(it) }
+        for (file in files) {
+            val canonical = canonicalPathOrAbsolute(file)
+            if (canonical in inFlightStagingPaths) continue
+            val containingDir = dirCanonicals.firstOrNull { canonical.startsWith(it + File.separator) }
+            if (containingDir != null && containingDir !in staleDirCanonicals) continue
+            val _ = candidates.add(file)
+        }
+    }
+
+    private fun managedStagingEntries(stagingParentDir: File): Pair<List<File>, List<File>> {
+        if (!isDirectoryNoFollow(stagingParentDir)) return emptyList<File>() to emptyList()
+        val root = runCatching { stagingParentDir.canonicalFile }.getOrNull() ?: return emptyList<File>() to emptyList()
+        if (!isDirectoryNoFollow(root)) return emptyList<File>() to emptyList()
+        val dirs = ArrayList<File>()
+        val files = ArrayList<File>()
+        for (entry in root.listFiles().orEmpty()) {
+            if (isManagedStagingFile(entry)) {
+                val _ = files.add(entry)
+            } else if (isManagedStagingDir(entry)) {
+                val _ = dirs.add(entry)
+                for (child in safeWalk(entry, bottomUp = false)) {
+                    if (isRegularFileNoFollow(child)) {
+                        val _ = files.add(child)
+                    }
+                }
+            }
+        }
+        return dirs to files
+    }
+
+    private fun pruneEmptyDirectories(dirs: List<File>) {
+        for (dir in dirs) {
+            for (sub in safeWalk(dir, bottomUp = true)) {
+                if (isDirectoryNoFollow(sub) && sub.listFiles()?.isEmpty() == true) {
+                    val _ = runCatching { sub.delete() }
+                }
+            }
+        }
+    }
+
+    private fun safeWalk(
+        dir: File,
+        bottomUp: Boolean,
+    ): Sequence<File> {
+        if (!isDirectoryNoFollow(dir)) return emptySequence()
+        val root = canonicalPathOrAbsolute(dir)
+        val walk = if (bottomUp) dir.walkBottomUp() else dir.walkTopDown()
+        return walk.onEnter {
+            isDirectoryNoFollow(it) &&
+                (canonicalPathOrAbsolute(it) == root || canonicalPathOrAbsolute(it).startsWith(root + File.separator))
+        }
+    }
+
+    private fun directoryContainsInFlightPath(dirCanonical: String): Boolean {
+        val prefix = dirCanonical + File.separator
+        return inFlightStagingPaths.any { it.startsWith(prefix) }
+    }
+
+    private fun isManagedStagingFile(file: File): Boolean {
+        if (!isRegularFileNoFollow(file)) return false
+        val name = file.name
+        return name.startsWith(STAGING_EXPORT_PREFIX) || name.startsWith(STAGING_INSPECT_PREFIX)
+    }
+
+    private fun isManagedStagingDir(file: File): Boolean {
+        if (!isDirectoryNoFollow(file)) return false
+        val name = file.name
+        return name.startsWith(STAGING_RESTORE_DIR_PREFIX) || name.startsWith(STAGING_AUTOBACKUP_RESTORE_DIR_PREFIX)
+    }
+
+    private fun isDirectoryNoFollow(file: File): Boolean = runCatching {
+        Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+    }.getOrDefault(false)
+
+    private fun isRegularFileNoFollow(file: File): Boolean = runCatching {
+        Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+    }.getOrDefault(false)
+
+    private fun canonicalPathOrAbsolute(file: File): String = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
 
     private fun writeVaultZip(
         filesDir: File,

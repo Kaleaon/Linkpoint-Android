@@ -1068,6 +1068,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
                 helperText = diffuseRpmHelperText,
                 worldInput = materialEnv.worldInput,
                 focusKey = "build_diffuse_repeats_per_meter",
+                embeddedInAccordion = true,
                 onApply = {
                     val parsedRpm = BuildStudioTextureLogic.parseRepeatsPerMeter(state.diffuseRpmInput)
                     if (parsedRpm == null) {
