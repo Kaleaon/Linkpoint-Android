@@ -1,5 +1,7 @@
 package app.linkpoint.core.tools
 
+import app.linkpoint.core.mcp.AutomationStorageCodec
+import app.linkpoint.core.mcp.RoutineRecipeDecodeResult
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -80,6 +82,18 @@ sealed interface PairingPayload {
     }
 
     /**
+     * A versioned shared routine recipe (`linkpoint://routine-recipe?v=1&d=...`).
+     *
+     * Contains only a portable routine definition (name, icon, allowlisted steps), never secrets.
+     */
+    data class RoutineRecipe(
+        val rawPayload: String,
+        val routineName: String,
+    ) : PairingPayload {
+        override val containsSecrets: Boolean = false
+    }
+
+    /**
      * A shared multi-stop hop itinerary tour (`linkpoint://tour?name=...&s=...`).
      *
      * Contains only ordered destination titles and SLURLs, never credentials or secrets.
@@ -145,6 +159,7 @@ object PairingPayloadCodec {
     private const val SCHEME_LINKPOINT = "linkpoint"
     private const val HOST_PAIR = "pair"
     private const val HOST_ROUTINE = "routine"
+    private const val HOST_ROUTINE_RECIPE = "routine-recipe"
     private const val HOST_TOUR = "tour"
     private const val HOST_PASS = "pass"
     private const val HOST_PAY = "pay"
@@ -420,6 +435,17 @@ object PairingPayloadCodec {
             }
 
             HOST_ROUTINE -> parseRoutineTriggerUri(uri)
+
+            HOST_ROUTINE_RECIPE -> {
+                when (val decoded = AutomationStorageCodec.decodeRecipeDeepLink(raw)) {
+                    is RoutineRecipeDecodeResult.Success -> PairingPayload.RoutineRecipe(
+                        rawPayload = raw,
+                        routineName = decoded.routine.name,
+                    )
+
+                    is RoutineRecipeDecodeResult.Failure -> null
+                }
+            }
 
             HOST_TOUR -> HopTourShareCodec.decodeQrUri(raw)?.let { tour ->
                 PairingPayload.HopTour(rawPayload = raw, tour = tour)
