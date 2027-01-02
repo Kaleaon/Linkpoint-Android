@@ -385,6 +385,7 @@ class QuickRoutineRunner(
     private val policy: McpPolicyController,
     private val bridge: McpSessionBridge,
     private val clientName: String = DEFAULT_CLIENT_NAME,
+    @Volatile var outboundStepDispatcher: ((QuickRoutineStep, OutboundStepExecutionContext) -> Unit)? = null,
 ) {
     private val stateLock = Any()
     private val runningFlag = AtomicBoolean(false)
@@ -415,6 +416,7 @@ class QuickRoutineRunner(
         triggerSource: String? = null,
         userInitiated: Boolean = true,
         onBeforeStart: (() -> Unit)? = null,
+        outboundContext: OutboundStepExecutionContext? = null,
     ): Boolean {
         synchronized(stateLock) {
             if (!runningFlag.compareAndSet(false, true)) {
@@ -428,6 +430,7 @@ class QuickRoutineRunner(
                     routine = routine,
                     triggerSource = triggerSource,
                     userInitiated = userInitiated,
+                    outboundContext = outboundContext,
                 )
             }
             return true
@@ -444,6 +447,7 @@ class QuickRoutineRunner(
         triggerSource: String? = null,
         userInitiated: Boolean = true,
         clientNameOverride: String? = null,
+        outboundContext: OutboundStepExecutionContext? = null,
     ): QuickRoutineStatus {
         synchronized(stateLock) {
             if (!runningFlag.compareAndSet(false, true)) {
@@ -457,6 +461,7 @@ class QuickRoutineRunner(
             triggerSource = triggerSource,
             userInitiated = userInitiated,
             clientNameOverride = clientNameOverride,
+            outboundContext = outboundContext,
         )
     }
 
@@ -544,6 +549,7 @@ class QuickRoutineRunner(
         triggerSource: String? = null,
         userInitiated: Boolean = true,
         clientNameOverride: String? = null,
+        outboundContext: OutboundStepExecutionContext? = null,
     ): QuickRoutineStatus {
         val effectiveClientName = clientNameOverride?.takeIf { it.isNotBlank() } ?: clientName
         var completedSteps = 0
@@ -620,6 +626,32 @@ class QuickRoutineRunner(
                     stepToolName = step.toolName,
                     triggerSource = triggerSource,
                 )
+
+                if (AutomationStepKind.isOutboundStepTool(step.toolName)) {
+                    val stepCtx = outboundContext ?: OutboundStepExecutionContext(
+                        routineId = routine.id,
+                        routineName = routine.name,
+                    )
+                    // Dispatch asynchronously via the bridge so outbound HTTP timeouts (<=5s)
+                    // never block or cancel internal QuickRoutineRunner viewer steps.
+                    val dispatcher = outboundStepDispatcher
+                    if (dispatcher != null) {
+                        dispatcher.invoke(step, stepCtx)
+                    } else {
+                        policy.recordAuditEvent(
+                            actor = McpAuditActor.fromClientName(effectiveClientName),
+                            event = McpAuditEvent.OutboundEventBlocked(
+                                channel = step.toolName,
+                                targetLabel = step.label,
+                                eventName = step.label,
+                                reason = "Outbound Event Bridge is not configured",
+                            ),
+                            decision = McpAuditDecision.DENIED_BY_POLICY,
+                        )
+                    }
+                    completedSteps = idx + 1
+                    continue
+                }
 
                 val result = policy.authorizeAndExecuteTool(
                     clientName = effectiveClientName,
@@ -715,6 +747,7 @@ class QuickRoutineRunner(
          * manual and automated routines (never [McpToolCategory.WORLD_BUILD] or
          * [McpToolDefinition.requireConfirmationFloor]).
          */
-        fun isToolAllowedInRoutine(toolName: String): Boolean = McpAppFunctionsSchema.isToolAllowedInRoutine(toolName)
+        fun isToolAllowedInRoutine(toolName: String): Boolean = McpAppFunctionsSchema.isToolAllowedInRoutine(toolName) ||
+            AutomationStepKind.isOutboundStepTool(toolName)
     }
 }

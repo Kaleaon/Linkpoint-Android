@@ -181,6 +181,8 @@
     <string name="desktop_camera_hud_close_cd">Chiudi HUD controlli fotocamera</string>
     <string name="desktop_camera_hud_mode_look">VISTA</string>
     <string name="desktop_camera_hud_mode_orb">ORBITA</string>
+    <string name="desktop_camera_hud_mode_state_mouselook">Modalità soggettiva</string>
+    <string name="desktop_camera_hud_mode_state_orbit">Modalità orbita</string>
     <string name="desktop_camera_hud_mode_toggle_cd">Alterna tra modalità fotocamera orbita e soggettiva</string>
     <string name="desktop_camera_hud_orbit_down_cd">Ruota fotocamera verso il basso</string>
     <string name="desktop_camera_hud_orbit_left_cd">Ruota fotocamera a sinistra</string>
@@ -664,7 +666,7 @@
     <string name="offline_grid_asset_type_sound">Suono</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">CARICA SU SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La regione corrente non annuncia la capacità di caricamento dell\'inventario.</string>
+    <string name="offline_grid_asset_upload_cap_missing">I caricamenti non sono supportati in questa regione. Spostati in un’altra regione e riprova.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepara risorse locali e caricale in una sessione attiva di Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Centro risorse locali e caricamento SL</string>
     <string name="offline_grid_asset_upload_failed">Caricamento risorsa non riuscito: %1$s</string>
@@ -1255,7 +1257,7 @@
     <string name="thumbnail_error_unknown">Si è verificato un errore. Riprova.</string>
     <string name="thumbnail_status_cleared">Miniatura rimossa per %1$s.</string>
     <string name="thumbnail_status_update_failed">Impossibile aggiornare la miniatura di %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">La funzione di caricamento texture non è disponibile in questa regione.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Il caricamento delle texture non è supportato in questa regione. Spostati in un’altra regione e riprova.</string>
     <string name="thumbnail_upload_confirm_balance">Saldo: L$%1$d · Rimanente: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Carica per L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Carica (Gratis)</string>
