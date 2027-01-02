@@ -500,10 +500,13 @@ def _find_unwritable_config_cache_restores(jobs: dict) -> list[str]:
                 continue
             if not uses.startswith("actions/cache/save@"):
                 continue
-            if not _is_config_cache_path(step.get("with", {}).get("path")):
+            key = str(step.get("with", {}).get("key") or "").strip()
+            if not (
+                _is_config_cache_path(step.get("with", {}).get("path"))
+                or (key == EXPECTED_CONFIG_CACHE_SAVE_KEY and "restore-config-cache" in composite_keys_by_step_id)
+            ):
                 continue
             step_if = str(step.get("if") or "")
-            key = str(step.get("with", {}).get("key") or "").strip()
             if key == EXPECTED_CONFIG_CACHE_SAVE_KEY and "restore-config-cache" in composite_keys_by_step_id:
                 resolved_key = composite_keys_by_step_id["restore-config-cache"]
             else:
@@ -947,16 +950,76 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and expected_config_path in _step_cache_paths(s)
                 ]
                 if job_id in CONFIG_CACHE_DISABLED_JOBS:
+                    expected_gmd_paths = (
+                        [
+                            expected_build_logic_gradle_path,
+                            expected_build_logic_path,
+                            EXPECTED_DEPENDENCIES_ACCESSORS_PATH,
+                        ]
+                        if job_id == "app-instrumentation"
+                        else expected_config_paths
+                    )
                     self.assertEqual(
                         len(config_restores),
-                        0,
-                        f"{job_id}: GMD job must not restore Gradle configuration cache",
+                        1,
+                        f"{job_id}: GMD job must restore build-logic/config cache via setup-gradle-config-cache",
                     )
                     self.assertEqual(
-                        len(config_saves),
-                        0,
-                        f"{job_id}: GMD job must not save Gradle configuration cache",
+                        _step_cache_paths(config_restores[0]),
+                        expected_gmd_paths,
+                        f"{job_id}: GMD cache restore paths mismatch",
                     )
+                    restore_with = config_restores[0].get("with", {})
+                    self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
+                    self.assertEqual(restore_with.get("scope"), job_id)
+                    self.assertEqual(restore_with.get("key-version"), "v5")
+                    self.assertEqual(
+                        str(restore_with.get("key-suffix") or "").strip(),
+                        "",
+                        f"{job_id}: v5 cache restore must omit key-suffix",
+                    )
+                    self.assertTrue(
+                        str(restore_with.get("task-signature") or "").strip(),
+                        f"{job_id}: v5 cache restore must pass a non-empty task-signature",
+                    )
+                    gmd_saves = [
+                        s for s in steps
+                        if isinstance(s, dict)
+                        and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                        and s.get("with", {}).get("key") == EXPECTED_CONFIG_CACHE_SAVE_KEY
+                    ]
+                    self.assertEqual(
+                        len(gmd_saves),
+                        1,
+                        f"{job_id}: GMD job must have 1 main-only cache save step",
+                    )
+                    self.assertEqual(
+                        _step_cache_paths(gmd_saves[0]),
+                        expected_gmd_paths,
+                        f"{job_id}: GMD cache save paths must match restore paths",
+                    )
+                    if job_id == "app-instrumentation":
+                        self.assertEqual(
+                            len(config_saves),
+                            0,
+                            f"{job_id}: instrumentation GMD job must not save .gradle/configuration-cache",
+                        )
+                    else:
+                        self.assertEqual(
+                            len(config_saves),
+                            1,
+                            f"{job_id}: macrobenchmark GMD job must save all 4 default config/build-logic paths",
+                        )
+                    self.assertIs(gmd_saves[0].get("continue-on-error"), True)
+                    gmd_save_if = str(gmd_saves[0].get("if") or "")
+                    self.assertIn("always()", gmd_save_if)
+                    self.assertIn("!cancelled()", gmd_save_if)
+                    self.assertNotIn("success()", gmd_save_if)
+                    self.assertIn("github.event_name != 'pull_request'", gmd_save_if)
+                    self.assertIn("github.ref == 'refs/heads/main'", gmd_save_if)
+                    self.assertIn("steps.restore-config-cache.outcome == 'success'", gmd_save_if)
+                    self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", gmd_save_if)
+                    self.assertIn("hashFiles('build-logic/build/**') != ''", gmd_save_if)
                     gradle_runs_all = [
                         str(s.get("run") or "")
                         for s in steps

@@ -4756,19 +4756,26 @@ workflow_paths.each do |file_path|
     next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
     job_has_gmd = false
+    job_has_config_cache_gradle_cmd = false
     job["steps"].each_with_index do |step, idx|
       next unless step.is_a?(Hash)
 
       run_script = step["run"].to_s
-      next unless run_script.include?("./gradlew") && run_script.match?(gmd_task_re)
+      next unless run_script.include?("./gradlew")
 
-      job_has_gmd = true
-      step_label = step["name"] || "step ##{idx + 1}"
-      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       unfolded = run_script.gsub(/\\\r?\n\s*/, " ")
       gradle_cmds = unfolded.lines.map(&:strip).select do |line|
         !line.empty? && !line.start_with?("#") && line.include?("./gradlew") && !line.match?(/^\.\/gradlew\s+--stop(?:\s|$)/)
       end
+      if gradle_cmds.any? { |cmd| !cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/) }
+        job_has_config_cache_gradle_cmd = true
+      end
+
+      next unless run_script.match?(gmd_task_re)
+
+      job_has_gmd = true
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
       gmd_cmds = gradle_cmds.select { |cmd| cmd.match?(gmd_task_re) || cmd.include?("GRADLE_ARGS") }
       gmd_cmds = gradle_cmds if gmd_cmds.empty?
       gmd_cmds.each do |cmd|
@@ -4794,14 +4801,16 @@ workflow_paths.each do |file_path|
       targets_config_cache = cache_paths.any? do |p|
         p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
       end
+      setup_targets_config_cache = uses == "./.github/actions/setup-gradle-config-cache" && (cache_paths.empty? || targets_config_cache)
 
-      if uses == "./.github/actions/setup-gradle-config-cache" ||
-         ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache)
+      if !job_has_config_cache_gradle_cmd &&
+         (setup_targets_config_cache ||
+          ((uses.start_with?("actions/cache/restore@") || uses.start_with?("actions/cache/save@") || uses.start_with?("actions/cache@")) && targets_config_cache))
         errors << "#{loc}: Gradle Managed Device job must not restore or save .gradle/configuration-cache"
       end
 
       run_script = step["run"].to_s
-      if run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache=")
+      if !job_has_config_cache_gradle_cmd && (run_script.include?("snapshot_config_cache") || run_script.include?("save_config_cache="))
         errors << "#{loc}: Gradle Managed Device job must not snapshot .gradle/configuration-cache"
       end
     end
