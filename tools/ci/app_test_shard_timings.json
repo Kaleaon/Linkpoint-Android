@@ -1,5 +1,5 @@
 {
-  "classCount": 1044,
+  "classCount": 1048,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -96,6 +96,7 @@
     "app/linkpoint/viewer/diagnostics/TeleportErrorReportingPolicyTest": 0.13,
     "app/linkpoint/viewer/groups/ScheduledGroupNoticeCoordinatorRobolectricTest": 3.0,
     "app/linkpoint/viewer/handoff/AndroidHandoffSettingsAndIntentTest": 2.0,
+    "app/linkpoint/viewer/host/AppViewerHostResourcesExhaustivenessTest": 0.142,
     "app/linkpoint/viewer/input/WorldInputTest": 0.94,
     "app/linkpoint/viewer/land/LandWatchdogControllerTest": 1.53,
     "app/linkpoint/viewer/locale/AppLanguageAndPickerContractTest": 0.355,
@@ -526,6 +527,7 @@
     "app/linkpoint/viewer/ui/MicSoundRecorderDialogAudioPolicyTest": 3.8,
     "app/linkpoint/viewer/ui/MicSoundRecorderDialogComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/MicrophonePermissionControllerTest": 5.3,
+    "app/linkpoint/viewer/ui/ModalAdaptiveScrollAndDismissGuardRobolectricTest": 35.169,
     "app/linkpoint/viewer/ui/ModalAndOverlaySoftKeyComposeRobolectricPart2Test": 4.9,
     "app/linkpoint/viewer/ui/ModalAndOverlaySoftKeyComposeRobolectricTest": 9.8,
     "app/linkpoint/viewer/ui/ModalCloseAudioSheetsDropdownsPopupComposeTest": 4.4,
@@ -556,6 +558,7 @@
     "app/linkpoint/viewer/ui/NestedCardInToolPanelContractTest": 0.081,
     "app/linkpoint/viewer/ui/NonScrollableDialogAspectRatioGuardrailTest": 0.5,
     "app/linkpoint/viewer/ui/NonWorldDetailSummaryDividerGuardComposeRobolectricTest": 0.656,
+    "app/linkpoint/viewer/ui/NonWorldSplitPrimarySubViewBarRobolectricTest": 4.815,
     "app/linkpoint/viewer/ui/NonWorldSplitSelectionStateTest": 0.19,
     "app/linkpoint/viewer/ui/NotecardReaderComposeRobolectricTest": 6.2,
     "app/linkpoint/viewer/ui/NotificationAlertsDndUiRobolectricTest": 5.9,
@@ -700,6 +703,7 @@
     "app/linkpoint/viewer/ui/PspXmbSplitChromePolicyTest": 0.5,
     "app/linkpoint/viewer/ui/QueuedChatBubblePreferencesAndPressQuietComposeRobolectricTest": 3.2,
     "app/linkpoint/viewer/ui/QuickPrefsAndSoundAccordionsOverflowRobolectricTest": 2.0,
+    "app/linkpoint/viewer/ui/QuickPrefsCatalogIntegrityTest": 0.218,
     "app/linkpoint/viewer/ui/QuickPrefsCatalogLocalLightsTest": 0.01,
     "app/linkpoint/viewer/ui/QuickPrefsDrawerHudLayoutDeepLinkComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/QuickPrefsEditModeComposeRobolectricTest": 4.7,
@@ -1048,5 +1052,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3441.06
+  "totalSeconds": 3481.404
 }

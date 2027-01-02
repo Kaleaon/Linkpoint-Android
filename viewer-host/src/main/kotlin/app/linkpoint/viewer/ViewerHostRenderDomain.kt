@@ -64,6 +64,7 @@ interface ViewerHostRenderDomain {
     val showUiInSnapshot: StateFlow<Boolean>
     val offlineInventorySnapshotStore: app.linkpoint.viewer.data.OfflineInventorySnapshotStore
     val snapshotJournalStore: app.linkpoint.viewer.data.SnapshotJournalStore
+    val virtualTourStore: app.linkpoint.viewer.data.VirtualTourStore
     val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?>
     val shadowDetail: MutableStateFlow<Int>
     val antiAliasingMode: MutableStateFlow<AntiAliasingMode>

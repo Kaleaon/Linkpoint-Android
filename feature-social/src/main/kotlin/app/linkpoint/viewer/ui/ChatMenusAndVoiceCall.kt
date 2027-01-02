@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -15,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.ChatDraftKey
+import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -33,6 +36,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 class ChatDragDropState {
     var openImRecipient by mutableStateOf<Pair<UUID, String>?>(null)
@@ -152,8 +156,198 @@ class ChatDragDropState {
                 pendingShareConfirm = action
             }
 
+            is ChatDropAction.InsertExternalText,
+            is ChatDropAction.UploadExternalImage,
+            -> Unit
+
             is ChatDropAction.Rejected -> {
                 showChatDropFeedback(action.reason.asString(chatContext), chatSnackbarHost, scope)
+            }
+        }
+    }
+
+    private fun resolveActiveChannelLabel(
+        host: ViewerHost,
+        activeSubView: String,
+    ): UiText {
+        val confTitle = openConferenceId?.let { id ->
+            host.session.conferenceSessions.value[id]?.title
+        }
+        val groupName = openGroupId?.let { id ->
+            host.session.groups.value.firstOrNull { it.id == id }?.name
+        }
+        return CockpitDropRouter.resolveActiveChatTargetLabel(
+            activeSubView = activeSubView,
+            openImRecipient = openImRecipient,
+            openConferenceTitle = confTitle,
+            openGroupName = groupName,
+        )
+    }
+
+    private fun updateExternalChatPreview(
+        event: DragAndDropEvent,
+        host: ViewerHost,
+        activeSubView: String,
+    ) {
+        val externalKind = ExternalDragCoordinator.classifyMimeTypes(event.mimeTypes()) ?: return
+        val channelLabel = resolveActiveChannelLabel(host, activeSubView)
+        activeChatDropPreview = CockpitDropRouter.resolveExternalChatDropPreview(
+            kind = externalKind,
+            targetChannelLabel = channelLabel,
+        )
+    }
+
+    private fun handleExternalChatDrop(
+        event: DragAndDropEvent,
+        host: ViewerHost,
+        activeSubView: String,
+        chatContext: Context,
+        chatSnackbarHost: SnackbarHostState?,
+        scope: CoroutineScope,
+        onHaptic: (isError: Boolean) -> Unit,
+    ): Boolean {
+        val externalKind = ExternalDragCoordinator.classifyMimeTypes(event.mimeTypes())
+        if (externalKind == null) {
+            onHaptic(true)
+            showChatDropFeedback(
+                chatContext.getString(UiComponentsR.string.chat_drop_err_unsupported),
+                chatSnackbarHost,
+                scope,
+            )
+            return false
+        }
+        val androidEvent = event.toAndroidDragEvent()
+        return when (externalKind) {
+            ExternalDragKind.TEXT,
+            ExternalDragKind.URI_LIST,
+            -> {
+                val rawText = ExternalDragCoordinator.extractTextPayload(
+                    clipData = androidEvent.clipData,
+                    isUriList = externalKind == ExternalDragKind.URI_LIST,
+                )
+                val parsed = ExternalDragCoordinator.parseExternalTextDrop(
+                    rawText = rawText,
+                    isUriList = externalKind == ExternalDragKind.URI_LIST,
+                    ownPackageName = chatContext.applicationContext.packageName,
+                )
+                val textToInsert = when (parsed) {
+                    is ExternalTextDropResult.Slurl -> parsed.slurl
+                    is ExternalTextDropResult.PlainText -> parsed.text
+                    ExternalTextDropResult.EmptyOrUnsupported -> null
+                }
+                if (textToInsert.isNullOrBlank()) {
+                    onHaptic(true)
+                    showChatDropFeedback(
+                        chatContext.getString(UiComponentsR.string.chat_drop_err_unsupported),
+                        chatSnackbarHost,
+                        scope,
+                    )
+                    return false
+                }
+                val draftKey = activeChatDraftKey(activeSubView)
+                val currentDraft = host.chatDrafts.draftFor(draftKey)
+                host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendTextToDraft(currentDraft, textToInsert))
+                val channelLabel = resolveActiveChannelLabel(host, activeSubView).asString(chatContext)
+                onHaptic(false)
+                showChatDropFeedback(
+                    chatContext.getString(UiComponentsR.string.chat_drop_inserted_into, channelLabel),
+                    chatSnackbarHost,
+                    scope,
+                )
+                true
+            }
+
+            ExternalDragKind.IMAGE -> {
+                // Extract ClipData URIs and acquire temporary OS drag permissions synchronously
+                // during onDrop before Android recycles the DragEvent.
+                val uriStrings = ExternalDragCoordinator.extractImageUriStrings(androidEvent.clipData)
+                val permissions = ExternalDragCoordinator.requestDropPermissions(chatContext, androidEvent)
+                scope.launch {
+                    val outcome = ExternalDragCoordinator.stageExternalImageDrop(
+                        context = chatContext,
+                        host = host,
+                        uriStrings = uriStrings,
+                        permissions = permissions,
+                    )
+                    when (outcome) {
+                        is ExternalImageStageOutcome.SingleReady -> {
+                            onHaptic(false)
+                            host.handleInboundSharedImage(
+                                filePath = outcome.filePath,
+                                displayName = outcome.displayName,
+                                sourceAppLabel = null,
+                            )
+                        }
+
+                        is ExternalImageStageOutcome.BatchReady -> {
+                            if (outcome.truncatedCount > 0) {
+                                onHaptic(true)
+                                showChatDropFeedback(
+                                    chatContext.getString(
+                                        ViewerResourceBridge.stringResByName(
+                                            "inbound_share_batch_truncated",
+                                            "First %1\$d images queued (maximum per share).",
+                                        ),
+                                        InboundShareParser.MAX_SHARED_IMAGE_BATCH_COUNT,
+                                    ),
+                                    chatSnackbarHost,
+                                    scope,
+                                )
+                            } else {
+                                onHaptic(false)
+                            }
+                            host.handleInboundSharedImageBatch(
+                                batchDirPath = outcome.batchDirPath,
+                                items = outcome.items,
+                                sourceAppLabel = null,
+                            )
+                        }
+
+                        is ExternalImageStageOutcome.TooLarge -> {
+                            onHaptic(true)
+                            showChatDropFeedback(
+                                chatContext.getString(
+                                    ViewerResourceBridge.stringResByName(
+                                        "inbound_share_error_too_large",
+                                        "Shared image exceeds the %1\$d MB upload limit.",
+                                    ),
+                                    outcome.maxMb,
+                                ),
+                                chatSnackbarHost,
+                                scope,
+                            )
+                        }
+
+                        is ExternalImageStageOutcome.InvalidUri -> {
+                            onHaptic(true)
+                            showChatDropFeedback(
+                                chatContext.getString(
+                                    ViewerResourceBridge.stringResByName(
+                                        "inbound_share_error_invalid_uri",
+                                        "Unsupported shared image link.",
+                                    ),
+                                ),
+                                chatSnackbarHost,
+                                scope,
+                            )
+                        }
+
+                        ExternalImageStageOutcome.Unreadable -> {
+                            onHaptic(true)
+                            showChatDropFeedback(
+                                chatContext.getString(
+                                    ViewerResourceBridge.stringResByName(
+                                        "inbound_share_error_unreadable",
+                                        "Could not read shared image.",
+                                    ),
+                                ),
+                                chatSnackbarHost,
+                                scope,
+                            )
+                        }
+                    }
+                }
+                true
             }
         }
     }
@@ -165,15 +359,24 @@ class ChatDragDropState {
         chatContext: Context,
         chatSnackbarHost: SnackbarHostState?,
         scope: CoroutineScope,
+        onHaptic: (isError: Boolean) -> Unit = {},
     ): DragAndDropTarget = object : DragAndDropTarget {
         override fun onEntered(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+            val payload = InventoryDragPayload.fromDragEvent(event)
+            if (payload != null) {
+                activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+            } else {
+                updateExternalChatPreview(event, host, activeSubView)
+            }
         }
 
         override fun onMoved(event: DragAndDropEvent) {
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return
-            activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+            val payload = InventoryDragPayload.fromDragEvent(event)
+            if (payload != null) {
+                activeChatDropPreview = evaluateChatDrop(payload, host, isConnected, activeSubView, chatContext)
+            } else {
+                updateExternalChatPreview(event, host, activeSubView)
+            }
         }
 
         override fun onExited(event: DragAndDropEvent) {
@@ -186,9 +389,20 @@ class ChatDragDropState {
 
         override fun onDrop(event: DragAndDropEvent): Boolean {
             activeChatDropPreview = null
-            val payload = InventoryDragPayload.fromDragEvent(event) ?: return false
-            executeChatDrop(payload, host, isConnected, activeSubView, chatContext, chatSnackbarHost, scope)
-            return true
+            val payload = InventoryDragPayload.fromDragEvent(event)
+            if (payload != null) {
+                executeChatDrop(payload, host, isConnected, activeSubView, chatContext, chatSnackbarHost, scope)
+                return true
+            }
+            return handleExternalChatDrop(
+                event = event,
+                host = host,
+                activeSubView = activeSubView,
+                chatContext = chatContext,
+                chatSnackbarHost = chatSnackbarHost,
+                scope = scope,
+                onHaptic = onHaptic,
+            )
         }
     }
 }

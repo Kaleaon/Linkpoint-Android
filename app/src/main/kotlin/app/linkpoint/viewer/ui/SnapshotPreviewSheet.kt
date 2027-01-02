@@ -410,6 +410,8 @@ fun SnapshotPreviewSheet(
                 retaking = retaking,
                 framingMode = framingMode,
                 isBusySubmitting = isBusySubmitting,
+                is360Panorama = is360Panorama,
+                snapshotName = snapshotName,
                 activeMotionPhoto = activeMotionPhoto,
                 activeAnimatedWebp = activeAnimatedWebp,
                 activeTransparentCutout = activeTransparentCutout,
@@ -807,6 +809,8 @@ private fun SnapshotPreviewFramedImageSection(
     retaking: Boolean,
     framingMode: SnapshotFramingMode,
     isBusySubmitting: Boolean,
+    is360Panorama: Boolean,
+    snapshotName: String,
     activeMotionPhoto: Boolean,
     activeAnimatedWebp: Boolean,
     activeTransparentCutout: Boolean,
@@ -825,26 +829,36 @@ private fun SnapshotPreviewFramedImageSection(
     } else {
         stringResource(effectiveLocalFormat.labelRes)
     }
-    SnapshotPreviewImageCard(
-        displayBmp = displayBmp,
-        beforeBmp = beforeBmp,
-        beforeBmpKey = beforeBmpKey,
-        beforeLabel = beforeLabel,
-        splitCurtainEnabled = splitCurtainEnabled,
-        onSplitCurtainEnabledChange = onSplitCurtainEnabledChange,
+    SnapshotPreview360Host(
+        is360Panorama = is360Panorama,
         retaking = retaking,
-        framingMode = framingMode,
-        isUploadingOrQuoting = isBusySubmitting,
-        showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
-        isAnimatedLoop = activeAnimatedWebp,
-        showTransparencyCheckerboard = activeTransparentCutout,
-        j2kW = j2kW,
-        j2kH = j2kH,
+        activeBitmap = displayBmp,
+        snapshotName = snapshotName,
         localW = previewLocalW,
         localH = previewLocalH,
         formatLabel = previewFormatLabel,
-        onFramingModeChange = onFramingModeChange,
-    )
+    ) {
+        SnapshotPreviewImageCard(
+            displayBmp = displayBmp,
+            beforeBmp = beforeBmp,
+            beforeBmpKey = beforeBmpKey,
+            beforeLabel = beforeLabel,
+            splitCurtainEnabled = splitCurtainEnabled,
+            onSplitCurtainEnabledChange = onSplitCurtainEnabledChange,
+            retaking = retaking,
+            framingMode = framingMode,
+            isUploadingOrQuoting = isBusySubmitting,
+            showMotionBadge = activeMotionPhoto || activeAnimatedWebp,
+            isAnimatedLoop = activeAnimatedWebp,
+            showTransparencyCheckerboard = activeTransparentCutout,
+            j2kW = j2kW,
+            j2kH = j2kH,
+            localW = previewLocalW,
+            localH = previewLocalH,
+            formatLabel = previewFormatLabel,
+            onFramingModeChange = onFramingModeChange,
+        )
+    }
 }
 
 @Composable
