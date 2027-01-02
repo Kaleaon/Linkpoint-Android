@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.AvatarLoadingSilhouetteMode
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
@@ -337,5 +338,171 @@ class GlesRegionScopedDrawItemsTest {
         resolveLiveGlesSilhouetteUniforms(neighborItem, liveSnap, out)
         assertEquals(0.25f, out[1], 1e-5f)
         assertEquals(42f, out[2], 1e-5f)
+    }
+
+    @Test
+    fun highlightFaceDrawItemScopesNeighborRegionHandleAndDisablesShadows() {
+        val mesh = GlesMeshBuffer(
+            vbo = 11,
+            ibo = 12,
+            indexCount = 6,
+            indexType = 0x1403,
+            vertexCount = 4,
+            faceIndex = 2,
+            isRigged = false,
+            boundsCenter = Vec3(0.25f, -0.5f, 1.0f),
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val drawnObject = GlesDrawnObject(
+            localId = SHARED_LOCAL_ID,
+            signature = 1,
+            faces = listOf(mesh),
+            apps = listOf(null),
+            isRiggedAttachment = true,
+        )
+        val paddedRadius = 1.5f + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+
+        val neighborHighlight = buildHighlightFaceDrawItem(
+            localId = SHARED_LOCAL_ID,
+            buf = mesh,
+            d = drawnObject,
+            whiteTextureId = WHITE_TEX,
+            canDrawRigged = false,
+            faceBones = null,
+            faceBoneCount = 0,
+            itemDistSq = 25f,
+            shadowRadius = paddedRadius,
+            localSortCenterX = mesh.boundsCenter.x,
+            localSortCenterY = mesh.boundsCenter.y,
+            localSortCenterZ = mesh.boundsCenter.z,
+            dynamicSortCenter = null,
+            isRootRegion = false,
+            regionHandle = NEIGHBOR_EAST_HANDLE,
+        )
+        val rootHighlight = buildHighlightFaceDrawItem(
+            localId = SHARED_LOCAL_ID,
+            buf = mesh,
+            d = drawnObject,
+            whiteTextureId = WHITE_TEX,
+            canDrawRigged = false,
+            faceBones = null,
+            faceBoneCount = 0,
+            itemDistSq = 16f,
+            shadowRadius = paddedRadius,
+            localSortCenterX = mesh.boundsCenter.x,
+            localSortCenterY = mesh.boundsCenter.y,
+            localSortCenterZ = mesh.boundsCenter.z,
+            dynamicSortCenter = null,
+            isRootRegion = true,
+            regionHandle = ROOT_HANDLE,
+        )
+
+        assertEquals(NEIGHBOR_EAST_HANDLE, neighborHighlight.regionHandle)
+        assertFalse(neighborHighlight.castShadows)
+        assertTrue(neighborHighlight.isTransparent)
+        assertEquals(paddedRadius, neighborHighlight.worldBoundingRadius, 1e-5f)
+
+        assertEquals(ROOT_HANDLE, rootHighlight.regionHandle)
+        assertTrue(rootHighlight.castShadows)
+        assertTrue(rootHighlight.isTransparent)
+        assertEquals(paddedRadius, rootHighlight.worldBoundingRadius, 1e-5f)
+    }
+
+    @Test
+    fun replaceObjectItemsReplacesAndEvictsNeighborHighlightWithoutGhostsOrRootCollision() {
+        val cache = RetainedGlesDrawCache<GlesMeshBuffer>(cameraCellMeters = 1.0f)
+        val rootMesh = GlesMeshBuffer(
+            vbo = 21,
+            ibo = 22,
+            indexCount = 6,
+            indexType = 0x1403,
+            vertexCount = 4,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val neighborMesh = GlesMeshBuffer(
+            vbo = 31,
+            ibo = 32,
+            indexCount = 6,
+            indexType = 0x1403,
+            vertexCount = 4,
+            faceIndex = 1,
+            isRigged = false,
+            boundsCenter = Vec3.ZERO,
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val rootDrawn = GlesDrawnObject(
+            localId = SHARED_LOCAL_ID,
+            signature = 1,
+            faces = listOf(rootMesh),
+            apps = listOf(null),
+        )
+        val neighborDrawn = GlesDrawnObject(
+            localId = SHARED_LOCAL_ID,
+            signature = 2,
+            faces = listOf(neighborMesh),
+            apps = listOf(null),
+        )
+
+        val rootHighlight = buildHighlightFaceDrawItem(
+            localId = SHARED_LOCAL_ID,
+            buf = rootMesh,
+            d = rootDrawn,
+            whiteTextureId = WHITE_TEX,
+            canDrawRigged = false,
+            faceBones = null,
+            faceBoneCount = 0,
+            itemDistSq = 10f,
+            shadowRadius = 1f,
+            localSortCenterX = 0f,
+            localSortCenterY = 0f,
+            localSortCenterZ = 0f,
+            dynamicSortCenter = null,
+            isRootRegion = true,
+            regionHandle = ROOT_HANDLE,
+        )
+        val neighborHighlight = buildHighlightFaceDrawItem(
+            localId = SHARED_LOCAL_ID,
+            buf = neighborMesh,
+            d = neighborDrawn,
+            whiteTextureId = WHITE_TEX,
+            canDrawRigged = false,
+            faceBones = null,
+            faceBoneCount = 0,
+            itemDistSq = 30f,
+            shadowRadius = 1f,
+            localSortCenterX = 0f,
+            localSortCenterY = 0f,
+            localSortCenterZ = 0f,
+            dynamicSortCenter = null,
+            isRootRegion = false,
+            regionHandle = NEIGHBOR_EAST_HANDLE,
+        )
+
+        val buckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+            listOf(rootHighlight, neighborHighlight)
+        }
+        assertEquals(2, buckets.transparent.size)
+
+        // Updating the colliding root object leaves the neighbor highlight intact.
+        val updatedRoot = rootHighlight.copy(distSq = 12f)
+        assertTrue(cache.replaceObjectItems(RegionObjectKey(ROOT_HANDLE, SHARED_LOCAL_ID), listOf(updatedRoot)))
+        assertEquals(2, buckets.transparent.size)
+        assertEquals(12f, buckets.transparent.single { it.regionHandle == ROOT_HANDLE }.distSq, 1e-5f)
+        assertEquals(30f, buckets.transparent.single { it.regionHandle == NEIGHBOR_EAST_HANDLE }.distSq, 1e-5f)
+        assertFalse(buckets.transparent.single { it.regionHandle == NEIGHBOR_EAST_HANDLE }.castShadows)
+
+        // Replacing the neighbor highlight updates only the neighbor entry without leaving a ghost.
+        val updatedNeighbor = neighborHighlight.copy(distSq = 45f)
+        assertTrue(cache.replaceObjectItems(RegionObjectKey(NEIGHBOR_EAST_HANDLE, SHARED_LOCAL_ID), listOf(updatedNeighbor)))
+        assertEquals(2, buckets.transparent.size)
+        assertEquals(45f, buckets.transparent.single { it.regionHandle == NEIGHBOR_EAST_HANDLE }.distSq, 1e-5f)
+        assertEquals(12f, buckets.transparent.single { it.regionHandle == ROOT_HANDLE }.distSq, 1e-5f)
+
+        // Evicting the neighbor object removes only the neighbor highlight and preserves root.
+        assertTrue(cache.replaceObjectItems(RegionObjectKey(NEIGHBOR_EAST_HANDLE, SHARED_LOCAL_ID), emptyList()))
+        assertEquals(listOf(updatedRoot), buckets.transparent)
     }
 }
