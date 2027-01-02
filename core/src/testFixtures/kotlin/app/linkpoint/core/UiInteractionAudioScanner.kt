@@ -15,6 +15,7 @@ import java.io.File
  * `Card`/`ElevatedCard`/`OutlinedCard(onClick = ...)`, raw `Popup` / `Dialog`, direct
  * `SkinSlider` calls, unannotated silent `detectTapGestures` / `.onKeyEvent` / `.onPreviewKeyEvent`
  * blocks or handler references, unaudited raw `BackHandler` / `PredictiveBackHandler` calls,
+ * unaudited `playInteractionSound = false` / `sound = null` wrapper opt-outs,
  * and `detectTapGestures` chained with `.audioClickable` across
  * `app/src/main/kotlin/app/linkpoint/viewer/` and `wear/src/main/kotlin/app/linkpoint/wear/ui/`.
  *
@@ -36,6 +37,7 @@ object UiInteractionAudioScanner {
         "components/ThemedDialogsAndMenus.kt",
         "components/ThemedDialog.kt",
         "components/ThemedBottomSheet.kt",
+        "components/ThemedHudChip.kt",
         "components/AccessibleModalOverlayHost.kt",
         "components/SkinSliderControl.kt",
     )
@@ -132,6 +134,13 @@ object UiInteractionAudioScanner {
                         "Use $replacement, dispatch LocalUiAudioFeedback/LinkpointUiAudio, or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
                 }
 
+            modifierName == SILENT_WRAPPER_OPT_OUT_VIOLATION || modifierName == SILENT_SOUND_NULL_VIOLATION -> {
+                val dispatcher = if (isWear) "LocalWearUiAudioFeedback" else "LocalUiAudioFeedback/LinkpointUiAudio"
+                "$filePath:$lineNumber: $modifierName silences wrapper interaction audio without replacement cue. " +
+                    "Remove the opt-out, dispatch $dispatcher in the enclosing call, " +
+                    "or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+            }
+
             modifierName == STALE_ALLOWLIST_VIOLATION ->
                 "$filePath:$lineNumber: $line"
 
@@ -169,6 +178,8 @@ object UiInteractionAudioScanner {
     const val SILENT_SEMANTICS_LONG_CLICK_VIOLATION = "semantics.onLongClick"
     const val SILENT_BACK_HANDLER_VIOLATION = "BackHandler"
     const val SILENT_PREDICTIVE_BACK_HANDLER_VIOLATION = "PredictiveBackHandler"
+    const val SILENT_WRAPPER_OPT_OUT_VIOLATION = "playInteractionSound=false"
+    const val SILENT_SOUND_NULL_VIOLATION = "sound=null"
     const val STALE_ALLOWLIST_VIOLATION = "stale-allowlist"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
@@ -283,6 +294,9 @@ object UiInteractionAudioScanner {
     private val SEMANTICS_CLICK_ACTION_REGEX = Regex("""(?<![A-Za-z0-9_])(onClick|onLongClick)\s*[\(\{]""")
     private val NAMED_ACTION_ARG_REGEX = Regex("""^\s*action\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val RAW_BACK_HANDLER_REGEX = Regex("""(?<![A-Za-z0-9_])(PredictiveBackHandler|BackHandler)\s*[\(\{]""")
+    private val WRAPPER_AUDIO_OPT_OUT_REGEX = Regex(
+        """(?<![A-Za-z0-9_])(playInteractionSound\s*=\s*false|sound\s*=\s*null)(?![A-Za-z0-9_])""",
+    )
 
     fun resolveViewerRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveViewerRoots(repoRoot)
 
@@ -719,6 +733,31 @@ object UiInteractionAudioScanner {
                 isWear = isWear,
             )
         }
+
+        for (match in WRAPPER_AUDIO_OPT_OUT_REGEX.findAll(sanitized)) {
+            if (isVariableDeclarationBefore(sanitized, match.range.first)) continue
+            val openParenIndex = findEnclosingCallOpenParen(sanitized, match.range.first) ?: continue
+            val (enclosingCallBody, _) = extractCallBody(sanitized, openParenIndex) ?: continue
+            if (hasKeyHandlerAudioDispatch(enclosingCallBody)) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            val callLineNumber = countNewlinesBefore(source, openParenIndex) + 1
+            if (hasQuietMarker(markers, lineNumber) || hasQuietMarker(markers, callLineNumber)) continue
+            if (isPrimitiveFile && (hasPrimitiveMarker(markers, lineNumber) || hasPrimitiveMarker(markers, callLineNumber))) {
+                continue
+            }
+            val violationKind = if (match.groupValues[1].startsWith("playInteractionSound")) {
+                SILENT_WRAPPER_OPT_OUT_VIOLATION
+            } else {
+                SILENT_SOUND_NULL_VIOLATION
+            }
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = violationKind,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+                isWear = isWear,
+            )
+        }
     }
 
     private data class SourceMarker(val comment: String, val standalone: Boolean)
@@ -990,6 +1029,55 @@ object UiInteractionAudioScanner {
             i++
         }
         return null
+    }
+
+    private fun findEnclosingCallOpenParen(
+        sanitized: String,
+        startIndex: Int,
+    ): Int? {
+        var parenDepth = 0
+        var braceDepth = 0
+        var i = startIndex - 1
+        while (i >= 0) {
+            when (sanitized[i]) {
+                ')' -> parenDepth++
+
+                '(' -> if (parenDepth == 0 && braceDepth == 0) {
+                    return i
+                } else if (parenDepth > 0) {
+                    parenDepth--
+                }
+
+                '}' -> braceDepth++
+
+                '{' -> if (braceDepth > 0) {
+                    braceDepth--
+                } else {
+                    return null
+                }
+            }
+            i--
+        }
+        return null
+    }
+
+    private fun isVariableDeclarationBefore(
+        sanitized: String,
+        startIndex: Int,
+    ): Boolean {
+        var i = startIndex - 1
+        while (i >= 0 && sanitized[i].isWhitespace()) {
+            i--
+        }
+        if (i < 0 || (!sanitized[i].isLetterOrDigit() && sanitized[i] != '_')) {
+            return false
+        }
+        val end = i + 1
+        while (i >= 0 && (sanitized[i].isLetterOrDigit() || sanitized[i] == '_')) {
+            i--
+        }
+        val prevWord = sanitized.substring(i + 1, end)
+        return prevWord == "val" || prevWord == "var"
     }
 
     private fun isDeclarationKeywordBefore(
