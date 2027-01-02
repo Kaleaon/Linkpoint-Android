@@ -1475,15 +1475,15 @@ class SharedFramePacingCoordinatorTest {
             }
         }
 
-        // STANDARD and HIGH_END match Filament's detail-scaled ceilings (1024 / 1536 / 2048).
+        // STANDARD and HIGH_END match Filament's power-of-two detail-scaled ceilings (1024 / 2048 / 2048).
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             assertEquals(528, resolveGlesSunShadowMapSize(1920, 1080, 1, 0.5f, deviceTier = tier))
             assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.0f, deviceTier = tier))
             assertEquals(1024, resolveGlesSunShadowMapSize(1920, 1080, 1, 1.5f, deviceTier = tier))
 
-            assertEquals(784, resolveGlesSunShadowMapSize(1920, 1080, 2, 0.5f, deviceTier = tier))
-            assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = tier))
-            assertEquals(1536, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.5f, deviceTier = tier))
+            assertEquals(976, resolveGlesSunShadowMapSize(1920, 1080, 2, 0.5f, deviceTier = tier))
+            assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.0f, deviceTier = tier))
+            assertEquals(2048, resolveGlesSunShadowMapSize(1920, 1080, 2, 1.5f, deviceTier = tier))
 
             assertEquals(976, resolveGlesSunShadowMapSize(1920, 1080, 3, 0.5f, deviceTier = tier))
             assertEquals(1936, resolveGlesSunShadowMapSize(1920, 1080, 3, 1.0f, deviceTier = tier))

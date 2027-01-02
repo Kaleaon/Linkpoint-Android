@@ -1155,7 +1155,7 @@ internal fun decodeBuildStudioTexture(
     }
 }
 
-private fun decodeAndroidPngOrWebpToTopDown(
+internal fun decodeAndroidPngOrWebpToTopDown(
     bytes: ByteArray,
     targetMax: Int,
 ): TextureData? {

@@ -2918,10 +2918,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
     <string name="settings_graphics_aa_summary_gles">يدعم OpenGL ES وضعَي FXAA و4x MSAA (ويدعم ES 2.0 وضع 4x MSAA)؛ ويتطلب TAA محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">توقف TAA وMSAA مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">إيقاف — يُبقي تعريض الكاميرا ثابتًا على البيئة الحالية</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">يُكيّف تعريض الكاميرا بسلاسة بين الأماكن الخارجية الساطعة والداخلية المظللة</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">متوقف مؤقتًا أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
@@ -2977,6 +2979,7 @@
     <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>
     <string name="settings_graphics_glow_summary_on">تتوهج الأسطح المضيئة — تنعّم الانبعاثات الساطعة داخل المشهد</string>
     <string name="settings_graphics_glow_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
@@ -3033,6 +3036,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssao_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssao_summary_gles">يتطلب الإطباق المحيطي بمساحة الشاشة OpenGL ES 3.0+ (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_ssao_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>

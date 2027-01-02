@@ -4709,4 +4709,270 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `over-budget uploads and media frame updates within one frame invoke active texture collector only once and reuse scratch set`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowMs = 10_000L
+            val activeIds = LinkedHashSet<UUID>()
+            var scratchCollectorCalls = 0
+            val observedScratchSets = ArrayList<MutableSet<UUID>>()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 16,
+                    clockMs = { nowMs },
+                    clockNs = { 1_000_000L },
+                    collectActiveTextureIdsInto = { out ->
+                        scratchCollectorCalls++
+                        observedScratchSets += out
+                        for (id in activeIds) {
+                            out += id
+                        }
+                    },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            // Start with generous budget so setup uploads stay under budget, then drop to 4 textures.
+            coordinator.budgetBytes = oneTexBytes * 20L
+
+            val activeAssetIds = List(4) { UUID.randomUUID() }
+            val staleAssetIds = List(8) { UUID.randomUUID() }
+            val incomingAssetIds = List(8) { UUID.randomUUID() }
+            val mediaId = UUID.randomUUID()
+            for (id in activeAssetIds + staleAssetIds + incomingAssetIds) {
+                val _ = pool.putTexture(id, texData)
+            }
+
+            // Populate initial resident textures across frames so staleAssetIds age out of usedThisFrame/usedLastFrame.
+            coordinator.beginFrameBudget()
+            for (id in activeAssetIds) {
+                assertNotNull(coordinator.get(id))
+            }
+            activeIds += activeAssetIds
+            activeIds += mediaId
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+
+            // Preload 8 evictable textures, then age them out.
+            coordinator.beginFrameBudget()
+            for (id in staleAssetIds) {
+                assertNotNull(coordinator.get(id))
+            }
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            assertEquals("Under-budget setup must not invoke collector", 0, scratchCollectorCalls)
+
+            // Drop budget back so 8 uploads + 2 in-place media updates + foreground trim in one frame are all over budget.
+            coordinator.budgetBytes = oneTexBytes * 4L
+            coordinator.beginFrameBudget()
+            for (id in incomingAssetIds) {
+                assertNotNull(coordinator.get(id))
+            }
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            coordinator.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+
+            assertEquals(
+                "8 over-budget uploads, in-place media updates, and foreground trim in one frame must invoke collector once",
+                1,
+                scratchCollectorCalls,
+            )
+            for (id in activeAssetIds) {
+                assertNotNull("Active asset $id must survive over-budget frame", coordinator.peekResident(id))
+            }
+            assertNotNull("Active media must survive over-budget frame", coordinator.peekResident(mediaId))
+
+            // Next frame must invalidate the cache and reuse the exact same scratch MutableSet instance.
+            nowMs += 16L
+            coordinator.beginFrameBudget()
+            coordinator.enforceBudget()
+            assertEquals(2, scratchCollectorCalls)
+            assertEquals(2, observedScratchSets.size)
+            assertSame(
+                "Coordinator must reuse a single scratch MutableSet across frames with zero new set allocations",
+                observedScratchSets[0],
+                observedScratchSets[1],
+            )
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `per-frame active texture cache invalidates on beginFrameBudget evictInactiveOnRegionChange teardown and collector reassignment`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val activeIds = LinkedHashSet<UUID>()
+            var calls = 0
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 16,
+                    clockMs = { 5_000L },
+                    clockNs = { 1_000_000L },
+                    collectActiveTextureIdsInto = { out ->
+                        calls++
+                        out.addAll(activeIds)
+                    },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            val id1 = UUID.randomUUID()
+            val id2 = UUID.randomUUID()
+            val id3 = UUID.randomUUID()
+            for (id in listOf(id1, id2, id3)) {
+                val _ = pool.putTexture(id, texData)
+            }
+
+            coordinator.budgetBytes = oneTexBytes * 10L
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id1))
+            assertNotNull(coordinator.get(id2))
+            assertNotNull(coordinator.get(id3))
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+
+            // Protect all 3 so enforceBudget stays over budget after each call.
+            activeIds += listOf(id1, id2, id3)
+            coordinator.budgetBytes = oneTexBytes
+
+            // 1. Multiple evictFor calls in same frame reuse cached active set.
+            coordinator.beginFrameBudget()
+            coordinator.evictFor(oneTexBytes)
+            coordinator.evictFor(oneTexBytes)
+            assertEquals("Same-frame evictFor calls must reuse cached active set", 1, calls)
+
+            // 2. beginFrameBudget invalidates the cache.
+            coordinator.beginFrameBudget()
+            coordinator.evictFor(oneTexBytes)
+            assertEquals("beginFrameBudget must invalidate cached active set", 2, calls)
+
+            // 3. evictInactiveOnRegionChange invalidates before and after collecting.
+            coordinator.evictInactiveOnRegionChange()
+            assertEquals("evictInactiveOnRegionChange must collect fresh active set", 3, calls)
+            coordinator.evictFor(oneTexBytes)
+            assertEquals("evictFor after evictInactiveOnRegionChange must collect fresh active set", 4, calls)
+
+            // 4. Reassigning collectActiveTextureIdsInto invalidates the cache.
+            coordinator.collectActiveTextureIdsInto = { out ->
+                calls++
+                out.addAll(activeIds)
+            }
+            coordinator.evictFor(oneTexBytes)
+            assertEquals("Reassigning collectActiveTextureIdsInto must invalidate cache", 5, calls)
+
+            // 5. Reassigning collectActiveTextureIds clears scratch collector and invalidates the cache.
+            var legacyCalls = 0
+            coordinator.collectActiveTextureIds = {
+                legacyCalls++
+                activeIds
+            }
+            assertNull("Reassigning collectActiveTextureIds must clear collectActiveTextureIdsInto", coordinator.collectActiveTextureIdsInto)
+            coordinator.evictFor(oneTexBytes)
+            assertEquals(1, legacyCalls)
+            assertEquals(5, calls)
+
+            // 6. teardown / destroy clears both collectors and cached scratch state.
+            coordinator.destroy()
+            assertNull(coordinator.collectActiveTextureIds)
+            assertNull(coordinator.collectActiveTextureIdsInto)
+            assertFalse(coordinator.cachedFrameActiveTextureIdsValid)
+            assertTrue(coordinator.activeTextureIdsScratch.isEmpty())
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `in-place media updates skip redundant LRU scans once frame eviction is exhausted until texture is freed or next frame begins`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val activeIds = LinkedHashSet<UUID>()
+            var collectorCalls = 0
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockMs = { 20_000L },
+                    clockNs = { 1_000_000L },
+                    collectActiveTextureIdsInto = { out ->
+                        collectorCalls++
+                        out.addAll(activeIds)
+                    },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            val activeAsset = UUID.randomUUID()
+            val removableAsset = UUID.randomUUID()
+            val mediaId = UUID.randomUUID()
+            val _ = pool.putTexture(activeAsset, texData)
+            val _ = pool.putTexture(removableAsset, texData)
+
+            coordinator.budgetBytes = oneTexBytes * 10L
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(activeAsset))
+            assertNotNull(coordinator.get(removableAsset))
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true))
+            activeIds += listOf(activeAsset, removableAsset, mediaId)
+
+            // Age out and drop budget below resident bytes while all entries are protected.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.budgetBytes = oneTexBytes
+
+            // First in-place media update scans LRU, finds nothing evictable, and marks frame exhaustion.
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertEquals(1, collectorCalls)
+            assertEquals("First exhausted eviction must run LRU scan once", 1, coordinator.evictionLruScanCountForTest)
+            assertTrue(coordinator.frameEvictionExhausted)
+
+            // Second in-place media update in the same frame must short-circuit before touching lru.evictFor.
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertEquals(1, collectorCalls)
+            assertEquals(
+                "Subsequent in-place media update after exhaustion must skip LRU scan",
+                1,
+                coordinator.evictionLruScanCountForTest,
+            )
+
+            // Freeing a texture mid-frame clears exhaustion so the next in-place update scans again (still reusing cached active IDs).
+            assertTrue(coordinator.evictTexture(removableAsset))
+            assertFalse(coordinator.frameEvictionExhausted)
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertEquals("Active IDs remain cached for the frame even after exhaustion resets", 1, collectorCalls)
+            assertEquals("In-place update after texture free must rescan LRU", 2, coordinator.evictionLruScanCountForTest)
+
+            // Next frame resets exhaustion and re-collects active IDs.
+            coordinator.beginFrameBudget()
+            assertFalse(coordinator.frameEvictionExhausted)
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = false))
+            assertEquals(2, collectorCalls)
+            assertEquals(3, coordinator.evictionLruScanCountForTest)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

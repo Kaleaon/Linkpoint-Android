@@ -2630,10 +2630,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e 4x MSAA (ES 2.0 supporta 4x MSAA); TAA richiede Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA e MSAA in pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti di post-elaborazione opzionali sono bloccati</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Disattivato — mantiene l\'esposizione della fotocamera fissa all\'ambiente attuale</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adatta gradualmente l\'esposizione della fotocamera tra esterni luminosi e interni in ombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
@@ -2689,6 +2691,7 @@
     <string name="settings_graphics_effects_budget_summary_thermal">Limitato a %1$s (%2$d luci locali) mentre la protezione termica è attiva. La preferenza salvata viene mantenuta.</string>
     <string name="settings_graphics_glow_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per preservare la batteria</string>
     <string name="settings_graphics_glow_summary_constrained">Disattivato sui dispositivi limitati per mantenere il carico GPU entro il budget</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_glow_summary_off">Disattivato — disabilita il passaggio di post-elaborazione bloom</string>
     <string name="settings_graphics_glow_summary_on">Le superfici luminose brillano — le emissioni intense si diffondono nella scena</string>
     <string name="settings_graphics_glow_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
@@ -2739,6 +2742,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">In pausa mentre Risparmio energetico è attivo per mantenere stabile il framerate</string>
     <string name="settings_graphics_ssao_summary_constrained">Disattivato sui dispositivi limitati per mantenere i tempi di frame GPU entro il budget</string>
     <string name="settings_graphics_ssao_summary_gles">L\'occlusione ambientale screen-space richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità</string>
     <string name="settings_graphics_ssao_summary_thermal">In pausa mentre la protezione termica è attiva per mantenere sicure le temperature del dispositivo</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Attiva Illuminazione cielo atmosferico / dinamico sopra per abilitare SSR</string>
     <string name="settings_graphics_ssr_summary_off">Spento — usa solo riflessi IBL del cielo (più veloce su GPU mobili)</string>
