@@ -67,7 +67,6 @@ object SkinContractsVerifier {
         )
     private val legacyV1V2SliderTrackStyleExceptions =
         setOf(
-            "MAC_AQUA",
             "ORBITAL_HUD",
             "PSP_XMB",
             "WIN95_CLASSIC",
@@ -1542,6 +1541,40 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
         if (failure == null || "WINAMP_CLASSIC" !in failure.message.orEmpty()) {
             throw GradleException(
                 "Expected WINAMP_CLASSIC v1-to-v2 sliderTrackStyle mismatch failure, got: ${failure?.message}",
+            )
+        }
+
+        val driftedMacAquaSliderMap =
+            JsonSlurper().parseText(liveSkinContracts.readText(Charsets.UTF_8)) as MutableMap<String, Any?>
+        val driftedMacAquaNav =
+            (driftedMacAquaSliderMap["navChrome"] as List<Map<String, Any?>>).map { entry ->
+                if (entry["name"] == "MAC_AQUA") {
+                    entry.toMutableMap().apply { put("sliderTrackStyle", "TACTILE_GROOVE") }
+                } else {
+                    entry
+                }
+            }
+        driftedMacAquaSliderMap["navChrome"] = driftedMacAquaNav
+        val driftedMacAquaHash = SkinContractsVerifier.computeContentHash(driftedMacAquaSliderMap)
+        driftedMacAquaSliderMap["contentHash"] = driftedMacAquaHash
+        driftedMacAquaSliderMap["sourceContentHash"] = driftedMacAquaHash
+        val driftedMacAquaFile = File(tempRoot, "drifted-mac-aqua-slider-v1.json")
+        driftedMacAquaFile.parentFile?.mkdirs()
+        driftedMacAquaFile.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(driftedMacAquaSliderMap)) + "\n", Charsets.UTF_8)
+        val macAquaFailure =
+            try {
+                SkinContractsVerifier.verify(
+                    skinContractsFile = driftedMacAquaFile,
+                    canonicalTokensFile = canonicalSnapshot,
+                    skinContractsV2File = liveSkinContractsV2,
+                )
+                null
+            } catch (e: GradleException) {
+                e
+            }
+        if (macAquaFailure == null || "MAC_AQUA" !in macAquaFailure.message.orEmpty()) {
+            throw GradleException(
+                "Expected MAC_AQUA v1-to-v2 sliderTrackStyle mismatch failure, got: ${macAquaFailure?.message}",
             )
         }
     }
