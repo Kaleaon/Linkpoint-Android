@@ -2,13 +2,16 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -16,8 +19,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +33,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
@@ -49,12 +55,16 @@ import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.TOAST_SWIPE_DISMISS_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.TOAST_SWIPE_DISMISS_VELOCITY_PX_PER_SEC
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.shouldDismissToastSwipe
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,8 +83,8 @@ import android.view.KeyEvent as AndroidKeyEvent
  *   `min(paneHeightDp, breakpointCap)` clamping in [RootMainTopOverlayHost] / [TopOverlayStack].
  * - Shared horizontal swipe-to-dismiss on [AlertToastHost] cards (dismiss past threshold,
  *   spring back on short drag).
- * - Root `Key.Escape` dismissal order and modal/world-overlay gating in
- *   [dispatchRootPreviewKeyEvent] and [dismissTopmostOverlayItem].
+ * - Root bubble-up `Key.Escape` dismissal order, modal/world-overlay gating, and child-first
+ *   precedence in [dispatchRootBubbleKeyEvent] and [dismissTopmostOverlayItem].
  */
 @RunWith(RobolectricTestRunner::class)
 class TopOverlayHeightSwipeEscapeComposeRobolectricTest {
@@ -516,13 +526,13 @@ class TopOverlayHeightSwipeEscapeComposeRobolectricTest {
                             .focusRequester(focusRequester)
                             .focusable()
                             .onPreviewKeyEvent { keyEvent ->
-                                val currentPrivacy = host.privacyShieldState.value
-                                val consumed = dispatchRootPreviewKeyEvent(
+                                dispatchRootPreviewKeyEvent(
                                     key = keyEvent.key,
                                     type = keyEvent.type,
                                     isCtrlPressed = keyEvent.isCtrlPressed,
                                     isShiftPressed = keyEvent.isShiftPressed,
                                     isAltPressed = keyEvent.isAltPressed,
+                                    isMetaPressed = keyEvent.isMetaPressed,
                                     textInputFocused = false,
                                     hasOpenModal = hasOpenModal,
                                     hasOpenWorldOverlay = hasOpenWorldOverlay,
@@ -532,6 +542,18 @@ class TopOverlayHeightSwipeEscapeComposeRobolectricTest {
                                     performUiAudio = { audioEvents += it },
                                     onCyclePersistentPane = {},
                                     onDispatchDesktopMenuAction = {},
+                                )
+                            }
+                            .onKeyEvent { keyEvent ->
+                                val currentPrivacy = host.privacyShieldState.value
+                                val consumed = dispatchRootBubbleKeyEvent(
+                                    keyEvent = keyEvent,
+                                    textInputFocused = false,
+                                    hasOpenShellModal = hasOpenModal,
+                                    hasOpenWorldOverlay = hasOpenWorldOverlay,
+                                    isDesktopModeEnabled = false,
+                                    performUiAudio = { audioEvents += it },
+                                    onActivateMenuBar = {},
                                     hasActiveTopOverlay = hasActiveTopOverlayItem(
                                         host = host,
                                         privacyShield = currentPrivacy,
@@ -955,6 +977,654 @@ class TopOverlayHeightSwipeEscapeComposeRobolectricTest {
             host.dismissAlertToast(homeAlertId)
             host.quickReplyToasts.clear()
             host.dismissPrivacyShieldScreenshotNotice()
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun escapeTriggersFocusedDesktopInlineChatInputBeforeRootTopOverlayDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "escape-inline-chat-alert-1"
+        host.session.setDoNotDisturb(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        var chatValue by mutableStateOf("hello world")
+        var returnedFocusToViewportCount = 0
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        val rootFocusRequester = FocusRequester()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRequester(rootFocusRequester)
+                            .focusable()
+                            .onPreviewKeyEvent { keyEvent ->
+                                dispatchRootPreviewKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    isAltPressed = keyEvent.isAltPressed,
+                                    isMetaPressed = keyEvent.isMetaPressed,
+                                    textInputFocused = true,
+                                    hasOpenModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isPersistentRadarMapVisible = false,
+                                    floaters = emptyList(),
+                                    isDesktopFloatersMode = true,
+                                    performUiAudio = {},
+                                    onCyclePersistentPane = {},
+                                    onDispatchDesktopMenuAction = {},
+                                )
+                            }
+                            .onKeyEvent { keyEvent ->
+                                val currentPrivacy = host.privacyShieldState.value
+                                dispatchRootBubbleKeyEvent(
+                                    keyEvent = keyEvent,
+                                    textInputFocused = true,
+                                    hasOpenShellModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isDesktopModeEnabled = true,
+                                    performUiAudio = {},
+                                    onActivateMenuBar = {},
+                                    hasActiveTopOverlay = hasActiveTopOverlayItem(
+                                        host = host,
+                                        privacyShield = currentPrivacy,
+                                        dismissedRestartId = dismissedRestartId,
+                                    ),
+                                    onDismissTopOverlay = {
+                                        dismissTopmostOverlayItem(
+                                            host = host,
+                                            privacyShield = currentPrivacy,
+                                            dismissedRestartId = dismissedRestartId,
+                                            onDismissRestartId = { dismissedRestartId = it },
+                                        )
+                                    },
+                                )
+                            }
+                            .testTag("escape_inline_chat_root"),
+                    ) {
+                        DesktopInlineChatInput(
+                            value = chatValue,
+                            onValueChange = { chatValue = it },
+                            onSubmit = {},
+                            minWidth = 180.dp,
+                            maxWidth = 320.dp,
+                            height = 40.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            onReturnFocusToViewport = {
+                                returnedFocusToViewportCount++
+                                rootFocusRequester.requestFocus()
+                            },
+                        )
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            dismissedRestartId = dismissedRestartId,
+                            onDismissRestartId = { dismissedRestartId = it },
+                        )
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_001_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("desktop_taskbar_chat_input").performClick()
+            composeRule.waitForIdle()
+
+            val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+            composeRule.onNodeWithTag("desktop_taskbar_chat_input").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertEquals(1, returnedFocusToViewportCount)
+            assertEquals("Alert toast must remain visible after child handles Escape", 1, host.activeAlertToasts.value.size)
+
+            composeRule.onNodeWithTag("escape_inline_chat_root").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Second unhandled Escape must bubble up to dismiss alert toast", host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun escapeTriggersFocusedWorldChatBarBeforeRootTopOverlayDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "escape-world-chat-alert-1"
+        host.session.setDoNotDisturb(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        var chatDismissedCount = 0
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        val rootFocusRequester = FocusRequester()
+        val chatFocusRequester = FocusRequester()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalWorldInputController provides host.worldInput) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .focusRequester(rootFocusRequester)
+                                .focusable()
+                                .onPreviewKeyEvent { keyEvent ->
+                                    dispatchRootPreviewKeyEvent(
+                                        key = keyEvent.key,
+                                        type = keyEvent.type,
+                                        isCtrlPressed = keyEvent.isCtrlPressed,
+                                        isShiftPressed = keyEvent.isShiftPressed,
+                                        isAltPressed = keyEvent.isAltPressed,
+                                        isMetaPressed = keyEvent.isMetaPressed,
+                                        textInputFocused = host.worldInput.textInputFocused,
+                                        hasOpenModal = false,
+                                        hasOpenWorldOverlay = false,
+                                        isPersistentRadarMapVisible = false,
+                                        floaters = emptyList(),
+                                        isDesktopFloatersMode = false,
+                                        performUiAudio = {},
+                                        onCyclePersistentPane = {},
+                                        onDispatchDesktopMenuAction = {},
+                                    )
+                                }
+                                .onKeyEvent { keyEvent ->
+                                    val currentPrivacy = host.privacyShieldState.value
+                                    dispatchRootBubbleKeyEvent(
+                                        keyEvent = keyEvent,
+                                        textInputFocused = host.worldInput.textInputFocused,
+                                        hasOpenShellModal = false,
+                                        hasOpenWorldOverlay = false,
+                                        isDesktopModeEnabled = false,
+                                        performUiAudio = {},
+                                        onActivateMenuBar = {},
+                                        hasActiveTopOverlay = hasActiveTopOverlayItem(
+                                            host = host,
+                                            privacyShield = currentPrivacy,
+                                            dismissedRestartId = dismissedRestartId,
+                                        ),
+                                        onDismissTopOverlay = {
+                                            dismissTopmostOverlayItem(
+                                                host = host,
+                                                privacyShield = currentPrivacy,
+                                                dismissedRestartId = dismissedRestartId,
+                                                onDismissRestartId = { dismissedRestartId = it },
+                                            )
+                                        },
+                                    )
+                                }
+                                .testTag("escape_world_chat_root"),
+                        ) {
+                            WorldChatBar(
+                                host = host,
+                                focusRequester = chatFocusRequester,
+                                onOpenFullChat = {},
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                onDismissed = {
+                                    chatDismissedCount++
+                                    rootFocusRequester.requestFocus()
+                                },
+                            )
+                            RootMainTopOverlayHost(
+                                host = host,
+                                privacyShield = privacyShield,
+                                zenMode = false,
+                                shellTopOverlayInsetDp = 0.dp,
+                                dismissedRestartId = dismissedRestartId,
+                                onDismissRestartId = { dismissedRestartId = it },
+                            )
+                        }
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_002_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("world_chat_input").performClick()
+            composeRule.waitForIdle()
+
+            val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+            composeRule.onNodeWithTag("world_chat_input").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("WorldChatBar Escape handler must run before Root", chatDismissedCount >= 1)
+            assertEquals("Alert toast must remain visible after WorldChatBar handles Escape", 1, host.activeAlertToasts.value.size)
+
+            composeRule.onNodeWithTag("escape_world_chat_root").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Second unhandled Escape must bubble up to dismiss alert toast", host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun escapeTriggersFocusedTranscriptSearchBeforeRootTopOverlayDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "escape-transcript-search-alert-1"
+        host.session.setDoNotDisturb(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        var searchOpen by mutableStateOf(true)
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        val searchFocusRequester = FocusRequester()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    searchFocusRequester.requestFocus()
+                }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onPreviewKeyEvent { keyEvent ->
+                                dispatchRootPreviewKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    isAltPressed = keyEvent.isAltPressed,
+                                    isMetaPressed = keyEvent.isMetaPressed,
+                                    textInputFocused = searchOpen,
+                                    hasOpenModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isPersistentRadarMapVisible = false,
+                                    floaters = emptyList(),
+                                    isDesktopFloatersMode = false,
+                                    performUiAudio = {},
+                                    onCyclePersistentPane = {},
+                                    onDispatchDesktopMenuAction = {},
+                                )
+                            }
+                            .onKeyEvent { keyEvent ->
+                                val currentPrivacy = host.privacyShieldState.value
+                                dispatchRootBubbleKeyEvent(
+                                    keyEvent = keyEvent,
+                                    textInputFocused = searchOpen,
+                                    hasOpenShellModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isDesktopModeEnabled = false,
+                                    performUiAudio = {},
+                                    onActivateMenuBar = {},
+                                    hasActiveTopOverlay = hasActiveTopOverlayItem(
+                                        host = host,
+                                        privacyShield = currentPrivacy,
+                                        dismissedRestartId = dismissedRestartId,
+                                    ),
+                                    onDismissTopOverlay = {
+                                        dismissTopmostOverlayItem(
+                                            host = host,
+                                            privacyShield = currentPrivacy,
+                                            dismissedRestartId = dismissedRestartId,
+                                            onDismissRestartId = { dismissedRestartId = it },
+                                        )
+                                    },
+                                )
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .size(240.dp)
+                                .transcriptSearchKeyShortcuts(
+                                    isOpen = searchOpen,
+                                    onOpen = { searchOpen = true },
+                                    onClose = { searchOpen = false },
+                                )
+                                .focusRequester(searchFocusRequester)
+                                .focusable()
+                                .testTag("transcript_search_focus_host"),
+                        ) {}
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            dismissedRestartId = dismissedRestartId,
+                            onDismissRestartId = { dismissedRestartId = it },
+                        )
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_003_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+            composeRule.onNodeWithTag("transcript_search_focus_host").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertFalse("TranscriptSearch must close on first Escape", searchOpen)
+            assertEquals("Alert toast must remain visible after TranscriptSearch closes", 1, host.activeAlertToasts.value.size)
+
+            composeRule.onNodeWithTag("transcript_search_focus_host").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Second unhandled Escape must bubble up to dismiss alert toast", host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun escapeDismissesFocusedQuickReplyCardBeforeAlertToastInRootTopOverlay() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "escape-quick-reply-alert-1"
+        val conversationKey = "im:focused-quick-reply"
+        host.session.setDoNotDisturb(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        val rootFocusRequester = FocusRequester()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRequester(rootFocusRequester)
+                            .focusable()
+                            .onPreviewKeyEvent { keyEvent ->
+                                dispatchRootPreviewKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    isAltPressed = keyEvent.isAltPressed,
+                                    isMetaPressed = keyEvent.isMetaPressed,
+                                    textInputFocused = false,
+                                    hasOpenModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isPersistentRadarMapVisible = false,
+                                    floaters = emptyList(),
+                                    isDesktopFloatersMode = false,
+                                    performUiAudio = {},
+                                    onCyclePersistentPane = {},
+                                    onDispatchDesktopMenuAction = {},
+                                )
+                            }
+                            .onKeyEvent { keyEvent ->
+                                val currentPrivacy = host.privacyShieldState.value
+                                dispatchRootBubbleKeyEvent(
+                                    keyEvent = keyEvent,
+                                    textInputFocused = false,
+                                    hasOpenShellModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isDesktopModeEnabled = false,
+                                    performUiAudio = {},
+                                    onActivateMenuBar = {},
+                                    hasActiveTopOverlay = hasActiveTopOverlayItem(
+                                        host = host,
+                                        privacyShield = currentPrivacy,
+                                        dismissedRestartId = dismissedRestartId,
+                                    ),
+                                    onDismissTopOverlay = {
+                                        dismissTopmostOverlayItem(
+                                            host = host,
+                                            privacyShield = currentPrivacy,
+                                            dismissedRestartId = dismissedRestartId,
+                                            onDismissRestartId = { dismissedRestartId = it },
+                                        )
+                                    },
+                                )
+                            }
+                            .testTag("escape_quick_reply_root"),
+                    ) {
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            dismissedRestartId = dismissedRestartId,
+                            onDismissRestartId = { dismissedRestartId = it },
+                        )
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_004_000L,
+                    modal = false,
+                ),
+            )
+            offerQuickReplyToast(
+                controller = host.quickReplyToasts,
+                conversationKey = conversationKey,
+                title = "Alex Rivera",
+                text = "Ready to teleport?",
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("quick_reply_toggle_$conversationKey").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("quick_reply_toggle_$conversationKey").performClick()
+            composeRule.waitForIdle()
+
+            val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+            composeRule.onNodeWithTag("quick_reply_toast_$conversationKey").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Focused quick-reply card must dismiss on first Escape", host.quickReplyToasts.items.value.isEmpty())
+            assertEquals("Alert toast must remain visible when focused quick-reply card consumes Escape", 1, host.activeAlertToasts.value.size)
+
+            composeRule.runOnUiThread {
+                rootFocusRequester.requestFocus()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("escape_quick_reply_root").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Second unhandled Escape must bubble up to dismiss alert toast", host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(alertId)
+            host.quickReplyToasts.clear()
+            host.session.setDoNotDisturb(wasDnd)
+        }
+    }
+
+    @Test
+    fun escapeExitsDpadCaptureBeforeRootTopOverlayDismissal() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wasDnd = host.session.doNotDisturb.value
+        val alertId = "escape-dpad-capture-alert-1"
+        host.session.setDoNotDisturb(false)
+        host.notificationPresentation.reset()
+        host.quickReplyToasts.clear()
+
+        var captureActive by mutableStateOf(false)
+        var exitCaptureCount = 0
+        var dismissedRestartId by mutableStateOf<String?>(null)
+        val controlFocusRequester = FocusRequester()
+
+        try {
+            composeRule.setContent {
+                val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    controlFocusRequester.requestFocus()
+                }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onPreviewKeyEvent { keyEvent ->
+                                dispatchRootPreviewKeyEvent(
+                                    key = keyEvent.key,
+                                    type = keyEvent.type,
+                                    isCtrlPressed = keyEvent.isCtrlPressed,
+                                    isShiftPressed = keyEvent.isShiftPressed,
+                                    isAltPressed = keyEvent.isAltPressed,
+                                    isMetaPressed = keyEvent.isMetaPressed,
+                                    textInputFocused = false,
+                                    hasOpenModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isPersistentRadarMapVisible = false,
+                                    floaters = emptyList(),
+                                    isDesktopFloatersMode = false,
+                                    performUiAudio = {},
+                                    onCyclePersistentPane = {},
+                                    onDispatchDesktopMenuAction = {},
+                                )
+                            }
+                            .onKeyEvent { keyEvent ->
+                                val currentPrivacy = host.privacyShieldState.value
+                                dispatchRootBubbleKeyEvent(
+                                    keyEvent = keyEvent,
+                                    textInputFocused = false,
+                                    hasOpenShellModal = false,
+                                    hasOpenWorldOverlay = false,
+                                    isDesktopModeEnabled = false,
+                                    performUiAudio = {},
+                                    onActivateMenuBar = {},
+                                    hasActiveTopOverlay = hasActiveTopOverlayItem(
+                                        host = host,
+                                        privacyShield = currentPrivacy,
+                                        dismissedRestartId = dismissedRestartId,
+                                    ),
+                                    onDismissTopOverlay = {
+                                        dismissTopmostOverlayItem(
+                                            host = host,
+                                            privacyShield = currentPrivacy,
+                                            dismissedRestartId = dismissedRestartId,
+                                            onDismissRestartId = { dismissedRestartId = it },
+                                        )
+                                    },
+                                )
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .focusRequester(controlFocusRequester)
+                                .linkpointDpadCapture(
+                                    onCaptureChanged = { captureActive = it },
+                                    onExitCapture = { exitCaptureCount++ },
+                                    onCapturedKeyEvent = { true },
+                                )
+                                .focusable()
+                                .testTag("dpad_capture_control"),
+                        )
+                        RootMainTopOverlayHost(
+                            host = host,
+                            privacyShield = privacyShield,
+                            zenMode = false,
+                            shellTopOverlayInsetDp = 0.dp,
+                            dismissedRestartId = dismissedRestartId,
+                            onDismissRestartId = { dismissedRestartId = it },
+                        )
+                    }
+                }
+            }
+
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = alertId,
+                    category = NotificationCategory.ALERTS,
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    title = "Alert",
+                    subtitle = "",
+                    body = "Parcel notice",
+                    timestampMs = 1_700_000_005_000L,
+                    modal = false,
+                ),
+            )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("alert_toast_card_$alertId").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            val enterDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_CENTER))
+            composeRule.onNodeWithTag("dpad_capture_control").performKeyPress(enterDown)
+            composeRule.waitForIdle()
+            assertTrue("Control must enter D-pad capture mode", captureActive)
+
+            val escapeDown = KeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_ESCAPE))
+            composeRule.onNodeWithTag("dpad_capture_control").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertFalse("First Escape must exit D-pad capture mode", captureActive)
+            assertEquals(1, exitCaptureCount)
+            assertEquals("Alert toast must remain visible after exiting D-pad capture", 1, host.activeAlertToasts.value.size)
+
+            composeRule.onNodeWithTag("dpad_capture_control").performKeyPress(escapeDown)
+            composeRule.waitForIdle()
+
+            assertTrue("Second unhandled Escape must bubble up to dismiss alert toast", host.activeAlertToasts.value.isEmpty())
+        } finally {
+            host.dismissAlertToast(alertId)
             host.session.setDoNotDisturb(wasDnd)
         }
     }

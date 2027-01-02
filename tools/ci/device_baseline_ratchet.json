@@ -1,4 +1,6 @@
 {
   "emulatorMacrobenchmarkFailOnNew": false,
-  "physicalMacrobenchmarkFailOnNew": false
+  "physicalMacrobenchmarkFailOnNew": false,
+  "physicalPssSoakFailOnNew": false,
+  "physicalThermalStabilityFailOnNew": false
 }
