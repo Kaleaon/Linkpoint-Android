@@ -710,7 +710,9 @@ fun resolveSliderTrackStyle(layout: LayoutPack): SliderTrackStyle = when (layout
 
     NavChrome.BOTTOM_TERMINAL -> SliderTrackStyle.SEGMENTED_BLOCKS
 
-    NavChrome.LCARS_SPLIT_FRAME -> SliderTrackStyle.SEGMENTED_PILLS
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.ORBITAL_HUD,
+    -> SliderTrackStyle.SEGMENTED_PILLS
 
     NavChrome.SWISS_GRID,
     NavChrome.LEFT_RAIL,
@@ -730,7 +732,6 @@ fun resolveSliderTrackStyle(layout: LayoutPack): SliderTrackStyle = when (layout
     -> SliderTrackStyle.CHAMFERED
 
     NavChrome.BOTTOM_DOCK,
-    NavChrome.ORBITAL_HUD,
     NavChrome.COMPACT_DOCK,
     NavChrome.FRUTIGER_AERO,
     NavChrome.MAC_AQUA,

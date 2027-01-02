@@ -41,6 +41,12 @@ object SkinContractsVerifier {
         )
     private val requiredShaders = listOf("REFRACTIVE_GLASS_AGSL", "FRUTIGER_AERO_GLOSS_AGSL")
     private val requiredSurfaceTreatments = setOf("STANDARD", "BEVEL", "GLOSS", "FROSTED", "AQUA_PORCELAIN")
+    internal val legacyV1V2SliderTrackStyleExceptions =
+        setOf(
+            "MAC_AQUA",
+            "PSP_XMB",
+            "WIN95_CLASSIC",
+        )
     private val expectedNavChrome =
         setOf(
             "BOTTOM_DOCK",
@@ -558,6 +564,7 @@ object SkinContractsVerifier {
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
         requireDesignHead: Boolean = false,
+        skinContractsV2File: File? = null,
     ) {
         val errors = mutableListOf<String>()
 
@@ -690,6 +697,7 @@ object SkinContractsVerifier {
         }
 
         val navChrome = parsed["navChrome"] as? List<Map<String, Any?>>
+        val v1SliderTrackStyleByNavChrome = linkedMapOf<String, String>()
         if (navChrome == null) {
             errors += "'navChrome' must be a JSON array"
         } else {
@@ -698,12 +706,16 @@ object SkinContractsVerifier {
                 val name = entry["name"] as? String
                 val treatment = entry["surfaceTreatment"] as? String
                 val webCardLook = entry["webCardLook"] as? String
+                val sliderTrackStyle = entry["sliderTrackStyle"] as? String
                 if (name.isNullOrBlank()) {
                     errors += "navChrome entry missing 'name'"
                     continue
                 }
                 if (!seenNav.add(name)) {
                     errors += "duplicate navChrome entry '$name'"
+                }
+                if (!sliderTrackStyle.isNullOrBlank()) {
+                    v1SliderTrackStyleByNavChrome[name] = sliderTrackStyle
                 }
                 val allowed = looksByTreatment[treatment]
                 if (treatment == null || allowed == null) {
@@ -721,6 +733,72 @@ object SkinContractsVerifier {
                 errors +=
                     "navChrome contains unlisted entries: ${unexpectedNav.sorted()}. " +
                     "Update linkpoint-design/docs/skin-contracts.v1.json first."
+            }
+        }
+
+        val canonicalLayouts = canonicalParsed?.get("layouts") as? List<Map<String, Any?>>
+        val canonicalSliderTrackStyleByNavChrome = linkedMapOf<String, String>()
+        if (canonicalLayouts != null) {
+            for (layout in canonicalLayouts) {
+                val navName = layout["navChrome"] as? String
+                val trackStyle = layout["sliderTrackStyle"] as? String
+                if (!navName.isNullOrBlank() && !trackStyle.isNullOrBlank()) {
+                    canonicalSliderTrackStyleByNavChrome[navName] = trackStyle
+                }
+            }
+            for ((navName, v1Style) in v1SliderTrackStyleByNavChrome) {
+                val canonicalStyle = canonicalSliderTrackStyleByNavChrome[navName]
+                if (canonicalStyle != null && canonicalStyle != v1Style) {
+                    errors +=
+                        "navChrome '$navName' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
+                        "and canonical-tokens.json ('$canonicalStyle')"
+                }
+            }
+        }
+
+        if (skinContractsV2File != null) {
+            if (!skinContractsV2File.isFile) {
+                errors += "Missing required skin-contracts.v2.json at ${skinContractsV2File.path} for cross-contract parity check"
+            } else {
+                val v2Parsed =
+                    try {
+                        JsonSlurper().parse(skinContractsV2File) as? Map<String, Any?>
+                    } catch (e: Exception) {
+                        errors += "Failed to parse skin-contracts.v2.json for cross-contract parity check: ${e.message}"
+                        null
+                    }
+                val v2NavChrome = v2Parsed?.get("navChrome") as? List<Map<String, Any?>>
+                if (v2NavChrome == null) {
+                    errors += "skin-contracts.v2.json 'navChrome' must be a JSON array"
+                } else {
+                    val v2SliderTrackStyleByNavChrome = linkedMapOf<String, String>()
+                    for (entry in v2NavChrome) {
+                        val navName = entry["name"] as? String
+                        val profile = entry["controlProfile"] as? Map<String, Any?>
+                        val v2Style = profile?.get("sliderTrackStyle") as? String
+                        if (!navName.isNullOrBlank() && !v2Style.isNullOrBlank()) {
+                            v2SliderTrackStyleByNavChrome[navName] = v2Style
+                        }
+                    }
+                    for (navName in expectedNavChrome.sorted()) {
+                        if (navName in legacyV1V2SliderTrackStyleExceptions) {
+                            continue
+                        }
+                        val v1Style = v1SliderTrackStyleByNavChrome[navName]
+                        val v2Style = v2SliderTrackStyleByNavChrome[navName]
+                        val canonicalStyle = canonicalSliderTrackStyleByNavChrome[navName]
+                        if (v1Style != null && v2Style != null && v1Style != v2Style) {
+                            errors +=
+                                "navChrome '$navName' sliderTrackStyle mismatch between skin-contracts.v1.json ('$v1Style') " +
+                                "and skin-contracts.v2.json controlProfile.sliderTrackStyle ('$v2Style')"
+                        }
+                        if (canonicalStyle != null && v2Style != null && canonicalStyle != v2Style) {
+                            errors +=
+                                "navChrome '$navName' sliderTrackStyle mismatch between canonical-tokens.json ('$canonicalStyle') " +
+                                "and skin-contracts.v2.json controlProfile.sliderTrackStyle ('$v2Style')"
+                        }
+                    }
+                }
             }
         }
 
