@@ -5766,6 +5766,46 @@ else
     errors << "ci.yml (job main-static-guardrails): must run tools/ci/check_repo_guardrails.sh"
   end
 end
+ci_cancel_closed_job = ci_jobs["cancel-closed-pr"]
+if !ci_cancel_closed_job.is_a?(Hash)
+  errors << "ci.yml: must define job cancel-closed-pr so closed or merged pull_request events cancel active verify runs"
+else
+  cancel_closed_if = ci_cancel_closed_job["if"].to_s.gsub(/\s+/, " ").strip
+  unless cancel_closed_if.include?("github.event_name == 'pull_request'") &&
+         cancel_closed_if.include?("github.event.action == 'closed'") &&
+         cancel_closed_if.include?("github.event.pull_request.state == 'closed'") &&
+         cancel_closed_if.include?("github.event.pull_request.merged") &&
+         !cancel_closed_if.include?("github.event.action != 'closed'") &&
+         !cancel_closed_if.include?("github.event_name == 'push'") &&
+         !cancel_closed_if.include?("github.event_name == 'schedule'")
+    errors << "ci.yml (job cancel-closed-pr): must run only on closed or merged pull_request events (got #{cancel_closed_if.inspect})"
+  end
+  cancel_closed_conc = ci_cancel_closed_job["concurrency"]
+  cancel_closed_group = cancel_closed_conc.is_a?(Hash) ? cancel_closed_conc["group"].to_s.gsub(/\s+/, " ").strip : ""
+  expected_pr_group_expr = "format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)"
+  unless cancel_closed_group == "${{ #{expected_pr_group_expr} }}" || cancel_closed_group == expected_ci_group
+    errors << "ci.yml (job cancel-closed-pr): concurrency.group must share verify's PR concurrency group expression (got #{cancel_closed_group.inspect})"
+  end
+  cancel_closed_cancel = cancel_closed_conc.is_a?(Hash) ? cancel_closed_conc["cancel-in-progress"] : nil
+  expected_cancel_closed_cancel = "${{ github.event_name == 'pull_request' }}"
+  unless cancel_closed_cancel.is_a?(String) && cancel_closed_cancel.strip == expected_cancel_closed_cancel
+    errors << "ci.yml (job cancel-closed-pr): concurrency.cancel-in-progress must be #{expected_cancel_closed_cancel.inspect} (got #{cancel_closed_cancel.inspect})"
+  end
+  if ci_cancel_closed_job["runs-on"].to_s.strip != "ubuntu-latest"
+    errors << "ci.yml (job cancel-closed-pr): runs-on must be ubuntu-latest (got #{ci_cancel_closed_job["runs-on"].inspect})"
+  end
+  cancel_closed_timeout = ci_cancel_closed_job["timeout-minutes"]
+  unless cancel_closed_timeout.is_a?(Integer) && cancel_closed_timeout > 0 && cancel_closed_timeout <= 5
+    errors << "ci.yml (job cancel-closed-pr): timeout-minutes must be a short positive integer <= 5 (got #{cancel_closed_timeout.inspect})"
+  end
+  if ci_cancel_closed_job.key?("secrets")
+    errors << "ci.yml (job cancel-closed-pr): must not request secrets"
+  end
+  cancel_closed_steps = ci_cancel_closed_job["steps"].is_a?(Array) ? ci_cancel_closed_job["steps"] : []
+  if cancel_closed_steps.empty? || cancel_closed_steps.any? { |s| s.is_a?(Hash) && s["uses"].to_s.include?("actions/checkout") }
+    errors << "ci.yml (job cancel-closed-pr): must have a lightweight no-op step without repository checkout"
+  end
+end
 
 prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")
 if !File.exist?(prune_wf_path)
