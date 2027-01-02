@@ -197,8 +197,8 @@ class GlesWorldRenderer(
     internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache
         get() = sharedPool.diffuseTransmissionPackCache
     internal val diffuseTransmissionGpuCache = GlesDiffuseTransmissionCache(
-        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
-        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        maxEntries = memoryBudgetProfile.gpuDiffuseTransmissionCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuDiffuseTransmissionCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
     )
     internal var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT

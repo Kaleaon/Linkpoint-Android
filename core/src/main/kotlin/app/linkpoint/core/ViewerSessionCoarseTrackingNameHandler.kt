@@ -532,46 +532,66 @@ internal fun ViewerSession.enqueueRadarAvatarAgeLookups(avatarIds: List<UUID>) {
     if (avatarIds.isEmpty()) return
     if (_state.value != ConnectionState.CONNECTED) return
     if (circuit == null || agentIdBacking == null || sessionIdBacking == null) return
-    var shouldLaunch = false
+    val maxPending = tierDefaults.avatarAgeRequestedIdsCap.coerceAtLeast(1)
     synchronized(avatarAgeRequestLock) {
         for (id in avatarIds) {
             if (avatarAgeDaysCache.containsKey(id)) continue
             if (avatarAgeRequestedIds.add(id)) {
+                while (avatarAgePendingQueue.size >= maxPending) {
+                    val dropped = avatarAgePendingQueue.removeFirst()
+                    val _ = avatarAgeRequestedIds.remove(dropped)
+                }
                 avatarAgePendingQueue.addLast(id)
             }
         }
         if (avatarAgePendingQueue.isNotEmpty() && avatarAgeRequestJob?.isActive != true) {
-            shouldLaunch = true
             avatarAgeRequestJob = scope.launch {
                 drainRadarAvatarAgeLookupQueue()
             }
         }
     }
-    if (!shouldLaunch) return
 }
 
 private suspend fun ViewerSession.drainRadarAvatarAgeLookupQueue() {
     while (true) {
+        val nearbyIds = _nearby.value.mapTo(HashSet()) { it.id }
         val nextId = synchronized(avatarAgeRequestLock) {
-            if (avatarAgePendingQueue.isEmpty()) {
-                avatarAgeRequestJob = null
-                null
-            } else {
-                avatarAgePendingQueue.removeFirst()
+            var candidate: UUID? = null
+            while (avatarAgePendingQueue.isNotEmpty()) {
+                val popped = avatarAgePendingQueue.removeFirst()
+                if (avatarAgeDaysCache.containsKey(popped)) continue
+                if (popped !in nearbyIds) {
+                    val _ = avatarAgeRequestedIds.remove(popped)
+                    continue
+                }
+                candidate = popped
+                break
             }
+            if (candidate == null) {
+                avatarAgeRequestJob = null
+            }
+            candidate
         } ?: return
 
-        if (avatarAgeDaysCache.containsKey(nextId)) continue
         if (_state.value != ConnectionState.CONNECTED) {
             synchronized(avatarAgeRequestLock) {
-                avatarAgePendingQueue.clear()
+                val _ = avatarAgeRequestedIds.remove(nextId)
+                while (avatarAgePendingQueue.isNotEmpty()) {
+                    val _ = avatarAgeRequestedIds.remove(avatarAgePendingQueue.removeFirst())
+                }
                 avatarAgeRequestJob = null
             }
             return
         }
-        val activeCircuit = circuit ?: return
-        val aid = agentIdBacking ?: return
-        val sid = sessionIdBacking ?: return
+        val activeCircuit = circuit
+        val aid = agentIdBacking
+        val sid = sessionIdBacking
+        if (activeCircuit == null || aid == null || sid == null) {
+            synchronized(avatarAgeRequestLock) {
+                avatarAgeRequestJob = null
+            }
+            return
+        }
         try {
             activeCircuit.send(Messages.avatarPropertiesRequest(aid, sid, nextId))
         } catch (ce: CancellationException) {
@@ -581,6 +601,38 @@ private suspend fun ViewerSession.drainRadarAvatarAgeLookupQueue() {
         }
         delay(RADAR_AGE_LOOKUP_INTERVAL_MS)
     }
+}
+
+internal fun ViewerSession.pruneRadarAvatarAgeLookupsForCurrentNearby(cancelActiveJob: Boolean) {
+    val currentNearbyIds = _nearby.value.mapTo(HashSet()) { it.id }
+    val jobToCancel: Job?
+    synchronized(avatarAgeRequestLock) {
+        if (currentNearbyIds.isEmpty()) {
+            avatarAgePendingQueue.clear()
+            avatarAgeRequestedIds.clear()
+        } else {
+            if (avatarAgePendingQueue.isNotEmpty()) {
+                val retained = ArrayList<UUID>(avatarAgePendingQueue.size)
+                while (avatarAgePendingQueue.isNotEmpty()) {
+                    val id = avatarAgePendingQueue.removeFirst()
+                    if (id in currentNearbyIds) {
+                        val _ = retained.add(id)
+                    }
+                }
+                for (id in retained) {
+                    avatarAgePendingQueue.addLast(id)
+                }
+            }
+            val _ = avatarAgeRequestedIds.removeWhere { id -> id !in currentNearbyIds }
+        }
+        if (cancelActiveJob || avatarAgePendingQueue.isEmpty()) {
+            jobToCancel = avatarAgeRequestJob
+            avatarAgeRequestJob = null
+        } else {
+            jobToCancel = null
+        }
+    }
+    jobToCancel?.cancel()
 }
 
 internal fun ViewerSession.cancelAndClearRadarAvatarAgeState() {
