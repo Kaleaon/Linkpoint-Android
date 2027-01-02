@@ -273,7 +273,11 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Posiziona una sola cartella Stock direttamente nella cartella versione senza sottocartelle.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Posizione cartella Stock non valida</string>
     <string name="inventory_marketplace_check_loading">Verifica cartella inserzione…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Scansione interrotta dopo %1$d livelli di cartelle; riduci l\'annidamento.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Scansione interrotta dopo %1$d livello di cartelle; riduci l\'annidamento.</item>
+        <item quantity="many">Scansione interrotta dopo %1$d livelli di cartelle; riduci l\'annidamento.</item>
+        <item quantity="other">Scansione interrotta dopo %1$d livelli di cartelle; riduci l\'annidamento.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Limite profondità cartelle raggiunto</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Oggetti non copiabili fuori dalla cartella Stock: %1$d (%2$s); spostali in Stock per inventario limitato.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Verifica stock non copiabile</string>

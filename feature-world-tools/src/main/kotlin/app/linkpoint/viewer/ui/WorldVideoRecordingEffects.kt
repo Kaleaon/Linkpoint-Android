@@ -43,7 +43,7 @@ fun WorldVideoRecordingSideEffects(
             .map { it.state.keepsScreenAwake() }
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(
-        initialValue = videoRecordingStateFlow.value.state.keepsScreenAwake(),
+        initialValue = false,
     )
     val view = LocalView.current
 

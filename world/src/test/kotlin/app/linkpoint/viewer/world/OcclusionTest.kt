@@ -86,7 +86,10 @@ class OcclusionTest {
             assertTrue("$name: uOcclusionStrength parameter must be declared", src.contains("{ type : float,  name : uOcclusionStrength }"))
             assertTrue("$name: uUseOcclusionMap parameter must be declared", src.contains("{ type : float,  name : uUseOcclusionMap }"))
             assertTrue("$name: uKhrOcclusionXform parameter must be declared", src.contains("{ type : float4, name : uKhrOcclusionXform }"))
-            assertTrue("$name: uKhrOcclusionRotation parameter must be declared", src.contains("{ type : float,  name : uKhrOcclusionRotation }"))
+            assertTrue(
+                "$name: uKhrOcclusionRotation parameter must be declared",
+                src.contains("{ type : float2, name : uKhrOcclusionRotation, default : [1.0, 0.0] }"),
+            )
             assertTrue("$name: uOcclusionMap sampler must be declared", src.contains("{ type : sampler2d, name : uOcclusionMap }"))
             assertFalse("$name: the old 'not consumed' gap wording must be gone", src.contains("not consumed"))
         }

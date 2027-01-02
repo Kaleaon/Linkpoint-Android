@@ -128,7 +128,6 @@
     <string name="evidence_locker_captured_label">拍摄时间</string>
     <string name="evidence_locker_captured_targets_header">已捕获目标 (%1$d)</string>
     <string name="evidence_locker_clip_action">剪辑证据</string>
-    <string name="evidence_locker_clip_to_locker_action">剪辑到证据保险箱</string>
     <string name="evidence_locker_clipped_chat_header">已剪辑聊天 (%1$d)</string>
     <string name="evidence_locker_delete_cd">删除证据</string>
     <string name="evidence_locker_delete_dossier">删除档案</string>
@@ -1132,6 +1131,8 @@
     <string name="shell_subview_cache">缓存</string>
     <string name="shell_subview_destinations_categories">分类</string>
     <string name="shell_subview_destinations_featured">精选</string>
+    <string name="shell_subview_gestures_editor">步骤编辑器</string>
+    <string name="shell_subview_gestures_list">手势列表</string>
     <string name="shell_subview_world_camera_short">镜头</string>
     <string name="shell_subview_world_graphics_short">画质</string>
     <plurals name="shell_tab_unread_count">

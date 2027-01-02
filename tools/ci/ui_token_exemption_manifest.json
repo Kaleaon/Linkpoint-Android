@@ -114,6 +114,9 @@
   "unshaped_modal_exempt_files": [
     "WearUiAudio.kt"
   ],
+  "brutalist_wireframe_chrome_identity_exempt_files": [
+    "components/ThemedDialogChromeTokens.kt"
+  ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
   ],

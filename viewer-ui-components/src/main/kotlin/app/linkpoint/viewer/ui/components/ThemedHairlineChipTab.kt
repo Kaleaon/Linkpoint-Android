@@ -287,6 +287,7 @@ fun ThemedHairlineChipTab(
     val baseStyle = MaterialTheme.typography.labelLarge
     val labelStyle = baseStyle.copy(
         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+        letterSpacing = look.chipLabelLetterSpacing,
     )
 
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {

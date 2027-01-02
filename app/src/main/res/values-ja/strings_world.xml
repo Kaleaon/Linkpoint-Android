@@ -506,7 +506,6 @@
     <string name="world_action_arc_triage_jellydoll_active">ジェリードール</string>
     <string name="world_action_arc_triage_near_limit">上限付近</string>
     <string name="world_action_arc_triage_over_limit">上限超過</string>
-    <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_backup_object_chip">オブジェクトをエクスポート</string>
     <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
@@ -551,7 +550,6 @@
     <string name="world_action_stand_blocked_rlva">立ち上がりはRLVaによりブロックされています</string>
     <string name="world_action_standing_up">立ち上がっています</string>
     <string name="world_action_status_beacon_set">3Dビーコンを設定しました</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVaにより取り外しが制限されています</string>
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>
@@ -2464,8 +2462,16 @@
     <string name="world_radial_pie_state_rlva_blocked">RLVaによりブロック</string>
     <string name="world_radial_pie_state_unavailable">利用不可</string>
     <string name="world_radial_resident_fallback_id">住人 #%1$d</string>
+    <string name="world_render_metadata_lod">詳細度 %1$s</string>
+    <string name="world_render_metadata_lod_high">3 (高)</string>
+    <string name="world_render_metadata_lod_low">1 (低)</string>
+    <string name="world_render_metadata_lod_med">2 (中)</string>
+    <string name="world_render_metadata_lod_min">0 (最小)</string>
     <string name="world_render_metadata_range_label">メタデータ範囲</string>
     <string name="world_render_metadata_section_title">レンダーメタデータ</string>
+    <string name="world_render_metadata_texture_density">%1$d ピクセル/m</string>
+    <string name="world_render_metadata_tris">%1$d 三角形</string>
+    <string name="world_render_metadata_tris_k">%1$sk 三角形</string>
     <string name="world_rlva_inventory_locked_message">現在、有効なRLVaセッションによりインベントリへのアクセスが制限されています。</string>
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>
