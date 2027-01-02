@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +29,9 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -823,19 +824,25 @@ fun InventoryClipboardBar(
     }
     val clearLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_clipboard_clear", "Clear"))
 
-    ThemedSurface(
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("inventory_clipboard_bar"),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = density.cardPadding,
+            ),
+            vertical = density.rowVerticalPadding,
+        ),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Row(

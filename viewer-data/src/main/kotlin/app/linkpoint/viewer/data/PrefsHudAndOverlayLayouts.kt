@@ -77,6 +77,9 @@ interface PrefsHudAndOverlayLayouts {
     /** Persisted opt-in visibility for the inline CAM/GFX overlay strip on WorldScreen (defaults to hidden). */
     var hudShowInlineCamGfxOverlay: Boolean
 
+    /** Persisted master visibility for the Performance Overlays cluster on WorldScreen (defaults to visible so sub-overlay toggles remain active). */
+    var hudShowPerformanceOverlays: Boolean
+
     /** Unified persisted visibility snapshot across all 2D World HUD clusters and secondary overlays. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
 
@@ -266,6 +269,13 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
         )
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v) }
 
+    override var hudShowPerformanceOverlays: Boolean
+        get() = host.sp.getBoolean(
+            Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS,
+            HudClusterVisibilitySettings.DEFAULT_PERFORMANCE_OVERLAYS_MASTER_VISIBLE,
+        )
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS, v) }
+
     override var hudClusterVisibilitySettings: HudClusterVisibilitySettings
         get() = HudClusterVisibilitySettings(
             showTopEssentialsBar = hudShowTopEssentialsBar,
@@ -273,6 +283,7 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
             showActionCluster = hudShowActionCluster,
             showBottomChatBar = hudShowBottomChatBar,
             showMiniMap = miniMapVisible,
+            performanceOverlaysMasterVisible = hudShowPerformanceOverlays,
             performanceMonitorEnabled = host.owner.performanceMonitorEnabled,
             showRenderStats = host.owner.showRenderStats,
             showLagMeter = showLagMeter,
@@ -290,6 +301,7 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
                 putBoolean(Prefs.KEY_HUD_SHOW_ACTION_CLUSTER, v.showActionCluster)
                 putBoolean(Prefs.KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v.showBottomChatBar)
                 putBoolean("minimap_visible", v.showMiniMap)
+                putBoolean(Prefs.KEY_HUD_SHOW_PERFORMANCE_OVERLAYS, v.performanceOverlaysMasterVisible)
                 putBoolean("performance_monitor_enabled", v.performanceMonitorEnabled)
                 putBoolean("show_render_stats", v.showRenderStats)
                 putBoolean("show_lag_meter", v.showLagMeter)

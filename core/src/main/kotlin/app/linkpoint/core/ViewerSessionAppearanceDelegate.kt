@@ -285,6 +285,7 @@ internal class ViewerSessionAppearanceDelegate(
     override fun removeLocalTexture(localTextureId: UUID) = with(session) { removeLocalTextureImpl(localTextureId) }
     override fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) = with(session) { handleStudioLocalTexturesEvictedImpl(evictedIds) }
     override fun trimLocalTextures(aggressive: Boolean): List<UUID> = with(session) { trimLocalTexturesImpl(aggressive) }
+    override fun trimLegacyBakeCache() = with(session) { trimLegacyBakeCacheImpl() }
     override fun promoteLocalTextureToServerAsset(
         localTextureId: UUID,
         serverAssetId: UUID,

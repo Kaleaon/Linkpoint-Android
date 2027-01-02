@@ -490,6 +490,10 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
             frameObjectUpdateBlips = frameObjectUpdateBlips,
         )
     }
+    maybeWarmUpDeferredShaders(lib)
+}
+
+private fun GlesWorldRenderer.maybeWarmUpDeferredShaders(lib: GlesShaderLibrary) {
     if (shouldRunGlesShaderWarmup(
             allowShaderWarmup = softwareRendererCaps.allowShaderWarmup,
             pointerGestureActive = activeTouchController?.isPointerGestureActive == true,

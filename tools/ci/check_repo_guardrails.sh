@@ -128,6 +128,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/sort_string_catalogs.py"
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
+    "tools/ci/check_benchmark_coverage_guardrail.py"
     "tools/ci/check_compose_stability_conf.py"
     "tools/ci/check_contract_provenance.py"
     "tools/ci/check_form_factor_tokens_parity.py"
@@ -969,6 +970,7 @@ run_scanners_parallel(
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
         ("check_form_factor_tokens_parity.py", ["--repo-root", repo_root_str]),
         ("check_canonical_workload_workflows.py", ["--repo-root", repo_root_str]),
+        ("check_benchmark_coverage_guardrail.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
     )
