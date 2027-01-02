@@ -53,16 +53,7 @@ fun InventoryScreen(
     }
     val root = nav.root
     if (root == null) {
-        ResponsiveScreenContainer(
-            modifier = Modifier.fillMaxSize(),
-            maxWidth = 840.dp,
-            contentModifier = Modifier.testTag("inventory_screen_content"),
-        ) {
-            LinkpointStateBlock(
-                message = stringResource(FeatureInventoryR.string.commerce_inv_grid_sent_no_inventory),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        InventoryEmptyRootState()
         return
     }
     LaunchedEffect(nav.pendingReveal, root, nav.isPrimaryInstance) {
@@ -539,5 +530,20 @@ private fun InventoryScreenBodyHost(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
+
+@Composable
+private fun InventoryEmptyRootState() {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize(),
+        maxWidth = 840.dp,
+        contentModifier = Modifier.testTag("inventory_screen_content"),
+    ) {
+        LinkpointStateBlock(
+            message = stringResource(FeatureInventoryR.string.commerce_inv_grid_sent_no_inventory),
+            applyShellOverlayBottomPadding = true,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

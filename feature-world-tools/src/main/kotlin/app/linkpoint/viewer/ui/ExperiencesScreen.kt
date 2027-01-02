@@ -367,6 +367,7 @@ fun ExperiencesScreen(
                     LinkpointStateBlock(
                         kind = StateBlockKind.LOADING,
                         message = stringResource(FeatureWorldToolsR.string.experiences_loading),
+                        applyShellOverlayBottomPadding = true,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("experiences_loading_state"),
@@ -377,6 +378,7 @@ fun ExperiencesScreen(
                     LinkpointStateBlock(
                         kind = StateBlockKind.OFFLINE,
                         message = stringResource(FeatureWorldToolsR.string.experiences_offline_empty),
+                        applyShellOverlayBottomPadding = true,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("experiences_empty_state"),
@@ -421,6 +423,7 @@ fun ExperiencesScreen(
                         icon = LinkpointIcons.System.Security,
                         actionLabel = actionLabel,
                         onAction = onAction,
+                        applyShellOverlayBottomPadding = true,
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("experiences_empty_state"),

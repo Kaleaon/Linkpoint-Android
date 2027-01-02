@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1050,
-  "totalSeconds": 3468.214,
+  "classCount": 1051,
+  "totalSeconds": 3470.864,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -668,6 +668,7 @@
     "app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricPart3Test": 2.6,
     "app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricPart4Test": 2.6,
     "app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricTest": 10.4,
+    "app/linkpoint/viewer/ui/PolishedGlassShellStateBlockDockClearanceComposeRobolectricTest": 2.65,
     "app/linkpoint/viewer/ui/PortraitRadarAndSaveableTabsRobolectricTest": 4.1,
     "app/linkpoint/viewer/ui/PortraitSplitCockpitImeAndHudRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/PoseStandComposeRobolectricTest": 4.4,

@@ -327,6 +327,7 @@ private fun ColumnScope.GroupConversationListPane(
                 message = stringResource(FeatureSocialR.string.chat_group_empty),
                 actionLabel = stringResource(FeatureSocialR.string.shell_split_cockpit_pane_search),
                 onAction = { host.requestAppNavigation(tab = "SEARCH") },
+                applyShellOverlayBottomPadding = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("group_empty_state"),

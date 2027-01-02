@@ -607,6 +607,7 @@ private fun MarketplaceListingsBody(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .shellOverlayBottomPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag("marketplace_loading_indicator"),
@@ -626,6 +627,7 @@ private fun MarketplaceListingsBody(
             }
             LinkpointStateBlock(
                 message = emptyMessage,
+                applyShellOverlayBottomPadding = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_empty_state"),
@@ -667,48 +669,55 @@ private fun MarketplaceNotMerchantCard(
     onRegister: () -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
-    ThemedCard(
-        contentPadding = PaddingValues(
-            horizontal = resolveThemedCardHorizontalPadding(
-                look = LocalLinkpointLook.current,
-                defaultHorizontal = density.screenPadding,
-            ),
-            vertical = density.screenPadding,
-        ),
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(density.sectionSpacing)
-            .testTag("marketplace_not_merchant_card"),
+            .fillMaxSize()
+            .shellOverlayBottomPadding()
+            .verticalScroll(rememberScrollState()),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ThemedCard(
+            contentPadding = PaddingValues(
+                horizontal = resolveThemedCardHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.screenPadding,
+                ),
+                vertical = density.screenPadding,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.sectionSpacing)
+                .testTag("marketplace_not_merchant_card"),
         ) {
-            Text(
-                text = stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ThemedButton(
-                onClick = onRegister,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("marketplace_register_button"),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_action))
+                Text(
+                    text = stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ThemedButton(
+                    onClick = onRegister,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("marketplace_register_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.OpenExternal,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                    Text(stringResource(FeatureInventoryR.string.inventory_marketplace_not_merchant_action))
+                }
             }
         }
     }
