@@ -45,6 +45,8 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureStep
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -65,6 +67,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -866,6 +869,138 @@ class GesturesScreenComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_action_error_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Something went wrong. Please try again.").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun gesturesScreenRoutesSubViewsInlineWithUnsavedGuardAndWidthPolicies() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.reset()
+        val rootId = UUID.randomUUID()
+        val gesturesFolderId = UUID.randomUUID()
+        val invState = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                gesturesFolderId to InventoryFolder(id = gesturesFolderId, parentId = rootId, name = "Gestures", typeDefault = 21, version = 1),
+            ),
+            loaded = setOf(rootId, gesturesFolderId),
+        )
+        seedSessionGestures(host.session, active = emptyList(), inventory = invState)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GesturesScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Default list sub-view reports WIDE_GRID on expanded viewport.
+        assertEquals("list", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        assertEquals(SubViewBarWidthPolicy.WIDE_GRID, host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gestures_screen").assertIsDisplayed()
+
+        // Selecting STEP EDITOR via shell bar opens inline draft editor and switches width policy to READING.
+        composeRule.runOnIdle { host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "editor") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+        assertEquals(SubViewBarWidthPolicy.READING, host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES))
+
+        // Dirtying the draft and switching back to list via shell bar prompts before discarding.
+        composeRule.onNodeWithTag("gesture_editor_trigger_input").performTextInput("/hello")
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "list") }
+        composeRule.waitForIdle()
+
+        // Shell bar stays on editor and discard confirmation dialog is shown.
+        assertEquals("editor", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gesture_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("gesture_discard_cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals("editor", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+
+        // Confirming discard clears state and returns to GESTURE LIST · 01.
+        composeRule.runOnIdle { host.subViews.select(ScreenSubViewRegistry.SCREEN_GESTURES, "list") }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_discard_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals("list", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        assertEquals(SubViewBarWidthPolicy.WIDE_GRID, host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gestures_screen").assertIsDisplayed()
+
+        // Tapping New Gesture button selects STEP EDITOR · 02 and opens the inline editor.
+        val _ = composeRule.onNodeWithTag("gestures_new_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("editor", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gesture_editor_dialog").assertIsDisplayed()
+
+        // Tapping Cancel when clean returns directly to GESTURE LIST · 01.
+        val _ = composeRule.onNodeWithTag("gesture_editor_cancel_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("list", host.subViews.activeSubView(ScreenSubViewRegistry.SCREEN_GESTURES))
+        val _ = composeRule.onNodeWithTag("gestures_screen").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactViewportStacksGestureCardsInSingleColumn() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardA = composeRule.onNodeWithTag("gesture_active_card_$waveId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val cardB = composeRule.onNodeWithTag("gesture_active_card_$spinId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val (topCard, bottomCard) = if (cardA.top <= cardB.top) cardA to cardB else cardB to cardA
+        assertTrue(
+            "Expected stacked 1-column cards on 360dp compact viewport: topCard=$topCard bottomCard=$bottomCard",
+            bottomCard.top >= topCard.bottom - 1.dp && kotlin.math.abs(topCard.left.value - bottomCard.left.value) <= 2f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun expandedViewportArrangesGestureCardsInTwoColumnsWithout720DpCap() {
+        val (active, inv) = sampleData()
+        val waveId = active[0].itemId
+        val spinId = active[1].itemId
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                GesturesScreenContent(
+                    activeGestures = active,
+                    inventoryGestures = inv,
+                    filterDispatcher = filterDispatcher,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val screenBounds = composeRule.onNodeWithTag("gestures_screen").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected gestures_screen to expand beyond old 720.dp cap on 960.dp viewport, actual=${screenBounds.width}",
+            screenBounds.width > 720.dp,
+        )
+
+        val cardA = composeRule.onNodeWithTag("gesture_active_card_$waveId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val cardB = composeRule.onNodeWithTag("gesture_active_card_$spinId", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val (leftCard, rightCard) = if (cardA.left <= cardB.left) cardA to cardB else cardB to cardA
+        assertTrue(
+            "Expected 2-column side-by-side cards on 1024dp expanded viewport: leftCard=$leftCard rightCard=$rightCard",
+            rightCard.left >= leftCard.right - 1.dp && kotlin.math.abs(leftCard.top.value - rightCard.top.value) <= 2f,
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

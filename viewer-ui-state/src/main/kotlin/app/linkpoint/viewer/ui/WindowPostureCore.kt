@@ -761,6 +761,7 @@ fun HingeSplitGeometry.resolveForLayoutDirection(
  * [posture], [viewportWidthDp], [density], and [layoutDirection].
  *
  * Returns `null` when [posture] is not `BOOK`, when [viewportWidthDp] is `null` or non-positive,
+ * when [isBookSplitCollapsed] is `true` on a non-occluding hinge (`!posture.isOccluding`),
  * or when `posture.hingeBoundsPx` is `null` or does not divide the viewport into two usable panes
  * via [computeHingeSplitGeometry].
  */
@@ -770,8 +771,12 @@ fun resolveBookLeadingPaneWidthDp(
     density: Density,
     layoutDirection: LayoutDirection,
     containerOriginXPx: Float = 0f,
+    isBookSplitCollapsed: Boolean = false,
 ): Dp? {
     if (!posture.isBook || viewportWidthDp == null || viewportWidthDp <= 0.dp) {
+        return null
+    }
+    if (isBookSplitCollapsed && !posture.isOccluding) {
         return null
     }
     val bounds = posture.hingeBoundsPx ?: return null

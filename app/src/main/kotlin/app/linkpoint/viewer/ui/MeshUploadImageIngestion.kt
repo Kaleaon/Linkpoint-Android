@@ -22,7 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import kotlinx.coroutines.flow.drop
@@ -592,8 +593,11 @@ private fun AssetUploadBodyColumn(
     unifiedScroll: Boolean,
     paneContent: @Composable () -> Unit,
 ) {
-    val currentPane by rememberUpdatedState(paneContent)
-    val movablePaneContent = remember { movableContentOf { currentPane() } }
+    val movablePaneContent = rememberMovableSlot(transitionKey = unifiedScroll) { slotModifier ->
+        Box(modifier = slotModifier) {
+            paneContent()
+        }
+    }
     Column(
         modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -607,15 +611,9 @@ private fun AssetUploadBodyColumn(
                 sharedSourceLabel = uiState.sharedSourceLabel,
             )
         }
-        if (unifiedScroll) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                movablePaneContent()
-            }
-        } else {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                movablePaneContent()
-            }
-        }
+        movablePaneContent(
+            if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+        )
     }
 }
 
@@ -814,6 +812,8 @@ private fun AssetUploadSourcePane(
                             mediumTriangles = mesh.lodPackage.mediumTriangles,
                             lowTriangles = mesh.lodPackage.lowTriangles,
                             lowestTriangles = mesh.lodPackage.lowestTriangles,
+                            resolvedFaces = mesh.lodPackage.resolvedFaces,
+                            embeddedTextures = mesh.transcodedEmbeddedTextures ?: mesh.embeddedTextures,
                         )
                     }
                 },
@@ -950,8 +950,9 @@ private fun CompanionSoundLslBanner(
                 color = cs.onSurface,
             )
             Text(
-                text = stringResource(
-                    R.string.upload_sound_studio_lsl_banner_summary,
+                text = pluralStringResource(
+                    R.plurals.upload_sound_studio_lsl_banner_summary,
+                    state.chunkNames.size,
                     state.linkedUuidCount,
                     state.chunkNames.size,
                 ),

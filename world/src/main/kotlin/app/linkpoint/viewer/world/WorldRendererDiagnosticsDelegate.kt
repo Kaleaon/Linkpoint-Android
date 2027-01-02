@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
@@ -601,8 +602,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 var anyDrawnRemoved = false
                 val it = drawn.entries.iterator()
                 while (it.hasNext()) {
-                    val d = it.next().value
+                    val entry = it.next()
+                    val d = entry.value
                     if (matchesEvictedMeshString(d.meshAssetId)) {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, entry.key))
                         destroyDrawn(d)
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -612,8 +615,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
                 val neighborIt = neighborDrawn.entries.iterator()
                 while (neighborIt.hasNext()) {
-                    val d = neighborIt.next().value
+                    val entry = neighborIt.next()
+                    val d = entry.value
                     if (matchesEvictedMeshString(d.meshAssetId)) {
+                        textureDependencyIndex.clearObject(entry.key)
                         destroyDrawn(d)
                         neighborIt.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -670,8 +675,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 hudRenderer.clearAllSlots()
                 val it = drawn.entries.iterator()
                 while (it.hasNext()) {
-                    val d = it.next().value
+                    val entry = it.next()
+                    val d = entry.value
                     if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, entry.key))
                         destroyDrawn(d)
                         it.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -680,8 +687,10 @@ internal class WorldRendererDiagnosticsDelegate(
                 }
                 val neighborIt = neighborDrawn.entries.iterator()
                 while (neighborIt.hasNext()) {
-                    val d = neighborIt.next().value
+                    val entry = neighborIt.next()
+                    val d = entry.value
                     if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                        textureDependencyIndex.clearObject(entry.key)
                         destroyDrawn(d)
                         neighborIt.remove()
                         ownedDrawnGeometryTracker.onRemove(d.ownedGeometryBytes)
@@ -726,6 +735,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 destroyAllNeighborObjects()
+                textureDependencyIndex.clear()
                 staticInstancePool.destroyAll()
                 ownedDrawnGeometryTracker.clear()
                 animatedDrawnIds.clear()
@@ -827,8 +837,13 @@ internal class WorldRendererDiagnosticsDelegate(
     }
 
     fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(host.drawn.size * 2)
+        collectActiveTextureIdsInto(active)
+        return active
+    }
+
+    fun collectActiveTextureIdsInto(active: MutableSet<UUID>) {
         with(host) {
-            val active = HashSet<UUID>(drawn.size * 2)
             for (d in drawn.values) {
                 d.forEachAppliedTextureId { active += it }
             }
@@ -849,7 +864,6 @@ internal class WorldRendererDiagnosticsDelegate(
             for (i in activeBoundProjectors.indices) {
                 active += activeBoundProjectors[i].texture
             }
-            return active
         }
     }
 

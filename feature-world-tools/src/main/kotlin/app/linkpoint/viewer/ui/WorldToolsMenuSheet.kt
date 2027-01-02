@@ -301,6 +301,7 @@ fun WorldModalToolSheet(
     playTransitionSound: Boolean,
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    childOwnsChrome: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (isToolsMenu) {
@@ -315,6 +316,21 @@ fun WorldModalToolSheet(
             scrollableBody = true,
             playTransitionSound = playTransitionSound,
             playHeaderCloseSound = false,
+            headerFocusRequester = headerFocusRequester,
+            modifier = modifier,
+            archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+            content = content,
+        )
+    } else if (childOwnsChrome) {
+        ThemedBottomSheet(
+            onDismissRequest = onDismissRequest,
+            paneTitleText = paneTitleText,
+            sheetState = sheetState,
+            accentColor = accentColor,
+            scrollableBody = false,
+            compactHeightScrollAdaptive = false,
+            playTransitionSound = playTransitionSound,
+            delegateHeaderFocus = true,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,
             archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,

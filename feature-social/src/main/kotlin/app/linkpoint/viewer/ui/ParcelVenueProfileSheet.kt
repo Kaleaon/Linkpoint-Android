@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -138,8 +140,9 @@ fun ParcelVenueProfileSheet(
 
             graphicsSnapshot.maxNonImpostorAvatars > 0 ->
                 add(
-                    stringResource(
-                        FeatureSocialR.string.venue_profile_avatar_budgets_non_impostor_cap,
+                    pluralStringResource(
+                        FeatureSocialR.plurals.venue_profile_avatar_budgets_non_impostor_cap,
+                        graphicsSnapshot.maxNonImpostorAvatars,
                         graphicsSnapshot.maxNonImpostorAvatars,
                     ),
                 )
@@ -174,8 +177,9 @@ fun ParcelVenueProfileSheet(
 
             graphicsSnapshot.maxAttachmentsPerAvatar > 0 ->
                 add(
-                    stringResource(
-                        FeatureSocialR.string.venue_profile_avatar_budgets_attachments_cap,
+                    pluralStringResource(
+                        FeatureSocialR.plurals.venue_profile_avatar_budgets_attachments_cap,
+                        graphicsSnapshot.maxAttachmentsPerAvatar,
                         graphicsSnapshot.maxAttachmentsPerAvatar,
                     ),
                 )
@@ -456,10 +460,14 @@ fun ParcelVenueProfileSheet(
     }
 }
 
-private fun formatCompactFactor(factor: Float): String {
-    val formatted = String.format(Locale.US, "%.2f", factor)
-    return formatted.trimEnd('0').trimEnd('.')
-}
+internal fun formatCompactFactor(
+    factor: Float,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatTrimmedDecimal(
+    value = factor.toDouble(),
+    maxDecimals = 2,
+    locale = locale,
+)
 
 @Composable
 private fun VenueProfileSummaryRow(

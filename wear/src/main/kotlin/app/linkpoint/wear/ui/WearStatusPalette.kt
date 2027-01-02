@@ -11,6 +11,22 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
+ * Immutable, contrast-verified Always-On Display ambient tokens for `:wear` surfaces.
+ */
+@Immutable
+data class WearResolvedAmbientAod(
+    val lowBitColorBudget: Int,
+    val maxOnPixelRatio: Double,
+    val maxLuminance: Double,
+    @param:ColorInt val textArgb: Int,
+    @param:ColorInt val accentArgb: Int,
+    val minTextContrastRatio: Double,
+) {
+    val text: Color get() = Color(textArgb)
+    val accent: Color get() = Color(accentArgb)
+}
+
+/**
  * Immutable, OLED-safe, WCAG 2.1 AA contrast-verified semantic palette for `:wear` Compose screens
  * and Wear ProtoLayout Tiles.
  */
@@ -49,6 +65,8 @@ data class WearResolvedPalette(
     @param:ColorInt val onVoiceMutedArgb: Int,
     @param:ColorInt val dangerArgb: Int,
     @param:ColorInt val onDangerArgb: Int,
+    val surfaceElevationBounds: WearSurfaceElevationBounds,
+    val ambientAod: WearResolvedAmbientAod,
 ) {
     val tileBackground: Color get() = Color(tileBackgroundArgb)
     val cardSurface: Color get() = Color(cardSurfaceArgb)
@@ -110,6 +128,7 @@ object WearStatusPalette {
     private const val MIN_AA_CONTRAST = 4.6
     private const val MIN_UI_CONTRAST = 3.1
     private const val MAX_CARD_LUMINANCE = 0.035
+    private const val OLED_CARD_LUMINANCE_CEILING = 0.05
     private const val MAX_CHIP_LUMINANCE = 0.065
     private const val MAX_MUTED_LUMINANCE = 0.12
     private const val CHANNEL_MASK = 0xFF
@@ -184,9 +203,17 @@ object WearStatusPalette {
     fun resolve(paletteKey: String): WearResolvedPalette {
         val canonical = GeneratedWearDesignTokens.resolve(paletteKey)
         val tileBg = GeneratedWearDesignTokens.OLED_BACKGROUND_ARGB
-        val cardSurface = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
-        val chipSurface = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_CHIP_LUMINANCE)
-        val chipDisabled = ensureDarkSurfaceArgb(canonical.surfaceArgb, MAX_CARD_LUMINANCE)
+        val bounds = canonical.surfaceElevationBounds
+        val effectiveCardMaxLuminance = if (bounds.maxLuminance > 0.0) {
+            min(bounds.maxLuminance, OLED_CARD_LUMINANCE_CEILING).coerceAtLeast(bounds.minLuminance)
+        } else {
+            MAX_CARD_LUMINANCE
+        }
+        val effectiveChipMaxLuminance = min(bounds.maxLuminance, MAX_CHIP_LUMINANCE)
+            .coerceAtLeast(effectiveCardMaxLuminance)
+        val cardSurface = ensureDarkSurfaceArgb(canonical.surfaceArgb, effectiveCardMaxLuminance)
+        val chipSurface = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, effectiveChipMaxLuminance)
+        val chipDisabled = ensureDarkSurfaceArgb(canonical.surfaceArgb, effectiveCardMaxLuminance)
         val brightestDarkSurface = if (relativeLuminance(chipSurface) >= relativeLuminance(cardSurface)) {
             chipSurface
         } else {
@@ -239,6 +266,25 @@ object WearStatusPalette {
         val danger = canonical.errorArgb
         val onDanger = pickAccessibleOnColorArgb(danger, canonical.onErrorArgb)
 
+        val rawAmbient = canonical.ambientAod
+        val ambientMinContrast = max(rawAmbient.minTextContrastRatio, 4.5)
+        val resolvedAmbient = WearResolvedAmbientAod(
+            lowBitColorBudget = rawAmbient.lowBitColorBudget,
+            maxOnPixelRatio = rawAmbient.maxOnPixelRatio,
+            maxLuminance = rawAmbient.maxLuminance,
+            textArgb = ensureMinContrastOnDarkArgb(
+                foregroundArgb = rawAmbient.textArgb,
+                backgroundArgb = tileBg,
+                minContrast = ambientMinContrast,
+            ),
+            accentArgb = ensureMinContrastOnDarkArgb(
+                foregroundArgb = rawAmbient.accentArgb,
+                backgroundArgb = tileBg,
+                minContrast = ambientMinContrast,
+            ),
+            minTextContrastRatio = rawAmbient.minTextContrastRatio,
+        )
+
         return WearResolvedPalette(
             paletteKey = canonical.key,
             tileBackgroundArgb = tileBg,
@@ -273,6 +319,8 @@ object WearStatusPalette {
             onVoiceMutedArgb = onVoiceMuted,
             dangerArgb = danger,
             onDangerArgb = onDanger,
+            surfaceElevationBounds = bounds,
+            ambientAod = resolvedAmbient,
         )
     }
 

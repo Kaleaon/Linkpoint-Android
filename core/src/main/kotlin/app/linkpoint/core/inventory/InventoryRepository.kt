@@ -210,6 +210,25 @@ class InventoryRepository(
         )
     }
 
+    /**
+     * Moves [folderId] to [trashFolderId] directly over the simulator UDP circuit
+     * (`MoveInventoryFolder`), bypassing AISv3 HTTP so the move stays ordered behind
+     * preceding UDP packets (such as `INVENTORY_OFFERED`) on the same circuit.
+     */
+    fun moveFolderToTrashViaUdp(
+        folderId: String,
+        trashFolderId: String,
+        sourceParentFolderId: String? = null,
+    ): String {
+        mutationGate.requireMoveFolderAllowed(folderId, trashFolderId)
+        return udpDataSource.moveFolder(folderId, trashFolderId).also {
+            if (sourceParentFolderId != null && sourceParentFolderId != trashFolderId) {
+                onUdpFolderMutated?.invoke(sourceParentFolderId)
+            }
+            onUdpFolderMutated?.invoke(trashFolderId)
+        }
+    }
+
     suspend fun createFolder(
         parentId: String,
         name: String,

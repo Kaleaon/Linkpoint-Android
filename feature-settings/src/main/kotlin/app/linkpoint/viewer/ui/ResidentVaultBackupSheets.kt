@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,10 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,12 +40,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -71,14 +72,20 @@ internal fun ResidentStoreGroup.summaryResId(): Int = when (this) {
     ResidentStoreGroup.WORLD_SCRIPTING -> FeatureSettingsR.string.settings_backup_store_world_summary
 }
 
-internal fun formatVaultByteSize(bytes: Long): String {
-    val safe = bytes.coerceAtLeast(0L)
-    return when {
-        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe.toDouble() / (1024.0 * 1024.0))
-        safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe.toDouble() / 1024.0)
-        else -> "$safe B"
-    }
-}
+internal fun formatVaultByteSize(
+    bytes: Long,
+    bytesTemplate: String = "%1\$s B",
+    kilobytesTemplate: String = "%1\$s KB",
+    megabytesTemplate: String = "%1\$s MB",
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = LocaleFormatters.formatByteSize(
+    bytes = bytes,
+    bytesTemplate = bytesTemplate,
+    kilobytesTemplate = kilobytesTemplate,
+    megabytesTemplate = megabytesTemplate,
+    megabytesDecimals = 1,
+    locale = locale,
+)
 
 internal fun formatVaultError(
     ctx: Context,
@@ -206,13 +213,21 @@ fun ExportResidentVaultSheet(
                 }
             }
 
+            val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+            val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+            val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
             ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                     ResidentStoreGroup.entries.forEachIndexed { index, group ->
                         if (index > 0) {
                             ThemedHorizontalDivider()
                         }
-                        val sizeText = formatVaultByteSize(storeGroupBytes[group] ?: 0L)
+                        val sizeText = formatVaultByteSize(
+                            bytes = storeGroupBytes[group] ?: 0L,
+                            bytesTemplate = bytesTemplate,
+                            kilobytesTemplate = kilobytesTemplate,
+                            megabytesTemplate = megabytesTemplate,
+                        )
                         val summaryText = "${stringResource(group.summaryResId())} · $sizeText"
                         ThemedCheckboxRow(
                             title = stringResource(group.titleResId()),
@@ -230,40 +245,25 @@ fun ExportResidentVaultSheet(
             }
 
             // Section 2: Collapsible Viewer Settings summary row
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
-                    ThemedClickableSurface(
-                        onClick = { settingsExpanded = !settingsExpanded },
+            ThemedAccordionSection(
+                title = pluralStringResource(
+                    FeatureSettingsR.plurals.settings_backup_vault_settings_summary,
+                    SettingsCategory.entries.size,
+                    selectedCategories.size,
+                    SettingsCategory.entries.size,
+                    totalSelectedSettingsEntries,
+                ),
+                expanded = settingsExpanded,
+                onToggle = { settingsExpanded = !settingsExpanded },
+                modifier = Modifier.testTag("settings_backup_export_settings_toggle"),
+            ) {
+                ThemedAccordionBodyContainer { contentPadding ->
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_backup_export_settings_toggle"),
+                            .padding(contentPadding),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_settings_summary,
-                                    selectedCategories.size,
-                                    SettingsCategory.entries.size,
-                                    totalSelectedSettingsEntries,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = if (settingsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                                contentDescription = null,
-                            )
-                        }
-                    }
-                    if (settingsExpanded) {
-                        ThemedHorizontalDivider()
                         AdaptiveActionButtonGroup(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                         ) { buttonModifier ->
@@ -593,6 +593,9 @@ fun RestoreResidentVaultSheet(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                 )
+                val bytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_bytes)
+                val kilobytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_kb)
+                val megabytesTemplate = stringResource(FeatureSettingsR.string.settings_backup_size_unit_mb)
                 ThemedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                         var first = true
@@ -603,10 +606,16 @@ fun RestoreResidentVaultSheet(
                             }
                             first = false
                             val summaryText = "${stringResource(group.summaryResId())} · ${
-                                stringResource(
-                                    FeatureSettingsR.string.settings_backup_vault_file_count_summary,
+                                pluralStringResource(
+                                    FeatureSettingsR.plurals.settings_backup_vault_file_count_summary,
                                     summary.fileCount,
-                                    formatVaultByteSize(summary.totalBytes),
+                                    summary.fileCount,
+                                    formatVaultByteSize(
+                                        bytes = summary.totalBytes,
+                                        bytesTemplate = bytesTemplate,
+                                        kilobytesTemplate = kilobytesTemplate,
+                                        megabytesTemplate = megabytesTemplate,
+                                    ),
                                 )
                             }"
                             ThemedCheckboxRow(

@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -209,6 +210,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
             drawDistanceMeters = skinDrawDist,
             baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
             baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
+            degradationPriority = budget.degradationPriority,
         )
         val effectiveMaxArc = effectiveMaxAvatarComplexity()
         lastEffectiveMaxAvatarComplexity = effectiveMaxArc
@@ -352,6 +354,7 @@ private fun WorldRendererSceneSyncDelegate.prepareSyncObjectsFrame(
         for (d in drawn.values) destroyDrawn(d)
         drawn.clear()
         destroyAllNeighborObjects()
+        textureDependencyIndex.clear()
         ownedDrawnGeometryTracker.clear()
         animatedDrawnIds.clear()
         flexDrawnIds.clear()
@@ -1016,7 +1019,10 @@ private fun WorldRendererSceneSyncDelegate.resolveOrBuildCandidateDrawn(
                 onCapDeferred = { forceSync = true },
                 buildReplacement = { built },
                 onReplace = { old, replacement ->
-                    if (old != null) destroyDrawn(old)
+                    if (old != null) {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, o.localId))
+                        destroyDrawn(old)
+                    }
                     drawn[o.localId] = replacement
                     syncMultiFaceBlendTracking(replacement)
                     ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
@@ -1069,7 +1075,10 @@ private fun WorldRendererSceneSyncDelegate.flushStaticSingletonsAndEvict(
                     )
                 },
                 onReplace = { old, replacement ->
-                    if (old != null) destroyDrawn(old)
+                    if (old != null) {
+                        textureDependencyIndex.clearObject(RegionObjectKey(0L, o.localId))
+                        destroyDrawn(old)
+                    }
                     drawn[o.localId] = replacement
                     syncMultiFaceBlendTracking(replacement)
                     ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
@@ -1184,6 +1193,7 @@ private fun WorldRendererSceneSyncDelegate.flushStaticSingletonsAndEvict(
                         continue
                     }
                     it.remove()
+                    textureDependencyIndex.clearObject(RegionObjectKey(0L, e.key))
                     ownedDrawnGeometryTracker.onRemove(evicted.ownedGeometryBytes)
                     readyAttachmentsVersion++
                     if (evicted.owner === scene) {
@@ -1367,45 +1377,15 @@ private fun WorldRendererSceneSyncDelegate.applyVisibilityMaintenanceAndStats(
 internal fun WorldRendererSceneSyncDelegate.refreshDrawnTexturesForUploads(uploaded: Set<UUID>) {
     if (uploaded.isEmpty()) return
     with(host) {
-        for ((localId, d) in drawn) {
-            val o = session.scene.get(localId) ?: continue
-            if (drawnNeedsTextureRefresh(d, uploaded)) {
-                refreshTextures(d, o)
-            }
+        val _ = textureDependencyIndex.forEachAffectedRootObject(
+            uploadedIds = uploaded,
+            scratchKeys = scratchAffectedTextureKeys,
+        ) { localId ->
+            val d = drawn[localId] ?: return@forEachAffectedRootObject
+            val o = session.scene.get(localId) ?: return@forEachAffectedRootObject
+            refreshTextures(d, o, regionHandle = 0L)
         }
     }
-}
-
-private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, uploaded: Set<UUID>): Boolean = with(host) {
-    drawnFacesNeedTextureRefresh(
-        faceCount = d.faces.size,
-        applied = d.applied,
-        appliedNormal = d.appliedNormal,
-        appliedMr = d.appliedMr,
-        appliedEmissive = d.appliedEmissive,
-        desiredBase = d.desiredBase,
-        desiredNormal = d.desiredNormal,
-        desiredMr = d.desiredMr,
-        desiredEmissive = d.desiredEmissive,
-        appliedHidden = d.appliedHidden,
-        appliedPreview = d.appliedPreview,
-        appliedPbrPreview = d.appliedPbrPreview,
-        uploaded = uploaded,
-        appliedOcclusion = d.appliedOcclusion,
-        desiredOcclusion = d.desiredOcclusion,
-        appliedSpecular = d.appliedSpecular,
-        desiredSpecular = d.desiredSpecular,
-        appliedSpecularColor = d.appliedSpecularColor,
-        appliedClearcoat = d.appliedClearcoat,
-        appliedClearcoatNormal = d.appliedClearcoatNormal,
-        appliedSheen = d.appliedSheen,
-        appliedAnisotropy = d.appliedAnisotropy,
-        appliedIridescence = d.appliedIridescence,
-        appliedIridescenceThickness = d.appliedIridescenceThickness,
-        appliedTransmission = d.appliedTransmission,
-        appliedThickness = d.appliedThickness,
-        pendingExtendedTextures = d.pendingExtendedTextures,
-    )
 }
 
 private fun WorldRenderer.buildPredictivePreloadPolicy(

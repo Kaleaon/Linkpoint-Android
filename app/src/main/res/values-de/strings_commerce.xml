@@ -301,7 +301,6 @@
     <string name="transactions_buy_portal_launched">Währungsportal für %1$s wird geöffnet.</string>
     <string name="transactions_category_events_tips">Events &amp; Trinkgelder</string>
     <string name="transactions_category_filter_active">Kategorie: %1$s</string>
-    <string name="transactions_category_filter_clear">Löschen</string>
     <string name="transactions_category_gifts_transfers">Geschenke &amp; Transfers</string>
     <string name="transactions_category_other">Sonstiges</string>
     <string name="transactions_category_rent_land">Miete &amp; Land</string>
@@ -467,7 +466,10 @@
         <item quantity="one">%1$d Sound-Teil für die Einzelgebühren-Abfrage eingereiht.</item>
         <item quantity="other">%1$d Sound-Teile für die Einzelgebühren-Abfrage eingereiht.</item>
     </plurals>
-    <string name="upload_sound_studio_lsl_banner_summary">%1$d von %2$d Teil-UUIDs verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</string>
+    <plurals name="upload_sound_studio_lsl_banner_summary">
+        <item quantity="one">%1$d von %2$d Teil-UUID verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</item>
+        <item quantity="other">%1$d von %2$d Teil-UUIDs verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</item>
+    </plurals>
     <string name="upload_sound_studio_lsl_banner_title">Begleit-LSL-Player · %1$s</string>
     <string name="upload_sound_studio_lsl_copied_notice">LSL-Skript %1$s in die Zwischenablage kopiert.</string>
     <string name="upload_sound_studio_lsl_save_failed">LSL-Skript konnte nicht im Inventar gespeichert werden.</string>
