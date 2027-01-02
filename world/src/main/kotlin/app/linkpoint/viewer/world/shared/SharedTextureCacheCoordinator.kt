@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.KeyedTextureLruTracker
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -575,9 +574,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         poolUsage: TextureUsage = usage,
     ) {
         val _ = sharedPool?.removeTexture(id, poolUsage)
-        if (LocalTextureRegistry.isLocalTextureId(id)) {
-            fetcher.evictLocalPrepared(id, usage)
-        }
+        fetcher.evictLocalPrepared(id, usage)
         fetcher.release(id, usage)
     }
 
