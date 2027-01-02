@@ -16,10 +16,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButton
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineChatLogsTab.kt::OfflineChatLogsTab 559
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridScreen.kt::OfflineGridScreen 545
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt::FriendsScreen 576
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarAvatarCard 716
+app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarAvatarCard 715
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarObjectListSection 547
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt::RadarPlotCanvas 655
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 765
+app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarTab.kt::RadarScreenContent 751
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt::PipBoyConsoleShell 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt::PlanetScreen 794
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 768
@@ -85,7 +85,7 @@ feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::Sett
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt::AddBlockDialog 550
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatDetailInspector.kt::ChatDetailInspector 517
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 675
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt::TranscriptList 760
+feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt::TranscriptList 758
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt::ConferenceConversationView 736
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::GroupNoticeCard 544
