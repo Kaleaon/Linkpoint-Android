@@ -1,5 +1,5 @@
 {
-  "classCount": 1044,
+  "classCount": 1045,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -526,6 +526,7 @@
     "app/linkpoint/viewer/ui/MicSoundRecorderDialogAudioPolicyTest": 3.8,
     "app/linkpoint/viewer/ui/MicSoundRecorderDialogComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/MicrophonePermissionControllerTest": 5.3,
+    "app/linkpoint/viewer/ui/ModalAdaptiveScrollAndDismissGuardRobolectricTest": 35.169,
     "app/linkpoint/viewer/ui/ModalAndOverlaySoftKeyComposeRobolectricPart2Test": 4.9,
     "app/linkpoint/viewer/ui/ModalAndOverlaySoftKeyComposeRobolectricTest": 9.8,
     "app/linkpoint/viewer/ui/ModalCloseAudioSheetsDropdownsPopupComposeTest": 4.4,
@@ -1048,5 +1049,5 @@
   },
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "totalSeconds": 3414.606
+  "totalSeconds": 3449.775
 }

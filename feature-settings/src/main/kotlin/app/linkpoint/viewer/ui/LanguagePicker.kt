@@ -35,7 +35,6 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
@@ -100,7 +99,7 @@ fun LanguagePickerSheet(
         paneTitleText = sheetTitle,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 96.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 96.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme

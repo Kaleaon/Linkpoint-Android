@@ -959,6 +959,11 @@
     <string name="shortcut_upload_texture_long">Importer une texture</string>
     <string name="shortcut_upload_texture_short">Importer une texture</string>
     <string name="simulator_alert_dont_show_again">Ne plus afficher ceci</string>
+    <string name="snapshot_preview_360_back_cd">Fermer le panorama plein écran</string>
+    <string name="snapshot_preview_360_fullscreen_title">Aperçu panoramique 360°</string>
+    <string name="snapshot_preview_360_missing_subtitle">Capturez un nouveau panorama 360° pour l\'inspecter ici.</string>
+    <string name="snapshot_preview_360_missing_title">Panorama indisponible</string>
+    <string name="snapshot_preview_360_view">Vue 360°</string>
     <string name="snapshot_preview_animated_webp_failed">Impossible d\'exporter la boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_label">Boucle WebP animée</string>
     <string name="snapshot_preview_animated_webp_summary">Exporter un WebP en boucle à 15 ips (3 s max, 5 Mo max) pour Discord et messagerie</string>
@@ -985,6 +990,7 @@
     <string name="snapshot_preview_destination_group_label">Destination d’exportation</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (envoi SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Encodage JPEG2000 &amp; demande de devis…</string>
+    <string name="snapshot_preview_expand_fullscreen_cd">Passer en plein écran</string>
     <string name="snapshot_preview_fee_free">Frais: Gratuit</string>
     <string name="snapshot_preview_fee_paid">Payé: L$%1$d</string>
     <string name="snapshot_preview_fee_pending">Frais : Devis lors du téléversement</string>
@@ -1037,6 +1043,8 @@
     <string name="snapshot_preview_framing_group_label">Cadrage de l’image</string>
     <string name="snapshot_preview_freeze_frame_label">Arrêt sur image</string>
     <string name="snapshot_preview_freeze_frame_summary">Met en pause les avatars locaux, les particules, l\'eau et la météo pendant le cadrage</string>
+    <string name="snapshot_preview_gyro_label">Gyroscope</string>
+    <string name="snapshot_preview_gyro_off">Arrêt</string>
     <string name="snapshot_preview_image_cd">Aperçu de l\'instantané de l\'affichage 3D gelé</string>
     <string name="snapshot_preview_include_location_label">Inclure lieu et SLURL</string>
     <string name="snapshot_preview_include_location_summary">Intégrer région, parcelle et SLURL aux métadonnées et à la légende</string>
@@ -1086,6 +1094,8 @@
     <string name="snapshot_preview_profile_posting">Publication sur le fil du profil…</string>
     <string name="snapshot_preview_profile_unavailable_disconnected">Connectez-vous à une région Second Life pour publier sur votre fil du profil.</string>
     <string name="snapshot_preview_profile_unavailable_grid">La publication sur le fil du profil n\'est pas disponible sur cette grille.</string>
+    <string name="snapshot_preview_raw_2d">Image 2D</string>
+    <string name="snapshot_preview_recenter_label">Centrer</string>
     <string name="snapshot_preview_resolution_group_label">Résolution de capture</string>
     <string name="snapshot_preview_retake">Reprise</string>
     <string name="snapshot_preview_save_device">Enregistrer dans le périphérique</string>

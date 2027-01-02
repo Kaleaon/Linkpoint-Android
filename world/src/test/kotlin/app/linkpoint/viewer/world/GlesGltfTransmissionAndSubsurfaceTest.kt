@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesDrawShadowState
+import app.linkpoint.viewer.world.gles.GlesParticleDepthSource
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -19,9 +20,12 @@ import app.linkpoint.viewer.world.gles.GlesTextureSlot
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.ensureGlesRefractionSnapshot
 import app.linkpoint.viewer.world.gles.isGlesAvatarSkinSubsurfaceAllowed
+import app.linkpoint.viewer.world.gles.isGlesRefractionDepthCaptured
 import app.linkpoint.viewer.world.gles.isGlesTransmissiveDrawItem
 import app.linkpoint.viewer.world.gles.resolveGlesDiffuseTransmissionSubsurfaceUniforms
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
+import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
+import app.linkpoint.viewer.world.gles.resolveGlesParticleDepthPlan
 import app.linkpoint.viewer.world.gles.resolveGlesTransmissivePassState
 import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
 import app.linkpoint.viewer.world.gles.uploadGlesSubsurfaceUniforms
@@ -534,6 +538,116 @@ class GlesGltfTransmissionAndSubsurfaceTest {
         )
         assertFalse(failed)
         assertEquals(2, captureCount)
+    }
+
+    @Test
+    fun `pass 4b transmissive refraction snapshot marks depth ready for soft particles and god rays`() {
+        var captureCount = 0
+        val transmissiveRefractReady =
+            ensureGlesRefractionSnapshot(
+                alreadyCapturedThisFrame = false,
+                refractionReady = true,
+                offscreenReflectionPassActive = false,
+            ) {
+                captureCount++
+                true
+            }
+        assertTrue(transmissiveRefractReady)
+        assertEquals(1, captureCount)
+
+        val depthCaptured =
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = transmissiveRefractReady,
+                waterRefractionDepthTexId = 42,
+                isMsaaActive = false,
+                offscreenReflectionPassActive = false,
+            )
+        assertTrue(depthCaptured)
+
+        val particlePlan =
+            resolveGlesParticleDepthPlan(
+                isEs3 = true,
+                allowSoftDepthFade = true,
+                hasActiveParticles = true,
+                waterDepthCapturedThisFrame = depthCaptured,
+                refractDepthTexReady = true,
+            )
+        assertEquals(GlesParticleDepthSource.REUSE_WATER_REFRACTION, particlePlan.source)
+        assertFalse(particlePlan.shouldBlitDepthOnly)
+
+        val godRaysPlan =
+            resolveGlesGodRaysDepthPlan(
+                isEs3 = true,
+                allowDepthOcclusion = true,
+                drawGodRays = true,
+                depthSnapshotCapturedThisFrame = depthCaptured,
+                refractDepthTexReady = true,
+            )
+        assertEquals(GlesParticleDepthSource.REUSE_WATER_REFRACTION, godRaysPlan.source)
+        assertFalse(godRaysPlan.shouldBlitDepthOnly)
+    }
+
+    @Test
+    fun `isGlesRefractionDepthCaptured stays false for MSAA, missing depth texture, offscreen reflection, or failed capture`() {
+        assertFalse(
+            "MSAA skips GL_DEPTH_BUFFER_BIT blit inside capturePreWaterSnapshot",
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = true,
+                waterRefractionDepthTexId = 42,
+                isMsaaActive = true,
+                offscreenReflectionPassActive = false,
+            ),
+        )
+        assertFalse(
+            "Missing refraction depth texture must leave depth uncaptured",
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = true,
+                waterRefractionDepthTexId = 0,
+                isMsaaActive = false,
+                offscreenReflectionPassActive = false,
+            ),
+        )
+        assertFalse(
+            "Offscreen reflection pass must leave main-pass depth uncaptured",
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = true,
+                waterRefractionDepthTexId = 42,
+                isMsaaActive = false,
+                offscreenReflectionPassActive = true,
+            ),
+        )
+        assertFalse(
+            "Failed or skipped refraction snapshot must leave depth uncaptured",
+            isGlesRefractionDepthCaptured(
+                refractionCaptured = false,
+                waterRefractionDepthTexId = 42,
+                isMsaaActive = false,
+                offscreenReflectionPassActive = false,
+            ),
+        )
+
+        // When depth remains uncaptured (e.g. MSAA active or capture failed), downstream passes still blit depth-only.
+        val particlePlan =
+            resolveGlesParticleDepthPlan(
+                isEs3 = true,
+                allowSoftDepthFade = true,
+                hasActiveParticles = true,
+                waterDepthCapturedThisFrame = false,
+                refractDepthTexReady = true,
+            )
+        assertEquals(GlesParticleDepthSource.CAPTURE_DEPTH_ONLY, particlePlan.source)
+        assertTrue(particlePlan.shouldBlitDepthOnly)
+
+        val godRaysPlan =
+            resolveGlesGodRaysDepthPlan(
+                isEs3 = true,
+                allowDepthOcclusion = true,
+                drawGodRays = true,
+                depthSnapshotCapturedThisFrame = false,
+                refractDepthTexReady = true,
+            )
+        assertEquals(GlesParticleDepthSource.CAPTURE_DEPTH_ONLY, godRaysPlan.source)
+        assertTrue(godRaysPlan.shouldBlitDepthOnly)
     }
 
     @Test

@@ -156,6 +156,8 @@
     <string name="commerce_wishlist_budget_hard_block_hint">O bloqueio rígido do limite de gastos está ativo no pagamento.</string>
     <string name="commerce_wishlist_buy_tour_started">Rota de compras iniciada com %1$d paradas</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
+    <string name="commerce_wishlist_clean_demos">Limpar demos (%1$d)</string>
+    <string name="commerce_wishlist_clean_demos_ready">Limpar demos</string>
     <string name="commerce_wishlist_close_cd">Fechar lista de compras</string>
     <string name="commerce_wishlist_compare_heading">%1$s — Comparar demos</string>
     <string name="commerce_wishlist_daily_cap_hard_block_hint">O bloqueio rígido do limite diário está ativo no pagamento.</string>
@@ -171,6 +173,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">Desvincular demo</string>
     <string name="commerce_wishlist_empty_body">Fixe vendedores no mundo ou na Busca de área para comparar demos, acompanhar gastos planejados e iniciar uma rota de compras.</string>
     <string name="commerce_wishlist_empty_title">Nenhum vendedor fixado ainda</string>
+    <string name="commerce_wishlist_expiring_soon_title">Expirando em breve</string>
     <string name="commerce_wishlist_launch_buy_tour">Iniciar rota de compras (%1$d)</string>
     <string name="commerce_wishlist_link_demo">Vincular demo</string>
     <string name="commerce_wishlist_mark_purchased_body">Você acabou de comprar \"%1$s\". Marcar como Comprado na sua lista de compras?</string>
@@ -183,6 +186,9 @@
     <string name="commerce_wishlist_planned_total">%1$s planejados</string>
     <string name="commerce_wishlist_price_less">%1$s a menos</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
+    <string name="commerce_wishlist_remind_action">Lembrar</string>
+    <string name="commerce_wishlist_reminder_permission_needed">Ative as notificações para agendar lembretes de ofertas.</string>
+    <string name="commerce_wishlist_reminder_scheduled">Lembrete de oferta definido para %1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remover %1$s da lista</string>
     <plurals name="commerce_wishlist_runway_days">
         <item quantity="one">Autonomia est. do saldo: %1$d dia</item>
@@ -194,6 +200,9 @@
         <item quantity="many">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
         <item quantity="other">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
     </plurals>
+    <string name="commerce_wishlist_sale_ended">Oferta encerrada</string>
+    <string name="commerce_wishlist_sale_ends_in">Termina em %1$s</string>
+    <string name="commerce_wishlist_sort_sale_deadline">Fim da oferta</string>
     <string name="commerce_wishlist_teleport_cd">Teletransportar para %1$s</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoje: %1$s</string>

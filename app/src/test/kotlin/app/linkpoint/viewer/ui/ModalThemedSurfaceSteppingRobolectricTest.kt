@@ -247,6 +247,7 @@ class ModalThemedSurfaceSteppingRobolectricTest {
                     ThemedBottomSheet(
                         onDismissRequest = {},
                         paneTitleText = "Command Palette",
+                        scrollableBody = false,
                     ) {
                         CommandPaletteSheetContent(
                             routines = BuiltInRoutines.ALL.take(1),

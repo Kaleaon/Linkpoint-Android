@@ -553,6 +553,7 @@ private fun CameraEyedropperControlsPane(
                 .fillMaxWidth()
                 .testTag("camera_eyedropper_readout"),
         ) {
+            val readoutCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -564,7 +565,7 @@ private fun CameraEyedropperControlsPane(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
                     shape = LocalLinkpointLook.current.badgeShape,
-                    borderColor = contentCs.outline,
+                    borderColor = readoutCs.outline,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
                         .size(36.dp)
@@ -574,13 +575,13 @@ private fun CameraEyedropperControlsPane(
                     Text(
                         text = hexLabel,
                         style = MaterialTheme.typography.titleSmall,
-                        color = contentCs.onSurface,
+                        color = readoutCs.onSurface,
                         modifier = Modifier.testTag("camera_eyedropper_hex_readout"),
                     )
                     Text(
                         text = rgbLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
+                        color = readoutCs.onSurfaceVariant,
                         modifier = Modifier.testTag("camera_eyedropper_rgb_readout"),
                     )
                 }
