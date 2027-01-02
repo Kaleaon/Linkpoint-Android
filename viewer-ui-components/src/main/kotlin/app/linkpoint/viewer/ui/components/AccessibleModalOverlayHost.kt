@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
+import app.linkpoint.viewer.ui.safeSnackbarInsets
 /**
  * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
  * dialog card does not fall through to the backdrop dismiss scrim, without creating a focusable
@@ -145,12 +147,14 @@ fun AccessibleModalOverlayHost(
         )
         SyncDialogWindowSystemBars()
         SyncDialogWindowDimBehind(dimBehind = false)
+        val modalSnackbarHostState = rememberModalSnackbarHostState()
         ProvideModalBackPressedDispatcherOwner { dialogBackDispatcher ->
             CompositionLocalProvider(
                 LocalDensity provides hostDensity,
                 LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
                 LocalHostImeVisible provides hostImeVisible,
                 LocalInsideModalWindow provides true,
+                LocalSnackbarHostState provides modalSnackbarHostState,
                 LocalEmbeddedInPanelSpine provides false,
                 LocalPanelSpineHeaderHeightReporter provides null,
             ) {
@@ -235,6 +239,14 @@ fun AccessibleModalOverlayHost(
                                         contentAlignment = contentAlignment,
                                     ) {
                                         content(headerFocusRequester, handleDismiss)
+                                        ModalSnackbarOverlay(
+                                            hostState = modalSnackbarHostState,
+                                            windowInsets = if (applySafeAreaPadding || showModalSoftKeyBar) {
+                                                WindowInsets(0, 0, 0, 0)
+                                            } else {
+                                                safeSnackbarInsets()
+                                            },
+                                        )
                                     }
                                     if (showModalSoftKeyBar) {
                                         ModalSoftKeyBar(
