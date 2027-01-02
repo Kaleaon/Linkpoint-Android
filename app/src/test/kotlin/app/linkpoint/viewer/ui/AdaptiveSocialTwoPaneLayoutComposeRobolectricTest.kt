@@ -32,6 +32,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -454,5 +455,90 @@ class AdaptiveSocialTwoPaneLayoutComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_two_pane_row").assertIsDisplayed()
         composeRule.onNodeWithTag("radar_portrait_collapsed_bar").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun mapScreen_capsInspectorAt420dpOnWideTabletsAndScalesProportionallyOnNarrowTwoPane() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(name = "Ahern", access = 21, handle = 1099511628032000L),
+        )
+        setSessionFlow(host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+
+        var containerWidthDp by mutableStateOf(600.dp)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(
+                    widthDp = containerWidthDp.value,
+                    heightDp = 800f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(containerWidthDp).height(800.dp)) {
+                        MapScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 600dp narrow two-pane: map canvas preserves >= 360dp floor while inspector shrinks.
+        val canvas600 = composeRule.onNodeWithTag("map_primary_pane").getUnclippedBoundsInRoot()
+        val inspector600 = composeRule.onNodeWithTag("map_inspector_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected map canvas >= 360dp at 600dp container, got ${canvas600.width}",
+            canvas600.width >= 359.dp,
+        )
+        assertTrue(
+            "Expected map inspector < 260dp at 600dp container, got ${inspector600.width}",
+            inspector600.width in 180.dp..260.dp,
+        )
+
+        // 840dp container: inspector scales proportionally below 420dp cap.
+        composeRule.runOnUiThread { containerWidthDp = 840.dp }
+        composeRule.waitForIdle()
+        val canvas840 = composeRule.onNodeWithTag("map_primary_pane").getUnclippedBoundsInRoot()
+        val inspector840 = composeRule.onNodeWithTag("map_inspector_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected map inspector proportional in 330..370dp at 840dp container, got ${inspector840.width}",
+            inspector840.width in 330.dp..370.dp,
+        )
+        assertTrue(
+            "Expected map canvas > inspector at 840dp container, got canvas=${canvas840.width}, inspector=${inspector840.width}",
+            canvas840.width > inspector840.width,
+        )
+
+        // 1280dp tablet (~1200dp post-rail, ~1176dp inner): inspector capped at <= 420dp, canvas gets remainder.
+        composeRule.runOnUiThread { containerWidthDp = 1200.dp }
+        composeRule.waitForIdle()
+        val canvas1200 = composeRule.onNodeWithTag("map_primary_pane").getUnclippedBoundsInRoot()
+        val inspector1200 = composeRule.onNodeWithTag("map_inspector_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected map inspector capped at <= 420dp on 1280dp tablet (~1200dp post-rail), got ${inspector1200.width}",
+            inspector1200.width in 419.dp..421.dp,
+        )
+        assertTrue(
+            "Expected map canvas to absorb remaining width (>= 720dp) at 1200dp, got ${canvas1200.width}",
+            canvas1200.width >= 720.dp,
+        )
+
+        // 1400dp tablet (~1320dp post-rail, ~1296dp inner): inspector stays capped at <= 420dp.
+        composeRule.runOnUiThread { containerWidthDp = 1320.dp }
+        composeRule.waitForIdle()
+        val canvas1320 = composeRule.onNodeWithTag("map_primary_pane").getUnclippedBoundsInRoot()
+        val inspector1320 = composeRule.onNodeWithTag("map_inspector_pane").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected map inspector capped at <= 420dp on 1400dp tablet (~1320dp post-rail), got ${inspector1320.width}",
+            inspector1320.width in 419.dp..421.dp,
+        )
+        assertTrue(
+            "Expected map canvas to absorb remaining width (>= 840dp) at 1320dp, got ${canvas1320.width}",
+            canvas1320.width >= 840.dp,
+        )
     }
 }

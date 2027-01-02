@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,15 +60,16 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedRadioChipRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -1083,16 +1085,16 @@ fun AvatarHealthCrowdDietCard(
                 color = cs.onSurfaceVariant,
             )
 
-            ThemedRadioChipRow(
+            AdaptiveActionButtonGroup(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .selectableGroup()
                     .testTag("avatar_health_crowd_diet_preset_row"),
                 horizontalSpacing = densityTokens.listSpacing,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioChip(
+            ) { itemModifier ->
+                ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.UNDER_80K_ARC,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.UNDER_80K_ARC) },
                     label = {
                         Text(
@@ -1101,14 +1103,14 @@ fun AvatarHealthCrowdDietCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_arc"),
                 )
-                RadioChip(
+                ThemedChip(
                     selected = crowdDietState.preset == CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
                     enabled = !crowdDietState.isBusy,
+                    role = Role.RadioButton,
                     onClick = { onSelectPreset(CrowdDietPreset.TRIM_HEAVY_SCRIPTS) },
                     label = {
                         Text(
@@ -1117,8 +1119,7 @@ fun AvatarHealthCrowdDietCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = itemModifier
                         .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                         .testTag("avatar_health_crowd_diet_preset_scripts"),
                 )

@@ -394,6 +394,8 @@
     <string name="automation_hint_pick_or_enter_hud_macro">Pick a pinned HUD macro or enter a macro name to add this step.</string>
     <string name="automation_hint_pick_or_enter_landmark">Pick Home, a landmark, or enter a region name or SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Pick a saved outfit or enter an outfit folder name.</string>
+    <string name="automation_hint_pick_outbound_broadcast">Enter an event name for the external broadcast.</string>
+    <string name="automation_hint_pick_outbound_webhook">Select a saved webhook endpoint and enter an event name.</string>
     <string name="automation_icon_club">Club</string>
     <string name="automation_icon_custom">Custom</string>
     <string name="automation_icon_safety">Safety</string>
@@ -411,6 +413,25 @@
     <string name="automation_new_button">New</string>
     <string name="automation_nfc_write_button">Write NFC</string>
     <string name="automation_nfc_write_dialog_summary">Tap a writable NDEF tag to program %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">All allowlisted packages</string>
+    <string name="automation_outbound_broadcast_card_title">External Broadcast</string>
+    <string name="automation_outbound_event_name_label">Event name</string>
+    <string name="automation_outbound_event_name_placeholder" translatable="false">region_enter_club</string>
+    <string name="automation_outbound_include_context_label">Include region &amp; crowd context</string>
+    <string name="automation_outbound_no_packages_hint">Add an allowlisted Android package in MCP Control Center first.</string>
+    <string name="automation_outbound_no_webhooks_hint">Add a saved webhook endpoint in MCP Control Center first.</string>
+    <string name="automation_outbound_saved_endpoint_label">Saved endpoint</string>
+    <string name="automation_outbound_saved_package_label">Target package</string>
+    <string name="automation_outbound_scope_explicit_pkg">Explicit Package</string>
+    <string name="automation_outbound_scope_https" translatable="false">HTTPS</string>
+    <string name="automation_outbound_scope_local_lan">Local LAN</string>
+    <string name="automation_outbound_send_test_button">Send Test Event</string>
+    <string name="automation_outbound_sending_test">Sending test…</string>
+    <string name="automation_outbound_sign_hmac_label">Sign with Keystore HMAC</string>
+    <string name="automation_outbound_test_delivered_broadcast">Test broadcast sent (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">Test delivered · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">Test failed: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">Smart-Home Webhook</string>
     <string name="automation_param_ao_set_label">AO set name</string>
     <string name="automation_param_hud_macro_label">HUD macro name</string>
     <string name="automation_param_landmark_label">Region name or SLURL</string>
@@ -423,6 +444,9 @@
     <string name="automation_rule_editor_edit_title">Edit Auto Rule</string>
     <string name="automation_rule_editor_new_title">New Auto Rule</string>
     <string name="automation_rule_enabled_label">Rule enabled</string>
+    <string name="automation_rule_mirror_outbound_badge">Outbound Bridge</string>
+    <string name="automation_rule_mirror_outbound_label">Mirror to Outbound Event Bridge</string>
+    <string name="automation_rule_mirror_outbound_summary">Also send a signed event to allowlisted apps and webhooks when this rule fires.</string>
     <string name="automation_rule_missing_routine">Linked routine unavailable</string>
     <string name="automation_rule_name_label">Rule name</string>
     <string name="automation_rules_empty_body">Tap New to bind a routine to a region, parcel, battery/thermal state, or app backgrounding.</string>
@@ -444,8 +468,10 @@
     <string name="automation_step_ao_set">AO Set</string>
     <string name="automation_step_camera">Camera</string>
     <string name="automation_step_eep">EEP Sky</string>
+    <string name="automation_step_external_broadcast">External Broadcast</string>
     <string name="automation_step_hud_tap">HUD Tap</string>
     <string name="automation_step_landmark">Landmark</string>
+    <string name="automation_step_local_webhook">Smart-Home Webhook</string>
     <string name="automation_step_look">Cinematic Look</string>
     <string name="automation_step_outfit">Outfit</string>
     <string name="automation_step_pose">Avatar Pose</string>
@@ -940,11 +966,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Replacing a temporary attachment permanently destroys it because no inventory copy exists.</string>
-    <string name="core_disconnect_capabilities_expired">Region session expired — capabilities endpoint returned HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">Region capabilities are unreachable</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">Region capabilities are unreachable (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">Region event queue expired (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">Region event queue stopped responding</string>
+    <string name="core_disconnect_capabilities_expired">Region session expired. Reconnect to continue.</string>
+    <string name="core_disconnect_capabilities_unreachable">Could not reach region services. Check your connection and try reconnecting.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">Could not reach region services (%1$s). Check your connection and try reconnecting.</string>
+    <string name="core_disconnect_event_queue_expired">Region session expired. Reconnect to resume.</string>
+    <string name="core_disconnect_event_queue_unresponsive">Region updates stopped responding. Reconnect to resume.</string>
     <string name="core_disconnect_in_region">%1$s in %2$s.</string>
     <string name="core_disconnect_kicked_detail">Disconnected by simulator: %1$s</string>
     <string name="core_disconnect_kicked_generic">You were disconnected by the simulator</string>
@@ -981,7 +1007,7 @@
     <string name="core_login_tos_not_accepted">Accept the Terms of Service for %1$s before logging in</string>
     <string name="core_login_tos_required">You must accept the grid\'s Terms of Service before logging in</string>
     <string name="core_login_update_required">This grid requires a newer viewer version</string>
-    <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
+    <string name="core_login_xmlrpc_fault">Login server returned an error: %1$s. Try again in a moment.</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">Folder %1$s contains worn no-copy item %2$s and cannot be added to an object. Take off or detach it first.</string>
@@ -1019,8 +1045,8 @@
     <string name="core_notice_cannot_target_avatar_take">Cannot take an avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">Cannot take a copy of an avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">Cannot move an avatar to Trash.</string>
-    <string name="core_notice_capabilities_expired_restoring">Session capabilities expired. Restoring connection…</string>
-    <string name="core_notice_circuit_unanswered">Simulator did not answer circuit request</string>
+    <string name="core_notice_capabilities_expired_restoring">Region session expired. Restoring connection…</string>
+    <string name="core_notice_circuit_unanswered">Region did not respond to your connection request. Try reconnecting.</string>
     <string name="core_notice_cof_folder_cannot_remove">Cannot remove the Current Outfit folder.</string>
     <string name="core_notice_cof_folder_cannot_update">Cannot update the Current Outfit folder directly.</string>
     <string name="core_notice_cof_folder_cannot_wear">Cannot wear the Current Outfit folder directly.</string>
@@ -1503,7 +1529,7 @@
         <item quantity="one">Updated content permissions for %1$d item across %2$s</item>
         <item quantity="other">Updated content permissions for %1$d items across %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Updated estate settings via EstateChangeInfo capability</string>
+    <string name="core_syschat_updated_estate_settings">Updated estate settings.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Updated group ban list (%1$d banned)</item>
         <item quantity="other">Updated group ban list (%1$d banned)</item>
@@ -1523,7 +1549,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Updated parcel sale for \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Updated region PBR terrain materials</string>
-    <string name="core_syschat_updated_region_combat">Updated region combat settings via DispatchRegionInfo capability</string>
+    <string name="core_syschat_updated_region_combat">Updated region combat settings.</string>
     <string name="core_syschat_updated_resident_profile">Updated resident profile</string>
     <string name="core_syschat_updated_wearable_layer_order">Updated layer order for %1$s</string>
     <string name="core_syschat_uploaded_asset">Uploaded %1$s \"%2$s\"</string>
@@ -1707,7 +1733,7 @@
     <string name="enum_bom_channel_skirt">Skirt</string>
     <string name="enum_bom_channel_upper_body">Upper Body</string>
     <string name="enum_bug_report_severity_fatal_crash">Fatal Crash</string>
-    <string name="enum_bug_report_severity_native_or_anr">Native / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">App Freeze / Crash</string>
     <string name="enum_bug_report_severity_network_error">Network / Grid</string>
     <string name="enum_bug_report_severity_non_fatal_error">Non-Fatal Error</string>
     <string name="enum_bug_report_severity_user_feedback">User Report</string>
@@ -2555,7 +2581,7 @@
     <string name="script_dialog_shortcuts_heading">Shortcuts for this object</string>
     <string name="script_dialog_unpin_action_cd">Unpin %1$s</string>
     <string name="settings_auto_replace_import_empty">Selected file is empty.</string>
-    <string name="settings_auto_replace_import_invalid_schema">File is not a valid Firestorm autoreplace.xml LLSD document.</string>
+    <string name="settings_auto_replace_import_invalid_schema">Selected file is not a valid Firestorm auto-replace XML file. Choose an autoreplace.xml export and try again.</string>
     <string name="settings_auto_replace_import_malformed_generic">The auto-replace file is not valid XML.</string>
     <string name="settings_auto_replace_import_no_lists">No valid replacement lists were found in the selected file.</string>
     <string name="settings_automation_default_rule_name">Auto Rule</string>
@@ -2870,7 +2896,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Expand %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">Selected XML file is not a valid Firestorm linden_genepool shape.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">Selected file is not a valid Firestorm body shape XML file. Choose an exported shape file and try again.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">Selected file is not valid XML.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">All shape sliders in this XML file already match your current draft.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">Worn shape is no-modify. Apply to preview, then use Save as New Shape.</string>
@@ -2884,7 +2910,7 @@
         <item quantity="one">%1$d unchanged slider</item>
         <item quantity="other">%1$d unchanged sliders</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Unsupported linden_genepool XML version. Expected version 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Unsupported body shape XML version. Export the shape in version 1.0 format and try again.</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
     <string name="settings_outfits_restored_shape_edits">Restored previous shape edits</string>
     <string name="settings_outfits_restored_slot_edits">Restored %1$s edits</string>
