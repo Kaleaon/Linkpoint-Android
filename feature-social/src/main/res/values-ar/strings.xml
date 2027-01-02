@@ -1398,12 +1398,12 @@
         <item quantity="other">%1$s · %2$d صديق</item>
     </plurals>
     <plurals name="social_meetup_hour_bar_cd">
-        <item quantity="one">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
         <item quantity="zero">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
-        <item quantity="two">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
-        <item quantity="few">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
-        <item quantity="many">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
-        <item quantity="other">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلون عادةً</item>
+        <item quantity="one">%1$s محلي، %2$s SLT، %3$d من %4$d صديق متصل عادةً</item>
+        <item quantity="two">%1$s محلي، %2$s SLT، %3$d من %4$d صديقان متصلان عادةً</item>
+        <item quantity="few">%1$s محلي، %2$s SLT، %3$d من %4$d أصدقاء متصلين عادةً</item>
+        <item quantity="many">%1$s محلي، %2$s SLT، %3$d من %4$d صديقًا متصلًا عادةً</item>
+        <item quantity="other">%1$s محلي، %2$s SLT، %3$d من %4$d صديق متصل عادةً</item>
     </plurals>
     <string name="social_meetup_invite_after_arrival">دعوة الأصدقاء بعد الوصول</string>
     <string name="social_meetup_invite_copied_feedback">تم نسخ دعوة SLT إلى الحافظة.</string>
