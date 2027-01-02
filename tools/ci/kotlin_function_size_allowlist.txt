@@ -39,7 +39,7 @@ world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 666
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt::buildDrawnObject 865
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererReflectionPass.kt::renderLocalProbeAndMirrorReflectionPasses 582
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt::updateSceneAndCamera 801
+world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt::updateSceneAndCamera 785
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/ProjectedWorldLabels.kt::projectLabels 754
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedAvatarPoseStepProcessor.kt::processAvatar 727
 world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneCuller.kt::collectCandidates 593
