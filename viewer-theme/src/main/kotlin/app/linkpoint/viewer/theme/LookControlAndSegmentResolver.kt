@@ -718,11 +718,10 @@ fun resolveSliderTrackStyle(layout: LayoutPack): SliderTrackStyle = when (layout
     NavChrome.WIN95_CLASSIC -> SliderTrackStyle.SHARP
 
     NavChrome.MAC_AQUA,
-    NavChrome.ORBITAL_HUD,
     NavChrome.PSP_XMB,
     -> SliderTrackStyle.ROUNDED
 
-    // Non-exempted packs (including WINAMP_CLASSIC) consume the generated contract token.
+    // Non-exempted packs (including ORBITAL_HUD and WINAMP_CLASSIC) consume the generated contract token.
     NavChrome.BOTTOM_DOCK,
     NavChrome.BOTTOM_EDITORIAL,
     NavChrome.BOTTOM_TERMINAL,
@@ -734,6 +733,7 @@ fun resolveSliderTrackStyle(layout: LayoutPack): SliderTrackStyle = when (layout
     NavChrome.LEFT_RAIL,
     NavChrome.LIQUID_GLASS,
     NavChrome.M3_EXPRESSIVE,
+    NavChrome.ORBITAL_HUD,
     NavChrome.PIP_BOY,
     NavChrome.SKEUOMORPH,
     NavChrome.STARGATE_COMMAND,

@@ -837,7 +837,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    fun areaSearchPanelBodyRespectsPress520dpMeasureOnTablet() {
+    fun areaSearchPanelBodyExpandsPastPress520dpMeasureOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         composeRule.setContent {
@@ -858,8 +858,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected AreaSearchPanel body input ($inputWidth) to stay within Press 520.dp measure",
-            inputWidth > 0.dp && inputWidth <= 520.dp + 1.dp,
+            "Expected AreaSearchPanel body input ($inputWidth) to expand past Press 520.dp measure for wide grid inspector",
+            inputWidth > 520.dp && inputWidth >= 600.dp,
         )
     }
 
@@ -1220,7 +1220,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    fun areaSearchMoreRouteRespectsReadingMeasureUnderDefaultAndPressPacks() {
+    fun areaSearchMoreRouteUsesWideGridUnderDefaultAndPressPacks() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
         var activePack by mutableStateOf(pressPack)
@@ -1244,8 +1244,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under Press ($pressWidth) to stay within 520.dp",
-                pressWidth > 0.dp && pressWidth <= 520.dp + 1.dp,
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under Press ($pressWidth) to expand past 520.dp and meet 600.dp",
+                pressWidth > 520.dp && pressWidth >= 600.dp,
             )
 
             composeRule.runOnIdle { activePack = nonPressPack }
@@ -1256,8 +1256,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under default pack ($defaultWidth) to stay within 760.dp",
-                defaultWidth > 520.dp && defaultWidth <= 760.dp + 1.dp,
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under default pack ($defaultWidth) to expand past 760.dp",
+                defaultWidth > 760.dp,
             )
         } finally {
             app.host.pendingMoreNavigation.value = null

@@ -48,6 +48,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -433,12 +435,14 @@ fun BuildStudioSitTargetTab(
                         color = cs.onSurfaceVariant,
                     )
                     val monoFont = LocalLinkpointLook.current.monoFontFamily
-                    ThemedAccordionBodyContainer(
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        useDefaultBorder = false,
                         containerColor = cs.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("sit_target_lsl_preview"),
-                    ) { _ ->
+                    ) {
                         SelectionContainer {
                             Text(
                                 text = generatedLsl,
