@@ -518,6 +518,13 @@
     <string name="experiences_unsupported_title">التجارب غير مدعومة في هذه الشبكة</string>
     <string name="experiences_view_allowed">عرض المسموح بها</string>
     <string name="experiences_view_blocked">عرض المحظورة</string>
+    <string name="grid_search_web_category_all">الكل</string>
+    <string name="grid_search_web_category_land">أراضٍ</string>
+    <string name="grid_search_web_empty_body">لا ينشر %1$s رابط بحث عبر الويب. انتقل إلى الأماكن للبحث في دليل الشبكة.</string>
+    <string name="grid_search_web_empty_title">لا يتوفر بحث عبر الويب</string>
+    <string name="grid_search_web_input_placeholder">ابحث في %1$s…</string>
+    <string name="grid_search_web_reload_cd">إعادة تحميل البحث عبر الويب</string>
+    <string name="grid_search_web_webview_cd">البحث عبر الويب في %1$s</string>
     <string name="hop_itinerary_cross_grid_body">المحطة %1$s تستهدف %2$s، وهي تختلف عن شبكتك النشطة (%3$s). هل تريد الانتقال على أي حال؟</string>
     <string name="hop_itinerary_cross_grid_confirm">الانتقال على أي حال</string>
     <string name="hop_itinerary_cross_grid_title">تحذير محطة عبر شبكة أخرى</string>
@@ -918,6 +925,7 @@
     <string name="phototools_scene_preset_skip_battery">موفر البطارية</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">الكاميرا غير متاحة</string>
     <string name="phototools_scene_preset_skip_gles2">حد GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">وضع التوفير</string>
     <string name="phototools_scene_preset_skip_inventory">أصل EEP غير متاح</string>
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>

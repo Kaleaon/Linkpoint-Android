@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -624,7 +625,7 @@ fun InventoryTexturePreviewDialog(
                         previewBitmap != null -> {
                             val targetRatio = selectedAspectRatio.ratio
                             val imageBaseModifier = if (targetRatio != null) {
-                                Modifier.aspectRatio(targetRatio)
+                                Modifier.widthIn(max = TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT * targetRatio).viewportBoundedAspectRatio(ratio = targetRatio, compactHeightFraction = TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION, minHeight = TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT)
                             } else {
                                 Modifier.fillMaxSize()
                             }
