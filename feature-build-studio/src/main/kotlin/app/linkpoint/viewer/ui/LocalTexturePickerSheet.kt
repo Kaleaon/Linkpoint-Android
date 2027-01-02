@@ -590,6 +590,8 @@ private fun LocalTexturePickerControlsPane(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("local_texture_sketchpad_btn"),
+                // ui-audio-quiet: opens sketchpad dialog which emits DRAWER_OPEN
+                playInteractionSound = false,
             ) {
                 Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))

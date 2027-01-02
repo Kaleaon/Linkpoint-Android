@@ -62,7 +62,6 @@ import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.hasSavedPassword
-import app.linkpoint.viewer.dismissShoppingWishlist
 import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.security.BiometricGate
@@ -668,18 +667,33 @@ internal fun Main(
         }
     }
 
-    val openDesktopFloater: (String) -> Unit = { floaterId ->
-        if (!guestHandoffActive) {
-            if (desktopMoreModalOpen) {
-                dismissDesktopMoreModal()
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val performHaptic = rememberHapticPerformer()
+    val currentPerformHaptic by rememberUpdatedState(performHaptic)
+    val companionWindows = rememberCompanionWindowCoordinator(
+        host = host,
+        windowClass = windowClass,
+        guestHandoffActive = guestHandoffActive,
+        isDesktopFloatersMode = isDesktopFloatersMode,
+        desktopMoreModalOpen = desktopMoreModalOpen,
+        onDismissDesktopMoreModal = dismissDesktopMoreModal,
+        zenMode = zenMode,
+        splitCockpitEnabled = splitCockpitEnabled,
+        splitPaneTab = splitPaneTab,
+        onUpdateSplitWorkspace = { enabled, pane, pinWorld ->
+            if (pinWorld) destination = NavDestination.WORLD
+            if (enabled != null) splitCockpitEnabled = enabled
+            if (pane != null) {
+                zenMode = false
+                splitPaneTab = pane
+                splitCockpitFocusNonce++
+            } else if (pinWorld) {
+                zenMode = false
             }
-            openDesktopFloaterInWorkspace(
-                floaterId = floaterId,
-                host = host,
-                onPinWorldDestination = { destination = NavDestination.WORLD },
-            )
-        }
-    }
+        },
+    )
+    val openDesktopFloater = companionWindows.openDesktopFloater
 
     val applyProgrammaticNavigation: (NavDestination, Pair<Long, String?>?) -> Unit =
         { target, pendingMore ->
@@ -730,18 +744,14 @@ internal fun Main(
             if (nav.exitZenMode && nav.destination == NavDestination.WORLD) zenMode = false
         }
     }
-    LaunchedEffect(guestHandoffActive) {
-        if (guestHandoffActive) {
-            destination = NavDestination.WORLD
-            returnDestination = null
-            showAppearanceSheet = false
-            showBalanceDialog = false
-            desktopMoreModalOpen = false
-            splitCockpitEnabled = false
-            sidePaneVisible = false
-            host.layoutPackController.closeAllInventoryFloaters()
-            host.dismissShoppingWishlist()
-        }
+    GuestHandoffResetEffect(guestHandoffActive, host) {
+        destination = NavDestination.WORLD
+        returnDestination = null
+        showAppearanceSheet = false
+        showBalanceDialog = false
+        desktopMoreModalOpen = false
+        splitCockpitEnabled = false
+        sidePaneVisible = false
     }
     RootMainNavigationEffects(
         host = host,
@@ -756,6 +766,7 @@ internal fun Main(
         onSetZenMode = { zenMode = it },
         onApplyDeepLinkNavigation = applyDeepLinkNavigation,
         onApplyProgrammaticNavigation = applyProgrammaticNavigation,
+        onDockBackCompanionPane = companionWindows.dockBackPane,
     )
 
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
@@ -824,17 +835,6 @@ internal fun Main(
         }
     }
 
-    val performUiAudio = rememberUiAudioPerformer()
-    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
-    val openDockedPane: (SplitCockpitPane) -> Unit = { pane ->
-        val sound = resolveOpenDockedPaneSound(zenMode, splitCockpitEnabled, splitPaneTab, pane)
-        zenMode = false
-        splitCockpitEnabled = true
-        splitPaneTab = pane
-        splitCockpitFocusNonce++
-        currentPerformUiAudio(sound)
-    }
-
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
@@ -888,7 +888,7 @@ internal fun Main(
                             isDesktopFloatersActive = isDesktopFloatersActive,
                             desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
                             desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
-                            onOpenDockedPane = openDockedPane,
+                            onOpenDockedPane = companionWindows.openDockedPane,
                             onOpenDesktopFloater = openDesktopFloater,
                             onToggleDesktopFloater = { floaterId ->
                                 if (desktopMoreModalOpen) dismissDesktopMoreModal()
@@ -916,12 +916,10 @@ internal fun Main(
             }
         }
 
-    val performHaptic = rememberHapticPerformer()
-    val currentPerformHaptic by rememberUpdatedState(performHaptic)
     val handleSelectDestination: (NavDestination) -> Unit = { tapped ->
         if (guestHandoffActive && tapped != NavDestination.WORLD) {
             destination = NavDestination.WORLD
-        } else {
+        } else if (!companionWindows.tryFocusPoppedOutDestination(tapped)) {
             val activeSplitMode = resolveSplitCockpitMode(
                 windowClass = windowClass,
                 desktopFloatersEnabled = desktopFloatersEnabled,
@@ -1183,8 +1181,8 @@ internal fun Main(
                     onDesktopModalOverlayOpenChanged = { desktopModalOverlayOpen = it },
                     onDismissDesktopMoreModal = dismissDesktopMoreModal,
                     onReturnFocusToViewport = returnFocusToViewport,
-                    onSelectSplitPaneTab = { splitPaneTab = it },
-                    onOpenDockedPane = openDockedPane,
+                    onSelectSplitPaneTab = { pane -> if (!companionWindows.tryFocusPoppedOutPane(pane)) splitPaneTab = pane },
+                    onOpenDockedPane = companionWindows.openDockedPane,
                     onSetSplitCockpitEnabled = { splitCockpitEnabled = it },
                     onSetDestination = { destination = it },
                     onSetReturnDestination = { returnDestination = it },
@@ -1193,6 +1191,7 @@ internal fun Main(
                     onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
                     onApplyProgrammaticNavigation = applyProgrammaticNavigation,
                     onOpenSettingsDestination = openSettingsDestination,
+                    onPopOutPane = companionWindows.popOutPane,
                 )
             }
         }

@@ -197,6 +197,28 @@ class GraphicsPresetMatchingTest {
                 activeBackend = RenderEngineBackend.OPENGL_ES,
             ),
         )
+
+        for (priority in listOf(
+            app.linkpoint.core.scene.GovernorDegradationPriority.PROTECT_AVATARS,
+            app.linkpoint.core.scene.GovernorDegradationPriority.PROTECT_WORLD,
+        )) {
+            val withCustomPriority = base.copy(governorDegradationPriority = priority)
+            assertEquals(
+                "matchingWorldPreset must ignore governorDegradationPriority ($priority)",
+                GraphicsPreset.HIGH,
+                WorldRenderOptimization.matchingWorldPreset(
+                    snapshot = withCustomPriority,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                ),
+            )
+            assertNull(
+                "ALL-scope matchingPreset must reject differing governorDegradationPriority ($priority)",
+                WorldRenderOptimization.matchingPreset(
+                    snapshot = withCustomPriority,
+                    scope = GraphicsPresetApplyScope.ALL,
+                ),
+            )
+        }
     }
 
     @Test

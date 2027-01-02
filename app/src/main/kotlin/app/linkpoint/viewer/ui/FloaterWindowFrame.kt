@@ -127,6 +127,7 @@ internal fun FloaterWindowFrame(
     focusRequester: FocusRequester = remember(panelId) { FocusRequester() },
     onComposeFocusChanged: ((Boolean) -> Unit)? = null,
     titleBarExtraAction: (@Composable () -> Unit)? = null,
+    onPopOutToWindow: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -140,6 +141,7 @@ internal fun FloaterWindowFrame(
         canMinimise = canMinimise,
         canClose = canClose,
         hasExtraAction = titleBarExtraAction != null,
+        hasPopOutAction = onPopOutToWindow != null,
         focusRequester = focusRequester,
         onFocus = onFocus,
         onRectChange = onRectChange,
@@ -268,6 +270,7 @@ internal fun FloaterWindowFrame(
                     onMinimise = onMinimise,
                     onClose = onClose,
                     titleBarExtraAction = titleBarExtraAction,
+                    onPopOutToWindow = onPopOutToWindow,
                     content = content,
                 )
             }
@@ -314,6 +317,7 @@ private fun FloaterWindowSurface(
     onMinimise: () -> Unit,
     onClose: () -> Unit,
     titleBarExtraAction: (@Composable () -> Unit)?,
+    onPopOutToWindow: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -541,6 +545,7 @@ private fun FloaterWindowSurface(
                 onMinimise = onMinimise,
                 onClose = onClose,
                 titleBarExtraAction = titleBarExtraAction,
+                onPopOutToWindow = onPopOutToWindow,
             )
             if (titleBarExtraAction != null && snapshot.wrapExtraActionToSecondRow) {
                 FloaterWrappedExtraActionRow(
@@ -596,6 +601,7 @@ private fun FloaterWindowTitleBar(
     onMinimise: () -> Unit,
     onClose: () -> Unit,
     titleBarExtraAction: (@Composable () -> Unit)?,
+    onPopOutToWindow: (() -> Unit)?,
 ) {
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
@@ -855,6 +861,7 @@ private fun FloaterWindowTitleBar(
             onToggleShade = onToggleShade,
             onMinimise = onMinimise,
             onClose = onClose,
+            onPopOutToWindow = onPopOutToWindow,
             standardCaptionButtons = {
                 FloaterStandardCaptionButtons(
                     panelId = panelId,

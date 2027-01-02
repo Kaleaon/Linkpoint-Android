@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import app.linkpoint.core.script.ScriptEditorTypography
 import app.linkpoint.viewer.data.LslFolderCommit
 import app.linkpoint.viewer.data.LslFolderPersistenceUncertainException
 import app.linkpoint.viewer.data.Prefs
@@ -10,7 +11,9 @@ import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.data.commitLslLocalIncludeFolderUri
 import app.linkpoint.viewer.data.hasNotificationToneReference
 import app.linkpoint.viewer.data.loadLslPreprocessorConfig
+import app.linkpoint.viewer.data.loadScriptEditorFontSizeSp
 import app.linkpoint.viewer.data.saveLslPreprocessorConfig
+import app.linkpoint.viewer.data.saveScriptEditorFontSizeSp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
@@ -22,12 +25,21 @@ internal class LslLocalIncludeFolderController(
 ) {
     private val mutableConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
     val lslPreprocessorConfig = mutableConfig.asStateFlow()
+    private val mutableScriptEditorFontSizeSp = MutableStateFlow(prefs.loadScriptEditorFontSizeSp())
+    val scriptEditorFontSizeSp = mutableScriptEditorFontSizeSp.asStateFlow()
     private val lslFolderSelectionLock = Any()
 
     // Restored Activity picker state must not validate after a new process/controller is created.
     private var lslFolderSelectionVersion = UUID.randomUUID().mostSignificantBits
 
     fun captureLslFolderSelectionVersion(): Long = synchronized(lslFolderSelectionLock) { lslFolderSelectionVersion }
+
+    fun setScriptEditorFontSizeSp(sizeSp: Int) = synchronized(lslFolderSelectionLock) {
+        val clamped = ScriptEditorTypography.clampFontSizeSp(sizeSp)
+        if (clamped == mutableScriptEditorFontSizeSp.value) return@synchronized
+        prefs.saveScriptEditorFontSizeSp(clamped)
+        mutableScriptEditorFontSizeSp.value = clamped
+    }
 
     fun updateLslPreprocessorConfig(
         transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
@@ -44,6 +56,7 @@ internal class LslLocalIncludeFolderController(
     internal fun reloadLslPreprocessorConfigFromPrefs() = synchronized(lslFolderSelectionLock) {
         lslFolderSelectionVersion++
         mutableConfig.value = prefs.loadLslPreprocessorConfig()
+        mutableScriptEditorFontSizeSp.value = prefs.loadScriptEditorFontSizeSp()
     }
 
     internal var takePersistableSafUriPermission: (android.net.Uri, Int) -> Unit = { uri, flags ->

@@ -126,6 +126,7 @@ internal object AppFeatureWorldToolsHostBridge {
                 override fun BuildStudioSheet(
                     host: ViewerHost,
                     selectedObject: SimObject?,
+                    modifier: Modifier,
                     initialTab: BuildStudioTab,
                     multiSelectEnabled: Boolean,
                     selectedLocalIds: List<Long>,
@@ -134,7 +135,6 @@ internal object AppFeatureWorldToolsHostBridge {
                     onClose: () -> Unit,
                     embeddedInSheet: Boolean,
                     includePanelChrome: Boolean,
-                    modifier: Modifier,
                 ) {
                     FeatureBuildStudioSheet(
                         host = host,

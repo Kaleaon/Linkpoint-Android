@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -588,39 +589,38 @@ fun WorldActionInlineNameDescEditor(
             .worldTextInputFocus(host.worldInput)
             .testTag("world_edit_name_input"),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedTextField(
-            value = editDesc,
-            onValueChange = { onEditDescChange(it.take(127)) },
-            label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_build_studio_description", "Description"))) },
-            singleLine = true,
-            modifier =
-            Modifier
-                .weight(1f)
-                .worldTextInputFocus(host.worldInput)
-                .testTag("world_edit_desc_input"),
-        )
-        ThemedButton(
-            enabled = rlvaAllowsEdit,
-            onClick = {
-                if (!rlvaAllowsEdit) {
-                    onStatus(context.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_edit_restricted", "Editing objects is blocked by RLVa restrictions.")))
-                } else if (runConnectedSessionAction(session, disconnectedMsg, onStatus) {
-                        session.renameObject(obj.localId, editName, editDesc)
+    AdaptiveInputActionRow(
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        input = { fieldModifier ->
+            ThemedTextField(
+                value = editDesc,
+                onValueChange = { onEditDescChange(it.take(127)) },
+                label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_build_studio_description", "Description"))) },
+                singleLine = true,
+                modifier = fieldModifier
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("world_edit_desc_input"),
+            )
+        },
+        action = { buttonModifier ->
+            ThemedButton(
+                enabled = rlvaAllowsEdit,
+                onClick = {
+                    if (!rlvaAllowsEdit) {
+                        onStatus(context.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_edit_restricted", "Editing objects is blocked by RLVa restrictions.")))
+                    } else if (runConnectedSessionAction(session, disconnectedMsg, onStatus) {
+                            session.renameObject(obj.localId, editName, editDesc)
+                        }
+                    ) {
+                        onStatus(context.getString(FeatureWorldToolsR.string.world_action_status_updated_name_desc))
+                        onSaved()
                     }
-                ) {
-                    onStatus(context.getString(FeatureWorldToolsR.string.world_action_status_updated_name_desc))
-                    onSaved()
-                }
-            },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_save_info)) }
-    }
+                },
+                modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("world_edit_save_meta"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_save_info)) }
+        },
+    )
 }
 
 @Composable

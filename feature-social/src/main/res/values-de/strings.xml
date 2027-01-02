@@ -175,7 +175,7 @@
         <item quantity="other">%1$d Bilder in Pictures/Linkpoint gespeichert</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Kontaktbogen gespeichert: %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einem Grid mit Upload-Funktion, um in das SL-Fotoalbum hochzuladen.</string>
+    <string name="contact_sheet_status_upload_unavailable">Verbinde dich mit einer Region, die Uploads unterstützt, um in das SL-Fotoalbum hochzuladen.</string>
     <string name="contact_sheet_status_uploaded_sl">Kontaktbogen in das SL-Fotoalbum hochgeladen.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Tauschen</string>
@@ -1185,7 +1185,10 @@
         <item quantity="one">%1$s · %2$d Freund</item>
         <item quantity="other">%1$s · %2$d Freunde</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">%1$s lokal, %2$s SLT, %3$d von %4$d Freunden meist online</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">%1$s lokal, %2$s SLT, %3$d von %4$d Freund meist online</item>
+        <item quantity="other">%1$s lokal, %2$s SLT, %3$d von %4$d Freunden meist online</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">Freunde nach Ankunft einladen</string>
     <string name="social_meetup_invite_copied_feedback">SLT-Einladung in die Zwischenablage kopiert.</string>
     <string name="social_meetup_invite_sent_feedback">SLT-Einladung gesendet und kopiert.</string>
