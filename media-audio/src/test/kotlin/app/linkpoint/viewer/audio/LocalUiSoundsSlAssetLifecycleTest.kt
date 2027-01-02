@@ -235,7 +235,8 @@ class LocalUiSoundsSlAssetLifecycleTest {
                 },
                 minBufferBytesProvider = { 8192 },
             )
-            val assetPlayer = AndroidUiSoundAssetPlayer(
+            val secondCompleted = CountDownLatch(1)
+            val baseAssetPlayer = AndroidUiSoundAssetPlayer(
                 sounds = null,
                 stagedFileProvider = { id ->
                     when (id) {
@@ -246,6 +247,24 @@ class LocalUiSoundsSlAssetLifecycleTest {
                 },
                 bridge = bridge,
             )
+            val assetPlayer = object : UiSoundAssetPlayer by baseAssetPlayer {
+                override fun play(
+                    soundId: UUID,
+                    volume: Float,
+                    onCompleted: () -> Unit,
+                    onFailed: () -> Unit,
+                ): Boolean = baseAssetPlayer.play(
+                    soundId = soundId,
+                    volume = volume,
+                    onCompleted = {
+                        onCompleted()
+                        if (soundId == idB) {
+                            secondCompleted.countDown()
+                        }
+                    },
+                    onFailed = onFailed,
+                )
+            }
             val systemBridge = FakeSystemBridge()
             val coordinator = UiAudioPolicyCoordinator(
                 policyGate = SystemAudioPolicyGate(systemBridge),
@@ -279,6 +298,7 @@ class LocalUiSoundsSlAssetLifecycleTest {
             now += 100L
             assertTrue(sounds.play(UiSoundEffect.FRIEND_ONLINE))
             assertTrue("Second SL asset should finish and release AudioTrack", secondReleased.await(5, TimeUnit.SECONDS))
+            assertTrue("Second SL asset completion callback should enqueue lease release", secondCompleted.await(5, TimeUnit.SECONDS))
 
             kotlinx.coroutines.runBlocking {
                 sounds.awaitQueuedAudioWork()

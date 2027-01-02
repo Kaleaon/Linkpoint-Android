@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -391,6 +392,8 @@ fun DesktopDropdownMenuItemRow(
 fun DesktopStatusActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean = false,
+    enabled: Boolean = true,
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
         forceSharp = LookResolver.isSharpBevel(LocalLinkpointLook.current),
@@ -403,18 +406,21 @@ fun DesktopStatusActionButton(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val useRetroBevel = look.retroControlBevel.enabled
+    val useSkeuomorphBevel = look.usesSkeuomorphTactileBevel() && !highContrast
     val interactionSource = remember { MutableInteractionSource() }
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = interactionSource,
+        selectedOrChecked = active,
     )
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
             .then(
-                if (useRetroBevel) {
+                if (useRetroBevel || useSkeuomorphBevel) {
                     Modifier.background(cs.surface)
                 } else {
                     Modifier
@@ -422,10 +428,10 @@ fun DesktopStatusActionButton(
             )
             .themedInteractiveState(
                 interactionSource = interactionSource,
-                enabled = true,
+                enabled = enabled,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !useRetroBevel,
+                drawBorder = look.shouldDrawInteractiveBorder(),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(
@@ -435,9 +441,19 @@ fun DesktopStatusActionButton(
                     Modifier
                 },
             )
+            .desktopSkeuomorphTactileBevelChrome(
+                look = look,
+                interactionSource = interactionSource,
+                shape = shape,
+                selectedOrActive = active,
+                enabled = enabled,
+                clipToShape = false,
+                highContrast = highContrast,
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = if (useRetroBevel) null else ripple(),
+                enabled = enabled,
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,

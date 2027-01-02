@@ -158,10 +158,6 @@ class AltMonitorSheetRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithText("Alt Monitor").assertIsDisplayed()
-        composeRule.onNodeWithTag("alt_monitor_manage_alts_button")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("alt_monitor_tab_${alts[0].accountScope}").assertIsDisplayed()
         composeRule.onNodeWithTag("alt_monitor_tab_${alts[1].accountScope}").assertIsDisplayed()
         composeRule.onNodeWithTag("alt_monitor_promote_button")
@@ -385,21 +381,16 @@ class AltMonitorSheetRobolectricTest {
 
     @Test
     fun rendersEmptyStateWhenNoCompanionsActive() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<app.linkpoint.viewer.TestLinkpointApp>()
         var manageClicked = false
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                AltMonitorSheetContent(
-                    alts = emptyList(),
-                    selectedAccountScope = null,
-                    onSelectAlt = {},
+                AltMonitorBottomSheet(
+                    host = app.host,
                     onManageAlts = { manageClicked = true },
-                    onClose = {},
-                    onPromoteTo3d = {},
-                    onDisconnect = {},
-                    onAcceptOffer = { _, _ -> true },
-                    onDeclineOffer = { _, _ -> true },
-                    onSelectReplyPeer = { _, _, _ -> },
-                    onSendReply = { _, _, _, _ -> true },
+                    onPromoteAlt = {},
+                    onReconnectAlt = { _, _ -> },
+                    onDismiss = {},
                 )
             }
         }

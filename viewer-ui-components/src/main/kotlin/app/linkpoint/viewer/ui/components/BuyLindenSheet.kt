@@ -48,6 +48,7 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.toUserFacingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -221,7 +222,7 @@ fun BuyLindenSheet(
             throw e
         } catch (e: Exception) {
             activeQuote = null
-            errorMessage = e.message ?: "Could not fetch a live quote."
+            errorMessage = e.toUserFacingError(context, fallbackMessage = "Could not fetch a live quote.")
             billingErrorUri = null
         } finally {
             quoting = false
@@ -304,7 +305,7 @@ fun BuyLindenSheet(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    errorMessage = e.message ?: "Currency purchase failed."
+                                    errorMessage = e.toUserFacingError(context, fallbackMessage = "Currency purchase failed.")
                                 } finally {
                                     purchasing = false
                                 }

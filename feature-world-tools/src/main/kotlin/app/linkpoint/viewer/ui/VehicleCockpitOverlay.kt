@@ -539,7 +539,7 @@ private fun TelemetryMetricPill(
     val densityTokens = LocalLinkpointDensity.current
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = look.chipShape,
+        shape = look.tileShape,
         containerColor = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
         borderColor = accent,
@@ -639,7 +639,7 @@ fun RegionBorderGuardBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = look.chipShape,
+        shape = look.cardShape,
         containerColor = containerColor,
         contentColor = contentColor,
         borderColor = borderColor,

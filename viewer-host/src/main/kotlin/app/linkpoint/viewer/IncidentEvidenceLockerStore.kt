@@ -753,7 +753,7 @@ class IncidentEvidenceLockerStore(
         AccountGridStorageHelper.sharedLegacyBytesOnDisk(rootDir)
     }
 
-    /** Total bytes occupied by all persisted dossiers and media files under [rootDir]. */
+    /** Total bytes occupied by all persisted dossiers and media files across canonical and fallback locations. */
     fun totalBytesOnDisk(): Long = synchronized(lock) {
         perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
     }
@@ -776,7 +776,7 @@ class IncidentEvidenceLockerStore(
                 includeRootLevelFiles = true,
                 onBeforeDeleteAccountDir = ::invalidateAccountDirLocked,
             )
-            if (result.filesRemoved > 0) {
+            if (result.filesRemoved > 0 || result.bytesFreed > 0L) {
                 bumpRevisionLocked()
             }
             result

@@ -416,11 +416,15 @@ internal fun WorldAutopilotTopBanner(
     autoPilotState: AutoPilotState,
 ) {
     val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
+    val displayPrivacyPolicy by host.displayPrivacyPolicy.collectAsStateWithLifecycle()
+    val localPrivacyPolicy = LocalDisplayPrivacyPolicy.current
+    val rlvaCanShowLocation = !displayPrivacyPolicy.hideLocation && !localPrivacyPolicy.hideLocation
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     WaypointAutopilotStrip(
         selfPos = selfPosVec,
         waypoint = waypoint,
         autoPilotState = autoPilotState,
         onStop = { host.stopWalkToWaypoint("Cancelled by user") },
+        rlvaCanShowLocation = rlvaCanShowLocation,
     )
 }

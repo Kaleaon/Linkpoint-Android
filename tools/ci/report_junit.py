@@ -1820,6 +1820,11 @@ def build_latency_baseline_document(
             entry["p95Ms"] = _round_ms_metric(statistics.median(p95_by_key[key]))
         metrics[key] = entry
 
+    existing_telemetry = (
+        existing_baseline.get("telemetry")
+        if isinstance(existing_baseline, dict) and isinstance(existing_baseline.get("telemetry"), dict)
+        else {}
+    )
     telemetry = {}
     telemetry_labels = sorted(
         set(ping_rtt_by_label.keys())
@@ -1830,6 +1835,22 @@ def build_latency_baseline_document(
         t_entry = {}
         if ping_rtt_by_label.get(label):
             t_entry["lastPingRttMs"] = _round_ms_metric(statistics.median(ping_rtt_by_label[label]))
+        elif packet_loss_by_label.get(label):
+            existing_t_entry = existing_telemetry.get(label)
+            existing_ping = (
+                existing_t_entry.get("lastPingRttMs")
+                if isinstance(existing_t_entry, dict)
+                else None
+            )
+            if (
+                isinstance(existing_ping, (int, float))
+                and not isinstance(existing_ping, bool)
+                and math.isfinite(float(existing_ping))
+                and float(existing_ping) >= 0.0
+            ):
+                t_entry["lastPingRttMs"] = _round_ms_metric(float(existing_ping))
+            else:
+                t_entry["lastPingRttMs"] = 0.0
         if packet_loss_by_label.get(label):
             t_entry["packetLossRatio"] = round(float(statistics.median(packet_loss_by_label[label])), 6)
         if asset_completion_by_label.get(label):
