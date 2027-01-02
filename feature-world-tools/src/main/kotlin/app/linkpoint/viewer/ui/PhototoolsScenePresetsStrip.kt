@@ -38,6 +38,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -277,43 +278,43 @@ fun PhototoolsScenePresetsStrip(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        ThemedTextField(
-                            value = presetNameInput,
-                            onValueChange = { presetNameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
-                            accessibilityLabel = stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder),
-                            placeholder = { Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder)) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("phototools_scene_preset_name_input"),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val saved = host.saveUnifiedVisualPreset(
-                                    name = presetNameInput,
-                                    includeDomains = selectedDomains,
-                                    cameraRig = cameraRig,
-                                )
-                                if (saved != null) {
-                                    presetNameInput = ""
-                                    composerOpen = false
-                                }
-                            },
-                            enabled = canSave,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("phototools_scene_preset_save_confirm"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_save))
-                        }
-                    }
+                    AdaptiveInputActionRow(
+                        horizontalSpacing = look.densityTokens.compactSpacing,
+                        input = { fieldModifier ->
+                            ThemedTextField(
+                                value = presetNameInput,
+                                onValueChange = { presetNameInput = it.take(UnifiedVisualPreset.MAX_NAME_LENGTH) },
+                                accessibilityLabel = stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder),
+                                placeholder = { Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_name_placeholder)) },
+                                singleLine = true,
+                                modifier = fieldModifier
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("phototools_scene_preset_name_input"),
+                            )
+                        },
+                        action = { buttonModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    val saved = host.saveUnifiedVisualPreset(
+                                        name = presetNameInput,
+                                        includeDomains = selectedDomains,
+                                        cameraRig = cameraRig,
+                                    )
+                                    if (saved != null) {
+                                        presetNameInput = ""
+                                        composerOpen = false
+                                    }
+                                },
+                                enabled = canSave,
+                                variant = ThemedButtonVariant.PRIMARY,
+                                modifier = buttonModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("phototools_scene_preset_save_confirm"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.phototools_scene_preset_save))
+                            }
+                        },
+                    )
                     SceneDomainToggleRow(
                         skyChecked = includeSky,
                         onSkyToggle = { includeSky = !includeSky },

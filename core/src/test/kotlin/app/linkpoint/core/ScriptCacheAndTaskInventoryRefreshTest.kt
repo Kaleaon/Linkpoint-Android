@@ -1414,4 +1414,135 @@ class ScriptCacheAndTaskInventoryRefreshTest {
             }
         }
     }
+
+    @Test
+    fun removeTaskInventoryItemSchedulesAndCoalescesDelayedRequestTaskInventory() = runBlocking {
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                val localId = 6161L
+                val objectId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = localId, fullId = objectId, ownerId = sim.agent))
+                sim.packets.clear()
+
+                session.removeTaskInventoryItem(localId = localId, objectId = objectId, itemId = UUID.randomUUID())
+                scheduler.advanceTimeBy(100L)
+                scheduler.runCurrent()
+                session.removeTaskInventoryItem(localId = localId, objectId = objectId, itemId = UUID.randomUUID())
+
+                val _ = sim.awaitState(what = "both RemoveTaskInventory packets") { f ->
+                    f.packets.count { it.first == Msg.RemoveTaskInventory }.takeIf { it == 2 }
+                }
+                assertEquals(
+                    "RequestTaskInventory must not be sent immediately after RemoveTaskInventory",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS - 1L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "RequestTaskInventory must still be pending before the debounce delay elapses",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+
+                scheduler.advanceTimeBy(1L)
+                scheduler.runCurrent()
+                val reqPkt = sim.awaitState(what = "delayed RequestTaskInventory after delete") { f ->
+                    f.packets.firstOrNull { it.first == Msg.RequestTaskInventory }
+                }
+                assertEquals(localId, parseRequestTaskInventoryLocalId(reqPkt.second))
+
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS * 2L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "Consecutive deletes on one prim must coalesce into a single RequestTaskInventory",
+                    1,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun removeTaskInventoryItemSkipsDelayedRefreshAfterDisconnectOrCircuitSwitch() = runBlocking {
+        // 1. Disconnecting before the delay elapses must prevent RequestTaskInventory.
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                val localId = 6262L
+                val objectId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = localId, fullId = objectId, ownerId = sim.agent))
+                sim.packets.clear()
+
+                session.removeTaskInventoryItem(localId = localId, objectId = objectId, itemId = UUID.randomUUID())
+                val _ = sim.awaitState(what = "RemoveTaskInventory before logout") { f ->
+                    f.packets.firstOrNull { it.first == Msg.RemoveTaskInventory }
+                }
+
+                session.logout()
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "RequestTaskInventory must not be sent after disconnect",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+            } finally {
+                sc.cancel()
+            }
+        }
+
+        // 2. Switching circuits before the delay elapses must prevent RequestTaskInventory on the old circuit.
+        FakeSim().use { sim ->
+            val scheduler = TestCoroutineScheduler()
+            val sc = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+            val session = createTestViewerSession(http = stubHttp(), scope = sc)
+            val replacementCircuit = Circuit(
+                sc,
+                InetSocketAddress("127.0.0.1", sim.socket.localPort),
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim))
+                val _ = session.region.awaitState(what = "region connected") { it != null }
+                val localId = 6363L
+                val objectId = UUID.randomUUID()
+                session.scene.putForTest(SimObject(localId = localId, fullId = objectId, ownerId = sim.agent))
+                sim.packets.clear()
+
+                session.removeTaskInventoryItem(localId = localId, objectId = objectId, itemId = UUID.randomUUID())
+                val _ = sim.awaitState(what = "RemoveTaskInventory before circuit swap") { f ->
+                    f.packets.firstOrNull { it.first == Msg.RemoveTaskInventory }
+                }
+
+                val originalCircuit = session.circuit
+                session.circuit = replacementCircuit
+                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 100L)
+                scheduler.runCurrent()
+                assertEquals(
+                    "RequestTaskInventory must not be sent after circuit switches",
+                    0,
+                    sim.packets.count { it.first == Msg.RequestTaskInventory },
+                )
+                session.circuit = originalCircuit
+            } finally {
+                replacementCircuit.close()
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
