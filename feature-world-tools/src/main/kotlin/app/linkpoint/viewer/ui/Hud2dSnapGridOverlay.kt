@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -231,6 +232,7 @@ fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (clusterId) {
 }
 
 const val HUD_2D_SNAP_GRID_HALO_ALPHA: Float = 0.94f
+const val HUD_2D_SNAP_DEFLECTION_RAW_GHOST_ALPHA: Float = 0.45f
 
 /**
  * Resolved viewport-space keep-out band rectangles (in dp) for active Left and Right side
@@ -322,6 +324,8 @@ data class Hud2dSnapGridContrastColors(
     val activeCellFill: Color,
     val deflectedSnap: Color = activeSnap,
     val deflectedSnapHalo: Color = activeSnapHalo,
+    val deflectedRawGhost: Color = deflectedSnap,
+    val deflectedRawGhostHalo: Color = deflectedSnapHalo,
     val deflectedCellFill: Color = activeCellFill,
     val keepOutBandFill: Color = outerGuideHalo.copy(alpha = 0.22f),
     val keepOutBandBorder: Color = outerGuide,
@@ -364,6 +368,14 @@ fun resolveHud2dSnapGridContrastColors(
         halo = deflectedHalo,
         minRatio = chromeFloor,
     )
+    val deflectedRawGhostPair = resolveViewportDualToneStrokeColors(
+        strokeColor = deflectedForeground,
+        preferredHalo = extra.reticleHalo,
+        alternateHalo = colorScheme.surface,
+        highContrast = highContrast,
+        preferredHaloAlpha = HUD_2D_SNAP_GRID_HALO_ALPHA,
+        preferredStrokeAlpha = HUD_2D_SNAP_DEFLECTION_RAW_GHOST_ALPHA,
+    )
     val keepOutHalo = resolveHalo(colorScheme.outline)
     val keepOutBorder = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.outline,
@@ -386,6 +398,8 @@ fun resolveHud2dSnapGridContrastColors(
         activeCellFill = colorScheme.tertiary.copy(alpha = 0.16f),
         deflectedSnap = deflectedForeground,
         deflectedSnapHalo = deflectedHalo,
+        deflectedRawGhost = deflectedRawGhostPair.stroke,
+        deflectedRawGhostHalo = deflectedRawGhostPair.halo,
         deflectedCellFill = colorScheme.secondary.copy(alpha = 0.22f),
         keepOutBandFill = keepOutFill,
         keepOutBandBorder = keepOutBorder,
@@ -656,7 +670,17 @@ fun Hud2dSnapGridOverlay(
                     drawHudOverlayFrame(
                         cornerStyle = gridStyle.cornerStyle,
                         path = framePath,
-                        color = targetStrokeColor.copy(alpha = 0.45f),
+                        color = colors.deflectedRawGhostHalo,
+                        topLeft = Offset(rawLeft, rawTop),
+                        size = Size(rawW, rawH),
+                        cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
+                        stroke = Stroke(width = rawCellStrokePx + haloPadPx, pathEffect = deflectDash),
+                        chamferMode = gridStyle.chamferMode,
+                    )
+                    drawHudOverlayFrame(
+                        cornerStyle = gridStyle.cornerStyle,
+                        path = framePath,
+                        color = colors.deflectedRawGhost,
                         topLeft = Offset(rawLeft, rawTop),
                         size = Size(rawW, rawH),
                         cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
@@ -754,9 +778,16 @@ fun Hud2dSnapGridOverlay(
                 center = Offset(snapX, snapY),
             )
             if (guideGeometry.wasDeflected) {
+                val deflectedRingRadius = dotRadiusPx + 4.dp.toPx()
+                drawCircle(
+                    color = targetHaloColor,
+                    radius = deflectedRingRadius,
+                    center = Offset(snapX, snapY),
+                    style = Stroke(width = snapHaloStrokePx),
+                )
                 drawCircle(
                     color = targetStrokeColor,
-                    radius = dotRadiusPx + 4.dp.toPx(),
+                    radius = deflectedRingRadius,
                     center = Offset(snapX, snapY),
                     style = Stroke(width = snapStrokePx),
                 )
