@@ -1,4 +1,4 @@
-package app.linkpoint.viewer.ui
+package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -18,9 +18,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
-import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
-import app.linkpoint.viewer.ui.components.ThemedLiquidGlassElement
-import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -31,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ThemedFrostedGlassHostTintTest {
+class ThemedFrostedGlassHostTintComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
