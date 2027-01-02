@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -36,24 +37,41 @@ internal fun resolveThemedTextFieldKeyboardOptions(
     visualTransformation: VisualTransformation,
     keyboardOptions: KeyboardOptions,
 ): KeyboardOptions {
-    if (visualTransformation !is PasswordVisualTransformation) return keyboardOptions
-    val resolvedKeyboardType = when (keyboardOptions.keyboardType) {
-        KeyboardType.Unspecified,
-        KeyboardType.Text,
-        -> KeyboardType.Password
+    val isPassword = visualTransformation is PasswordVisualTransformation
+    val isUriOrEmail = keyboardOptions.keyboardType == KeyboardType.Uri ||
+        keyboardOptions.keyboardType == KeyboardType.Email
+    if (!isPassword && !isUriOrEmail) return keyboardOptions
 
-        else -> keyboardOptions.keyboardType
+    val resolvedKeyboardType = if (isPassword) {
+        when (keyboardOptions.keyboardType) {
+            KeyboardType.Unspecified,
+            KeyboardType.Text,
+            -> KeyboardType.Password
+
+            else -> keyboardOptions.keyboardType
+        }
+    } else {
+        keyboardOptions.keyboardType
     }
     val resolvedAutoCorrect = keyboardOptions.autoCorrectEnabled ?: false
+    val resolvedCapitalization = if (
+        isUriOrEmail && keyboardOptions.capitalization == KeyboardCapitalization.Unspecified
+    ) {
+        KeyboardCapitalization.None
+    } else {
+        keyboardOptions.capitalization
+    }
     if (
         resolvedKeyboardType == keyboardOptions.keyboardType &&
-        resolvedAutoCorrect == keyboardOptions.autoCorrectEnabled
+        resolvedAutoCorrect == keyboardOptions.autoCorrectEnabled &&
+        resolvedCapitalization == keyboardOptions.capitalization
     ) {
         return keyboardOptions
     }
     return keyboardOptions.copy(
         keyboardType = resolvedKeyboardType,
         autoCorrectEnabled = resolvedAutoCorrect,
+        capitalization = resolvedCapitalization,
     )
 }
 

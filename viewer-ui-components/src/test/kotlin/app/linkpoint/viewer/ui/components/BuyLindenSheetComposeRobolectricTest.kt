@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,10 +12,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.commerce.CurrencyFailureReason
 import app.linkpoint.core.commerce.CurrencyPurchaseResult
 import app.linkpoint.core.commerce.CurrencyQuote
 import app.linkpoint.core.commerce.CurrencyQuoteResult
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
@@ -26,6 +29,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -249,5 +254,124 @@ class BuyLindenSheetComposeRobolectricTest {
         composeRule.onNodeWithTag("buy_linden_fallback_web_button").performClick()
         composeRule.waitForIdle()
         assertEquals("https://custom.example/buy", openedUrl)
+    }
+
+    private fun readBannerText(): String {
+        val node = composeRule.onNodeWithTag("buy_linden_error_banner").performScrollTo().fetchSemanticsNode()
+        return node.config.getOrElseNullable(SemanticsProperties.Text) { emptyList() }
+            .orEmpty()
+            .joinToString(" ") { it.text }
+    }
+
+    @Test
+    fun quoteNetworkErrorsSanitizeRawMessagesAndKeepRetryAction() {
+        val cases = listOf(
+            CurrencyQuoteResult.NetworkError(
+                message = "RAW_TIMEOUT_SECRET_123",
+                reason = CurrencyFailureReason.TIMEOUT,
+                cause = SocketTimeoutException("RAW_TIMEOUT_SECRET_123"),
+            ) to "timed out",
+            CurrencyQuoteResult.NetworkError(
+                message = "RAW_DNS_SECRET_456",
+                reason = CurrencyFailureReason.NETWORK,
+                cause = UnknownHostException("RAW_DNS_SECRET_456"),
+            ) to "Unable to reach the server",
+            CurrencyQuoteResult.NetworkError(
+                message = "RAW_POLICY_SECRET_789",
+                reason = CurrencyFailureReason.ENDPOINT_BLOCKED,
+                cause = EndpointBlockedException("RAW_POLICY_SECRET_789"),
+            ) to "Could not fetch a live quote.",
+            CurrencyQuoteResult.NetworkError(
+                message = "RAW_DISCONNECTED_SECRET",
+                reason = CurrencyFailureReason.DISCONNECTED,
+            ) to "Not connected",
+            CurrencyQuoteResult.NetworkError(
+                message = "RAW_CUSTOM_TEST_DOUBLE_SECRET",
+            ) to "Could not fetch a live quote.",
+        )
+        var attempt = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuyLindenSheet(
+                    activeGrid = Grid.AGNI,
+                    currentBalance = 100,
+                    shortfallAmountLinden = 500,
+                    quoteDebounceMs = 0L,
+                    quoteFetcher = { _, _, _ ->
+                        val current = cases[attempt.coerceAtMost(cases.lastIndex)].first
+                        attempt++
+                        current
+                    },
+                    onDismiss = {},
+                    onPurchaseSuccess = {},
+                )
+            }
+        }
+
+        for ((networkError, expectedSubstring) in cases) {
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("buy_linden_error_banner").performScrollTo().assertIsDisplayed()
+            val bannerText = readBannerText()
+            assertFalse("Raw error leaked into banner: $bannerText", bannerText.contains("RAW_"))
+            assertTrue(
+                "Expected banner '$bannerText' to contain '$expectedSubstring' for ${networkError.reason}",
+                bannerText.contains(expectedSubstring, ignoreCase = true),
+            )
+            val _ = composeRule.onNodeWithTag("buy_linden_retry_quote_button").performScrollTo().assertIsDisplayed()
+            if (attempt < cases.size) {
+                composeRule.onNodeWithTag("buy_linden_retry_quote_button").performClick()
+            }
+        }
+    }
+
+    @Test
+    fun purchaseNetworkErrorAndThrownExceptionSanitizeRawText() {
+        var purchaseCall = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BuyLindenSheet(
+                    activeGrid = Grid.AGNI,
+                    currentBalance = 100,
+                    shortfallAmountLinden = 500,
+                    quoteDebounceMs = 0L,
+                    quoteFetcher = { _, amount, _ ->
+                        CurrencyQuoteResult.Success(
+                            CurrencyQuote(
+                                estimatedCostCents = 210,
+                                currencyBuy = amount,
+                            ),
+                        )
+                    },
+                    purchaseExecutor = { _, _, _, _ ->
+                        purchaseCall++
+                        if (purchaseCall == 1) {
+                            CurrencyPurchaseResult.NetworkError(
+                                message = "RAW_PURCHASE_POLICY_SECRET",
+                                reason = CurrencyFailureReason.ENDPOINT_BLOCKED,
+                                cause = EndpointBlockedException("RAW_PURCHASE_POLICY_SECRET"),
+                            )
+                        } else {
+                            throw IllegalStateException("RAW_PURCHASE_EXCEPTION_SECRET")
+                        }
+                    },
+                    onDismiss = {},
+                    onPurchaseSuccess = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("buy_linden_confirm_button").performClick()
+        composeRule.waitForIdle()
+        val firstBanner = readBannerText()
+        assertFalse("Raw purchase NetworkError leaked: $firstBanner", firstBanner.contains("RAW_"))
+        assertTrue(firstBanner.contains("Currency purchase failed.", ignoreCase = true))
+
+        composeRule.onNodeWithTag("buy_linden_confirm_button").performClick()
+        composeRule.waitForIdle()
+        val secondBanner = readBannerText()
+        assertFalse("Raw purchase exception leaked: $secondBanner", secondBanner.contains("RAW_"))
+        assertTrue(secondBanner.contains("Currency purchase failed.", ignoreCase = true))
     }
 }

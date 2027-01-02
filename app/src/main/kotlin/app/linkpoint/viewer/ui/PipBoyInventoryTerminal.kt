@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,6 +29,7 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -360,7 +358,7 @@ internal fun PipBoyInventoryTerminalBody(
             }
         }
 
-        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val imeOpen = rememberEffectiveImeVisible()
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
         val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
@@ -504,16 +502,7 @@ internal fun PipBoyInventoryTerminalBody(
                                 searchExpanded = pipBoySearchExpanded,
                                 filtersExpanded = pipBoyFiltersExpanded,
                                 folderActionsMenuExpanded = folderActionsMenuExpanded,
-                                onToggleSearch = {
-                                    if (pipBoySearchExpanded || filterQuery.isNotBlank()) {
-                                        if (filterQuery.isNotBlank()) {
-                                            onFilterQueryChange("")
-                                        }
-                                        pipBoySearchExpanded = false
-                                    } else {
-                                        pipBoySearchExpanded = true
-                                    }
-                                },
+                                onToggleSearch = { togglePipBoySearch(uiState, filterState, filterQuery, onFilterQueryChange) },
                                 onToggleFilters = { pipBoyFiltersExpanded = !pipBoyFiltersExpanded },
                                 onToggleSort = {
                                     sortOrder = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
@@ -545,6 +534,10 @@ internal fun PipBoyInventoryTerminalBody(
                                 onFilterQueryChange = {
                                     clearActiveSelection()
                                     onFilterQueryChange(it)
+                                },
+                                onSearchScopeChange = { scope ->
+                                    clearActiveSelection()
+                                    baseFilterState = baseFilterState.copy(searchScope = scope)
                                 },
                                 onRecentWindowChange = { window ->
                                     clearActiveSelection()
@@ -881,5 +874,24 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             }
         }
+    }
+}
+
+private fun togglePipBoySearch(
+    uiState: InventoryUiState,
+    filterState: InventoryFilterState,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+) {
+    if (uiState.pipBoySearchExpanded || filterQuery.isNotBlank() || filterState.searchScope != InventorySearchScope.ALL) {
+        if (filterQuery.isNotBlank()) {
+            onFilterQueryChange("")
+        }
+        if (uiState.baseFilterState.searchScope != InventorySearchScope.ALL) {
+            uiState.baseFilterState = uiState.baseFilterState.copy(searchScope = InventorySearchScope.ALL)
+        }
+        uiState.pipBoySearchExpanded = false
+    } else {
+        uiState.pipBoySearchExpanded = true
     }
 }

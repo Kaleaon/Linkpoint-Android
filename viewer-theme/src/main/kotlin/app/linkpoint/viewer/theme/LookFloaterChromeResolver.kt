@@ -110,7 +110,7 @@ fun resolveFloaterChromeInternal(
     val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
     val shadowPolicy = layout.shadowPolicy
     val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
-    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL && !isWinampClassicChrome
+    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
     val isSharpFlatOverlay = isFlatOverlay &&
         layout.cornerProfile == CornerProfile.SHARP &&
         layout.cornerMedium <= 0.dp &&
@@ -172,7 +172,7 @@ fun resolveFloaterChromeInternal(
     var roundedTopCornerRadius: Dp = 0.dp
     var roundedBottomCornerRadius: Dp = 0.dp
     val shape: Shape = when {
-        isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> RectangleShape
+        (isBevelFrame && !isWinampClassicChrome) || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -279,7 +279,7 @@ fun resolveFloaterChromeInternal(
         isShaded = isShaded,
         roundedTopCornerRadius = roundedTopCornerRadius,
         chamferCutSize = when {
-            isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
+            (isBevelFrame && !isWinampClassicChrome) || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> 0.dp
 
             isChamferFrame -> if (isShaded) {
                 layout.cornerSmall.coerceAtLeast(4.dp)
@@ -295,7 +295,7 @@ fun resolveFloaterChromeInternal(
     )
 
     val borderWidth: Dp = when {
-        isBevelFrame -> wc.borderWidth.coerceAtLeast(2.dp)
+        isBevelFrame && !isWinampClassicChrome -> wc.borderWidth.coerceAtLeast(2.dp)
         highContrast -> wc.borderWidth.coerceAtLeast(2.dp)
         isSweepDesk -> wc.borderWidth.coerceAtLeast(0.dp)
         isChamferFrame -> wc.borderWidth.coerceAtLeast(1.25.dp)
@@ -324,7 +324,7 @@ fun resolveFloaterChromeInternal(
         emptyList()
     }
     val border: BorderStroke? = resolveFloaterWindowBorder(
-        isBevelFrame = isBevelFrame,
+        isBevelFrame = isBevelFrame && !isWinampClassicChrome,
         borderWidth = borderWidth,
         isOrbitalHudChrome = isOrbitalHudChrome,
         isActive = isActive,
@@ -841,7 +841,7 @@ private fun resolveFloaterActionButtonChrome(
     titleBarForeground: Color,
     textFloor: Double,
 ): FloaterActionButtonChrome {
-    val isBevelActionButton = isTitlebarChrome || isBevelFrame
+    val isBevelActionButton = isTitlebarChrome || (isBevelFrame && !isWinampClassicChrome)
     val style = when {
         isBevelActionButton -> FloaterActionButtonStyle.BEVEL
         isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
@@ -858,8 +858,6 @@ private fun resolveFloaterActionButtonChrome(
         }
 
         isPspXmbChrome -> RoundedCornerShape(999.dp)
-
-        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
 
         effectiveControlRadius <= 0.dp -> RectangleShape
 

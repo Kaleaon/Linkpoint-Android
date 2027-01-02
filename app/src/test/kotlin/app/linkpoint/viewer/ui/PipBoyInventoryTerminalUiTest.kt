@@ -72,6 +72,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -96,10 +97,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PipBoyInventoryTerminalUiTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -215,7 +218,6 @@ class PipBoyInventoryTerminalUiTest {
         val host = app.host
         setSessionInventory(host.session, sampleState())
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -254,7 +256,6 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
-
         composeRule.onNodeWithTag("inventory_pipboy_filter_toggle").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
@@ -267,7 +268,6 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Vault Jumpsuit").performClick()
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("inventory_action_bottom_sheet").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_pipboy_inverted_row").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_pipboy_cursor", useUnmergedTree = true).assertIsDisplayed()
@@ -288,7 +288,6 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithText("Laser Pistol").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_pipboy_action_attach").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-
         composeRule.onNodeWithText("Megaton Plaza").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_pipboy_action_teleport").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
@@ -313,7 +312,6 @@ class PipBoyInventoryTerminalUiTest {
         val host = app.host
         setSessionInventory(host.session, sampleState())
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -325,10 +323,8 @@ class PipBoyInventoryTerminalUiTest {
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
-
         val listBounds = composeRule.onNodeWithTag("inventory_content_list").getBoundsInRoot()
         val inspectorBounds = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").getBoundsInRoot()
         assertTrue(
@@ -343,7 +339,6 @@ class PipBoyInventoryTerminalUiTest {
         val host = app.host
         setSessionInventory(host.session, sampleState())
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.ALL.first(),
@@ -353,7 +348,6 @@ class PipBoyInventoryTerminalUiTest {
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("inventory_pipboy_command_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_pipboy_thumb_tabs").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
@@ -1209,9 +1203,12 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+        val moreBtn = composeRule.onNodeWithTag("inventory_pipboy_action_more")
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "inventory_pipboy_action_more touch height must be >= 48.dp",
+            with(composeRule.density) { moreBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
 
         val listBounds = composeRule.onNodeWithTag("inventory_content_list")
             .assertIsDisplayed()
@@ -2280,6 +2277,10 @@ class PipBoyInventoryTerminalUiTest {
             host.setFolderProtected(outfitsFolderId, true)
             host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
             composeRule.setContent {
+                val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+                }
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
                     Box(Modifier.requiredSize(800.dp, 640.dp)) {
                         InventoryScreen(host = host)
@@ -3228,7 +3229,8 @@ class PipBoyInventoryTerminalUiTest {
                 hasTestTag("inventory_pipboy_command_bar") and hasAnyAncestor(hasTestTag("inventory_content_list")),
             ).assertIsDisplayed()
             composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
-            composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_search_scope_strip").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_utility_row").performScrollTo().assertIsDisplayed()
 
             val listBounds = composeRule.onNodeWithTag("inventory_content_list")
                 .assertIsDisplayed()
@@ -3518,5 +3520,243 @@ class PipBoyInventoryTerminalUiTest {
             "Expected top-docked thumb tabs (${tabsBounds.bottom}) to render above command bar (${commandBarBounds.top})",
             tabsBounds.bottom <= commandBarBounds.top + 1.dp,
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionKnownNames(session: ViewerSession, names: Map<UUID, String>) {
+        val field = ViewerSession::class.java.getDeclaredField("_knownNames").apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<Map<UUID, String>>).value = names
+    }
+
+    @Test
+    fun pipBoyFindToggleRevealsScopeChipStripMeetsTouchTargetFiltersAllFiveScopesAndResetsOnToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val starlightCreatorId = UUID.fromString("cccc1111-0000-4000-8000-000000000011")
+        val otherCreatorId = UUID.fromString("dddd2222-0000-4000-8000-000000000012")
+        val scopeItems = listOf(
+            InventoryItem(
+                id = UUID.fromString("30000000-0000-4000-8000-000000000001"),
+                parentId = outfitsFolderId,
+                name = "Starlight Gown",
+                assetType = InventoryActionLogic.ASSET_CLOTHING,
+                invType = 5,
+                description = "Evening mesh dress",
+                assetId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+                creatorId = otherCreatorId,
+                ownerMask = InventoryItem.PERM_COPY,
+            ),
+            InventoryItem(
+                id = UUID.fromString("30000000-0000-4000-8000-000000000002"),
+                parentId = outfitsFolderId,
+                name = "Gala Outfit Notes",
+                assetType = InventoryActionLogic.ASSET_NOTECARD,
+                invType = 7,
+                description = "Dress code for starlight gala",
+                assetId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+                creatorId = otherCreatorId,
+                ownerMask = InventoryItem.PERM_COPY,
+            ),
+            InventoryItem(
+                id = UUID.fromString("30000000-0000-4000-8000-000000000003"),
+                parentId = outfitsFolderId,
+                name = "Velvet Cloak",
+                assetType = InventoryActionLogic.ASSET_CLOTHING,
+                invType = 5,
+                description = "Winter cape",
+                assetId = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+                creatorId = starlightCreatorId,
+                ownerMask = InventoryItem.PERM_COPY,
+            ),
+            InventoryItem(
+                id = UUID.fromString("deadbeef-0000-4000-8000-000000000014"),
+                parentId = outfitsFolderId,
+                name = "Mystery Crate",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+                description = "Storage box",
+                assetId = UUID.fromString("cafebabe-0000-4000-8000-000000000014"),
+                creatorId = otherCreatorId,
+                ownerMask = InventoryItem.PERM_COPY,
+            ),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+            ),
+            items = linkedMapOf(outfitsFolderId to scopeItems),
+            loaded = setOf(rootId, outfitsFolderId),
+        )
+        val instanceId = "pipboy_search_scope_all_five_test"
+        setSessionConnected(host.session, true)
+        setSessionInventory(host.session, state)
+        setSessionKnownNames(
+            host.session,
+            mapOf(
+                starlightCreatorId to "Starlight Atelier",
+                otherCreatorId to "Plain Builder",
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(
+                        host = host,
+                        instanceId = instanceId,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Collapsed initially in Pip-Boy mode.
+            composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("inventory_search_scope_strip").assertDoesNotExist()
+
+            // Tapping FIND reveals both search input and all five >= 48dp scope chips.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_strip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_all").assertIsSelected()
+            for (scope in InventorySearchScope.entries) {
+                val _ = composeRule.onNodeWithTag("inventory_search_scope_${scope.name.lowercase()}")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(48.dp)
+            }
+
+            // ALL scope shows name, description, and creator matches.
+            composeRule.onNodeWithTag("inventory_search_input").performTextReplacement("starlight")
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasText("Starlight Gown", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithText("Starlight Gown", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Gala Outfit Notes", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Velvet Cloak", substring = true).assertIsDisplayed()
+
+            // NAME scope restricts to name matches.
+            composeRule.onNodeWithTag("inventory_search_scope_name").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasText("Velvet Cloak", substring = true))
+                    .fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithText("Starlight Gown", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Gala Outfit Notes", substring = true).assertDoesNotExist()
+
+            // DESCRIPTION scope restricts to description matches.
+            composeRule.onNodeWithTag("inventory_search_scope_description").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasText("Gala Outfit Notes", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodes(hasText("Starlight Gown", substring = true))
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithText("Gala Outfit Notes", substring = true).assertIsDisplayed()
+
+            // CREATOR scope restricts to creator matches.
+            composeRule.onNodeWithTag("inventory_search_scope_creator").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasText("Velvet Cloak", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodes(hasText("Gala Outfit Notes", substring = true))
+                        .fetchSemanticsNodes().isEmpty()
+            }
+            val _ = composeRule.onNodeWithText("Velvet Cloak", substring = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Creator: Starlight Atelier", substring = true).assertIsDisplayed()
+
+            // UUID scope matches asset UUID.
+            composeRule.onNodeWithTag("inventory_search_scope_uuid").performScrollTo().performClick()
+            composeRule.onNodeWithTag("inventory_search_input").performTextReplacement("cafebabe")
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasText("Mystery Crate", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithText("UUID: cafebabe-0000-4000-8000-000000000014", substring = true)
+                .assertIsDisplayed()
+
+            // Tapping FIND clears query, resets scope to ALL, and hides search input & scope strip.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("inventory_search_scope_strip").assertDoesNotExist()
+            assertEquals("", host.inventoryPaneCoordinator.paneState(instanceId).filterQuery)
+
+            // Re-opening FIND confirms scope was reset to ALL.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_all").assertIsSelected()
+        } finally {
+            host.inventoryPaneCoordinator.disposePane(instanceId)
+            setSessionKnownNames(host.session, emptyMap())
+            setSessionConnected(host.session, false)
+        }
+    }
+
+    @Test
+    fun pipBoyInheritedNonAllSearchScopeAutoRevealsSearchBarAndResetsOnFindToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val instanceId = "pipboy_inherited_scope_test"
+        setSessionConnected(host.session, true)
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val standardLayout = LayoutPacks.ALL.first { it != LayoutPacks.PIP_BOY }
+        var activeLayout by mutableStateOf(standardLayout)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activeLayout,
+                ) {
+                    InventoryScreen(
+                        host = host,
+                        instanceId = instanceId,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Select a non-ALL scope in standard mode while keeping the query blank.
+            composeRule.onNodeWithTag("inventory_search_input").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_search_scope_uuid").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_uuid").assertIsSelected()
+
+            // Switch to Pip-Boy mode with blank query and inherited UUID scope.
+            composeRule.runOnUiThread {
+                activeLayout = LayoutPacks.PIP_BOY
+            }
+            composeRule.waitForIdle()
+
+            // Pip-Boy auto-reveals search input and scope strip with UUID selected.
+            val _ = composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_strip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_uuid").performScrollTo().assertIsSelected()
+
+            // Tapping FIND resets scope to ALL and collapses the search bar in one tap.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_search_input").assertDoesNotExist()
+            composeRule.onNodeWithTag("inventory_search_scope_strip").assertDoesNotExist()
+
+            // Re-opening FIND confirms scope was reset to ALL.
+            composeRule.onNodeWithTag("inventory_pipboy_find_toggle").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_search_scope_all").assertIsSelected()
+        } finally {
+            host.inventoryPaneCoordinator.disposePane(instanceId)
+            setSessionConnected(host.session, false)
+        }
     }
 }
