@@ -992,7 +992,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
-            listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
+            listOf("web", "destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_SEARCH]?.map { it.id },
         )
     }

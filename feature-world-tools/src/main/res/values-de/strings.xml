@@ -450,6 +450,13 @@
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
     <string name="experiences_view_allowed">Erlaubte anzeigen</string>
     <string name="experiences_view_blocked">Blockierte anzeigen</string>
+    <string name="grid_search_web_category_all">Alle</string>
+    <string name="grid_search_web_category_land">Grundstücke</string>
+    <string name="grid_search_web_empty_body">%1$s veröffentlicht keine Websuche-URL. Wechsle zu Orte, um im Grid-Verzeichnis zu suchen.</string>
+    <string name="grid_search_web_empty_title">Keine Websuche</string>
+    <string name="grid_search_web_input_placeholder">%1$s durchsuchen…</string>
+    <string name="grid_search_web_reload_cd">Websuche neu laden</string>
+    <string name="grid_search_web_webview_cd">Websuche für %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s zielt auf %2$s ab, was von deinem aktiven Grid (%3$s) abweicht. Trotzdem teleportieren?</string>
     <string name="hop_itinerary_cross_grid_confirm">Trotzdem teleportieren</string>
     <string name="hop_itinerary_cross_grid_title">Grid-Wechsel-Warnung</string>

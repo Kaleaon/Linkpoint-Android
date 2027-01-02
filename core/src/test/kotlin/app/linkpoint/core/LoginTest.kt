@@ -1904,4 +1904,96 @@ class LoginTest {
         assertTrue(resolvedOpenSim.grid.allowInsecureTls)
         assertEquals(sampleFingerprint, resolvedOpenSim.grid.tlsFingerprintSha256)
     }
+
+    @Test
+    fun presetGridsExposeExpectedHttpsSearchUrls() {
+        assertEquals("https://search.secondlife.com/", Grid.AGNI.searchUrl)
+        assertEquals("https://search.secondlife.com/", Grid.ADITI.searchUrl)
+        assertEquals("https://www.kitely.com/search", Grid.KITELY.searchUrl)
+        assertEquals("", Grid.OSGRID.searchUrl)
+        assertEquals("", Grid.LOCAL.searchUrl)
+        assertEquals("", Grid.MY_WORLD.searchUrl)
+    }
+
+    @Test
+    fun parseGridInfoXmlAndResolveCustomGridExtractValidSearchUrlAndRejectUnsafeOnes() = runBlocking {
+        val validXml =
+            """
+                <?xml version="1.0" encoding="utf-8"?>
+                <gridinfo>
+                    <gridnick>searchgrid</gridnick>
+                    <gridname>Searchable OpenSim</gridname>
+                    <login>https://login.searchgrid.example.org:8002</login>
+                    <search>https://search.searchgrid.example.org/portal</search>
+                </gridinfo>
+            """.trimIndent()
+        val parsed = LoginClient.parseGridInfoXml(validXml)
+        assertNotNull(parsed)
+        assertEquals("https://search.searchgrid.example.org/portal", parsed!!.searchUrl)
+
+        val http = FakeHttp { url, _ ->
+            if (url == "https://searchgrid.example.org:8002/get_grid_info") {
+                ok(validXml)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+        val resolved = LoginClient.resolveCustomGrid(http, "searchgrid.example.org:8002")
+        assertEquals("https://search.searchgrid.example.org/portal", resolved.searchUrl)
+
+        val unsafeUrls = listOf(
+            "http://search.searchgrid.example.org/portal",
+            "https://user:pass@search.searchgrid.example.org/portal",
+            "https://127.0.0.1:8443/search",
+            "https://192.168.1.10/search",
+            "javascript:alert(1)",
+        )
+        for (unsafe in unsafeUrls) {
+            val xml = "<gridinfo><gridnick>bad</gridnick><search>$unsafe</search></gridinfo>"
+            val rejected = LoginClient.parseGridInfoXml(xml, allowCleartext = true)
+            assertNotNull(rejected)
+            assertEquals("Expected unsafe <search> '$unsafe' to be rejected", "", rejected!!.searchUrl)
+        }
+    }
+
+    @Test
+    fun customGridSerializationPreservesHttpsSearchUrlAndSanitizesUnsafeValues() {
+        val validCustom = Grid(
+            key = "custom-search-ok",
+            label = "Search OK",
+            loginUrl = "https://login.ok.example.org/",
+            searchUrl = "https://search.ok.example.org/",
+        )
+        val encoded = Grid.encodeCustomList(listOf(validCustom))
+        val decoded = Grid.decodeCustomList(encoded).single()
+        assertEquals("https://search.ok.example.org/", decoded.searchUrl)
+
+        val rawUnsafe =
+            """
+                [
+                  {
+                    "key": "custom-http-search",
+                    "label": "HTTP Search",
+                    "loginUrl": "https://login.http.example.org/",
+                    "searchUrl": "http://search.http.example.org/"
+                  },
+                  {
+                    "key": "custom-userinfo-search",
+                    "label": "Userinfo Search",
+                    "loginUrl": "https://login.userinfo.example.org/",
+                    "searchUrl": "https://user:secret@search.userinfo.example.org/"
+                  },
+                  {
+                    "key": "custom-private-search",
+                    "label": "Private IP Search",
+                    "loginUrl": "https://login.private.example.org/",
+                    "searchUrl": "https://10.0.0.5/search"
+                  }
+                ]
+            """.trimIndent()
+        val sanitized = Grid.decodeCustomList(rawUnsafe).associateBy { it.key }
+        assertEquals("", sanitized["custom-http-search"]?.searchUrl)
+        assertEquals("", sanitized["custom-userinfo-search"]?.searchUrl)
+        assertEquals("", sanitized["custom-private-search"]?.searchUrl)
+    }
 }
