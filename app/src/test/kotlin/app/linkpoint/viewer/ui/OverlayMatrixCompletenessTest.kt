@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.EmbeddedOverlayScanner
 import app.linkpoint.core.UiSourceRootManifest
+import app.linkpoint.viewer.OverlayAllowlistScanner
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -1032,10 +1033,221 @@ class OverlayMatrixCompletenessTest {
         return diagnostics
     }
 
+    @Test
+    fun mirroredOverlayAllowlistEnforcesFileLevelParityAndStaleEntries() {
+        val resourceStream = requireNotNull(
+            javaClass.classLoader?.getResourceAsStream(OVERLAY_ALLOWLIST_RESOURCE_PATH),
+        ) {
+            "Missing mirrored overlay allowlist resource at $OVERLAY_ALLOWLIST_RESOURCE_PATH"
+        }
+        val allowlistRoot = Json.parseToJsonElement(
+            resourceStream.use { it.readBytes().decodeToString() },
+        ).jsonObject
+        assertTrue(
+            "Expected mirrored android-overlay-allowlist.json to declare viewportAndHudPrimitives",
+            allowlistRoot["viewportAndHudPrimitives"] != null,
+        )
+        assertTrue(
+            "Expected mirrored android-overlay-allowlist.json to declare legacyNonArchetypeOverlays",
+            allowlistRoot["legacyNonArchetypeOverlays"] != null,
+        )
+        assertTrue(
+            "Expected mirrored android-overlay-allowlist.json to declare legacyArchetypeExemptions",
+            allowlistRoot["legacyArchetypeExemptions"] != null,
+        )
+
+        val violations = OverlayAllowlistScanner.validateLiveRepository(
+            repoRoot = UiSourceRootManifest.resolveRepoRoot(),
+        )
+        assertTrue(
+            "Overlay allowlist parity violations (${violations.size}):\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun overlayAllowlistGuardRejectsUnallowlistedDuplicatesMissingAndStaleEntries() {
+        val appUi = "app/src/main/kotlin/app/linkpoint/viewer/ui"
+        val worldToolsUi = "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui"
+
+        val baseSources = mapOf(
+            "$appUi/qr/QrPairingSheet.kt" to """
+                @Composable fun QrPairingSheet() {
+                    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}
+                }
+            """.trimIndent(),
+            "$appUi/qr/ResidentPassSheet.kt" to """
+                @Composable fun ResidentPassSheet() {
+                    QrPairingSheet()
+                }
+            """.trimIndent(),
+            "$appUi/LegacyNoticeDialog.kt" to """
+                @Composable fun LegacyNoticeDialog() {
+                    LegacyNoticeContent(picker = { QrPairingSheet() })
+                }
+            """.trimIndent(),
+            "$appUi/ViewportHudOverlay.kt" to "@Composable fun ViewportHudOverlay() {}",
+            "$worldToolsUi/ScriptDebugConsoleSheet.kt" to "@Composable fun ScriptDebugConsoleSheet() {}",
+            "$worldToolsUi/LegacyWorldToolSheet.kt" to "@Composable fun LegacyWorldToolSheet() {}",
+        )
+        val baseCatalog = Json.parseToJsonElement(
+            """
+            {
+              "androidOverlays": [
+                {"id": "qr-pairing-sheet", "androidSource": "QrPairingSheet.kt"},
+                {"id": "resident-pass-sheet", "androidSource": "ResidentPassSheet.kt"},
+                {"id": "script-debug-console-sheet", "androidSource": "ScriptDebugConsoleSheet.kt"}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val baseAllowlist = Json.parseToJsonElement(
+            """
+            {
+              "viewportAndHudPrimitives": [
+                {"androidSource": "ViewportHudOverlay.kt", "reason": "HUD primitive"}
+              ],
+              "legacyNonArchetypeOverlays": [
+                {"androidSource": "LegacyNoticeDialog.kt", "reason": "Legacy dialog"}
+              ],
+              "legacyArchetypeExemptions": [
+                {"androidSource": "ScriptDebugConsoleSheet.kt", "reason": "Pending migration"}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val baseFeatureAllowlist = Json.parseToJsonElement(
+            """
+            {
+              "viewportAndHudPrimitives": [],
+              "legacyNonArchetypeOverlays": [
+                {
+                  "androidSource": "LegacyWorldToolSheet.kt",
+                  "repoPath": "$worldToolsUi/LegacyWorldToolSheet.kt",
+                  "reason": "Pre-existing feature module overlay"
+                }
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+
+        val cleanViolations = OverlayAllowlistScanner.findViolations(
+            viewerUiSources = baseSources,
+            screenCatalog = baseCatalog,
+            overlayAllowlist = baseAllowlist,
+            featureModuleAllowlist = baseFeatureAllowlist,
+        )
+        assertTrue("Expected clean fixture to pass, got: $cleanViolations", cleanViolations.isEmpty())
+
+        // 1. Un-allowlisted non-archetype overlays in app/ and feature-world-tools/ must fail.
+        val unallowlistedViolations = OverlayAllowlistScanner.findViolations(
+            viewerUiSources = baseSources + mapOf(
+                "$appUi/SneakyNewSheet.kt" to "@Composable fun SneakyNewSheet() { ThemedDialog {} }",
+                "$worldToolsUi/SneakyFeatureDialog.kt" to "@Composable fun SneakyFeatureDialog() { ThemedDialog {} }",
+            ),
+            screenCatalog = baseCatalog,
+            overlayAllowlist = baseAllowlist,
+            featureModuleAllowlist = baseFeatureAllowlist,
+        )
+        assertTrue(
+            "Expected un-allowlisted app overlay to fail: $unallowlistedViolations",
+            unallowlistedViolations.any { it.contains("SneakyNewSheet.kt") && it.contains("un-allowlisted") },
+        )
+        assertTrue(
+            "Expected un-allowlisted feature-module overlay to fail: $unallowlistedViolations",
+            unallowlistedViolations.any { it.contains("SneakyFeatureDialog.kt") && it.contains("un-allowlisted") },
+        )
+
+        // 2. Duplicate entry across screen-catalog.json and android-overlay-allowlist.json must fail.
+        val duplicateAllowlist = Json.parseToJsonElement(
+            """
+            {
+              "viewportAndHudPrimitives": [
+                {"androidSource": "ViewportHudOverlay.kt", "reason": "HUD primitive"}
+              ],
+              "legacyNonArchetypeOverlays": [
+                {"androidSource": "LegacyNoticeDialog.kt", "reason": "Legacy dialog"},
+                {"androidSource": "ResidentPassSheet.kt", "reason": "Duplicate"}
+              ],
+              "legacyArchetypeExemptions": [
+                {"androidSource": "ScriptDebugConsoleSheet.kt", "reason": "Pending migration"}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val duplicateViolations = OverlayAllowlistScanner.findViolations(
+            viewerUiSources = baseSources,
+            screenCatalog = baseCatalog,
+            overlayAllowlist = duplicateAllowlist,
+            featureModuleAllowlist = baseFeatureAllowlist,
+        )
+        assertTrue(
+            "Expected duplicate catalog/allowlist entry to fail: $duplicateViolations",
+            duplicateViolations.any { it.contains("ResidentPassSheet.kt") && it.contains("both") },
+        )
+
+        // 3. Missing allowlist file must fail.
+        val missingAllowlist = Json.parseToJsonElement(
+            """
+            {
+              "viewportAndHudPrimitives": [
+                {"androidSource": "ViewportHudOverlay.kt", "reason": "HUD primitive"}
+              ],
+              "legacyNonArchetypeOverlays": [
+                {"androidSource": "LegacyNoticeDialog.kt", "reason": "Legacy dialog"},
+                {"androidSource": "DeletedOverlayDialog.kt", "reason": "Deleted"}
+              ],
+              "legacyArchetypeExemptions": [
+                {"androidSource": "ScriptDebugConsoleSheet.kt", "reason": "Pending migration"}
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val missingViolations = OverlayAllowlistScanner.findViolations(
+            viewerUiSources = baseSources,
+            screenCatalog = baseCatalog,
+            overlayAllowlist = missingAllowlist,
+            featureModuleAllowlist = baseFeatureAllowlist,
+        )
+        assertTrue(
+            "Expected missing allowlist file to fail: $missingViolations",
+            missingViolations.any { it.contains("DeletedOverlayDialog.kt") && it.contains("not found") },
+        )
+
+        // 4. Stale legacyNonArchetypeOverlays and legacyArchetypeExemptions entries must fail.
+        val migratedSources = baseSources + mapOf(
+            "$appUi/LegacyNoticeDialog.kt" to """
+                @Composable fun LegacyNoticeDialog() {
+                    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.CONTENT_READER) {}
+                }
+            """.trimIndent(),
+            "$worldToolsUi/ScriptDebugConsoleSheet.kt" to """
+                @Composable fun ScriptDebugConsoleSheet() {
+                    ThemedBottomSheet(archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER) {}
+                }
+            """.trimIndent(),
+        )
+        val staleViolations = OverlayAllowlistScanner.findViolations(
+            viewerUiSources = migratedSources,
+            screenCatalog = baseCatalog,
+            overlayAllowlist = baseAllowlist,
+            featureModuleAllowlist = baseFeatureAllowlist,
+        )
+        assertTrue(
+            "Expected stale legacyNonArchetypeOverlays entry to fail: $staleViolations",
+            staleViolations.any { it.contains("LegacyNoticeDialog.kt") && it.contains("stale legacyNonArchetypeOverlays") },
+        )
+        assertTrue(
+            "Expected stale legacyArchetypeExemptions entry to fail: $staleViolations",
+            staleViolations.any { it.contains("ScriptDebugConsoleSheet.kt") && it.contains("stale legacyArchetypeExemptions") },
+        )
+    }
+
     private fun resolveUiSourceRoots(): List<File> = UiSourceRootManifest.resolveViewerUiDirs()
 
     private companion object {
         const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
+        const val OVERLAY_ALLOWLIST_RESOURCE_PATH = "android-overlay-allowlist.json"
         val SURFACE_ID_REGEX = Regex("^[a-z0-9_]+$")
         val CONCRETE_OVERLAY_FILENAME_REGEX = Regex(
             ".*((Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)(Host)?|Overlay|Overlays|Deck)\\.kt$",
