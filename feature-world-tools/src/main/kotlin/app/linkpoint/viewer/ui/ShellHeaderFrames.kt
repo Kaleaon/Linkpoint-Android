@@ -508,6 +508,7 @@ fun ShellCompactHeaderOverflowMenu(
                     contentColor = statusContentColor,
                     applySurfaceTreatment = false,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
