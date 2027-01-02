@@ -76,6 +76,7 @@ import kotlin.math.sqrt
  * overflow, and wide tablet slim-rail viewports.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactDockShellComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -683,7 +684,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w320dp-h533dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun liquidGlassKeypadModeOnNarrowViewportPinsStandardOverflowGutterAndChevronContrast() {
         val palette = Palettes.ALL.first { !it.light }
         lateinit var rootView: View
@@ -823,7 +823,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactPhonePortraitHighContrastDividersRestore2dpThicknessAndMultiSurfaceContrast() {
         var highContrast by mutableStateOf(false)
         lateinit var rootView: View
@@ -891,7 +890,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactWideTabletRailHighContrastDividersRestore2dpThicknessAndMultiSurfaceContrast() {
         var highContrast by mutableStateOf(false)
         lateinit var rootView: View
@@ -957,7 +955,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactHeightMergedRailHighContrastDividersRestore2dpThicknessAndAvoidOverflow() {
         var highContrast by mutableStateOf(false)
         lateinit var rootView: View
@@ -1106,7 +1103,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactBottomDockActiveTabRendersContrastBorderAndSemiBoldLabelDarkAndLight() {
         val palettes = listOf(
             Palettes.ALL.first { !it.light },
@@ -1157,7 +1153,6 @@ class CompactDockShellComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactStartRailActiveTabRendersContrastBorderAndSemiBoldLabelDarkAndLight() {
         val palettes = listOf(
             Palettes.ALL.first { !it.light },

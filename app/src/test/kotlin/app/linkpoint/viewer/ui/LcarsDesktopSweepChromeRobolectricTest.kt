@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -60,6 +62,7 @@ import org.robolectric.annotation.GraphicsMode
  * and [DesktopCameraHud] inside [DesktopWorkspaceShell].
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LcarsDesktopSweepChromeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -186,6 +189,8 @@ class LcarsDesktopSweepChromeRobolectricTest {
     fun lcarsDesktopCameraHudRendersCapAndSweepPreservingGridAndEscapeDismissal() {
         var closed = false
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             LinkpointTheme(
                 palette = Palettes.byKey("lcars_tng"),
                 layout = LayoutPacks.LCARS,
@@ -347,6 +352,8 @@ class LcarsDesktopSweepChromeRobolectricTest {
     fun lcarsDesktopCameraHudInRtlMirrorsPillCapAndPreservesGridAndEscape() {
         var closed = false
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 LinkpointTheme(
                     palette = Palettes.byKey("lcars_tng"),
@@ -403,6 +410,8 @@ class LcarsDesktopSweepChromeRobolectricTest {
     fun lcarsDesktopCameraHudAt2xFontScaleAndHighContrastPreservesGridAndEscape() {
         var closed = false
         composeRule.setContent {
+            val inputModeManager = LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) { inputModeManager.requestInputMode(InputMode.Keyboard) }
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
@@ -458,7 +467,6 @@ class LcarsDesktopSweepChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun lcarsDesktopCameraHudTitleRendersWithoutHorizontalOverflowAt100And075Scales() {
         var hudScale by mutableFloatStateOf(1.0f)
         composeRule.setContent {
@@ -526,7 +534,6 @@ class LcarsDesktopSweepChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun lcarsDesktopCameraHudEllipsizesTitleSafelyUnderNarrowMaxWidth() {
         composeRule.setContent {
             LinkpointTheme(
