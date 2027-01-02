@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.shellOverlayBottomPadding
 /** Canonical visual and semantic variants for [LinkpointStateBlock], matching `StateBlock.jsx`. */
 enum class StateBlockKind {
     EMPTY,
@@ -183,6 +184,7 @@ fun LinkpointStateBlock(
     scrollable: Boolean = true,
     primaryActionTestTag: String = "linkpoint_state_block_primary_cta",
     messageTestTag: String? = null,
+    applyShellOverlayBottomPadding: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -437,6 +439,13 @@ fun LinkpointStateBlock(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (applyShellOverlayBottomPadding) {
+                    Modifier.shellOverlayBottomPadding()
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {

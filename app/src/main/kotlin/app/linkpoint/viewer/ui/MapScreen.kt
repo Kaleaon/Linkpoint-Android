@@ -426,11 +426,7 @@ internal fun MapScreen(
     var destination by rememberSaveable { mutableStateOf("") }
     val r = region
     if (r == null || r.handle == 0L) {
-        LinkpointStateBlock(
-            message = stringResource(R.string.world_map_waiting_region_data),
-            kind = StateBlockKind.LOADING,
-            modifier = Modifier.fillMaxSize(),
-        )
+        WorldMapWaitingRegionState()
         return
     }
     if (hideLocation) {
@@ -1595,4 +1591,14 @@ internal fun dispatchPhotoMemoryTeleport(
             }
         }
     }
+}
+
+@Composable
+private fun WorldMapWaitingRegionState() {
+    LinkpointStateBlock(
+        message = stringResource(R.string.world_map_waiting_region_data),
+        kind = StateBlockKind.LOADING,
+        applyShellOverlayBottomPadding = true,
+        modifier = Modifier.fillMaxSize(),
+    )
 }

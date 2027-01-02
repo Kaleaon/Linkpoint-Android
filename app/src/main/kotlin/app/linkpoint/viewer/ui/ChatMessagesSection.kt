@@ -654,14 +654,7 @@ internal fun Messages(
             if (endedConferenceId != null) {
                 compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LinkpointStateBlock(
-                        message = stringResource(R.string.chat_conference_session_ended),
-                        actionLabel = stringResource(R.string.chat_im_inbox_heading),
-                        onAction = { endedConferenceId = null },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("conference_session_ended_state"),
-                    )
+                    ChatConferenceSessionEndedState(onBackToInbox = { endedConferenceId = null })
                 }
                 return
             }
@@ -670,15 +663,9 @@ internal fun Messages(
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty() && !hasTriageItems) {
                 compactHeaderContent?.invoke()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LinkpointStateBlock(
-                        message = stringResource(R.string.chat_im_empty_message),
-                        actionLabel = stringResource(R.string.chat_im_new_message),
-                        onAction = { showComposeSheet = true },
-                        secondaryActionLabel = stringResource(R.string.tab_people),
-                        onSecondaryAction = { host.requestAppNavigation(tab = "PEOPLE") },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("im_empty_state"),
+                    ChatImEmptyState(
+                        onCompose = { showComposeSheet = true },
+                        onOpenPeople = { host.requestAppNavigation(tab = "PEOPLE") },
                     )
                 }
                 return
@@ -1789,5 +1776,38 @@ private fun toggleImMessageBookmark(
             slurl = slurl,
             isOutgoing = target.isOutgoing,
         ),
+    )
+}
+
+@Composable
+private fun ChatConferenceSessionEndedState(
+    onBackToInbox: () -> Unit,
+) {
+    LinkpointStateBlock(
+        message = stringResource(R.string.chat_conference_session_ended),
+        actionLabel = stringResource(R.string.chat_im_inbox_heading),
+        onAction = onBackToInbox,
+        applyShellOverlayBottomPadding = true,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("conference_session_ended_state"),
+    )
+}
+
+@Composable
+private fun ChatImEmptyState(
+    onCompose: () -> Unit,
+    onOpenPeople: () -> Unit,
+) {
+    LinkpointStateBlock(
+        message = stringResource(R.string.chat_im_empty_message),
+        actionLabel = stringResource(R.string.chat_im_new_message),
+        onAction = onCompose,
+        secondaryActionLabel = stringResource(R.string.tab_people),
+        onSecondaryAction = onOpenPeople,
+        applyShellOverlayBottomPadding = true,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("im_empty_state"),
     )
 }

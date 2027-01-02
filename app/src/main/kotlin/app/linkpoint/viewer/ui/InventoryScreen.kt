@@ -560,16 +560,7 @@ fun InventoryScreen(
             return
         }
         if (root == null) {
-            ResponsiveScreenContainer(
-                modifier = Modifier.fillMaxSize(),
-                maxWidth = 840.dp,
-                contentModifier = Modifier.testTag("inventory_screen_content"),
-            ) {
-                LinkpointStateBlock(
-                    message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            InventoryEmptyRootState()
             return
         }
         LaunchedEffect(pendingReveal, root, isPrimaryInstance) {
@@ -1673,5 +1664,20 @@ private fun InventoryScreenBodyHost(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
+
+@Composable
+private fun InventoryEmptyRootState() {
+    ResponsiveScreenContainer(
+        modifier = Modifier.fillMaxSize(),
+        maxWidth = 840.dp,
+        contentModifier = Modifier.testTag("inventory_screen_content"),
+    ) {
+        LinkpointStateBlock(
+            message = stringResource(R.string.commerce_inv_grid_sent_no_inventory),
+            applyShellOverlayBottomPadding = true,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
