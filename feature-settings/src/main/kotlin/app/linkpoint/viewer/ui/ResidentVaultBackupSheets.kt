@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,12 +24,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -55,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -161,6 +170,23 @@ fun ExportResidentVaultSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val cs = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val confirmPassphraseFocusRequester = remember { FocusRequester() }
+        val submitExport = {
+            val cats = selectedCategories
+            val groups = selectedStoreGroups
+            if (requiresVaultEncryption) {
+                val chars = passphrase.toCharArray()
+                passphrase = ""
+                confirmPassphrase = ""
+                onExportVault(cats, groups, chars)
+            } else {
+                passphrase = ""
+                confirmPassphrase = ""
+                onExportPlaintextJson(cats)
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,6 +347,16 @@ fun ExportResidentVaultSheet(
                 isError = passphraseTooShortError,
                 errorMessage = passphraseHintText.takeIf { passphraseTooShortError },
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        val _ = confirmPassphraseFocusRequester.requestFocusSafely()
+                    },
+                ),
                 trailingIcon = {
                     ThemedIconButton(
                         onClick = { passphraseVisible = !passphraseVisible },
@@ -348,10 +384,26 @@ fun ExportResidentVaultSheet(
                 label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_confirm_passphrase_label)) },
                 singleLine = true,
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (canConfirm) {
+                            submitExport()
+                        } else {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    },
+                ),
                 isError = passphraseMismatch,
                 errorMessage = passphraseMismatchText.takeIf { passphraseMismatch },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(confirmPassphraseFocusRequester)
                     .testTag("settings_backup_export_confirm_passphrase_input"),
             )
             if (!passphraseTooShortError && !passphraseMismatch) {
@@ -379,20 +431,7 @@ fun ExportResidentVaultSheet(
                     Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
                 }
                 ThemedButton(
-                    onClick = {
-                        val cats = selectedCategories
-                        val groups = selectedStoreGroups
-                        if (requiresVaultEncryption) {
-                            val chars = passphrase.toCharArray()
-                            passphrase = ""
-                            confirmPassphrase = ""
-                            onExportVault(cats, groups, chars)
-                        } else {
-                            passphrase = ""
-                            confirmPassphrase = ""
-                            onExportPlaintextJson(cats)
-                        }
-                    },
+                    onClick = submitExport,
                     enabled = canConfirm,
                     shape = buttonShape,
                     modifier = buttonModifier
@@ -444,6 +483,8 @@ fun UnlockResidentVaultSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val cs = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -467,9 +508,25 @@ fun UnlockResidentVaultSheet(
                 enabled = !unlocking,
                 isError = unlockError != null,
                 visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!unlocking && passphrase.isNotEmpty()) {
+                            onUnlock(passphrase.toCharArray())
+                        } else {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                    },
+                ),
                 trailingIcon = {
                     ThemedIconButton(
                         onClick = { passphraseVisible = !passphraseVisible },
+                        modifier = Modifier.testTag("settings_backup_restore_passphrase_visibility_button"),
                     ) {
                         Icon(
                             imageVector = if (passphraseVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,

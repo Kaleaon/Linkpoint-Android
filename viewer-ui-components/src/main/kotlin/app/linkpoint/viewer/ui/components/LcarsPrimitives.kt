@@ -358,6 +358,7 @@ fun LcarsDecorativeText(
 }
 
 private const val LCARS_CODE_BADGE_DEFAULT_LINE_HEIGHT_SP = 16f
+private const val LCARS_CODE_BADGE_MIN_EFFECTIVE_FONT_SIZE_SP = 7f
 
 /**
  * Pure helper computing the capped height of [LcarsCodeBadge] for [effectiveFontScale],
@@ -489,6 +490,7 @@ fun LcarsCodeBadge(
             measuredWidth = measuredWidthDp,
             availableWidth = availableTextWidthDp,
             fontScale = effectiveFontScale,
+            minEffectiveFontSizeSp = LCARS_CODE_BADGE_MIN_EFFECTIVE_FONT_SIZE_SP,
         )
         if (fitted != badgeTextStyle && availableTextWidthDp > 0.dp) {
             val remeasuredPx = textMeasurer.measure(
@@ -504,6 +506,7 @@ fun LcarsCodeBadge(
                     measuredWidth = remeasuredWidthDp,
                     availableWidth = availableTextWidthDp,
                     fontScale = effectiveFontScale,
+                    minEffectiveFontSizeSp = LCARS_CODE_BADGE_MIN_EFFECTIVE_FONT_SIZE_SP,
                 )
             } else {
                 fitted

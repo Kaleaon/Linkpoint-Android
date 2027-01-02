@@ -26,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -343,9 +344,12 @@ class GlesBufferUploadAndWireframeVramTest {
         )
         assertNotEquals(initialCenter, staticBuf.boundsCenter)
 
-        // 5. Raw-array updateStaticVertices overload checks GL errors and unbinds cleanly.
+        // 5. Raw-array updateStaticVertices overload preserves bounds on failure, updates bounds on success,
+        //    and reuses Vec3 instances when bounds are unchanged.
         val face = simpleStaticFace(offsetX = 30f)
         val outBounds = FloatArray(6)
+        val centerBeforeRaw = staticBuf.boundsCenter
+        val halfBeforeRaw = staticBuf.boundsHalfExtents
         fakeGl.failBufferSubDataOnCall = fakeGl.bufferSubDataCallCount + 1
         assertFalse(
             GlesGeometryBuilder.updateStaticVertices(
@@ -358,6 +362,8 @@ class GlesBufferUploadAndWireframeVramTest {
                 scratchPool = pool,
             ),
         )
+        assertEquals(centerBeforeRaw, staticBuf.boundsCenter)
+        assertEquals(halfBeforeRaw, staticBuf.boundsHalfExtents)
         assertEquals(0, fakeGl.boundTargets[GLES20.GL_ARRAY_BUFFER])
 
         fakeGl.failBufferSubDataOnCall = -1
@@ -373,7 +379,36 @@ class GlesBufferUploadAndWireframeVramTest {
                 scratchPool = pool,
             ),
         )
+        val expectedRawCenter = Vec3(
+            (outBounds[0] + outBounds[3]) * 0.5f,
+            (outBounds[1] + outBounds[4]) * 0.5f,
+            (outBounds[2] + outBounds[5]) * 0.5f,
+        )
+        val expectedRawHalf = Vec3(
+            ((outBounds[3] - outBounds[0]) * 0.5f).coerceAtLeast(1e-4f),
+            ((outBounds[4] - outBounds[1]) * 0.5f).coerceAtLeast(1e-4f),
+            ((outBounds[5] - outBounds[2]) * 0.5f).coerceAtLeast(1e-4f),
+        )
+        assertEquals(expectedRawCenter, staticBuf.boundsCenter)
+        assertEquals(expectedRawHalf, staticBuf.boundsHalfExtents)
         assertTrue(fakeGl.queuedErrors.isEmpty())
+
+        // Re-uploading unchanged bounds keeps the same Vec3 references without reallocating.
+        val updatedCenterRef = staticBuf.boundsCenter
+        val updatedHalfRef = staticBuf.boundsHalfExtents
+        assertTrue(
+            GlesGeometryBuilder.updateStaticVertices(
+                buffer = staticBuf,
+                vertexCount = face.vertexCount,
+                positions = face.positions,
+                normals = face.normals,
+                uvs = face.uvs,
+                outBoundsMinMax = outBounds,
+                scratchPool = pool,
+            ),
+        )
+        assertSame(updatedCenterRef, staticBuf.boundsCenter)
+        assertSame(updatedHalfRef, staticBuf.boundsHalfExtents)
     }
 
     // ---- 2. Scratch-staged wireframe index creation ---------------------------------------------

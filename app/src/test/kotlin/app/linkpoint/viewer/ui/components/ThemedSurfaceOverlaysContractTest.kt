@@ -43,6 +43,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
@@ -3416,6 +3417,73 @@ class ThemedSurfaceOverlaysContractTest {
                 listOf(expectedWidth),
                 extractBorderWidthsDp(floatingPreviewNode.layoutInfo),
             )
+        }
+    }
+
+    @Test
+    fun brutalistAndMetroOutgoingTranslationPreviewStripRespectsDockedVsFloatingBorderContract() {
+        val currentLayout = mutableStateOf(LayoutPacks.BRUTALIST)
+        val highContrast = mutableStateOf(false)
+        val previewState = OutgoingTranslationPreviewState(
+            translatedText = "Hola desde Ahern",
+            sourceText = "Hello from Ahern",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("noir"),
+                layout = currentLayout.value,
+                highContrastOverride = highContrast.value,
+            ) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        modifier = Modifier.testTag("docked_translation_preview_contract"),
+                    )
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = "es",
+                        previewState = previewState,
+                        onPickLanguage = {},
+                        onClose = {},
+                        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        modifier = Modifier.testTag("floating_translation_preview_contract"),
+                    )
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.BRUTALIST, LayoutPacks.METRO)) {
+            currentLayout.value = pack
+            for (hc in listOf(false, true)) {
+                highContrast.value = hc
+                composeRule.waitForIdle()
+                val expectedFloatingWidth = if (hc) 2.dp else 1.dp
+
+                val dockedNode = composeRule.onNodeWithTag("docked_translation_preview_contract", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                val floatingNode = composeRule.onNodeWithTag("floating_translation_preview_contract", useUnmergedTree = true)
+                    .fetchSemanticsNode()
+
+                assertEquals(
+                    "Docked OutgoingTranslationPreviewStrip (CARD) must have zero four-sided borders in ${pack.key} (highContrast=$hc)",
+                    emptyList<Dp>(),
+                    extractBorderWidthsDp(dockedNode.layoutInfo),
+                )
+                assertEquals(
+                    "Floating OutgoingTranslationPreviewStrip (VIEWPORT_OVERLAY) must retain $expectedFloatingWidth border in ${pack.key} (highContrast=$hc)",
+                    listOf(expectedFloatingWidth),
+                    extractBorderWidthsDp(floatingNode.layoutInfo),
+                )
+                assertEquals(
+                    "Only the docked OutgoingTranslationPreviewStrip should render a leading divider in ${pack.key} (highContrast=$hc)",
+                    1,
+                    composeRule.onAllNodesWithTag("chat_outgoing_translation_preview_divider", useUnmergedTree = true)
+                        .fetchSemanticsNodes().size,
+                )
+            }
         }
     }
 

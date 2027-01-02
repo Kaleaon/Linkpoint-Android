@@ -27,6 +27,7 @@ data class ProbedGridInfo(
     val loginUrl: String = "",
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    val searchUrl: String = "",
     val registerUrl: String = "",
     val passwordUrl: String = "",
     val helpUrl: String = "",
@@ -51,6 +52,8 @@ data class Grid(
     val loginUrl: String,
     val splashUrl: String = "",
     val destinationsUrl: String = "",
+    /** Public HTTPS web search URL for this grid, or empty when unpublished. */
+    val searchUrl: String = "",
     val gridInfoUrl: String = "",
     val statusApiUrl: String = "",
     /** HTTPS or loopback URL where this grid's Terms of Service can be read, shown on the login screen before acceptance. */
@@ -113,6 +116,7 @@ data class Grid(
             loginUrl = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
+            searchUrl = "https://search.secondlife.com/",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
@@ -128,6 +132,7 @@ data class Grid(
             loginUrl = "https://login.aditi.lindenlab.com/cgi-bin/login.cgi",
             splashUrl = "https://viewer-splash.secondlife.com/",
             destinationsUrl = "https://secondlife.com/destinations",
+            searchUrl = "https://search.secondlife.com/",
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
@@ -153,6 +158,7 @@ data class Grid(
             loginUrl = "https://login.kitely.com/",
             splashUrl = "https://www.kitely.com/virtual-world-news",
             destinationsUrl = "https://www.kitely.com/search",
+            searchUrl = "https://www.kitely.com/search",
             gridInfoUrl = "https://login.kitely.com/get_grid_info",
             allowCleartextCaps = true,
         )
@@ -230,6 +236,7 @@ data class Grid(
                     loginUrl = normalizedLogin,
                     splashUrl = LoginClient.sanitizeOptionalHttpUrl(g.splashUrl),
                     destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(g.destinationsUrl),
+                    searchUrl = LoginClient.sanitizeOptionalHttpsUrl(g.searchUrl),
                     gridInfoUrl = LoginClient.sanitizeOptionalHttpUrl(g.gridInfoUrl),
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
                     termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl, allowCleartext = effectiveAllowCleartextCaps),
@@ -1166,6 +1173,7 @@ object LoginClient {
             fields["destination"]?.takeIf { it.isNotBlank() } ?: fields["destinations"].orEmpty(),
             allowCleartext,
         )
+        val search = sanitizeOptionalHttpsUrl(fields["search"].orEmpty())
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
@@ -1179,6 +1187,7 @@ object LoginClient {
             loginUrl = validLogin,
             splashUrl = welcome,
             destinationsUrl = destinations,
+            searchUrl = search,
             registerUrl = register,
             passwordUrl = password,
             helpUrl = help,
@@ -1249,6 +1258,7 @@ object LoginClient {
             loginUrl = resolvedLoginUrl,
             splashUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.splashUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
             destinationsUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.destinationsUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
+            searchUrl = sanitizeOptionalHttpsUrl(probed?.searchUrl.orEmpty()),
             gridInfoUrl = if (probed != null) probeUrl else "",
             helperUri = sanitizeOptionalHttpsOrLoopbackUrl(rawHelperUri, allowCleartext = effectiveAllowCleartext),
             registerUrl = sanitizeOptionalHttpsOrLoopbackUrl(probed?.registerUrl.orEmpty(), allowCleartext = effectiveAllowCleartext),
