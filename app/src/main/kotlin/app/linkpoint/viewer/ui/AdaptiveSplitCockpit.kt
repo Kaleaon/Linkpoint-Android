@@ -686,7 +686,7 @@ internal fun SplitCockpitPaneBody(
         pane = selected,
         activePeopleHubTab = activePeopleHubTab,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val suppressTopSubViewBar = (isStackedVertical && imeVisible) || shouldSuppressTopSubViewBar(
         navChrome = LocalLinkpointLayout.current.navChrome,
         screenKey = cockpitSubViewKey,
