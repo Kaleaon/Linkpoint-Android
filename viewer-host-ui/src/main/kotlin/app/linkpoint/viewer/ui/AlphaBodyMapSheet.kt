@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +87,9 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -101,7 +106,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
-import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -344,9 +348,15 @@ fun AlphaBodyMapSheet(
         paneTitleText = stringResource(ViewerResourceBridge.stringResByName("alpha_body_map_title", "Alpha Body Map")),
         canDismiss = !saving,
         compactBodyHeaderReserve = 240.dp,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val sheetSpec = LocalAdaptiveSheetSpec.current
+        val useCompactUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useTwoPane = sheetSpec.twoColumn && !useCompactUnifiedScroll
+        val canvasScrollState = rememberScrollState()
+        val controlsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -441,251 +451,93 @@ fun AlphaBodyMapSheet(
                 }
             }
 
-            // Scrollable central region so compact/landscape viewports never clip controls
-            Column(
-                modifier = Modifier
+            // Scrollable central region: two-pane on tablets, single-column on phones/compact height
+            val hiddenZonesSummary = if (state.hiddenZones.isEmpty()) {
+                stringResource(UiComponentsR.string.alpha_body_map_no_channels)
+            } else {
+                pluralStringResource(
+                    UiComponentsR.plurals.alpha_body_map_zones_hidden_summary,
+                    state.hiddenZones.size,
+                    state.hiddenZones.size,
+                )
+            }
+            val zoneHiddenStateLabel = stringResource(UiComponentsR.string.alpha_body_map_chip_state_hidden)
+            val zoneVisibleStateLabel = stringResource(UiComponentsR.string.alpha_body_map_chip_state_visible)
+            val previewStatusText = when {
+                isPreviewLoading -> stringResource(UiComponentsR.string.alpha_body_map_preview_updating)
+                modifiedChannels.isNotEmpty() -> stringResource(UiComponentsR.string.alpha_body_map_preview_active)
+                else -> stringResource(UiComponentsR.string.alpha_body_map_preview_idle)
+            }
+
+            MovableTwoPaneContainer(
+                useTwoPane = useTwoPane,
+                layoutKey = Pair(useTwoPane, useCompactUnifiedScroll),
+                twoPaneModifier = Modifier
                     .fillMaxWidth()
-                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
+                    .weight(1f, fill = false),
+                stackedModifier = if (useCompactUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(canvasScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-            ) {
-                // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
-                val stateTokens = rememberThemedControlStateTokens()
-                ThemedFlowActionRow(
-                    horizontalSpacing = look.densityTokens.listSpacing,
-                    verticalSpacing = look.densityTokens.listSpacing,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedSegmentedSelector(
-                        options = AlphaBodyView.entries.map { view ->
-                            ThemedSegmentedOption(
-                                value = view,
-                                label = stringResource(view.labelRes()),
-                                enabled = !saving,
-                                testTag = "alpha_body_map_view_${view.name.lowercase()}",
-                            )
-                        },
-                        selectedValue = state.activeView,
-                        onSelect = { view ->
+                primaryContent = { paneModifier ->
+                    AlphaBodyMapCanvasPane(
+                        state = state,
+                        saving = saving,
+                        hiddenZonesSummary = hiddenZonesSummary,
+                        focusedZone = focusedZone,
+                        isCanvasFocused = isCanvasFocused,
+                        isCanvasCaptured = isCanvasCaptured,
+                        canvasInteractionSource = canvasInteractionSource,
+                        performUiAudio = performUiAudio,
+                        onSelectView = { view ->
                             state = state.withView(view)
                             focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
                         },
-                        role = Role.Tab,
-                        fillMaxWidth = false,
-                        compact = true,
-                        minTouchTargetHeight = 48.dp,
-                        rowTestTag = "alpha_body_map_view_toggle",
-                        sound = UiInteractionSound.SELECTION_TICK,
-                        drawBottomHairline = false,
+                        onMirrorLRChange = { enabled -> state = state.withMirrorLR(enabled) },
+                        onCanvasCapturedChange = { isCanvasCaptured = it },
+                        onFocusedZoneChange = { focusedZone = it },
+                        onToggleZone = { zone -> state = state.toggleZone(zone) },
+                        modifier = paneModifier,
                     )
-
-                    val mirrorInteractionSource = remember { MutableInteractionSource() }
-                    val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()
-                    val mirrorPressed by mirrorInteractionSource.collectIsPressedAsState()
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(look.tileShape)
-                            .themedAudioToggleable(
-                                value = state.mirrorLR,
-                                enabled = !saving,
-                                role = Role.Switch,
-                                shape = look.tileShape,
-                                stateTokens = stateTokens,
-                                interactionSource = mirrorInteractionSource,
-                                onValueChange = { enabled -> state = state.withMirrorLR(enabled) },
-                            )
-                            .padding(horizontal = density.controlHorizontalPadding)
-                            .testTag("alpha_body_map_mirror_toggle"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(UiComponentsR.string.alpha_body_map_mirror_lr),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (saving) stateTokens.listRowDisabledTitleColor else contentCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        SkinSwitchIndicator(
-                            checked = state.mirrorLR,
-                            enabled = !saving,
-                            hovered = mirrorHovered,
-                            pressed = mirrorPressed,
-                        )
-                    }
-                }
-
-                // 2D Anatomical Body Silhouette Canvas
-                val hiddenZonesSummary = if (state.hiddenZones.isEmpty()) {
-                    stringResource(UiComponentsR.string.alpha_body_map_no_channels)
-                } else {
-                    pluralStringResource(
-                        UiComponentsR.plurals.alpha_body_map_zones_hidden_summary,
-                        state.hiddenZones.size,
-                        state.hiddenZones.size,
+                },
+                secondaryContent = { paneModifier ->
+                    AlphaBodyMapControlsPane(
+                        state = state,
+                        saving = saving,
+                        isConnected = isConnected,
+                        zonesSectionExpanded = zonesSectionExpanded,
+                        hiddenZonesSummary = hiddenZonesSummary,
+                        zoneHiddenStateLabel = zoneHiddenStateLabel,
+                        zoneVisibleStateLabel = zoneVisibleStateLabel,
+                        zonesByChannel = zonesByChannel,
+                        modifiedChannels = modifiedChannels,
+                        channelSummaryText = channelSummaryText,
+                        previewStatusText = previewStatusText,
+                        isPreviewLoading = isPreviewLoading,
+                        saveError = saveError,
+                        onToggleZonesSection = { zonesSectionExpanded = !zonesSectionExpanded },
+                        onToggleZone = { zone -> state = state.toggleZone(zone) },
+                        onToggleFullChannel = { channel -> state = state.toggleFullChannel(channel) },
+                        modifier = paneModifier,
                     )
-                }
-                AlphaBodySilhouetteCanvas(
-                    state = state,
-                    saving = saving,
-                    hiddenZonesSummary = hiddenZonesSummary,
-                    focusedZone = focusedZone,
-                    isCanvasFocused = isCanvasFocused,
-                    isCanvasCaptured = isCanvasCaptured,
-                    canvasInteractionSource = canvasInteractionSource,
-                    performUiAudio = performUiAudio,
-                    onCanvasCapturedChange = { isCanvasCaptured = it },
-                    onFocusedZoneChange = { focusedZone = it },
-                    onToggleZone = { zone -> state = state.toggleZone(zone) },
-                )
-
-                val zoneHiddenStateLabel = stringResource(UiComponentsR.string.alpha_body_map_chip_state_hidden)
-                val zoneVisibleStateLabel = stringResource(UiComponentsR.string.alpha_body_map_chip_state_visible)
-
-                // Keyboard, Switch Access, and TalkBack-accessible zone toggles grouped by channel
-                ThemedAccordionSection(
-                    title = stringResource(UiComponentsR.string.alpha_body_map_zones_section_title),
-                    expanded = zonesSectionExpanded,
-                    onToggle = { zonesSectionExpanded = !zonesSectionExpanded },
-                    summary = hiddenZonesSummary,
-                    activeCount = state.hiddenZones.size,
-                    modifier = Modifier.testTag("alpha_body_map_zones_accordion_header"),
-                    containerModifier = Modifier.testTag("alpha_body_map_zones_accordion"),
-                ) {
-                    zonesByChannel.forEach { (channel, channelZones) ->
-                        Text(
-                            text = stringResource(channel.labelRes()),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentCs.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointHeading()
-                                .testTag("alpha_body_map_zone_group_${channel.name.lowercase()}"),
-                        )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            channelZones.forEach { zone ->
-                                val isHidden = zone in state.hiddenZones
-                                ThemedChip(
-                                    label = stringResource(zone.labelRes()),
-                                    checked = isHidden,
-                                    role = Role.Checkbox,
-                                    labelMaxLines = 2,
-                                    enabled = !saving,
-                                    stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
-                                    onClick = { state = state.toggleZone(zone) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("alpha_body_map_zone_${zone.name.lowercase()}"),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Full-channel toggle chips for EYES_ALPHA and HAIR_ALPHA
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    listOf(AlphaMaskChannel.EYES, AlphaMaskChannel.HAIR).forEach { channel ->
-                        val isHidden = channel in state.hiddenFullChannels
-                        ThemedChip(
-                            label = stringResource(channel.labelRes()),
-                            checked = isHidden,
-                            role = Role.Checkbox,
-                            labelMaxLines = 2,
-                            enabled = !saving,
-                            stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
-                            onClick = { state = state.toggleFullChannel(channel) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("alpha_body_map_channel_${channel.name.lowercase()}"),
-                        )
-                    }
-                }
-
-                // Compact channel status strip
-                val previewStatusText = when {
-                    isPreviewLoading -> stringResource(UiComponentsR.string.alpha_body_map_preview_updating)
-                    modifiedChannels.isNotEmpty() -> stringResource(UiComponentsR.string.alpha_body_map_preview_active)
-                    else -> stringResource(UiComponentsR.string.alpha_body_map_preview_idle)
-                }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus("$channelSummaryText. $previewStatusText", mergeDescendants = true)
-                        .testTag("alpha_body_map_channel_strip"),
-                ) {
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardContentPadding),
-                        horizontalSpacing = look.densityTokens.listSpacing,
-                        verticalSpacing = look.densityTokens.compactSpacing,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = channelSummaryText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = contentCs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                        ) {
-                            if (isPreviewLoading) {
-                                CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
-                            } else if (modifiedChannels.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(look.hudStatusIndicatorShape)
-                                        .background(contentCs.primary),
-                                )
-                            }
-                            Text(
-                                text = previewStatusText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                if (!isConnected) {
-                    Text(
-                        text = stringResource(UiComponentsR.string.alpha_body_map_disconnected_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("alpha_body_map_disconnected_hint"),
-                    )
-                }
-                saveError?.let { err ->
-                    val errorTarget = remember { BringIntoViewRequester() }
-                    LaunchedEffect(err) { errorTarget.bringIntoView() }
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.error,
-                        modifier = Modifier
-                            .bringIntoViewRequester(errorTarget)
-                            .linkpointAssertiveAlert(err)
-                            .testTag("alpha_body_map_error"),
-                    )
-                }
-            }
+                },
+            )
 
             // Sticky bottom action bar: Reset + Save & Wear Alpha (N channels)
             AdaptiveActionButtonGroup(
@@ -808,6 +660,279 @@ fun AlphaBodyMapSheet(
             onQuotedUnitFeeChange = { quotedUnitFee = it },
             onUploadedChannelCacheChange = { uploadedChannelCache = it },
         )
+    }
+}
+
+@Composable
+private fun AlphaBodyMapCanvasPane(
+    state: AlphaBodyMapState,
+    saving: Boolean,
+    hiddenZonesSummary: String,
+    focusedZone: AlphaBodyZone,
+    isCanvasFocused: Boolean,
+    isCanvasCaptured: Boolean,
+    canvasInteractionSource: MutableInteractionSource,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onSelectView: (AlphaBodyView) -> Unit,
+    onMirrorLRChange: (Boolean) -> Unit,
+    onCanvasCapturedChange: (Boolean) -> Unit,
+    onFocusedZoneChange: (AlphaBodyZone) -> Unit,
+    onToggleZone: (AlphaBodyZone) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val contentCs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
+    Column(
+        modifier = modifier.testTag("alpha_body_map_canvas_pane"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        // Canvas controls: Front/Back segmented toggle + Mirror L/R switch
+        ThemedFlowActionRow(
+            horizontalSpacing = look.densityTokens.listSpacing,
+            verticalSpacing = look.densityTokens.listSpacing,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemedSegmentedSelector(
+                options = AlphaBodyView.entries.map { view ->
+                    ThemedSegmentedOption(
+                        value = view,
+                        label = stringResource(view.labelRes()),
+                        enabled = !saving,
+                        testTag = "alpha_body_map_view_${view.name.lowercase()}",
+                    )
+                },
+                selectedValue = state.activeView,
+                onSelect = onSelectView,
+                role = Role.Tab,
+                fillMaxWidth = false,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+                rowTestTag = "alpha_body_map_view_toggle",
+                sound = UiInteractionSound.SELECTION_TICK,
+                drawBottomHairline = false,
+            )
+
+            val mirrorInteractionSource = remember { MutableInteractionSource() }
+            val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()
+            val mirrorPressed by mirrorInteractionSource.collectIsPressedAsState()
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(look.tileShape)
+                    .themedAudioToggleable(
+                        value = state.mirrorLR,
+                        enabled = !saving,
+                        role = Role.Switch,
+                        shape = look.tileShape,
+                        stateTokens = stateTokens,
+                        interactionSource = mirrorInteractionSource,
+                        onValueChange = onMirrorLRChange,
+                    )
+                    .padding(horizontal = density.controlHorizontalPadding)
+                    .testTag("alpha_body_map_mirror_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(UiComponentsR.string.alpha_body_map_mirror_lr),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (saving) stateTokens.listRowDisabledTitleColor else contentCs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                SkinSwitchIndicator(
+                    checked = state.mirrorLR,
+                    enabled = !saving,
+                    hovered = mirrorHovered,
+                    pressed = mirrorPressed,
+                )
+            }
+        }
+
+        // 2D Anatomical Body Silhouette Canvas
+        AlphaBodySilhouetteCanvas(
+            state = state,
+            saving = saving,
+            hiddenZonesSummary = hiddenZonesSummary,
+            focusedZone = focusedZone,
+            isCanvasFocused = isCanvasFocused,
+            isCanvasCaptured = isCanvasCaptured,
+            canvasInteractionSource = canvasInteractionSource,
+            performUiAudio = performUiAudio,
+            onCanvasCapturedChange = onCanvasCapturedChange,
+            onFocusedZoneChange = onFocusedZoneChange,
+            onToggleZone = onToggleZone,
+        )
+    }
+}
+
+@Composable
+private fun AlphaBodyMapControlsPane(
+    state: AlphaBodyMapState,
+    saving: Boolean,
+    isConnected: Boolean,
+    zonesSectionExpanded: Boolean,
+    hiddenZonesSummary: String,
+    zoneHiddenStateLabel: String,
+    zoneVisibleStateLabel: String,
+    zonesByChannel: List<Pair<AlphaMaskChannel, List<AlphaBodyZone>>>,
+    modifiedChannels: Set<AlphaMaskChannel>,
+    channelSummaryText: String,
+    previewStatusText: String,
+    isPreviewLoading: Boolean,
+    saveError: String?,
+    onToggleZonesSection: () -> Unit,
+    onToggleZone: (AlphaBodyZone) -> Unit,
+    onToggleFullChannel: (AlphaMaskChannel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val contentCs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.testTag("alpha_body_map_controls_pane"),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+    ) {
+        // Keyboard, Switch Access, and TalkBack-accessible zone toggles grouped by channel
+        ThemedAccordionSection(
+            title = stringResource(UiComponentsR.string.alpha_body_map_zones_section_title),
+            expanded = zonesSectionExpanded,
+            onToggle = onToggleZonesSection,
+            summary = hiddenZonesSummary,
+            activeCount = state.hiddenZones.size,
+            modifier = Modifier.testTag("alpha_body_map_zones_accordion_header"),
+            containerModifier = Modifier.testTag("alpha_body_map_zones_accordion"),
+        ) {
+            zonesByChannel.forEach { (channel, channelZones) ->
+                Text(
+                    text = stringResource(channel.labelRes()),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .linkpointHeading()
+                        .testTag("alpha_body_map_zone_group_${channel.name.lowercase()}"),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    channelZones.forEach { zone ->
+                        val isHidden = zone in state.hiddenZones
+                        ThemedChip(
+                            label = stringResource(zone.labelRes()),
+                            checked = isHidden,
+                            role = Role.Checkbox,
+                            labelMaxLines = 2,
+                            enabled = !saving,
+                            stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
+                            onClick = { onToggleZone(zone) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("alpha_body_map_zone_${zone.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Full-channel toggle chips for EYES_ALPHA and HAIR_ALPHA
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            listOf(AlphaMaskChannel.EYES, AlphaMaskChannel.HAIR).forEach { channel ->
+                val isHidden = channel in state.hiddenFullChannels
+                ThemedChip(
+                    label = stringResource(channel.labelRes()),
+                    checked = isHidden,
+                    role = Role.Checkbox,
+                    labelMaxLines = 2,
+                    enabled = !saving,
+                    stateDescription = if (isHidden) zoneHiddenStateLabel else zoneVisibleStateLabel,
+                    onClick = { onToggleFullChannel(channel) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("alpha_body_map_channel_${channel.name.lowercase()}"),
+                )
+            }
+        }
+
+        // Compact channel status strip
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointPoliteStatus("$channelSummaryText. $previewStatusText", mergeDescendants = true)
+                .testTag("alpha_body_map_channel_strip"),
+        ) {
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(density.cardContentPadding),
+                horizontalSpacing = look.densityTokens.listSpacing,
+                verticalSpacing = look.densityTokens.compactSpacing,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = channelSummaryText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentCs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    if (isPreviewLoading) {
+                        CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
+                    } else if (modifiedChannels.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(look.hudStatusIndicatorShape)
+                                .background(contentCs.primary),
+                        )
+                    }
+                    Text(
+                        text = previewStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        if (!isConnected) {
+            Text(
+                text = stringResource(UiComponentsR.string.alpha_body_map_disconnected_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+                modifier = Modifier.testTag("alpha_body_map_disconnected_hint"),
+            )
+        }
+        saveError?.let { err ->
+            val errorTarget = remember { BringIntoViewRequester() }
+            LaunchedEffect(err) { errorTarget.bringIntoView() }
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.error,
+                modifier = Modifier
+                    .bringIntoViewRequester(errorTarget)
+                    .linkpointAssertiveAlert(err)
+                    .testTag("alpha_body_map_error"),
+            )
+        }
     }
 }
 

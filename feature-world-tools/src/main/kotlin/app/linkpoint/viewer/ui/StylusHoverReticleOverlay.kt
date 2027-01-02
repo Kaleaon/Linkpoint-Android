@@ -32,14 +32,19 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.drawArtDecoDiamondReticle
 import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadialHudColors
 import kotlin.math.roundToInt
 
 /** Live stylus hover cursor state rendered above `ProjectedWorldLabelOverlay` on `WorldScreen`. */
@@ -101,6 +106,25 @@ fun StylusHoverReticleOverlay(
     val haloStrokeWidthPx = strokeWidthPx + haloPadPx
     val isCyberpunk = look.radialHudChrome.useOctagonGeometry
     val isPipBoy = look.navChrome == NavChrome.PIP_BOY
+    val isArtDeco = look.radialHudChrome.centerReticleStyle == RadialHudCenterReticleStyle.ART_DECO_DIAMOND
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val artDecoColors = remember(isArtDeco, cs, lp, hoverState.isHudTarget, reducedMotion, look.highContrast) {
+        if (isArtDeco) {
+            resolveArtDecoRadialHudColors(
+                metallic = lp.metallic,
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                reticleHalo = lp.reticleHalo,
+                alternateHalo = cs.onSurface,
+                accentOverride = if (hoverState.isHudTarget) cs.tertiary else null,
+                reducedMotion = reducedMotion,
+                highContrast = look.highContrast,
+            )
+        } else {
+            null
+        }
+    }
     val cyberpunkOctagonPath = remember { Path() }
 
     BoxWithConstraints(
@@ -198,6 +222,21 @@ fun StylusHoverReticleOverlay(
                         centerPipRadiusPx = innerDotRadiusPx,
                         pipHaloPadPx = dotHaloPadPx,
                         cap = StrokeCap.Square,
+                    )
+                }
+
+                isArtDeco && artDecoColors != null -> {
+                    drawArtDecoDiamondReticle(
+                        center = center,
+                        outerRadiusPx = ringRadiusPx,
+                        colors = artDecoColors,
+                        strokeWidthPx = strokeWidthPx,
+                        haloPadPx = haloPadPx,
+                        tickInnerPx = tickInnerPx,
+                        tickOuterPx = tickOuterPx,
+                        centerPipHalfExtentPx = innerDotRadiusPx,
+                        pipHaloPadPx = dotHaloPadPx,
+                        fillAlpha = 0.20f,
                     )
                 }
 

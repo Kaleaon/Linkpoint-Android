@@ -138,10 +138,15 @@ class ShellErgonomicsAndA11yContractTest {
             compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
         )
 
-        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp),
-        // and expands to 132dp on wide non-world tablets (>= 1024dp) while keeping 104dp in world mode.
+        // Art Deco rule_rail declares a direct-contract 104dp rail width, 0dp panel gap, and 64dp
+        // bar/toolbar height (with sideDockWidth clamping up to 240dp), expanding to 132dp on wide
+        // non-world tablets (>= 1024dp) while keeping 104dp in world mode.
         val ruleRailGeometry = LpLayoutModel.geometryFor("rule_rail")
-        assertEquals(280, ruleRailGeometry.dockRailWidthDp)
+        assertEquals(104, ruleRailGeometry.dockRailWidthDp)
+        assertEquals(0, ruleRailGeometry.panelGapDp)
+        assertEquals(64, ruleRailGeometry.dockBarHeightDp)
+        assertEquals(64, ruleRailGeometry.toolbarHeightDp)
+        assertEquals(240, LpLayoutModel.sideDockWidth(ruleRailGeometry))
         assertEquals(132, LpLayoutModel.wideTabletRailWidthDp("rule_rail"))
         assertEquals(104.dp, resolvePackRailBaseWidth(ruleRailGeometry))
         assertEquals(

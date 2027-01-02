@@ -324,6 +324,7 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     volumetricCloudsEnabled = volumetricCloudsEnabled.value,
     softShadowPcssEnabled = softShadowPcssEnabled.value,
     effectsBudgetTier = effectsBudgetTier.value,
+    governorDegradationPriority = governorDegradationPriority.value,
 )
 
 internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQualitySnapshot> = combine(
@@ -361,6 +362,7 @@ internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQ
         volumetricCloudsEnabled,
         softShadowPcssEnabled,
         effectsBudgetTier,
+        governorDegradationPriority,
     ),
 ) {
     currentGraphicsSnapshotImpl()
@@ -402,6 +404,7 @@ internal fun ViewerHost.applyGraphicsSnapshotImpl(
         setVolumetricCloudsEnabled(s.volumetricCloudsEnabled)
         setSoftShadowPcssEnabled(s.softShadowPcssEnabled)
         setEffectsBudgetTier(s.effectsBudgetTier)
+        setGovernorDegradationPriority(s.governorDegradationPriority)
     }
     if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
         setGpuSkinningEnabled(s.gpuSkinningEnabled)

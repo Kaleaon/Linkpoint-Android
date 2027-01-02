@@ -16,6 +16,7 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ParticlePreviewOverride
@@ -43,7 +44,6 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import kotlinx.coroutines.CoroutineScope
@@ -352,9 +352,7 @@ class OfflineBuildStudioRenderer(
             isPostProcessingEnabled = postProcessingSupported
             isScreenSpaceRefractionEnabled = initialRenderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
-                colorGrading = ColorGrading.Builder()
-                    .toneMapper(ToneMapper.ACES())
-                    .build(engine)
+                colorGrading = buildStudioColorGrading(engine)
                 this.colorGrading = this@OfflineBuildStudioRenderer.colorGrading
             }
         }
@@ -850,8 +848,10 @@ class OfflineBuildStudioRenderer(
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
         val activeView = view ?: return
+        val resProfile = profile.resolutionProfile
+        val spatialUpscalingActive = resProfile.spatialUpscalingActive
         activeView.isScreenSpaceRefractionEnabled = profile.screenSpaceRefractionEnabled
-        activeView.antiAliasing = if (profile.antiAliasingEnabled) {
+        activeView.antiAliasing = if (profile.antiAliasingEnabled && !spatialUpscalingActive) {
             View.AntiAliasing.FXAA
         } else {
             View.AntiAliasing.NONE
@@ -859,15 +859,15 @@ class OfflineBuildStudioRenderer(
         applyFilamentViewBufferAndDithering(
             view = activeView,
             hdrColorBufferQuality = profile.hdrColorBufferQuality,
-            dithering = profile.dithering,
+            dithering = if (spatialUpscalingActive) FilamentDithering.NONE else profile.dithering,
         )
-        val resProfile = profile.resolutionProfile
         activeView.dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
             enabled = resProfile.enabled
             minScale = resProfile.minScale
             maxScale = resProfile.maxScale
             homogeneousScaling = resProfile.homogeneousScaling
-            quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+            quality = resProfile.upscalingQuality.toFilamentViewQualityLevel()
+            sharpness = resProfile.upscalingSharpness
         }
         applyStudioViewShadowAndSsao(
             view = activeView,

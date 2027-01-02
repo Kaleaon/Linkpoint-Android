@@ -24,6 +24,11 @@ class RetainedGlesDrawCache<T>(
     private var cachedTransmissive: MutableList<GlesDrawItem<T>>? = null
     private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
     private var cachedOpaqueBatches: MutableList<GlesInstanceBatch<T>>? = null
+    private val scratchNewOpaque = ArrayList<GlesDrawItem<T>>(32)
+    private val scratchNewTransmissive = ArrayList<GlesDrawItem<T>>(8)
+    private val scratchNewTransparent = ArrayList<GlesDrawItem<T>>(16)
+    private val batchKeyLookup = RegionObjectKeyLookup()
+    private val opaqueBatchScratch = GlesOpaqueBatchScratch<T>()
     private val referencedTextureIdCounts = HashMap<Int, Int>()
     private val referencedTextureUuids = HashSet<UUID>()
     private var lastSceneVersion: Long = -1L
@@ -133,6 +138,133 @@ class RetainedGlesDrawCache<T>(
         }
     }
 
+    /**
+     * Incrementally replaces all draw items belonging to any [RegionObjectKey] in [replacedKeys]
+     * with [newItems] in a single batch pass without triggering a full-scene rebuild.
+     *
+     * - Returns `false` if the cache is currently empty or dirty (caller relies on [getOrRebuild]).
+     * - Preserves the in-place no-sort fast path when `replacedKeys.size == 1`.
+     * - For multi-object batches, compacts each bucket once, decrements removed texture references,
+     *   appends new items, increments added texture references, sorts each modified bucket once,
+     *   and replans opaque instance batches once via [GlesDrawListPlanner.planOpaqueInstanceBatchesInto].
+     */
+    fun replaceObjectsBatch(
+        replacedKeys: Set<RegionObjectKey>,
+        newItems: List<GlesDrawItem<T>>,
+    ): Boolean {
+        if (isDirty || cachedBuckets == null) return false
+        val opaque = cachedOpaque ?: return false
+        val transmissive = cachedTransmissive ?: return false
+        val transparent = cachedTransparent ?: return false
+        if (replacedKeys.isEmpty() && newItems.isEmpty()) return true
+        if (replacedKeys.size == 1) {
+            val key = replacedKeys.first()
+            return replaceObjectItems(
+                localId = key.localId,
+                newItems = newItems,
+                regionHandle = key.regionHandle,
+            )
+        }
+
+        scratchNewOpaque.clear()
+        scratchNewTransmissive.clear()
+        scratchNewTransparent.clear()
+        try {
+            partitionDrawItemsIntoScratch(newItems)
+            val hasKeys = replacedKeys.isNotEmpty()
+            if (hasKeys) {
+                batchKeyLookup.populate(replacedKeys)
+            }
+
+            val removedOpaque =
+                compactAppendAndSortBucket(
+                    bucket = opaque,
+                    newBucketItems = scratchNewOpaque,
+                    removeMatching = hasKeys,
+                    sortBucket = GlesDrawListPlanner::sortOpaqueInPlace,
+                )
+            val _ =
+                compactAppendAndSortBucket(
+                    bucket = transmissive,
+                    newBucketItems = scratchNewTransmissive,
+                    removeMatching = hasKeys,
+                    sortBucket = GlesDrawListPlanner::sortTransparentInPlace,
+                )
+            val _ =
+                compactAppendAndSortBucket(
+                    bucket = transparent,
+                    newBucketItems = scratchNewTransparent,
+                    removeMatching = hasKeys,
+                    sortBucket = GlesDrawListPlanner::sortTransparentInPlace,
+                )
+
+            if (removedOpaque > 0 || scratchNewOpaque.isNotEmpty()) {
+                refreshOpaqueBatchesInPlace(opaque)
+            }
+            objectPatchCount += replacedKeys.size.toLong()
+            return true
+        } finally {
+            scratchNewOpaque.clear()
+            scratchNewTransmissive.clear()
+            scratchNewTransparent.clear()
+        }
+    }
+
+    private fun partitionDrawItemsIntoScratch(newItems: List<GlesDrawItem<T>>) {
+        for (i in newItems.indices) {
+            val item = newItems[i]
+            when {
+                item.isTransparent -> {
+                    val _ = scratchNewTransparent.add(item)
+                }
+
+                isGlesTransmissiveDrawItem(item) -> {
+                    val _ = scratchNewTransmissive.add(item)
+                }
+
+                else -> {
+                    val _ = scratchNewOpaque.add(item)
+                }
+            }
+        }
+    }
+
+    private inline fun compactAppendAndSortBucket(
+        bucket: MutableList<GlesDrawItem<T>>,
+        newBucketItems: List<GlesDrawItem<T>>,
+        removeMatching: Boolean,
+        sortBucket: (MutableList<GlesDrawItem<T>>) -> Unit,
+    ): Int {
+        var removedCount = 0
+        if (removeMatching && bucket.isNotEmpty()) {
+            var writeIdx = 0
+            for (readIdx in bucket.indices) {
+                val item = bucket[readIdx]
+                if (batchKeyLookup.contains(item.regionHandle, item.localId)) {
+                    decrementItemTextureRefs(item)
+                    removedCount++
+                } else {
+                    if (writeIdx != readIdx) {
+                        bucket[writeIdx] = item
+                    }
+                    writeIdx++
+                }
+            }
+            for (trimIdx in bucket.size - 1 downTo writeIdx) {
+                val _ = bucket.removeAt(trimIdx)
+            }
+        }
+        for (i in newBucketItems.indices) {
+            val item = newBucketItems[i]
+            incrementItemTextureRefs(item)
+            val _ = bucket.add(item)
+        }
+        if (newBucketItems.isNotEmpty() && bucket.size > 1) {
+            sortBucket(bucket)
+        }
+        return removedCount
+    }
+
     /** Convenience overload of [replaceObjectItems] keyed by [RegionObjectKey]. */
     fun replaceObjectItems(
         key: RegionObjectKey,
@@ -167,192 +299,186 @@ class RetainedGlesDrawCache<T>(
         val transmissive = cachedTransmissive ?: return false
         val transparent = cachedTransparent ?: return false
 
-        val newOpaque = ArrayList<GlesDrawItem<T>>(newItems.size)
-        val newTransmissive = ArrayList<GlesDrawItem<T>>(newItems.size)
-        val newTransparent = ArrayList<GlesDrawItem<T>>(newItems.size)
-        for (i in newItems.indices) {
-            val item = newItems[i]
-            when {
-                item.isTransparent -> {
-                    val _ = newTransparent.add(item)
-                }
+        scratchNewOpaque.clear()
+        scratchNewTransmissive.clear()
+        scratchNewTransparent.clear()
+        try {
+            partitionDrawItemsIntoScratch(newItems)
+            val newOpaque = scratchNewOpaque
+            val newTransmissive = scratchNewTransmissive
+            val newTransparent = scratchNewTransparent
 
-                isGlesTransmissiveDrawItem(item) -> {
-                    val _ = newTransmissive.add(item)
-                }
-
-                else -> {
-                    val _ = newOpaque.add(item)
-                }
+            // Fast-check existing counts for (regionHandle, localId) in opaque, transmissive, & transparent buckets.
+            var oldOpaqueCount = 0
+            for (i in opaque.indices) {
+                val item = opaque[i]
+                if (item.regionHandle == regionHandle && item.localId == localId) oldOpaqueCount++
             }
-        }
+            var oldTransmissiveCount = 0
+            for (i in transmissive.indices) {
+                val item = transmissive[i]
+                if (item.regionHandle == regionHandle && item.localId == localId) oldTransmissiveCount++
+            }
+            var oldTransparentCount = 0
+            for (i in transparent.indices) {
+                val item = transparent[i]
+                if (item.regionHandle == regionHandle && item.localId == localId) oldTransparentCount++
+            }
 
-        // Fast-check existing counts for (regionHandle, localId) in opaque, transmissive, & transparent buckets.
-        var oldOpaqueCount = 0
-        for (i in opaque.indices) {
-            val item = opaque[i]
-            if (item.regionHandle == regionHandle && item.localId == localId) oldOpaqueCount++
-        }
-        var oldTransmissiveCount = 0
-        for (i in transmissive.indices) {
-            val item = transmissive[i]
-            if (item.regionHandle == regionHandle && item.localId == localId) oldTransmissiveCount++
-        }
-        var oldTransparentCount = 0
-        for (i in transparent.indices) {
-            val item = transparent[i]
-            if (item.regionHandle == regionHandle && item.localId == localId) oldTransparentCount++
-        }
-
-        // Update opaque bucket.
-        if (oldOpaqueCount == newOpaque.size) {
-            if (oldOpaqueCount > 0) {
-                var sortKeyChanged = false
-                var newIdx = 0
-                for (i in opaque.indices) {
-                    val old = opaque[i]
-                    if (old.regionHandle != regionHandle || old.localId != localId) continue
-                    val replacement = newOpaque[newIdx++]
-                    if (!GlesDrawListPlanner.opaquePrimarySortKeyMatches(old, replacement)) {
-                        sortKeyChanged = true
+            // Update opaque bucket.
+            if (oldOpaqueCount == newOpaque.size) {
+                if (oldOpaqueCount > 0) {
+                    var sortKeyChanged = false
+                    var newIdx = 0
+                    for (i in opaque.indices) {
+                        val old = opaque[i]
+                        if (old.regionHandle != regionHandle || old.localId != localId) continue
+                        val replacement = newOpaque[newIdx++]
+                        if (!GlesDrawListPlanner.opaquePrimarySortKeyMatches(old, replacement)) {
+                            sortKeyChanged = true
+                        }
+                        decrementItemTextureRefs(old)
+                        incrementItemTextureRefs(replacement)
+                        opaque[i] = replacement
                     }
-                    decrementItemTextureRefs(old)
-                    incrementItemTextureRefs(replacement)
-                    opaque[i] = replacement
+                    if (sortKeyChanged) {
+                        GlesDrawListPlanner.sortOpaqueInPlace(opaque)
+                    }
                 }
-                if (sortKeyChanged) {
+            } else {
+                if (oldOpaqueCount > 0) {
+                    var writeIdx = 0
+                    for (readIdx in opaque.indices) {
+                        val item = opaque[readIdx]
+                        if (item.regionHandle == regionHandle && item.localId == localId) {
+                            decrementItemTextureRefs(item)
+                        } else {
+                            if (writeIdx != readIdx) {
+                                opaque[writeIdx] = item
+                            }
+                            writeIdx++
+                        }
+                    }
+                    for (trimIdx in opaque.size - 1 downTo writeIdx) {
+                        val _ = opaque.removeAt(trimIdx)
+                    }
+                }
+                for (i in newOpaque.indices) {
+                    val item = newOpaque[i]
+                    incrementItemTextureRefs(item)
+                    val _ = opaque.add(item)
+                }
+                if (newOpaque.isNotEmpty() && opaque.size > 1) {
                     GlesDrawListPlanner.sortOpaqueInPlace(opaque)
                 }
             }
-        } else {
-            if (oldOpaqueCount > 0) {
-                var writeIdx = 0
-                for (readIdx in opaque.indices) {
-                    val item = opaque[readIdx]
-                    if (item.regionHandle == regionHandle && item.localId == localId) {
-                        decrementItemTextureRefs(item)
-                    } else {
-                        if (writeIdx != readIdx) {
-                            opaque[writeIdx] = item
-                        }
-                        writeIdx++
-                    }
-                }
-                for (trimIdx in opaque.size - 1 downTo writeIdx) {
-                    val _ = opaque.removeAt(trimIdx)
-                }
-            }
-            for (i in newOpaque.indices) {
-                val item = newOpaque[i]
-                incrementItemTextureRefs(item)
-                val _ = opaque.add(item)
-            }
-            if (newOpaque.isNotEmpty() && opaque.size > 1) {
-                GlesDrawListPlanner.sortOpaqueInPlace(opaque)
-            }
-        }
 
-        // Update transmissive bucket (back-to-front sorted like transparent).
-        if (oldTransmissiveCount == newTransmissive.size) {
-            if (oldTransmissiveCount > 0) {
-                var distChanged = false
-                var newIdx = 0
-                for (i in transmissive.indices) {
-                    val old = transmissive[i]
-                    if (old.regionHandle != regionHandle || old.localId != localId) continue
-                    val replacement = newTransmissive[newIdx++]
-                    if (old.distSq != replacement.distSq) {
-                        distChanged = true
+            // Update transmissive bucket (back-to-front sorted like transparent).
+            if (oldTransmissiveCount == newTransmissive.size) {
+                if (oldTransmissiveCount > 0) {
+                    var distChanged = false
+                    var newIdx = 0
+                    for (i in transmissive.indices) {
+                        val old = transmissive[i]
+                        if (old.regionHandle != regionHandle || old.localId != localId) continue
+                        val replacement = newTransmissive[newIdx++]
+                        if (old.distSq != replacement.distSq) {
+                            distChanged = true
+                        }
+                        decrementItemTextureRefs(old)
+                        incrementItemTextureRefs(replacement)
+                        transmissive[i] = replacement
                     }
-                    decrementItemTextureRefs(old)
-                    incrementItemTextureRefs(replacement)
-                    transmissive[i] = replacement
+                    if (distChanged && transmissive.size > 1) {
+                        GlesDrawListPlanner.sortTransparentInPlace(transmissive)
+                    }
                 }
-                if (distChanged && transmissive.size > 1) {
+            } else {
+                if (oldTransmissiveCount > 0) {
+                    var writeIdx = 0
+                    for (readIdx in transmissive.indices) {
+                        val item = transmissive[readIdx]
+                        if (item.regionHandle == regionHandle && item.localId == localId) {
+                            decrementItemTextureRefs(item)
+                        } else {
+                            if (writeIdx != readIdx) {
+                                transmissive[writeIdx] = item
+                            }
+                            writeIdx++
+                        }
+                    }
+                    for (trimIdx in transmissive.size - 1 downTo writeIdx) {
+                        val _ = transmissive.removeAt(trimIdx)
+                    }
+                }
+                for (i in newTransmissive.indices) {
+                    val item = newTransmissive[i]
+                    incrementItemTextureRefs(item)
+                    val _ = transmissive.add(item)
+                }
+                if (newTransmissive.isNotEmpty() && transmissive.size > 1) {
                     GlesDrawListPlanner.sortTransparentInPlace(transmissive)
                 }
             }
-        } else {
-            if (oldTransmissiveCount > 0) {
-                var writeIdx = 0
-                for (readIdx in transmissive.indices) {
-                    val item = transmissive[readIdx]
-                    if (item.regionHandle == regionHandle && item.localId == localId) {
-                        decrementItemTextureRefs(item)
-                    } else {
-                        if (writeIdx != readIdx) {
-                            transmissive[writeIdx] = item
-                        }
-                        writeIdx++
-                    }
-                }
-                for (trimIdx in transmissive.size - 1 downTo writeIdx) {
-                    val _ = transmissive.removeAt(trimIdx)
-                }
-            }
-            for (i in newTransmissive.indices) {
-                val item = newTransmissive[i]
-                incrementItemTextureRefs(item)
-                val _ = transmissive.add(item)
-            }
-            if (newTransmissive.isNotEmpty() && transmissive.size > 1) {
-                GlesDrawListPlanner.sortTransparentInPlace(transmissive)
-            }
-        }
 
-        // Update transparent bucket.
-        if (oldTransparentCount == newTransparent.size) {
-            if (oldTransparentCount > 0) {
-                var distChanged = false
-                var newIdx = 0
-                for (i in transparent.indices) {
-                    val old = transparent[i]
-                    if (old.regionHandle != regionHandle || old.localId != localId) continue
-                    val replacement = newTransparent[newIdx++]
-                    if (old.distSq != replacement.distSq) {
-                        distChanged = true
+            // Update transparent bucket.
+            if (oldTransparentCount == newTransparent.size) {
+                if (oldTransparentCount > 0) {
+                    var distChanged = false
+                    var newIdx = 0
+                    for (i in transparent.indices) {
+                        val old = transparent[i]
+                        if (old.regionHandle != regionHandle || old.localId != localId) continue
+                        val replacement = newTransparent[newIdx++]
+                        if (old.distSq != replacement.distSq) {
+                            distChanged = true
+                        }
+                        decrementItemTextureRefs(old)
+                        incrementItemTextureRefs(replacement)
+                        transparent[i] = replacement
                     }
-                    decrementItemTextureRefs(old)
-                    incrementItemTextureRefs(replacement)
-                    transparent[i] = replacement
+                    if (distChanged && transparent.size > 1) {
+                        GlesDrawListPlanner.sortTransparentInPlace(transparent)
+                    }
                 }
-                if (distChanged && transparent.size > 1) {
+            } else {
+                if (oldTransparentCount > 0) {
+                    var writeIdx = 0
+                    for (readIdx in transparent.indices) {
+                        val item = transparent[readIdx]
+                        if (item.regionHandle == regionHandle && item.localId == localId) {
+                            decrementItemTextureRefs(item)
+                        } else {
+                            if (writeIdx != readIdx) {
+                                transparent[writeIdx] = item
+                            }
+                            writeIdx++
+                        }
+                    }
+                    for (trimIdx in transparent.size - 1 downTo writeIdx) {
+                        val _ = transparent.removeAt(trimIdx)
+                    }
+                }
+                for (i in newTransparent.indices) {
+                    val item = newTransparent[i]
+                    incrementItemTextureRefs(item)
+                    val _ = transparent.add(item)
+                }
+                if (newTransparent.isNotEmpty() && transparent.size > 1) {
                     GlesDrawListPlanner.sortTransparentInPlace(transparent)
                 }
             }
-        } else {
-            if (oldTransparentCount > 0) {
-                var writeIdx = 0
-                for (readIdx in transparent.indices) {
-                    val item = transparent[readIdx]
-                    if (item.regionHandle == regionHandle && item.localId == localId) {
-                        decrementItemTextureRefs(item)
-                    } else {
-                        if (writeIdx != readIdx) {
-                            transparent[writeIdx] = item
-                        }
-                        writeIdx++
-                    }
-                }
-                for (trimIdx in transparent.size - 1 downTo writeIdx) {
-                    val _ = transparent.removeAt(trimIdx)
-                }
-            }
-            for (i in newTransparent.indices) {
-                val item = newTransparent[i]
-                incrementItemTextureRefs(item)
-                val _ = transparent.add(item)
-            }
-            if (newTransparent.isNotEmpty() && transparent.size > 1) {
-                GlesDrawListPlanner.sortTransparentInPlace(transparent)
-            }
-        }
 
-        if (oldOpaqueCount > 0 || newOpaque.isNotEmpty()) {
-            refreshOpaqueBatchesInPlace(opaque)
+            if (oldOpaqueCount > 0 || newOpaque.isNotEmpty()) {
+                refreshOpaqueBatchesInPlace(opaque)
+            }
+            objectPatchCount++
+            return true
+        } finally {
+            scratchNewOpaque.clear()
+            scratchNewTransmissive.clear()
+            scratchNewTransparent.clear()
         }
-        objectPatchCount++
-        return true
     }
 
     /**
@@ -593,6 +719,7 @@ class RetainedGlesDrawCache<T>(
         }
 
         val buildEpoch = invalidationEpoch.get()
+        opaqueBatchScratch.reset()
         val items = builder()
         val planned = GlesDrawListPlanner.planDrawLists(items)
         cachedBuckets = planned
@@ -622,7 +749,7 @@ class RetainedGlesDrawCache<T>(
         val batches = cachedOpaqueBatches
         if (batches != null) {
             batches.clear()
-            val _ = batches.addAll(GlesDrawListPlanner.planOpaqueInstanceBatches(opaque))
+            val _ = batches.addAll(GlesDrawListPlanner.planOpaqueInstanceBatchesInto(opaque, opaqueBatchScratch))
         }
     }
 
@@ -632,6 +759,10 @@ class RetainedGlesDrawCache<T>(
         cachedTransmissive = null
         cachedTransparent = null
         cachedOpaqueBatches = null
+        scratchNewOpaque.clear()
+        scratchNewTransmissive.clear()
+        scratchNewTransparent.clear()
+        opaqueBatchScratch.reset()
         referencedTextureIdCounts.clear()
         referencedTextureUuids.clear()
         lastSceneVersion = -1L
@@ -737,5 +868,82 @@ class RetainedGlesDrawCache<T>(
         const val DEFAULT_CAMERA_CELL_METERS = 0.5f
         const val DEFAULT_OPAQUE_RESORT_METERS = 4.0f
         const val DEFAULT_FULL_REBUILD_METERS = 8.0f
+    }
+}
+
+/**
+ * Reusable open-addressed primitive lookup table for `(regionHandle, localId)` membership checks
+ * during batch draw-list compaction without per-item [RegionObjectKey] allocations.
+ */
+internal class RegionObjectKeyLookup(initialCapacity: Int = 32) {
+    private var handles: LongArray
+    private var localIds: LongArray
+    private var stamps: IntArray
+    private var mask: Int
+    private var currentStamp: Int = 1
+
+    init {
+        var cap = 16
+        while (cap < initialCapacity) cap = cap shl 1
+        handles = LongArray(cap)
+        localIds = LongArray(cap)
+        stamps = IntArray(cap)
+        mask = cap - 1
+    }
+
+    fun populate(keys: Set<RegionObjectKey>) {
+        val required = (keys.size * 2).coerceAtLeast(16)
+        if (required > handles.size) {
+            var cap = handles.size
+            while (cap < required) cap = cap shl 1
+            handles = LongArray(cap)
+            localIds = LongArray(cap)
+            stamps = IntArray(cap)
+            mask = cap - 1
+            currentStamp = 1
+        } else {
+            currentStamp++
+            if (currentStamp == 0) {
+                stamps.fill(0)
+                currentStamp = 1
+            }
+        }
+        val stamp = currentStamp
+        val m = mask
+        for (key in keys) {
+            var slot = hash(key.regionHandle, key.localId) and m
+            while (stamps[slot] == stamp) {
+                if (handles[slot] == key.regionHandle && localIds[slot] == key.localId) break
+                slot = (slot + 1) and m
+            }
+            handles[slot] = key.regionHandle
+            localIds[slot] = key.localId
+            stamps[slot] = stamp
+        }
+    }
+
+    fun contains(
+        regionHandle: Long,
+        localId: Long,
+    ): Boolean {
+        val stamp = currentStamp
+        val m = mask
+        var slot = hash(regionHandle, localId) and m
+        while (stamps[slot] == stamp) {
+            if (handles[slot] == regionHandle && localIds[slot] == localId) return true
+            slot = (slot + 1) and m
+        }
+        return false
+    }
+
+    private fun hash(
+        regionHandle: Long,
+        localId: Long,
+    ): Int {
+        var h = localId xor (regionHandle * 0x9E3779B97F4A7C15UL.toLong())
+        h = h xor (h ushr 33)
+        h *= 0xFF51AFD7ED558CCDUL.toLong()
+        h = h xor (h ushr 33)
+        return h.toInt()
     }
 }

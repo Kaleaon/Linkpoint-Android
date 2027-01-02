@@ -2726,10 +2726,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES поддерживает FXAA и 4x MSAA (ES 2.0 поддерживает 4x MSAA); для TAA требуется Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA и MSAA приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Отключено на устройствах с ограниченными ресурсами, пока дополнительная постобработка заблокирована</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Требуется OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Выкл. — сохраняет фиксированную экспозицию камеры для текущего окружения</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Плавно адаптирует экспозицию камеры между яркой улицей и затенёнными помещениями</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU</string>
@@ -2743,6 +2745,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5–4,0 крат</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Управляет материалами glTF 2.0 PBR на вложениях аватаров независимо от примов и ландшафта мира. Базовый цвет пропускает карты нормалей, ORM и свечения.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Отключено на устройствах с ограниченными ресурсами — вложения аватаров используют классические материалы Blinn-Phong.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
@@ -2766,6 +2769,7 @@
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>
     <string name="settings_graphics_badge_hardware_limit">Аппаратный предел</string>
     <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
+    <string name="settings_graphics_badge_low_battery">Низкий заряд</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
@@ -2775,14 +2779,45 @@
     <string name="settings_graphics_dynamic_res_summary_off">Выкл. — всегда рендерит в исходном разрешении экрана</string>
     <string name="settings_graphics_dynamic_res_summary_on">Автоматически снижает масштаб рендеринга GPU в тяжёлых сценах для плавного FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Ограничено уровнем %1$s (%2$d локальных источников света) при активной экономии заряда. Сохранённая настройка сохраняется.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Ограничено уровнем %1$s (%2$d локальных источников света) на устройствах с ограниченными ресурсами. Сохранённая настройка сохраняется.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES ограничивает эффекты %1$s до %2$d локальных источников света. Сохранённая настройка сохраняется.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Ограничено уровнем %1$s (%2$d локальных источников света) в сбалансированном режиме регулятора кадров. Сохранённая настройка сохраняется.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Ограничено уровнем %1$s (%2$d локальных источников света) в экономном режиме регулятора кадров. Сохранённая настройка сохраняется.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Ограничено уровнем %1$s (%2$d локальных источников света) при активной термозащите. Сохранённая настройка сохраняется.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">Ограничено уровнем %1$s (%2$d локальных источников света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">Ограничено уровнем %1$s (%2$d локальных источников света) при активной экономии заряда. Сохранённая настройка сохраняется.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) на устройствах с ограниченными ресурсами. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) на устройствах с ограниченными ресурсами. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">Ограничено уровнем %1$s (%2$d локальных источников света) на устройствах с ограниченными ресурсами. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">Ограничено уровнем %1$s (%2$d локальных источников света) на устройствах с ограниченными ресурсами. Сохранённая настройка сохраняется.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES ограничивает эффекты %1$s до %2$d локального источника света. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">OpenGL ES ограничивает эффекты %1$s до %2$d локальных источников света. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">OpenGL ES ограничивает эффекты %1$s до %2$d локальных источников света. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">OpenGL ES ограничивает эффекты %1$s до %2$d локальных источников света. Сохранённая настройка сохраняется.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) в сбалансированном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) в сбалансированном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">Ограничено уровнем %1$s (%2$d локальных источников света) в сбалансированном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">Ограничено уровнем %1$s (%2$d локальных источников света) в сбалансированном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) в экономном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) в экономном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">Ограничено уровнем %1$s (%2$d локальных источников света) в экономном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">Ограничено уровнем %1$s (%2$d локальных источников света) в экономном режиме регулятора кадров. Сохранённая настройка сохраняется.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Ограничено уровнем %1$s (%2$d локальный источник света) при активной термозащите. Сохранённая настройка сохраняется.</item>
+        <item quantity="few">Ограничено уровнем %1$s (%2$d локальных источника света) при активной термозащите. Сохранённая настройка сохраняется.</item>
+        <item quantity="many">Ограничено уровнем %1$s (%2$d локальных источников света) при активной термозащите. Сохранённая настройка сохраняется.</item>
+        <item quantity="other">Ограничено уровнем %1$s (%2$d локальных источников света) при активной термозащите. Сохранённая настройка сохраняется.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Приостановлено в режиме экономии заряда для продления работы батареи</string>
     <string name="settings_graphics_glow_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета заполнения GPU</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_glow_summary_off">Выкл. — отключает проход постобработки bloom</string>
     <string name="settings_graphics_glow_summary_on">Светящиеся поверхности создают ореол — яркие источники мягко подсвечивают сцену</string>
     <string name="settings_graphics_glow_summary_thermal">Приостановлено при активной тепловой защите для снижения нагрева GPU</string>
@@ -2819,6 +2854,7 @@
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Ограничено %1$dpx на устройствах с ограниченными ресурсами для защиты памяти текстур. Сохранённая настройка сохраняется.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Ограничено %1$dpx аппаратными пределами GPU. Сохранённая настройка сохраняется.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Отключено на устройствах с ограниченными ресурсами — используются стандартные не-PBR материалы и рельеф</string>
     <string name="settings_graphics_pbr_materials_summary_off">Выкл — использует стандартные классические диффузные материалы и рельеф</string>
     <string name="settings_graphics_pbr_materials_summary_on">Вкл — отображает PBR-материалы glTF 2.0 и PBR-слои рельефа</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Автоматически отключено на %1$s (требуется Vulkan 1.2+) — используются стандартные не-PBR материалы и рельеф</string>
@@ -2834,6 +2870,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Приостановлено в режиме экономии заряда для стабильности кадров</string>
     <string name="settings_graphics_ssao_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета времени кадра GPU</string>
     <string name="settings_graphics_ssao_summary_gles">Затенение в экранном пространстве (SSAO) требует OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_ssao_summary_thermal">Приостановлено при активной тепловой защите для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Включите атмосферное / динамическое освещение неба выше для активации SSR</string>
     <string name="settings_graphics_ssr_summary_off">Выкл. — используются только отражения небесного IBL (быстрее на мобильных GPU)</string>

@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -770,8 +771,7 @@ private fun PhototoolsQualityOverridesAccordion(
                             modifier = Modifier.testTag("phototools_draw_distance_governor_badge"),
                         )
                     }
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         onClick = { host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) },
                         label = { Text(resetLabel) },
                         modifier = Modifier.testTag("phototools_draw_distance_reset"),
@@ -810,8 +810,7 @@ private fun PhototoolsQualityOverridesAccordion(
                             modifier = Modifier.testTag("phototools_lod_factor_governor_badge"),
                         )
                     }
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         onClick = { host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR) },
                         label = { Text(resetLabel) },
                         modifier = Modifier.testTag("phototools_lod_factor_reset"),
@@ -830,6 +829,7 @@ private fun PhototoolsQualityOverridesAccordion(
                         PhototoolsQualityNoteKey.BATTERY_SAVER -> R.string.world_phototools_quality_battery_saver_note
                         PhototoolsQualityNoteKey.THERMAL_THROTTLING -> R.string.world_phototools_quality_thermal_note
                         PhototoolsQualityNoteKey.CONSTRAINED_TIER -> R.string.settings_graphics_phototools_quality_constrained_note
+                        PhototoolsQualityNoteKey.GOVERNOR_CONSERVE -> R.string.world_phototools_quality_governor_conserve_note
                     },
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -899,6 +899,8 @@ private fun PhototoolsQualityOverridesAccordion(
                         SsrSummaryKey.THERMAL_THROTTLING -> R.string.settings_graphics_ssr_summary_thermal
 
                         SsrSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_ssr_summary_constrained
+
+                        SsrSummaryKey.GOVERNOR_CONSERVE -> R.string.settings_graphics_ssr_summary_governor_conserve
 
                         SsrSummaryKey.NEEDS_IBL -> R.string.world_phototools_quality_ssr_summary
 

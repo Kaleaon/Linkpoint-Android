@@ -111,6 +111,11 @@ private class ThemedFrutigerAeroGlossNode(
     private var cachedInsetPx: Float = Float.NaN
     private var cachedOuterPath: Path? = null
     private var cachedInnerPath: Path? = null
+    private var cachedOuterRimColor: Color = Color.Unspecified
+    private var cachedRimBase: Color = Color.Unspecified
+    private var cachedRimTint: Color = Color.Unspecified
+    private var cachedRimHighlight: Color? = null
+    private var cachedRimMinRatio: Double = Double.NaN
 
     fun update(
         cornerRadius: Dp,
@@ -230,11 +235,28 @@ private class ThemedFrutigerAeroGlossNode(
         val rimTint = rimColorOverride
             ?.takeIf { it != Color.Unspecified && it != Color.Transparent }
             ?: accent
-        val outerRimColor = resolveFrutigerAeroOuterRimColor(
-            base = effectiveBase,
-            accent = rimTint,
-            minRatio = look.chromeFloor,
-        )
+        val rimHighlight = if (highContrast) null else highlight
+        val outerRimColor = if (cachedOuterRimColor != Color.Unspecified &&
+            cachedRimBase == effectiveBase &&
+            cachedRimTint == rimTint &&
+            cachedRimHighlight == rimHighlight &&
+            cachedRimMinRatio == look.chromeFloor
+        ) {
+            cachedOuterRimColor
+        } else {
+            resolveFrutigerAeroOuterRimColor(
+                base = effectiveBase,
+                accent = rimTint,
+                minRatio = look.chromeFloor,
+                highlight = rimHighlight,
+            ).also {
+                cachedOuterRimColor = it
+                cachedRimBase = effectiveBase
+                cachedRimTint = rimTint
+                cachedRimHighlight = rimHighlight
+                cachedRimMinRatio = look.chromeFloor
+            }
+        }
         drawFrutigerAeroGloss(
             agslShader = agslShader,
             base = effectiveBase,

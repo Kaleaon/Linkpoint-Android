@@ -6,10 +6,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
@@ -18,6 +26,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +52,50 @@ class EepTrackSelectorStripFocusScrollComposeRobolectricTest {
     @Test
     fun eepTrackSelectorStripScrollsRightmostTrackInto320dpViewportOnFocusInRuleRailLayout() {
         assertEepTrackSelectorAutoScrolls(LayoutPacks.RULE_RAIL)
+    }
+
+    @Test
+    fun eepTrackSelectorStripScrollsRightmostTrackInto320dpViewportOnFocusInMetroLayout() {
+        assertEepTrackSelectorAutoScrolls(LayoutPacks.METRO)
+    }
+
+    @Test
+    fun eepTrackSelectorStripRendersMetroPivotLowercaseTabsWithTouchHeight() {
+        val draft = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0)
+        var selectedTrack = draft.selectedTrack
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    EepTrackSelectorStrip(
+                        draft = draft,
+                        onSelectTrack = { selectedTrack = it },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val expectedLabels = listOf(
+            "water",
+            "ground",
+            "sky 2 · 1000m",
+            "sky 3 · 2000m",
+            "sky 4 · 3000m",
+        )
+        expectedLabels.forEachIndexed { idx, expectedLabel ->
+            val node = composeRule.onNodeWithTag("eep_track_$idx")
+            val _ = node
+                .assertTextEquals(expectedLabel)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assertHeightIsAtLeast(48.dp)
+        }
+        val _ = composeRule.onNodeWithTag("eep_track_${draft.selectedTrack}").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("eep_track_0").performClick()
+        assertEquals(0, selectedTrack)
     }
 
     private fun assertEepTrackSelectorAutoScrolls(layout: LayoutPack) {

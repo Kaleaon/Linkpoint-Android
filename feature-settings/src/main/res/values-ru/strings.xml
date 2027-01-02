@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Сохранённые пароли, хэши MFA, токены MCP, ID устройства, отметки Условий и параметры безопасности (биометрия, лимиты расходов, доверие RLVa и Lovense, MCP и адреса отправки отчётов об ошибках) хранятся локально на устройстве и никогда не экспортируются, не перезаписываются и не сбрасываются.</string>
     <string name="settings_backup_select_all">Выбрать все</string>
     <string name="settings_backup_select_none">Снять выбор</string>
+    <string name="settings_backup_size_unit_bytes">%1$s Б</string>
+    <string name="settings_backup_size_unit_kb">%1$s КБ</string>
+    <string name="settings_backup_size_unit_mb">%1$s МБ</string>
     <string name="settings_backup_store_chat_social_summary">Журналы чата, ЛС, черновики групп</string>
     <string name="settings_backup_store_chat_social_title">Чат и социальные журналы</string>
     <string name="settings_backup_store_economy_summary">Журнал L$, аренда и договоры жильцов</string>
@@ -457,16 +460,31 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Не удалось открыть хранилище: неверная парольная фраза или измененный архив.</string>
     <string name="settings_backup_vault_export_desc">Защитите настройки вьювера и локальные данные резидента парольной фразой перед сохранением.</string>
     <string name="settings_backup_vault_export_title">Экспорт зашифрованного хранилища</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d файлов · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d файл · %2$s</item>
+        <item quantity="few">%1$d файла · %2$s</item>
+        <item quantity="many">%1$d файлов · %2$s</item>
+        <item quantity="other">%1$d файлов · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Минимум 8 символов. Сохраненные пароли и ключи устройства никогда не экспортируются.</string>
     <string name="settings_backup_vault_passphrase_label">Парольная фраза хранилища</string>
     <string name="settings_backup_vault_passphrase_mismatch">Парольные фразы не совпадают.</string>
     <string name="settings_backup_vault_restore_desc">Проверьте найденные хранилища резидента и настройки вьювера и выберите, что применить.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Хранилища данных резидента успешно восстановлены.</string>
-    <string name="settings_backup_vault_restore_success">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Восстановлена %1$d настройка и %2$d файлов хранилищ резидента.</item>
+        <item quantity="few">Восстановлены %1$d настройки и %2$d файлов хранилищ резидента.</item>
+        <item quantity="many">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+        <item quantity="other">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Восстановление зашифрованного хранилища</string>
     <string name="settings_backup_vault_save_button">Сохранить хранилище (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Настройки вьювера (выбрано %1$d из %2$d категории · %3$d записей)</item>
+        <item quantity="few">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="many">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="other">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Хранилища данных резидента</string>
     <string name="settings_backup_vault_unlock_button">Открыть хранилище</string>
     <string name="settings_backup_vault_unlock_desc">Введите парольную фразу хранилища для просмотра и выборочного восстановления.</string>
@@ -911,6 +929,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Вкл. — заранее загружает мипмапы (32–128 пикс.) в расширенной области обзора до появления объектов%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Приостановлено в режиме экономии заряда для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Ползунок и кнопки профилей применяют все настройки мира и аватаров вместе.</string>
@@ -919,6 +938,13 @@
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low_mid">Ниже среднего</string>
     <string name="settings_graphics_preset_mid_high">Выше среднего</string>
+    <string name="settings_graphics_preset_scope_all">Все</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Только аватары</string>
+    <string name="settings_graphics_preset_scope_summary_all">Ползунок и чипы профилей применяют сразу все настройки мира, приоритета нагрузки и аватаров.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Ползунок и чипы профилей обновляют только настройки аватаров, не меняя качество мира и приоритет нагрузки.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Ползунок и чипы профилей обновляют только качество мира и приоритет нагрузки, сохраняя пользовательские настройки аватаров.</string>
+    <string name="settings_graphics_preset_scope_title">Область применения профиля</string>
+    <string name="settings_graphics_preset_scope_world_only">Только мир</string>
     <string name="settings_graphics_preset_texture_cap_notice">На этом устройстве текстуры остаются ограничены %1$dpx.</string>
     <string name="settings_graphics_preset_ultra">Ультра</string>
     <string name="settings_graphics_progressive_avatar_summary">Загружает ваш аватар, ближайших жителей и аттачменты раньше окружения</string>
@@ -951,6 +977,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Солнце / Луна + проекторы</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Тени от прожекторов приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Лимит %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
@@ -964,6 +991,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Тени от Солнца/Луны приостановлены в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Тени от Солнца/Луны приостановлены при активной термозащите</string>
     <string name="settings_graphics_shadows_title">Тени</string>
     <string name="settings_graphics_sky_aurora">Ночное и сумеречное полярное сияние</string>
@@ -985,6 +1013,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Подробность телеметрии</string>
     <string name="settings_graphics_vram_budget_label">Память текстур GPU (лимит VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Ограничивает объём декодированных текстур GPU с вытеснением LRU для плавной работы</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Настройки мира отличаются от профиля %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Настройки мира отличаются от уровня %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Блокирует Linkpoint в гостевом режиме без закрепления экрана Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Включает закрепление экрана Android при входе и отключает после подтверждённой разблокировки.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Закреплять приложение в гостевом режиме</string>
@@ -1241,7 +1271,6 @@
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание аватар сложность импостор пресет термо avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>

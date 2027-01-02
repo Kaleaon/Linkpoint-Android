@@ -25,8 +25,6 @@ served by the sibling `Kaleaon/Linkpoint-Flip` client instead.
   `VoiceSignalingRequest` caps (no Vivox); grids/regions without a voice
   server configured simply have no voice
 - **Wear OS** — a companion module (`wear/`, with `wear-contract/`)
-- **Firebase** — Auth and Firestore backend services (see
-  `docs/FIREBASE.md`)
 - **64-bit** throughout; no project C++ — modern viewer features are
   implemented fresh in Kotlin from the official viewer / Firestorm /
   Alchemy / Kokua as specs
@@ -114,7 +112,7 @@ materials/       Filament material sources (.mat)
 test-vectors/    shared test vectors
 build-logic/     Gradle convention plugins and build tasks
 tools/           CI guardrails, slim import-build/tests-only branch exporter, OpenSim harness, J2K fixture generator
-docs/            provenance, the new-version design, Firebase, slim import-build guide, the imported README
+docs/            provenance, the new-version design, slim import-build guide, the imported README
 ```
 
 For external workspace importers or lean app-only builds, see

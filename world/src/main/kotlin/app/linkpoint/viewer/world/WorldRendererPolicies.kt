@@ -1102,6 +1102,8 @@ internal object PostFrameGovernorReconciliation {
         onQualityPostDirty: () -> Unit,
         onSecondaryMaterialMapsChanged: (allowSecondaryMaterialMaps: Boolean) -> Unit,
         onBudgetTierChanged: () -> Unit = {},
+        lastBudgetAllowAvatarSecondaryMaps: Boolean = lastBudgetAllowSecondaryMaps,
+        onAvatarSecondaryMaterialMapsChanged: (allowAvatarSecondaryMaterialMaps: Boolean) -> Unit = {},
     ) {
         if (frameResult.vsyncDirty) {
             onVsyncDirty()
@@ -1121,6 +1123,10 @@ internal object PostFrameGovernorReconciliation {
         val allowSecondaryMaps = frameResult.budget.allowSecondaryMaterialMaps
         if (allowSecondaryMaps != lastBudgetAllowSecondaryMaps) {
             onSecondaryMaterialMapsChanged(allowSecondaryMaps)
+        }
+        val allowAvatarSecondaryMaps = frameResult.budget.allowAvatarSecondaryMaterialMaps
+        if (allowAvatarSecondaryMaps != lastBudgetAllowAvatarSecondaryMaps) {
+            onAvatarSecondaryMaterialMapsChanged(allowAvatarSecondaryMaps)
         }
     }
 

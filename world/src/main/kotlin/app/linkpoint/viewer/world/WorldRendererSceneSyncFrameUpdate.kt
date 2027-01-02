@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -49,7 +50,13 @@ internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(
     budgetTier = budgetTier,
 )
 
-internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
+internal fun WorldRendererSceneSyncDelegate.updateImpl(
+    dt: Float,
+    now: Long,
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+    activeAspect: Double = host.aspect,
+) {
     with(host) {
         val activeRegionHandle = session.region.value?.handle ?: 0L
         if (activeRegionHandle != lastFreezeRegionHandle) {
@@ -165,8 +172,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         } else if (stereoPreviewActive) {
             occlusionViewProjValid = false
-            val halfW = viewportWidth / 2
-            val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
+            val stereoAspect = resolveActiveStereoAspect(activeWidth, activeHeight)
             val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
                 avatarPos,
                 avatarEyeHeight = lastAvatarEyeHeight,
@@ -181,7 +187,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 far = frustumFarDist,
             )
         } else {
-            val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+            val safeAspect = resolveSafeViewportAspect(activeAspect)
             occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
                 pose = pose,
                 aspect = safeAspect,
@@ -219,6 +225,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             cullFovDegrees = cullFovDegrees,
             effectiveDrawDist = effectiveDrawDist,
             includeMonoPasses = activeCubemapPose == null && !stereoPreviewActive,
+            activeAspect = activeAspect,
         )
         drainPendingDeviceTier()
         syncDynamicResolution()
@@ -366,7 +373,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastSync = now
                 forceSync = false
                 fovLodSyncDebouncer.recordSynced(effectiveLodFov, now, fovZoomPolicy)
-                syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
+                syncObjects(
+                    now = now,
+                    dt = simDt,
+                    preUploadedTextures = uploadedInUpdate,
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                    activeAspect = activeAspect,
+                )
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
                     patchActiveMovingTransforms(now)
@@ -391,12 +405,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 if (uploadedInUpdate.isNotEmpty()) {
                     refreshDrawnTexturesForUploads(uploadedInUpdate)
                 }
-                scheduleBackgroundCullingIfStale()
-                refreshVisibleDrawLoadOnNonSyncFrame(pose)
+                scheduleBackgroundCullingIfStale(
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                )
                 if (!currentBudget.predictivePreloadsAllowed) {
                     predictivePreloadCoordinator.clearAll()
                 } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
-                    schedulePredictiveTexturePreloadAsync(now)
+                    schedulePredictiveTexturePreloadAsync(now, activeAspect = activeAspect)
                 }
             }
             staticInstancePool.flushDirtyBatches()
@@ -485,7 +501,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
             }
         }
-        syncEnvironment(now)
+        syncEnvironment(
+            now = now,
+            activeWidth = activeWidth,
+            activeHeight = activeHeight,
+        )
         syncAdaptiveExposure(dt, pose)
         val waterH = session.region.value?.waterHeight ?: 20f
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting, cloudsPaused = auroraSettings.cloudsPaused)) {
@@ -565,10 +585,13 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         }
         if (sunShadowsDirty) {
-            syncSunShadows()
+            syncSunShadows(
+                activeWidth = activeWidth,
+                activeHeight = activeHeight,
+            )
         }
         val auroraFrame = applyAuroraAndGodRaysForAspect(
-            aspectRatio = aspect,
+            aspectRatio = activeAspect,
             powerPolicy = powerPolicy,
             cameraPose = pose,
             waterHeight = waterH,
@@ -623,8 +646,8 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             val comfort = effectiveVisualComfortSettings()
             val rawLightningBoost = if (showWeather) weatherFrame.lightningFlashIntensity * 2.4f else 0f
             val targetLightningBoost = rawLightningBoost * comfort.lightningBoostMultiplier
-            val targetSunIntensity = FilamentRenderPolicy.resolveSunLightIntensity(
-                sky = latestEnvSample.sky,
+            val targetSunIntensity = resolveHorizonAttenuatedSunIntensity(
+                sample = latestEnvSample,
                 baseSunIntensity = SUN_INTENSITY,
                 lightningBoost = rawLightningBoost,
                 visualComfort = comfort,
@@ -636,7 +659,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 appliedSunIntensity = applyDirectionalSunLight(
                     lm = engine.lightManager,
                     sunEntity = sunEntity,
-                    sky = latestEnvSample.sky,
+                    sample = latestEnvSample,
                     baseSunIntensity = SUN_INTENSITY,
                     lightningBoost = rawLightningBoost,
                     previousIntensity = appliedSunIntensity,
@@ -651,71 +674,85 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         if (!frozen) {
             stepParticles(simDt)
         }
-        val labelsStartNs = System.nanoTime()
-        val labelAvatarQuality = resolveAvatarQualityPolicy()
-        val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
-            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
-            effectiveAvatarDrawDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        updateProjectedLabelsAndGizmo(
+            pose = pose,
+            now = now,
+            isMouselookNow = isMouselookNow,
+            effectsBudget = effectsBudget,
         )
-        val labelVisibilityFilter = AvatarVisibilityFilter(
-            renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
-            friendAvatarIds = friendAvatarIds,
+    }
+}
+
+private fun WorldRenderer.updateProjectedLabelsAndGizmo(
+    pose: CameraPose,
+    now: Long,
+    isMouselookNow: Boolean,
+    effectsBudget: ResolvedEffectsBudget,
+) {
+    val labelsStartNs = System.nanoTime()
+    val labelAvatarQuality = resolveAvatarQualityPolicy()
+    val labelFarPlane = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+        effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        effectiveAvatarDrawDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+    )
+    val labelVisibilityFilter = AvatarVisibilityFilter(
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        isolatedLocalId = renderDebugFilter.isolatedLocalId,
+        selfLocalId = ownLocalId,
+        ownAvatarId = session.selfId,
+    )
+    CoreTrace.section("Linkpoint.ProjectedLabels") {
+        projectedLabels.update(
+            session = session,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = labelFarPlane,
+            selfLocalId = ownLocalId,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
+            derenderedIds = assetBlacklist.objectAndAvatarIds,
+            hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
+            avatarPoseProvider = { avatarRenderer.poseFor(it) },
+            hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
+            hideSelfHeadOnly = isMouselookNow &&
+                renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
+            maxLabels = effectsBudget.maxVisibleWorldLabels,
+            maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
+            maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
+            positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
+            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
+            avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
+            maxAvatarComplexity = effectiveMaxAvatarComplexity(),
+            isRiggedProvider = pickingSupport::isRiggedMeshObject,
+            riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = renderDebugFilter.isolatedLocalId,
-            selfLocalId = ownLocalId,
-            ownAvatarId = session.selfId,
+            avatarVisibilityFilter = labelVisibilityFilter,
         )
-        CoreTrace.section("Linkpoint.ProjectedLabels") {
-            projectedLabels.update(
-                session = session,
-                pose = pose,
-                fovDegrees = fovDegrees,
-                nearPlane = CAMERA_NEAR,
-                farPlane = labelFarPlane,
-                selfLocalId = ownLocalId,
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                nowNanos = now,
-                destroyed = destroyed,
-                cubemapPoseOverride = cubemapPoseOverride,
-                stereoPreviewEnabled = stereoPreviewEnabled,
-                lastStereoEyes = lastStereoEyes,
-                derenderedIds = assetBlacklist.objectAndAvatarIds,
-                hudHoverLabelsProvider = { hudRenderer.projectedHoverLabels(viewportWidth, viewportHeight) },
-                avatarPoseProvider = { avatarRenderer.poseFor(it) },
-                hideSelfAttachments = isMouselookNow && renderDebugFilter.hideSelfInMouselook,
-                hideSelfHeadOnly = isMouselookNow &&
-                    renderDebugFilter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY,
-                minUpdateIntervalNanos = effectsBudget.worldLabelUpdateIntervalNs,
-                maxLabels = effectsBudget.maxVisibleWorldLabels,
-                maxScriptErrorBadges = effectsBudget.maxVisibleScriptErrorBadges,
-                maxDistanceMeters = effectsBudget.maxWorldLabelDistanceMeters,
-                positionChangeThresholdPx = effectsBudget.worldLabelPositionThresholdPx,
-                mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
-                avatarComplexityProvider = { avatarRenderer.complexityReportForLocalId(it) },
-                maxAvatarComplexity = effectiveMaxAvatarComplexity(),
-                isRiggedProvider = pickingSupport::isRiggedMeshObject,
-                riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
-                maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
-                isolatedLocalId = renderDebugFilter.isolatedLocalId,
-                avatarVisibilityFilter = labelVisibilityFilter,
-            )
-            gizmoController.updateFrame(
-                pose = pose,
-                fovDegrees = fovDegrees,
-                nearPlane = CAMERA_NEAR,
-                farPlane = effectiveDrawDistanceMeters(),
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                nowNanos = now,
-                destroyed = destroyed,
-                cubemapPoseOverride = cubemapPoseOverride,
-                stereoPreviewEnabled = stereoPreviewEnabled,
-                lastStereoEyes = lastStereoEyes,
-            )
-        }
-        frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+        gizmoController.updateFrame(
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = CAMERA_NEAR,
+            farPlane = effectiveDrawDistanceMeters(),
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
+        )
     }
+    frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
 }
 
 internal fun shouldForceSyncForMovedMeshLod(
@@ -763,6 +800,7 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
     cullFovDegrees: Float,
     effectiveDrawDist: Float,
     includeMonoPasses: Boolean,
+    activeAspect: Double = host.aspect,
 ) {
     with(host) {
         val volumes = secondaryPassVisibility
@@ -804,7 +842,7 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         if (!includeMonoPasses) return
 
         val powerPolicy = currentPowerLoadPolicy()
-        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+        val safeAspect = resolveSafeViewportAspect(activeAspect)
         val cullFar = effectiveDrawDist + 32f
 
         val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
@@ -1089,7 +1127,10 @@ private fun WorldRendererSceneSyncDelegate.patchActiveMovingTransforms(nowNanos:
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
+private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+) {
     with(host) {
         if (destroyed) return
         val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
@@ -1098,8 +1139,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
             stereoEyes = lastStereoEyes,
             stereoPreviewEnabled = stereoPreviewEnabled,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
+            viewportWidth = activeWidth,
+            viewportHeight = activeHeight,
             fovDegrees = fovDegrees,
         )
         if (cullingParams.bypassBackgroundPrepCache) return
@@ -1142,42 +1183,6 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             avatarOverridesVersion = avatarRenderer.avatarOverridesVersion,
             retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
         )
-    }
-}
-
-private fun WorldRendererSceneSyncDelegate.refreshVisibleDrawLoadOnNonSyncFrame(pose: CameraPose) {
-    with(host) {
-        if (destroyed) return
-        val culler = frustumCuller ?: return
-        val signature = computeFilamentCameraDrawLoadSignature(
-            camX = pose.eye.x,
-            camY = pose.eye.y,
-            camZ = pose.eye.z,
-            targetX = pose.center.x,
-            targetY = pose.center.y,
-            targetZ = pose.center.z,
-            fovDegrees = fovDegrees,
-        )
-        if (signature == lastDrawLoadCameraSignature && hasVisibleCandidateSnapshot) {
-            return
-        }
-        lastDrawLoadCameraSignature = signature
-        val drawnChanged = refreshVisibleCandidateIdsFromFrustum(
-            scene = session.scene,
-            residentIds = drawn.keys,
-            culler = culler,
-            outVisibleIds = lastVisibleCandidateIds,
-        )
-        val staticChanged = refreshVisibleCandidateIdsFromFrustum(
-            scene = session.scene,
-            residentIds = staticInstancePool.stickyPool.memberToBatch.keys,
-            culler = culler,
-            outVisibleIds = lastVisibleCandidateIds,
-        )
-        if (drawnChanged || staticChanged || !hasVisibleCandidateSnapshot) {
-            hasVisibleCandidateSnapshot = true
-            recomputeDrawnLoadMetrics()
-        }
     }
 }
 

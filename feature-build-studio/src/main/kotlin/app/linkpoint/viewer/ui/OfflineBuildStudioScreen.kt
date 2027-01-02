@@ -148,22 +148,15 @@ fun OfflineBuildStudioScreen(
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
-    val persistenceState by if (controller != null) {
-        controller.persistenceState.collectAsStateWithLifecycle()
-    } else {
-        remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
-    }
-    LaunchedEffect(controller) { controller?.ensureLoaded() }
-    DisposableEffect(controller) {
-        onDispose {
-            controller?.flushPendingAutosave()
-        }
-    }
-
     val screenState = rememberOfflineBuildStudioScreenState(
         state = state,
         accountScope = accountScope,
         gridKey = gridKey,
+    )
+    val persistenceState = rememberOfflineBuildStudioPersistenceState(
+        controller = controller,
+        state = state,
+        screenState = screenState,
     )
 
     val fallbackDeviceTierFlow = remember { MutableStateFlow(DeviceTier.STANDARD) }
@@ -385,6 +378,7 @@ fun OfflineBuildStudioScreen(
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
         onStatusBannerChange = { screenState.statusBanner = it },
         onExternalPfsImported = { screenState.importedFromExternalPfs = true },
+        onProjectRecovered = { screenState.resetExternalImportState() },
     )
     val isProjectBusy = fileLaunchers.pfsWorking || persistenceState.isWorking || screenState.isQueueingToOutbox
 
@@ -769,6 +763,43 @@ fun OfflineBuildStudioScreen(
         onDismissNotecardEditor = { screenState.editingOfflineNotecardTarget = null },
         onStatus = screenState::setStatus,
     )
+}
+
+@Composable
+private fun rememberOfflineBuildStudioPersistenceState(
+    controller: OfflineBuildStudioController?,
+    state: OfflineBuildStudioState,
+    screenState: OfflineBuildStudioScreenState,
+): OfflineBuildStudioPersistenceState {
+    val persistenceState by if (controller != null) {
+        controller.persistenceState.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
+    }
+    LaunchedEffect(controller) { controller?.ensureLoaded() }
+    DisposableEffect(controller) {
+        onDispose {
+            controller?.flushPendingAutosave()
+        }
+    }
+    LaunchedEffect(controller, persistenceState.isExternallyImportedProject) {
+        if (controller != null) {
+            screenState.importedFromExternalPfs = persistenceState.isExternallyImportedProject
+        }
+    }
+    DisposableEffect(controller, state) {
+        if (controller == null) {
+            state.setOnSceneReplacedListener {
+                screenState.resetExternalImportState()
+            }
+        }
+        onDispose {
+            if (controller == null) {
+                state.setOnSceneReplacedListener(null)
+            }
+        }
+    }
+    return persistenceState
 }
 
 @Composable

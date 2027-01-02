@@ -60,6 +60,7 @@ internal class WorldRendererMaterialTextureDelegate(
         prioTier: Int,
         distMeters: Float,
         targetDim: Int,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): GpuTexture? = with(host) {
         resolveFilamentFaceTextureSlot(
             textureId = effectiveId,
@@ -72,6 +73,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     targetMaxDimension = targetDim,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             },
             isPreviewMip = { it.isPreviewMip },
@@ -84,6 +86,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     highPriority = prioritize,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             },
         )
@@ -97,6 +100,7 @@ internal class WorldRendererMaterialTextureDelegate(
         prioTier: Int,
         distMeters: Float,
         targetDim: Int,
+        usage: TextureUsage = defaultTextureUsage(colorSpace),
     ): GpuTexture? {
         with(host) {
             if (isBaseMedia) {
@@ -108,6 +112,7 @@ internal class WorldRendererMaterialTextureDelegate(
                 targetMaxDimension = targetDim,
                 colorSpace = colorSpace,
                 allowCompactRgb565 = true,
+                usage = usage,
             )
             if (res == null || res.isPreviewMip) {
                 gpuTextures.enqueuePriority(
@@ -118,6 +123,7 @@ internal class WorldRendererMaterialTextureDelegate(
                     highPriority = prioritize,
                     colorSpace = colorSpace,
                     allowCompactRgb565 = true,
+                    usage = usage,
                 )
             }
             return res
@@ -237,25 +243,7 @@ internal class WorldRendererMaterialTextureDelegate(
 
     fun touchDrawnTextures(d: Drawn) {
         with(host) {
-            for (id in d.applied) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedNormal) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedMr) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedOcclusion) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedEmissive) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedSpecular) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedSpecularColor) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedClearcoat) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedClearcoatRoughness) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedClearcoatNormal) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedSheen) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedSheenRoughness) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedAnisotropy) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedIridescence) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedIridescenceThickness) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedDiffuseTransmission) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedDiffuseTransmissionColor) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedTransmission) if (id != null) gpuTextures.touch(id)
-            for (id in d.appliedThickness) if (id != null) gpuTextures.touch(id)
+            d.forEachAppliedTextureId { gpuTextures.touch(it) }
         }
     }
 
