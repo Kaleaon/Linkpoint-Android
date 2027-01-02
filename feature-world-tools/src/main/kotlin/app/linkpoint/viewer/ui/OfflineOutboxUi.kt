@@ -155,6 +155,12 @@ fun formatOfflineOutboxSyncFailure(
     OfflineOutboxSyncFailureCode.BUILD_PREFLIGHT_BLOCKED ->
         context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_preflight_blocked)
 
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_LIMIT_EXCEEDED ->
+        context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_linkset_limit_exceeded)
+
+    OfflineOutboxSyncFailureCode.BUILD_LINKSET_DISTANCE_EXCEEDED ->
+        context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_linkset_distance_exceeded)
+
     OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED ->
         context.getString(FeatureWorldToolsR.string.offline_outbox_sync_error_build_in_place_approval_required)
 
