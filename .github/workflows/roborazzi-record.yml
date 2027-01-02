@@ -47,29 +47,69 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-lib-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore Gradle configuration cache (roborazzi-record)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: roborazzi-record
+          key-version: v5
+          task-signature: ":app:recordRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.unitTestTimeoutMinutes=35 -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
 
       # Record mode (roborazzi.test.record=true) logs layout-invariant ratchet violations as warnings
       # instead of aborting snapshot capture, so generated PNGs are uploaded whenever recording
       # finishes without crashing while genuine crashes still upload diagnostics below.
       - name: Record Roborazzi snapshots
+        id: record-roborazzi
         run: |
           set -euo pipefail
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
+            fi
+          }
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:recordRoborazziDebug \
             -Plinkpoint.roborazziOnly=true \
-            -Plinkpoint.unitTestTimeoutMinutes=45 \
+            -Plinkpoint.unitTestTimeoutMinutes=35 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
+            -Plinkpoint.maxConcurrentKotlinCompileModules=2 \
             --dependency-verification=strict \
             --continue \
             --build-cache \
             --no-daemon \
-            --stacktrace \
-            -Dorg.gradle.parallel=false
+            --stacktrace || GRADLE_RC=$?
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
 
       - name: Upload recorded snapshots
         if: success()
@@ -90,3 +130,15 @@ jobs:
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
+
+      - name: Save Gradle configuration cache (roborazzi-record)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.record-roborazzi.outputs.save_config_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
