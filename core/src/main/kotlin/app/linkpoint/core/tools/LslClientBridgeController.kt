@@ -265,27 +265,6 @@ class LslClientBridgeController(
         return started
     }
 
-    /** Called when an attached object name matching a Firestorm/Linkpoint LSL Bridge is observed. */
-    fun onBridgeAttachmentDetected(
-        objectId: UUID,
-        objectName: String,
-    ) {
-        if (!isKnownBridgeObjectName(objectName)) return
-        var commandsToSend: List<Pair<Int, String>> = emptyList()
-        synchronized(lock) {
-            if (!config.enabled || activeAgentId == null) return
-            bridgeObjectId = objectId
-            bridgeObjectName = objectName.trim()
-            if (connectionState == LslBridgeConnectionState.UNAVAILABLE && parcelAllowsScripts) {
-                val cmds = mutableListOf<Pair<Int, String>>()
-                beginHandshakeLocked(cmds)
-                commandsToSend = cmds
-            }
-            publishLocked()
-        }
-        dispatchCommands(commandsToSend)
-    }
-
     /** Called when parcel script permissions change (e.g., entering or leaving a no-script parcel). */
     fun onParcelScriptsChanged(allowsScripts: Boolean) {
         var commandsToSend: List<Pair<Int, String>> = emptyList()

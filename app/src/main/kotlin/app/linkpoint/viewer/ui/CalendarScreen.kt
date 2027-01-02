@@ -78,6 +78,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 internal data class CalendarFormValidation(
     val titleError: UiText? = null,
@@ -220,7 +221,6 @@ internal fun CalendarScreen(
             gridScope = activeGridScope,
         )
     }
-
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("calendar_screen_content"),
@@ -289,6 +289,7 @@ internal fun CalendarScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("calendar_new_event_button"),
+                                playInteractionSound = false,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Add,
@@ -777,7 +778,7 @@ internal fun CalendarScreen(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(R.string.shell_login_cancel))
+                    Text(stringResource(FeatureSocialR.string.shell_login_cancel))
                 }
             },
             confirmButton = {

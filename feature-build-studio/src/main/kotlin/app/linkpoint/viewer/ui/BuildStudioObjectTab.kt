@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +45,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveInputActionRow
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -704,45 +703,45 @@ private fun BuildStudioObjectSaleSection(
             )
         }
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedTextField(
-            value = extendedFields.salePrice,
-            onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
-            label = { Text(viewerStringResource("world_build_studio_price_l", "Price (L\$)")) },
-            enabled = extendedFields.saleType > 0,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .weight(1f)
-                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
-        )
-        ThemedButton(
-            enabled = canMutate,
-            onClick = {
-                val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
-                val ok = backend.updateObjectSale(
-                    selectedObject.localId,
-                    extendedFields.saleType,
-                    nextPrice,
-                ) { onStatus(it, true) }
-                if (ok) {
-                    val nextSale = BuildSaleSnapshot(
-                        saleType = extendedFields.saleType,
-                        salePrice = nextPrice,
-                    )
-                    onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
-                        base.copy(sale = nextSale)
+    AdaptiveInputActionRow(
+        input = { fieldModifier ->
+            ThemedTextField(
+                value = extendedFields.salePrice,
+                onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
+                label = { Text(viewerStringResource("world_build_studio_price_l", "Price (L\$)")) },
+                enabled = extendedFields.saleType > 0,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = fieldModifier
+                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
+            )
+        },
+        action = { buttonModifier ->
+            ThemedButton(
+                enabled = canMutate,
+                onClick = {
+                    val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
+                    val ok = backend.updateObjectSale(
+                        selectedObject.localId,
+                        extendedFields.saleType,
+                        nextPrice,
+                    ) { onStatus(it, true) }
+                    if (ok) {
+                        val nextSale = BuildSaleSnapshot(
+                            saleType = extendedFields.saleType,
+                            salePrice = nextPrice,
+                        )
+                        onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
+                            base.copy(sale = nextSale)
+                        }
+                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
                     }
-                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
-                }
-            },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(BuildStudioR.string.world_build_studio_set_sale)) }
-    }
+                },
+                modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) { Text(stringResource(BuildStudioR.string.world_build_studio_set_sale)) }
+        },
+    )
 }
 
 @Composable

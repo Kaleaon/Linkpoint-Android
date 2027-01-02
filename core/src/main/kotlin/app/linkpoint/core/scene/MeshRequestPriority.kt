@@ -46,9 +46,6 @@ data class MeshRequestPriority(
         return safeDistanceMeters.compareTo(other.safeDistanceMeters)
     }
 
-    /** Returns the higher-urgency (smaller) priority between `this` and [other]. */
-    fun maxUrgency(other: MeshRequestPriority): MeshRequestPriority = if (this <= other) this else other
-
     companion object {
         const val FOREGROUND_DISTANCE_METERS: Float = 48f
 
