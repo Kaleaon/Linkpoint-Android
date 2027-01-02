@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
@@ -42,6 +41,7 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun WorldScreenState.WorldDockedOverlayBand(
@@ -231,7 +231,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (isSeated) {
-                        val standLockedState = stringResource(R.string.world_rlva_locked_state)
+                        val standLockedState = stringResource(FeatureWorldToolsR.string.world_rlva_locked_state)
                         val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
                         val look = LocalLinkpointLook.current
                         ThemedButton(
@@ -276,7 +276,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 contentDescription = null,
                                 modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                             )
-                            Text(stringResource(R.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(FeatureWorldToolsR.string.world_world_action_stand), style = MaterialTheme.typography.titleSmall)
                         }
                     }
 
@@ -343,7 +343,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                     ?: host.session.objectPropertiesFor(targetHit.obj.localId, targetId)
                                 val label = props?.name?.takeIf { it.isNotBlank() }
                                     ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.world_unnamed_object)
+                                    ?: ctx.getString(FeatureWorldToolsR.string.world_unnamed_object)
                                 visualLensTarget = VisualLensSessionTarget.PrimSign(
                                     hit = targetHit,
                                     displayName = label,

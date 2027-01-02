@@ -83,6 +83,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -472,8 +473,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val expectedLabel = context.getString(R.string.shell_classic_start)
-        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = context.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = context.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = context.getString(UiComponentsR.string.a11y_state_expanded)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
@@ -553,8 +554,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun win95TaskbarControls_exposeLocalizedUnreadSemanticsAcrossStartButtonMenuAndClockTray() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val collapsedLabel = context.getString(R.string.a11y_state_collapsed)
-        val expandedLabel = context.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = context.getString(UiComponentsR.string.a11y_state_collapsed)
+        val expandedLabel = context.getString(UiComponentsR.string.a11y_state_expanded)
         val expectedMoreUnread = context.resources.getQuantityString(R.plurals.shell_tab_unread_count, 5, 5)
         val expectedChatUnread = context.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
 
