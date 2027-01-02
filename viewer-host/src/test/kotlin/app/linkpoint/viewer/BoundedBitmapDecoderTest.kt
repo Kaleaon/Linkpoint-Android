@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -341,6 +342,99 @@ class BoundedBitmapDecoderTest {
         } finally {
             val _ = validFile.delete()
             val _ = corruptFile.delete()
+        }
+    }
+
+    @Test
+    fun prepareSnapshotFromBitmapExposesCompactThumbnailBytes() = runBlocking {
+        val src = createBitmap(1280, 720)
+        src.eraseColor(Color.rgb(64, 140, 210))
+        val snap = SnapshotCapture.prepareSnapshotFromBitmap(
+            bitmap = src,
+            recycleSource = true,
+        )
+        assertNotNull("prepareSnapshotFromBitmap should produce a snapshot", snap)
+        assertEquals(1280, snap!!.width)
+        assertEquals(720, snap.height)
+        assertTrue("Full JPEG bytes must be non-empty", snap.jpegBytes.isNotEmpty())
+        assertTrue("Compact thumbnail bytes must be non-empty", snap.thumbnailJpegBytes.isNotEmpty())
+        assertTrue(
+            "Compact thumbnail must be <= ${SnapshotCapture.MAX_ENDPOINT_THUMBNAIL_RAW_BYTES} bytes, got ${snap.thumbnailJpegBytes.size}",
+            snap.thumbnailJpegBytes.size <= SnapshotCapture.MAX_ENDPOINT_THUMBNAIL_RAW_BYTES,
+        )
+
+        val thumbBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val _ = BitmapFactory.decodeByteArray(snap.thumbnailJpegBytes, 0, snap.thumbnailJpegBytes.size, thumbBounds)
+        assertTrue(
+            "Compact thumbnail width ${thumbBounds.outWidth} must be in 1..${SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX}",
+            thumbBounds.outWidth in 1..SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+        )
+        assertTrue(
+            "Compact thumbnail height ${thumbBounds.outHeight} must be in 1..${SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX}",
+            thumbBounds.outHeight in 1..SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+        )
+    }
+
+    @Test
+    fun captureAbuseReportScreenshotBundleReturnsCompactThumbnailAndPreservesJ2k() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
+        val host = app.host
+        val src = createBitmap(1280, 720)
+        src.eraseColor(Color.rgb(32, 96, 180))
+        val prepared = requireNotNull(
+            SnapshotCapture.prepareSnapshotFromBitmap(
+                bitmap = src,
+                recycleSource = true,
+            ),
+        )
+        val expectedJ2k = requireNotNull(
+            SnapshotCapture.encodeJpegBytesToJ2c(prepared.jpegBytes, maxDimension = 512),
+        ).bytes
+
+        try {
+            // Path 1: Snapshot already carries precomputed compact thumbnail bytes.
+            host.lastCapturedSnapshot.value = prepared
+            val bundleWithPrecomputed = requireNotNull(
+                host.captureAbuseReportScreenshotBundle(maxDimension = 512),
+            )
+            assertTrue(
+                "j2kBytes must remain unchanged",
+                expectedJ2k.contentEquals(bundleWithPrecomputed.j2kBytes),
+            )
+            val precomputedThumb = requireNotNull(bundleWithPrecomputed.thumbnailJpegBytes)
+            assertTrue(
+                "Precomputed compact thumbnail should be returned directly",
+                prepared.thumbnailJpegBytes.contentEquals(precomputedThumb),
+            )
+            assertTrue(precomputedThumb.size <= SnapshotCapture.MAX_ENDPOINT_THUMBNAIL_RAW_BYTES)
+
+            // Path 2: Legacy snapshot without thumbnailJpegBytes falls back to bounded downscale.
+            host.lastCapturedSnapshot.value = prepared.copy(thumbnailJpegBytes = ByteArray(0))
+            val bundleWithFallback = requireNotNull(
+                host.captureAbuseReportScreenshotBundle(maxDimension = 512),
+            )
+            assertTrue(
+                "Fallback path must still preserve j2kBytes unchanged",
+                expectedJ2k.contentEquals(bundleWithFallback.j2kBytes),
+            )
+            val fallbackThumb = requireNotNull(bundleWithFallback.thumbnailJpegBytes)
+            assertTrue(fallbackThumb.isNotEmpty())
+            assertTrue(
+                "Fallback thumbnail must be <= ${SnapshotCapture.MAX_ENDPOINT_THUMBNAIL_RAW_BYTES} bytes, got ${fallbackThumb.size}",
+                fallbackThumb.size <= SnapshotCapture.MAX_ENDPOINT_THUMBNAIL_RAW_BYTES,
+            )
+            val fallbackBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val _ = BitmapFactory.decodeByteArray(fallbackThumb, 0, fallbackThumb.size, fallbackBounds)
+            assertTrue(
+                "Fallback thumbnail width ${fallbackBounds.outWidth} must be in 1..${SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX}",
+                fallbackBounds.outWidth in 1..SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+            )
+            assertTrue(
+                "Fallback thumbnail height ${fallbackBounds.outHeight} must be in 1..${SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX}",
+                fallbackBounds.outHeight in 1..SnapshotCapture.DEFAULT_THUMBNAIL_MAX_EDGE_PX,
+            )
+        } finally {
+            host.lastCapturedSnapshot.value = null
         }
     }
 }

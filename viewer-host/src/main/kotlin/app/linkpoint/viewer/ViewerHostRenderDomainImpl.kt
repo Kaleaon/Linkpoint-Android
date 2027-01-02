@@ -622,9 +622,11 @@ internal class ViewerHostRenderDomainImpl(
             val snap = bundle.snapshot ?: return null
             val j2kBytes = SnapshotCapture.encodeJpegBytesToJ2c(snap.jpegBytes, maxDimension = maxDimension)?.bytes
                 ?: return null
+            val thumbnailBytes = snap.thumbnailJpegBytes.takeIf { it.isNotEmpty() }
+                ?: SnapshotCapture.downscaleJpegToCompactThumbnail(snap.jpegBytes)
             return ViewerHostRenderDomain.CapturedAbuseScreenshot(
                 j2kBytes = j2kBytes,
-                thumbnailJpegBytes = snap.jpegBytes.takeIf { it.isNotEmpty() },
+                thumbnailJpegBytes = thumbnailBytes,
             )
         }
     }

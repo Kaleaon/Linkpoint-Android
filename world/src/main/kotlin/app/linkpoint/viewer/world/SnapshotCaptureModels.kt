@@ -68,6 +68,7 @@ data class CapturedSnapshot(
     val thumbnailDataUri: String,
     val mimeType: String = "image/jpeg",
     val source: SnapshotSource = SnapshotSource.VIEWPORT_SNAPSHOT,
+    val thumbnailJpegBytes: ByteArray = ByteArray(0),
 )
 
 /** Result of writing a rendered snapshot to the FileProvider `shared/` cache directory. */

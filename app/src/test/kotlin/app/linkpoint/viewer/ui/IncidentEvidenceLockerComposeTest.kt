@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
@@ -35,7 +36,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
@@ -68,6 +71,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -80,9 +84,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import android.graphics.Color as AndroidColor
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1475,5 +1481,195 @@ class IncidentEvidenceLockerComposeTest {
         composeRule.waitForIdle()
         assertEquals(0, closeClicks)
         assertEquals(0, deleteClicks)
+    }
+
+    private fun createTestJpegBytes(
+        width: Int,
+        height: Int,
+        color: Int = AndroidColor.rgb(44, 122, 196),
+    ): ByteArray {
+        val bitmap = createBitmap(width, height)
+        try {
+            bitmap.eraseColor(color)
+            val out = ByteArrayOutputStream()
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
+            return out.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun evidenceLockerDecodesLegacy1280x720JpegAsBoundedRgb565Preview() {
+        val legacyJpegBytes = createTestJpegBytes(width = 1280, height = 720)
+
+        val decoded = decodeEvidenceThumbnailPreviewBitmap(legacyJpegBytes)
+        assertNotNull("Expected legacy 1280x720 JPEG to decode via BoundedBitmapDecoder", decoded)
+        try {
+            assertEquals(Bitmap.Config.RGB_565, decoded!!.config)
+            assertTrue(
+                "Decoded width ${decoded.width} must be <= $EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX",
+                decoded.width <= EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX,
+            )
+            assertTrue(
+                "Decoded height ${decoded.height} must be <= $EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX",
+                decoded.height <= EVIDENCE_THUMBNAIL_PREVIEW_MAX_EDGE_PX,
+            )
+            assertEquals(320, decoded.width)
+            assertEquals(180, decoded.height)
+        } finally {
+            decoded?.recycle()
+        }
+
+        val dossier = sampleDossier().copy(screenshotThumbFileName = "dossier-1.thumb.jpg")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = legacyJpegBytes,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_image")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("evidence_locker_preview_image").assertIsDisplayed()
+    }
+
+    @Test
+    fun memoryTrimModerateAndAggressiveEvictPreviewWithoutLosingDraftAndReloadOnSwitchOrReopen() {
+        val root = tempFolder.newFolder("evidence_compose_trim")
+        val accountScope = "secondlife_trim_user"
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val thumbA = createTestJpegBytes(width = 320, height = 180, color = AndroidColor.rgb(30, 120, 200))
+        val thumbB = createTestJpegBytes(width = 320, height = 180, color = AndroidColor.rgb(200, 90, 40))
+        val dossierA = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Region Alpha",
+                summary = "Alpha initial",
+                details = "Alpha details",
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = thumbA,
+            ),
+        )
+        val dossierB = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Region Beta",
+                summary = "Beta initial",
+                details = "Beta details",
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = thumbB,
+            ),
+        )
+
+        // Start with a non-default AGGRESSIVE initial state to verify `.drop(1)` ignores stale trim state.
+        val trimEvents = MutableStateFlow(
+            ViewerHost.MemoryTrimEvent(sequence = 5L, tier = MemoryTrimTier.AGGRESSIVE),
+        )
+        var sheetOpen by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (sheetOpen) {
+                    IncidentEvidenceLockerSheetBody(
+                        store = store,
+                        accountScope = accountScope,
+                        initialSelectedId = dossierA.id,
+                        isSubmitting = false,
+                        errorMessage = null,
+                        onClearError = {},
+                        onCreateNewDraft = { null },
+                        onSubmitDossier = {},
+                        onClose = {},
+                        memoryTrimEvents = trimEvents,
+                        draftPersistDebounceMs = 5_000L,
+                    )
+                }
+            }
+        }
+
+        // Preview loads normally on open despite stale initial trim event.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_image")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        // Edit unsaved draft summary and details before memory trim arrives.
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Unsaved summary survives trim")
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Unsaved details survive trim")
+        composeRule.waitForIdle()
+
+        // Emit MODERATE trim event -> preview clears to camera placeholder while unsaved draft stays intact.
+        trimEvents.value = ViewerHost.MemoryTrimEvent(sequence = 6L, tier = MemoryTrimTier.MODERATE)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_placeholder")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithTag("evidence_locker_preview_image").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("evidence_locker_summary_field")
+            .performScrollTo()
+            .assertTextContains("Unsaved summary survives trim")
+        val _ = composeRule.onNodeWithTag("evidence_locker_details_field")
+            .performScrollTo()
+            .assertTextContains("Unsaved details survive trim")
+
+        // Switching dossiers reloads the newly selected dossier's thumbnail.
+        val _ = composeRule.onNodeWithTag("evidence_locker_dossier_tab_${dossierB.id}")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_image")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        // Emit AGGRESSIVE trim event -> preview clears again to camera placeholder.
+        trimEvents.value = ViewerHost.MemoryTrimEvent(sequence = 7L, tier = MemoryTrimTier.AGGRESSIVE)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_placeholder")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithTag("evidence_locker_preview_image").assertDoesNotExist()
+
+        // Closing and reopening the sheet reloads the thumbnail cleanly.
+        sheetOpen = false
+        composeRule.waitForIdle()
+        sheetOpen = true
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithTag("evidence_locker_preview_image")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 }
