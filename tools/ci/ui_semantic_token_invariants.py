@@ -451,11 +451,25 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             }
         ),
         brutalist_ui_wash_exempt_canvas_overlays={
+            "Hud2dSnapGridOverlay.kt": BrutalistUiWashCanvasExemption(
+                line_ranges=((337, 337),),
+                rationale=(
+                    "L337: Hud2dSnapGridContrastColors.keepOutBandFill default translucent fill for "
+                    "the 2D HUD snap grid overlay drawn over the live 3D viewport."
+                ),
+            ),
             "HudOverlayLayoutControls.kt": BrutalistUiWashCanvasExemption(
                 functions=("HudOverlayLayoutPreview",),
                 rationale=(
                     "HudOverlayLayoutPreview: 2D HUD layout safe-area and cluster schematic preview drawn "
                     "on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides."
+                ),
+            ),
+            "HudPrecisionLoupeOverlay.kt": BrutalistUiWashCanvasExemption(
+                functions=("HudPrecisionLoupeOverlay",),
+                rationale=(
+                    "HudPrecisionLoupeOverlay: live 3D viewport precision touch loupe finger ring and inner "
+                    "reticle overlay; partial alpha preserves visibility of underlying viewport pixels."
                 ),
             ),
             "ProjectedWorldLabelOverlaySupport.kt": BrutalistUiWashCanvasExemption(
@@ -470,6 +484,20 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 rationale=(
                     "L387-L394: Interactive 256m x 256m 2D parcel grid canvas fills and borders; "
                     "partial alpha keeps parcel grid lines and map terrain legible."
+                ),
+            ),
+            "WorldMinimapOverlay.kt": BrutalistUiWashCanvasExemption(
+                functions=("WorldMinimapRadarCanvas",),
+                rationale=(
+                    "WorldMinimapRadarCanvas: 2D world minimap parcel for-sale and auction overlay fills "
+                    "drawn over live terrain; partial alpha keeps underlying terrain and parcel lines legible."
+                ),
+            ),
+            "WorldMinimapRadarRendering.kt": BrutalistUiWashCanvasExemption(
+                functions=("resolveMinimapRadarContrastColors",),
+                rationale=(
+                    "resolveMinimapRadarContrastColors: 2D world minimap camera FOV cone translucent fill "
+                    "drawn over live terrain; partial alpha keeps underlying terrain and avatars legible."
                 ),
             ),
         },
@@ -5882,7 +5910,10 @@ _BRUTALIST_TINTED_HELPER_RAW_BG_RE = re.compile(
     r"\.\s*background\s*\([^)]*\b\w+\.containerColor\b"
 )
 _BRUTALIST_UI_WASH_LOCAL_VAL_RE = re.compile(
-    r"\bval\s+(?!\w*Disabled\w*)\w*(?:Bg|Background|Container|ContainerColor|Border|BorderColor|Fill|Tint|Wash|Surface|[Hh]atchColor|[Ss]trokeColor)\s*="
+    r"\bval\s+(?!\w*Disabled\w*)(?:"
+    r"\w*(?:Bg|Background|Backdrop|Bridge|Container|Contour|Border|Fill|Tint|Wash|Surface|Hatch|Stroke)"
+    r"|(?:backdrop|bridge|contour|fill|hatch|stroke)"
+    r")(?:Color)?\s*(?::\s*Color\??\s*)?="
 )
 _BRUTALIST_UI_WASH_PROPERTY_RE = re.compile(
     r"(?:\bcontainerColor\s*=|\bborderColor\s*=|\bbubbleBorder\s*=|"
@@ -5907,9 +5938,8 @@ _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
 )
 _BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE = re.compile(r"\bdrawProjectedLabelFrame\s*\(")
 _BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(
-    r"(?:\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\(|\bCanvas\s*\()"
+    r"\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\("
 )
-_BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
 _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
     r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
 )
@@ -6283,11 +6313,7 @@ def find_unguarded_brutalist_ui_wash_violations(
             )
             if not in_projected_label_frame_call:
                 canvas_start = max(fn_start_idx, idx - 12)
-                canvas_end = min(n_lines, idx + 20)
-                if (
-                    _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
-                    or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
-                ):
+                if _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None:
                     continue
             if exempt_line_ranges and _is_line_in_ranges(idx + 1, exempt_line_ranges):
                 break

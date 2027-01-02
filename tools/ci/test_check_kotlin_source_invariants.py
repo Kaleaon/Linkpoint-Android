@@ -5304,7 +5304,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertIn("RegressionSample.kt:17:", violations[2])
         self.assertIn("RegressionSample.kt:23:", violations[3])
 
-        safe_canvas_draws = (
+        canvas_overlay_draws = (
             "package app.linkpoint.viewer.ui\n"
             "fun SafeCanvasOverlay(cs: ColorScheme) {\n"
             "    val fingerRingStrokeColor = cs.primary.copy(alpha = 0.78f)\n"
@@ -5316,13 +5316,59 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "    }\n"
             "}\n"
         )
+        unexempt_canvas_violations = find_unguarded_brutalist_ui_wash_violations(
+            canvas_overlay_draws,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeCanvasOverlay.kt",
+        )
+        self.assertEqual(
+            len(unexempt_canvas_violations),
+            1,
+            msg=f"Expected 1 violation for unexempt Canvas local wash, got: {unexempt_canvas_violations}",
+        )
+        self.assertIn("SafeCanvasOverlay.kt:3:", unexempt_canvas_violations[0])
         self.assertEqual(
             find_unguarded_brutalist_ui_wash_violations(
-                safe_canvas_draws,
+                canvas_overlay_draws,
                 "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeCanvasOverlay.kt",
+                exempt_line_ranges=((2, 10),),
             ),
             [],
         )
+
+        offending_diagram_washes = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun AlphaBodySilhouetteCanvas(contentCs: ColorScheme) {\n"
+            "    val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawLine(color = hiddenHatch, start = Offset.Zero, end = Offset(1f, 1f))\n"
+            "    }\n"
+            "}\n"
+            "fun ControllerSilhouetteBackdrop(cs: ColorScheme) {\n"
+            "    val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)\n"
+            "    val backdrop = cs.surfaceContainerHigh.copy(alpha = 0.30f)\n"
+            "    val contour = cs.outline.copy(alpha = 0.40f)\n"
+            "    val stroke = cs.primary.copy(alpha = 0.50f)\n"
+            "    val fill = cs.secondary.copy(alpha = 0.25f)\n"
+            "    Canvas(modifier = Modifier.fillMaxSize()) {\n"
+            "        drawPath(path = bodyPath, color = bridge)\n"
+            "    }\n"
+            "}\n"
+        )
+        diagram_violations = find_unguarded_brutalist_ui_wash_violations(
+            offending_diagram_washes,
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DiagramWashRegressionSample.kt",
+        )
+        self.assertEqual(
+            len(diagram_violations),
+            6,
+            msg=f"Expected 6 violations for non-exempt Canvas diagram washes, got: {diagram_violations}",
+        )
+        self.assertIn("DiagramWashRegressionSample.kt:3:", diagram_violations[0])
+        self.assertIn("DiagramWashRegressionSample.kt:9:", diagram_violations[1])
+        self.assertIn("DiagramWashRegressionSample.kt:10:", diagram_violations[2])
+        self.assertIn("DiagramWashRegressionSample.kt:11:", diagram_violations[3])
+        self.assertIn("DiagramWashRegressionSample.kt:12:", diagram_violations[4])
+        self.assertIn("DiagramWashRegressionSample.kt:13:", diagram_violations[5])
 
         offending_label_frame = (
             "package app.linkpoint.viewer.ui\n"
@@ -5376,9 +5422,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(
             set(manifest.brutalist_ui_wash_exempt_canvas_overlays.keys()),
             {
+                "Hud2dSnapGridOverlay.kt",
                 "HudOverlayLayoutControls.kt",
+                "HudPrecisionLoupeOverlay.kt",
                 "ProjectedWorldLabelOverlaySupport.kt",
                 "ParcelBoundsSelector.kt",
+                "WorldMinimapOverlay.kt",
+                "WorldMinimapRadarRendering.kt",
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
