@@ -549,6 +549,9 @@
     <string name="buy_linden_configure_billing">Configura fatturazione</string>
     <string name="buy_linden_confirm_cta">Acquista %1$s ora</string>
     <string name="buy_linden_current_balance_label">Saldo attuale</string>
+    <string name="buy_linden_error_purchase_failed">Acquisto di valuta non riuscito.</string>
+    <string name="buy_linden_error_quote_failed">Impossibile recuperare un preventivo in tempo reale.</string>
+    <string name="buy_linden_error_service_unavailable">Il servizio di valuta non è disponibile.</string>
     <string name="buy_linden_estimated_cost_label">Costo stimato</string>
     <string name="buy_linden_exact_chip">Esatto (%1$s)</string>
     <string name="buy_linden_fetching_quote">Recupero quotazione…</string>

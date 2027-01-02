@@ -567,6 +567,9 @@
     <string name="buy_linden_configure_billing">إعداد الفوترة</string>
     <string name="buy_linden_confirm_cta">اشترِ %1$s الآن</string>
     <string name="buy_linden_current_balance_label">الرصيد الحالي</string>
+    <string name="buy_linden_error_purchase_failed">فشلت عملية شراء العملة.</string>
+    <string name="buy_linden_error_quote_failed">تعذر جلب عرض السعر المباشر.</string>
+    <string name="buy_linden_error_service_unavailable">خدمة العملة غير متاحة حاليًا.</string>
     <string name="buy_linden_estimated_cost_label">التكلفة التقديرية</string>
     <string name="buy_linden_exact_chip">بالضبط (%1$s)</string>
     <string name="buy_linden_fetching_quote">جارٍ جلب السعر…</string>

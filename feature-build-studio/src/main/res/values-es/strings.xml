@@ -748,6 +748,10 @@
     <string name="world_build_studio_particles_burst_rate">Frecuencia de Ráfaga</string>
     <string name="world_build_studio_particles_clear_texture">Limpiar</string>
     <string name="world_build_studio_particles_copy_lsl">Copiar LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">No se pudo compilar el script en el simulador.</string>
+    <string name="world_build_studio_particles_deploy_failed">No se pudo implementar el script de partículas.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script creado, pero el contenido del prim no se actualizó a tiempo.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">El prim seleccionado ya no está disponible.</string>
     <string name="world_build_studio_particles_deploy_script">Implementar script en prim</string>
     <string name="world_build_studio_particles_deploy_success">Script de partículas implementado en el prim.</string>
     <string name="world_build_studio_particles_deploying">Implementando…</string>

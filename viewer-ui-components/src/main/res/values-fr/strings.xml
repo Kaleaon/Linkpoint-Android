@@ -549,6 +549,9 @@
     <string name="buy_linden_configure_billing">Configurer la facturation</string>
     <string name="buy_linden_confirm_cta">Acheter %1$s maintenant</string>
     <string name="buy_linden_current_balance_label">Solde actuel</string>
+    <string name="buy_linden_error_purchase_failed">L\'achat de devise a échoué.</string>
+    <string name="buy_linden_error_quote_failed">Impossible de récupérer un devis en direct.</string>
+    <string name="buy_linden_error_service_unavailable">Le service de devise est indisponible.</string>
     <string name="buy_linden_estimated_cost_label">Coût estimé</string>
     <string name="buy_linden_exact_chip">Montant exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Récupération du devis…</string>

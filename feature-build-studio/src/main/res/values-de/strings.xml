@@ -742,6 +742,10 @@
     <string name="world_build_studio_particles_burst_rate">Salvenrate</string>
     <string name="world_build_studio_particles_clear_texture">Leeren</string>
     <string name="world_build_studio_particles_copy_lsl">LSL kopieren</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Das Skript konnte auf dem Simulator nicht kompiliert werden.</string>
+    <string name="world_build_studio_particles_deploy_failed">Partikelskript konnte nicht bereitgestellt werden.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Skript erstellt, aber der Prim-Inhalt wurde nicht rechtzeitig aktualisiert.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Das ausgewählte Prim ist nicht mehr verfügbar.</string>
     <string name="world_build_studio_particles_deploy_script">Skript auf Prim bereitstellen</string>
     <string name="world_build_studio_particles_deploy_success">Partikelskript auf dem prim bereitgestellt.</string>
     <string name="world_build_studio_particles_deploying">Wird bereitgestellt…</string>

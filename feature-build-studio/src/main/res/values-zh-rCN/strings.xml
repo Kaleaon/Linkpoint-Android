@@ -736,6 +736,10 @@
     <string name="world_build_studio_particles_burst_rate">爆发频率</string>
     <string name="world_build_studio_particles_clear_texture">清除</string>
     <string name="world_build_studio_particles_copy_lsl">复制 LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">脚本在模拟器上编译失败。</string>
+    <string name="world_build_studio_particles_deploy_failed">部署粒子脚本失败。</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">脚本已创建，但图元内容未能及时刷新。</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">所选图元已不可用。</string>
     <string name="world_build_studio_particles_deploy_script">部署脚本到图元</string>
     <string name="world_build_studio_particles_deploy_success">粒子脚本已部署至 prim。</string>
     <string name="world_build_studio_particles_deploying">正在部署…</string>

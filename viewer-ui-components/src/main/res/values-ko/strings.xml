@@ -537,6 +537,9 @@
     <string name="buy_linden_configure_billing">결제 정보 설정</string>
     <string name="buy_linden_confirm_cta">지금 %1$s 구매</string>
     <string name="buy_linden_current_balance_label">현재 잔액</string>
+    <string name="buy_linden_error_purchase_failed">화폐 구매에 실패했습니다.</string>
+    <string name="buy_linden_error_quote_failed">실시간 견적을 가져올 수 없습니다.</string>
+    <string name="buy_linden_error_service_unavailable">화폐 서비스를 사용할 수 없습니다.</string>
     <string name="buy_linden_estimated_cost_label">예상 비용</string>
     <string name="buy_linden_exact_chip">부족분 정확히 (%1$s)</string>
     <string name="buy_linden_fetching_quote">견적 불러오는 중…</string>

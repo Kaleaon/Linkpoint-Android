@@ -537,6 +537,9 @@
     <string name="buy_linden_configure_billing">請求設定を開く</string>
     <string name="buy_linden_confirm_cta">今すぐ %1$s を購入</string>
     <string name="buy_linden_current_balance_label">現在の残高</string>
+    <string name="buy_linden_error_purchase_failed">通貨の購入に失敗しました。</string>
+    <string name="buy_linden_error_quote_failed">リアルタイム見積もりを取得できませんでした。</string>
+    <string name="buy_linden_error_service_unavailable">通貨サービスを利用できません。</string>
     <string name="buy_linden_estimated_cost_label">見積もり金額</string>
     <string name="buy_linden_exact_chip">不足分ちょうど (%1$s)</string>
     <string name="buy_linden_fetching_quote">見積もりを取得中…</string>

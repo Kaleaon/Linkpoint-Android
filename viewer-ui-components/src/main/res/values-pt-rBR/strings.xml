@@ -549,6 +549,9 @@
     <string name="buy_linden_configure_billing">Configurar cobrança</string>
     <string name="buy_linden_confirm_cta">Comprar %1$s agora</string>
     <string name="buy_linden_current_balance_label">Saldo atual</string>
+    <string name="buy_linden_error_purchase_failed">Falha ao comprar moeda.</string>
+    <string name="buy_linden_error_quote_failed">Não foi possível obter uma cotação ao vivo.</string>
+    <string name="buy_linden_error_service_unavailable">O serviço de moeda está indisponível.</string>
     <string name="buy_linden_estimated_cost_label">Custo estimado</string>
     <string name="buy_linden_exact_chip">Exato (%1$s)</string>
     <string name="buy_linden_fetching_quote">Buscando cotação…</string>

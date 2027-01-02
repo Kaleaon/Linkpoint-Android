@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @Stable
 internal class BuildStudioSheetState(
@@ -476,12 +477,12 @@ internal fun rememberBuildStudioSheetState(
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
             taskPermissionError = { it.toUserFacingError(context, ViewerResourceBridge.stringResByName("core_notice_no_modify_object", "You do not have permission to modify this object.")) },
-            formatPathfindingError = { err ->
-                err.formatLocalizedPathfindingError(
-                    context = context,
-                    fallbackResId = ViewerResourceBridge.stringResByName("settings_estate_pathfinding_linkset_update_failed", "Could not update Pathfinding linkset."),
-                )
-            },
+            formatPathfindingError = { err -> err.formatLocalizedPathfindingError(context, ViewerResourceBridge.stringResByName("settings_estate_pathfinding_linkset_update_failed", "Could not update Pathfinding linkset.")) },
+            formatScriptDeployError = { err -> err.toUserFacingError(context, BuildStudioR.string.world_build_studio_particles_deploy_failed, logTag = "BuildStudioScriptDeploy") },
+            scriptDeployMissingPrimMessage = context.getString(BuildStudioR.string.world_build_studio_particles_deploy_missing_prim),
+            scriptDeployInventoryTimeoutMessage = context.getString(BuildStudioR.string.world_build_studio_particles_deploy_inventory_timeout),
+            scriptDeployCompileFailedMessage = context.getString(BuildStudioR.string.world_build_studio_particles_deploy_compile_failed),
+            scriptDeployFailedMessage = context.getString(BuildStudioR.string.world_build_studio_particles_deploy_failed),
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()

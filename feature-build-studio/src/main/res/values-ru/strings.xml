@@ -754,6 +754,10 @@
     <string name="world_build_studio_particles_burst_rate">Частота залпов</string>
     <string name="world_build_studio_particles_clear_texture">Очистить</string>
     <string name="world_build_studio_particles_copy_lsl">Копировать LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Не удалось скомпилировать скрипт на симуляторе.</string>
+    <string name="world_build_studio_particles_deploy_failed">Не удалось развернуть скрипт частиц.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Скрипт создан, но содержимое прима не обновилось вовремя.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">Выбранный прим больше недоступен.</string>
     <string name="world_build_studio_particles_deploy_script">Развернуть скрипт в прим</string>
     <string name="world_build_studio_particles_deploy_success">Скрипт частиц загружен в prim.</string>
     <string name="world_build_studio_particles_deploying">Развёртывание…</string>
