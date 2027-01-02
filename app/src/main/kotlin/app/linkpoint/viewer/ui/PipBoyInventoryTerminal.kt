@@ -32,6 +32,7 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
@@ -504,16 +505,7 @@ internal fun PipBoyInventoryTerminalBody(
                                 searchExpanded = pipBoySearchExpanded,
                                 filtersExpanded = pipBoyFiltersExpanded,
                                 folderActionsMenuExpanded = folderActionsMenuExpanded,
-                                onToggleSearch = {
-                                    if (pipBoySearchExpanded || filterQuery.isNotBlank()) {
-                                        if (filterQuery.isNotBlank()) {
-                                            onFilterQueryChange("")
-                                        }
-                                        pipBoySearchExpanded = false
-                                    } else {
-                                        pipBoySearchExpanded = true
-                                    }
-                                },
+                                onToggleSearch = { togglePipBoySearch(uiState, filterState, filterQuery, onFilterQueryChange) },
                                 onToggleFilters = { pipBoyFiltersExpanded = !pipBoyFiltersExpanded },
                                 onToggleSort = {
                                     sortOrder = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
@@ -545,6 +537,10 @@ internal fun PipBoyInventoryTerminalBody(
                                 onFilterQueryChange = {
                                     clearActiveSelection()
                                     onFilterQueryChange(it)
+                                },
+                                onSearchScopeChange = { scope ->
+                                    clearActiveSelection()
+                                    baseFilterState = baseFilterState.copy(searchScope = scope)
                                 },
                                 onRecentWindowChange = { window ->
                                     clearActiveSelection()
@@ -881,5 +877,24 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             }
         }
+    }
+}
+
+private fun togglePipBoySearch(
+    uiState: InventoryUiState,
+    filterState: InventoryFilterState,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+) {
+    if (uiState.pipBoySearchExpanded || filterQuery.isNotBlank() || filterState.searchScope != InventorySearchScope.ALL) {
+        if (filterQuery.isNotBlank()) {
+            onFilterQueryChange("")
+        }
+        if (uiState.baseFilterState.searchScope != InventorySearchScope.ALL) {
+            uiState.baseFilterState = uiState.baseFilterState.copy(searchScope = InventorySearchScope.ALL)
+        }
+        uiState.pipBoySearchExpanded = false
+    } else {
+        uiState.pipBoySearchExpanded = true
     }
 }
