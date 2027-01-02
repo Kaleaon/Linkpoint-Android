@@ -41,13 +41,14 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                GroupNotificationRulesSheetContent(
+                GroupNotificationRulesSheet(
                     groupName = "SL Builders Guild",
                     initialRule = GroupNotificationRule(),
                     activeSilenceRule = null,
                     onSaveRule = { savedRule = it },
                     onQuickSnooze = {},
                     onUnmute = {},
+                    onDismiss = {},
                 )
             }
         }
@@ -119,13 +120,14 @@ class GroupNotificationRulesSheetComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
-                GroupNotificationRulesSheetContent(
+                GroupNotificationRulesSheet(
                     groupName = "SL Builders Guild",
                     initialRule = GroupNotificationRule(deliveryMode = GroupNotificationDeliveryMode.BATCHED_DIGEST),
                     activeSilenceRule = null,
                     onSaveRule = {},
                     onQuickSnooze = { snoozeDuration = it },
                     onUnmute = {},
+                    onDismiss = {},
                 )
             }
         }

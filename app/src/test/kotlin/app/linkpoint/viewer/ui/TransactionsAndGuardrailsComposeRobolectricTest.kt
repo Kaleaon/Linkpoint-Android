@@ -733,7 +733,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
             composeRule.onNodeWithTag("transactions_balance_usd_estimate").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("transactions_portal_disclosure").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_send_linden_button").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("transactions_insights_toggle").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performScrollTo().assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertIsDisplayed()
 
             val _ = composeRule.onNodeWithTag("transactions_window_session").assertExists()

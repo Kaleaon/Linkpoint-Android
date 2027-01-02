@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownSelectorBorder
 import kotlinx.coroutines.delay
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -412,7 +413,9 @@ fun RegionRestartLandmarkPicker(
                     )
                     .testTag(selectorTestTag),
                 containerColor = cs.surfaceContainerLowest,
-                borderColor = if (expanded) cs.primary else null,
+                border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
+                allowRuleBorderRouting = false,
+                allowNeutralCardFillNormalization = false,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 Row(

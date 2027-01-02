@@ -88,7 +88,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
@@ -118,9 +117,26 @@ fun AltMonitorBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(ViewerResourceBridge.stringResByName("alt_monitor_title", "Alt Monitor")),
+        title = stringResource(ViewerResourceBridge.stringResByName("alt_monitor_title", "Alt Monitor")),
+        titleTestTag = "alt_monitor_header_title",
         sheetState = sheetState,
-        delegateHeaderFocus = true,
+        closeTestTag = "alt_monitor_close_button",
+        closeContentDescription = stringResource(FeatureWorldToolsR.string.alt_monitor_close_cd),
+        headerActions = {
+            ThemedButton(
+                onClick = {
+                    onDismiss()
+                    onManageAlts()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("alt_monitor_manage_alts_button"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.alt_monitor_manage_alts))
+            }
+        },
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("alt_monitor_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -216,48 +232,6 @@ fun AltMonitorSheetContent(
             maxHeight = 760.dp,
             horizontalPadding = 0.dp,
             header = {
-                // Sheet Header: "Alt Monitor" + "Manage Alts" + Close icon button
-                AdaptiveCompactEntityHeader(
-                    modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-                    horizontalSpacing = density.compactSpacing,
-                    verticalSpacing = density.microSpacing,
-                    trailingSpacing = density.microSpacing,
-                    title = {
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("alt_monitor_title", "Alt Monitor")),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            modifier = Modifier
-                                .linkpointHeading()
-                                .testTag("alt_monitor_header_title"),
-                        )
-                    },
-                    trailing = {
-                        ThemedButton(
-                            onClick = onManageAlts,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("alt_monitor_manage_alts_button"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.alt_monitor_manage_alts))
-                        }
-                        ThemedIconButton(
-                            onClick = onClose,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("alt_monitor_close_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(FeatureWorldToolsR.string.alt_monitor_close_cd),
-                                tint = cs.onSurfaceVariant,
-                            )
-                        }
-                    },
-                )
-
                 if (!scrollTabsWithFeed) {
                     altSelectorStrip(
                         Modifier

@@ -23,25 +23,17 @@ abstract class LibraryLintAnalysisLimiter : BuildService<BuildServiceParameters.
 /**
  * Shared [BuildService] capping concurrent Kotlin compilation tasks across Android modules
  * (default `maxParallelUsages = 1`, overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`)
- * so parallel variant compilations do not exceed the Kotlin daemon heap budget.
+ * so library modules share a dynamic pool without static slot skew while staying within the
+ * Kotlin daemon heap and 7.20 GiB container memory budget.
  */
 abstract class KotlinCompileLimiter : BuildService<BuildServiceParameters.None>
 
 /**
- * Shared [BuildService] serializing `:app` Kotlin compilation tasks exclusively
+ * Shared [BuildService] serializing `:app` Kotlin compilation tasks against each other
  * (`maxParallelUsages = 1`) so `:app:compileDebugKotlin` and `:app:compileDebugUnitTestKotlin`
- * never overlap with each other or with library Kotlin compilation tasks.
+ * never overlap at any configured concurrency setting.
  */
 abstract class AppExclusiveKotlinCompileLimiter : BuildService<BuildServiceParameters.None>
-
-/**
- * Per-slot [BuildService] (`maxParallelUsages = 1`) used when
- * `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>` is greater than 1: each non-`:app` module
- * acquires one deterministic slot while `:app` acquires all `N` slots, guaranteeing strict mutual
- * exclusion between `:app` and all library Kotlin compile tasks while allowing up to `N` library
- * modules to compile concurrently.
- */
-abstract class KotlinCompileSlotLimiter : BuildService<BuildServiceParameters.None>
 
 /**
  * Shared [BuildService] capping concurrent Android [Test] tasks (including Robolectric,
@@ -137,16 +129,15 @@ class LintLimiterPlugin : Plugin<Project> {
 }
 
 /**
- * Registers the shared `appKotlinCompileLimiter` service (default `maxParallelUsages = 1`,
+ * Registers the shared dynamic `appKotlinCompileLimiter` pool (default `maxParallelUsages = 1`,
  * overridable via `-Plinkpoint.maxConcurrentKotlinCompileModules=<N>`) and attaches it to
  * all `compile*Kotlin` tasks in the target project.
  *
  * `:app` Kotlin compile tasks additionally acquire `appExclusiveKotlinCompileLimiter`
- * (`maxParallelUsages = 1`) and, when `maxConcurrentKotlinCompileModules > 1`, every per-slot
- * `kotlinCompileSlot<0..N-1>` service (`maxParallelUsages = 1`) while non-`:app` modules acquire
- * one deterministic slot. This guarantees `:app` Kotlin compile tasks never overlap with each
- * other or with library Kotlin compile tasks while still allowing up to `N` library modules to
- * compile concurrently.
+ * (`maxParallelUsages = 1`), guaranteeing `:app` Kotlin compile tasks never overlap with each
+ * other at any concurrency setting and remain mutually exclusive with library Kotlin compile
+ * tasks at the default local cap (`1`), while allowing up to `N` library modules to share the
+ * dynamic pool without static slot skew in CI (`lib-compile-debug` / `app-compile-debug`).
  */
 class KotlinCompileLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -160,9 +151,8 @@ class KotlinCompileLimiterPlugin : Plugin<Project> {
             ) { spec ->
                 spec.maxParallelUsages.set(maxConcurrentKotlinCompileModules)
             }
-        val isAppProject = target.path == ":app"
         val appExclusiveLimiter =
-            if (isAppProject) {
+            if (target.path == ":app") {
                 sharedServices.registerIfAbsent(
                     APP_EXCLUSIVE_KOTLIN_COMPILE_LIMITER_NAME,
                     AppExclusiveKotlinCompileLimiter::class.java,
@@ -172,26 +162,6 @@ class KotlinCompileLimiterPlugin : Plugin<Project> {
             } else {
                 null
             }
-        val slotLimiters =
-            if (maxConcurrentKotlinCompileModules > 1) {
-                val slots =
-                    if (isAppProject) {
-                        0 until maxConcurrentKotlinCompileModules
-                    } else {
-                        val assignedSlot = slotIndexForProjectPath(target.path, maxConcurrentKotlinCompileModules)
-                        assignedSlot..assignedSlot
-                    }
-                slots.map { slotIndex ->
-                    sharedServices.registerIfAbsent(
-                        "$KOTLIN_COMPILE_SLOT_LIMITER_PREFIX$slotIndex",
-                        KotlinCompileSlotLimiter::class.java,
-                    ) { spec ->
-                        spec.maxParallelUsages.set(1)
-                    }
-                }
-            } else {
-                emptyList()
-            }
         target.tasks
             .matching { isKotlinCompileTaskName(it.name) }
             .configureEach { task ->
@@ -199,23 +169,14 @@ class KotlinCompileLimiterPlugin : Plugin<Project> {
                 if (appExclusiveLimiter != null) {
                     task.usesService(appExclusiveLimiter)
                 }
-                for (slotLimiter in slotLimiters) {
-                    task.usesService(slotLimiter)
-                }
             }
     }
 
     internal companion object {
         const val APP_KOTLIN_COMPILE_LIMITER_NAME = "appKotlinCompileLimiter"
         const val APP_EXCLUSIVE_KOTLIN_COMPILE_LIMITER_NAME = "appExclusiveKotlinCompileLimiter"
-        const val KOTLIN_COMPILE_SLOT_LIMITER_PREFIX = "kotlinCompileSlot"
 
         fun isKotlinCompileTaskName(name: String): Boolean = name.startsWith("compile") && name.endsWith("Kotlin")
-
-        fun slotIndexForProjectPath(
-            projectPath: String,
-            slotCount: Int,
-        ): Int = Math.floorMod(projectPath.hashCode(), slotCount)
     }
 }
 

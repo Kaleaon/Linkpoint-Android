@@ -238,6 +238,108 @@ def _start_logcat_collector(
     return proc, collector_log
 
 
+def _read_tail_lines(path: Path, max_lines: int = 40) -> list[str]:
+    if not path.is_file():
+        return []
+    try:
+        lines = [line.rstrip("\r\n") for line in path.read_text(encoding="utf-8", errors="replace").splitlines()]
+    except OSError:
+        return []
+    non_empty = [line for line in lines if line.strip()]
+    return non_empty[-max_lines:]
+
+
+def collect_slice_diagnostics_summary(slice_root: Path) -> dict[str, object]:
+    """Collect per-stage progress markers and crash/tombstone/event excerpts for a slice."""
+    progress_stages: list[dict[str, object]] = []
+    last_stage: str | None = None
+    additional_root = slice_root / "additional"
+    if additional_root.is_dir():
+        for progress_file in sorted(additional_root.rglob("*progress*.txt")):
+            if not progress_file.is_file():
+                continue
+            try:
+                stages = [
+                    line.strip()
+                    for line in progress_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.strip()
+                ]
+            except OSError:
+                continue
+            if not stages:
+                continue
+            file_last = stages[-1]
+            last_stage = file_last
+            progress_stages.append(
+                {
+                    "file": str(progress_file.relative_to(additional_root)),
+                    "stageCount": len(stages),
+                    "lastStage": file_last,
+                    "recentStages": stages[-12:],
+                }
+            )
+
+    diag_root = slice_root / "diagnostics"
+    crash_tail = _read_tail_lines(diag_root / "logcat-crash.txt", max_lines=40)
+    tombstone_tail = _read_tail_lines(diag_root / "tombstones.txt", max_lines=40)
+    event_lines = [
+        line
+        for line in _read_tail_lines(diag_root / "logcat-events.txt", max_lines=200)
+        if any(token in line for token in ("am_proc_died", "am_anr", "am_kill", "am_crash", "am_wtf"))
+    ][-20:]
+
+    return {
+        "lastStage": last_stage,
+        "progressStages": progress_stages,
+        "crashDiagnostics": {
+            "crashLogTail": crash_tail,
+            "tombstoneTail": tombstone_tail,
+            "eventCrashLines": event_lines,
+        },
+    }
+
+
+def _emit_failure_diagnostics_summary(
+    *,
+    suite: str,
+    slice_name: str,
+    summary: dict[str, object],
+    sinks: Sequence[BinaryIO],
+) -> None:
+    last_stage = summary.get("lastStage")
+    if isinstance(last_stage, str) and last_stage:
+        _write_line(
+            f"----- [{suite}] Slice {slice_name} last progress stage: {last_stage} -----",
+            sinks,
+        )
+    progress_stages = summary.get("progressStages")
+    if isinstance(progress_stages, list):
+        for entry in progress_stages:
+            if not isinstance(entry, dict):
+                continue
+            recent = entry.get("recentStages")
+            if isinstance(recent, list) and recent:
+                _write_line(
+                    f"  progress[{entry.get('file')}]: {' -> '.join(str(s) for s in recent)}",
+                    sinks,
+                )
+    crash_diag = summary.get("crashDiagnostics")
+    if isinstance(crash_diag, dict):
+        for label, key in (
+            ("logcat-crash", "crashLogTail"),
+            ("tombstones", "tombstoneTail"),
+            ("logcat-events", "eventCrashLines"),
+        ):
+            lines = crash_diag.get(key)
+            if isinstance(lines, list) and lines:
+                _write_line(
+                    f"----- [{suite}] Slice {slice_name} {label} excerpt ({len(lines)} line(s)) -----",
+                    sinks,
+                )
+                for line in lines:
+                    _write_line(f"  {line}", sinks)
+
+
 def _stop_logcat_collector(collector: tuple[subprocess.Popen[bytes], BinaryIO] | None) -> None:
     if collector is None:
         return
@@ -374,6 +476,14 @@ def run_slices(
                     )
 
                     should_retry = slice_rc != 0 and junit_xml_count == 0 and attempt < max_attempts
+                    diag_summary = collect_slice_diagnostics_summary(slice_root)
+                    if slice_rc != 0:
+                        _emit_failure_diagnostics_summary(
+                            suite=suite,
+                            slice_name=slice_name,
+                            summary=diag_summary,
+                            sinks=sinks,
+                        )
                     if should_retry:
                         archive_target = slice_root / f"attempt-{attempt}"
                         _write_line(
@@ -399,6 +509,7 @@ def run_slices(
                     continue
                 break
 
+            final_diag_summary = collect_slice_diagnostics_summary(slice_root)
             result_doc = {
                 "suite": suite,
                 "slice": slice_name,
@@ -406,6 +517,9 @@ def run_slices(
                 "exitCode": slice_rc,
                 "attempts": attempts_used,
                 "junitXmlCount": junit_xml_count,
+                "lastStage": final_diag_summary["lastStage"],
+                "progressStages": final_diag_summary["progressStages"],
+                "crashDiagnostics": final_diag_summary["crashDiagnostics"],
             }
             (slice_root / "slice-result.json").write_text(
                 json.dumps(result_doc, indent=2) + "\n",

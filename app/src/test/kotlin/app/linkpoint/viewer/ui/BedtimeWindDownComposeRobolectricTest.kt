@@ -497,7 +497,7 @@ class BedtimeWindDownComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                BedtimeWindDownSheetContent(
+                BedtimeWindDownSheet(
                     sleepTimerState = activeState,
                     audioSettings = settings,
                     onStartPreset = {},
@@ -505,6 +505,7 @@ class BedtimeWindDownComposeRobolectricTest {
                     onPostFadeActionChange = {},
                     onExtend15m = {},
                     onCancelTimer = {},
+                    onDismiss = {},
                 )
             }
         }
