@@ -134,6 +134,11 @@ internal fun DesktopTaskbar(
         DesktopDockAlignment.CENTER -> Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally)
         DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(compactGap, Alignment.End)
     }
+    val dockButtonsHorizontalArrangement = when (taskbarChrome.dockAlignment) {
+        DesktopDockAlignment.LEFT -> Arrangement.spacedBy(2.dp, Alignment.Start)
+        DesktopDockAlignment.CENTER -> Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+        DesktopDockAlignment.RIGHT -> Arrangement.spacedBy(2.dp, Alignment.End)
+    }
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
@@ -565,7 +570,7 @@ internal fun DesktopTaskbar(
                             isDesktopFloatersMode = isDesktopFloatersMode,
                             controlShape = controlShape,
                             widthCaps = widthCaps,
-                            dockHorizontalArrangement = dockHorizontalArrangement,
+                            dockHorizontalArrangement = dockButtonsHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
@@ -693,12 +698,22 @@ private fun DesktopTaskbarDockButtonsStrip(
                 enabled = btn.enabled,
                 onClick = { onDockButtonClick(btn.id) },
                 shape = controlShape,
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp),
+                contentSpacing = 6.dp,
                 activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
                 sound = dockSound,
                 modifier = Modifier
                     .linkpointBringIntoViewOnFocus()
                     .testTag("desktop_dock_btn_${btn.id.id}"),
             ) { contentColor ->
+                Icon(
+                    imageVector = btn.id.icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(13.dp)
+                        .testTag("desktop_dock_icon_${btn.id.id}"),
+                )
                 Text(
                     text = LookResolver.applyDesktopTextTransform(
                         stringResource(btn.id.labelRes),

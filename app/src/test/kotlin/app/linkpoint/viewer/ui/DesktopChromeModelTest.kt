@@ -24,6 +24,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.DesktopAccentBand
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -106,6 +107,21 @@ class DesktopChromeModelTest {
             }
         }
 
+        val expectedDockIcons = mapOf(
+            DesktopDockButtonId.FLY to LinkpointIcons.Avatar.Fly,
+            DesktopDockButtonId.SIT to LinkpointIcons.Avatar.Sit,
+            DesktopDockButtonId.SNAP to LinkpointIcons.Media.CameraSnapshot,
+            DesktopDockButtonId.MINI to LinkpointIcons.Nav.WorldMap,
+            DesktopDockButtonId.INV to LinkpointIcons.Inventory.Object,
+            DesktopDockButtonId.HOME to LinkpointIcons.World.ParcelHome,
+            DesktopDockButtonId.AO to LinkpointIcons.Avatar.Stand,
+            DesktopDockButtonId.SUN to LinkpointIcons.World.EnvironmentSun,
+            DesktopDockButtonId.BUILD to LinkpointIcons.World.BuildTools,
+            DesktopDockButtonId.MAP to LinkpointIcons.Nav.WorldMap,
+            DesktopDockButtonId.RADAR to LinkpointIcons.Nav.Radar,
+            DesktopDockButtonId.VOICE to LinkpointIcons.Media.VoiceMic,
+        )
+        assertEquals(DesktopDockButtonId.entries.size, expectedDockIcons.size)
         for (btn in DesktopDockButtonId.entries) {
             assertNotEquals("Dock button ${btn.id} must define valid labelRes", 0, btn.labelRes)
             assertNotEquals(
@@ -113,6 +129,8 @@ class DesktopChromeModelTest {
                 0,
                 btn.contentDescriptionRes,
             )
+            assertNotNull("Dock button ${btn.id} must define a leading icon", btn.icon)
+            assertEquals("Dock button ${btn.id} must map to its canonical LinkpointIcons vector", expectedDockIcons[btn], btn.icon)
         }
 
         // Verify all 11 strings_shell.xml catalogs define the new desktop menu & dock keys.
