@@ -919,6 +919,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Entorno: %1$s · Activo (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pausa con el ahorro de batería activo para evitar la carga de GPU de doble ojo</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Desactivado en dispositivos limitados para evitar la carga de GPU de doble ojo</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para evitar la carga de GPU de doble ojo</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Entorno: %1$s · Desactivado</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">En pausa mientras la protección térmica está activa para reducir el calor de la GPU</string>
     <string name="settings_graphics_pbr_materials_title">Materiales y terreno PBR</string>

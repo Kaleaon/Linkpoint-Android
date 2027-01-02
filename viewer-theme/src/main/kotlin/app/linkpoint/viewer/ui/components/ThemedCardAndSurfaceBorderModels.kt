@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.isContrastExemptBorder
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 fun resolveThemedSurfaceContainerColor(
@@ -147,6 +148,29 @@ fun shouldSuppressTonalSurfaceBorder(
     !look.highContrast &&
     (border == null || border.brush is SolidColor)
 
+internal fun isSemanticSharpBevelBorderColor(
+    color: Color?,
+    colorScheme: ColorScheme?,
+    look: ResolvedLook? = null,
+): Boolean {
+    if (color == null || color == Color.Transparent || color == Color.Unspecified || color.alpha <= 0f) {
+        return false
+    }
+    val opaqueCandidate = color.copy(alpha = 1f)
+    val outline = colorScheme?.outline ?: look?.neutralOutlineColor ?: Color.Unspecified
+    val outlineVariant = colorScheme?.outlineVariant ?: look?.neutralOutlineVariantColor ?: Color.Unspecified
+    val isNeutralOutline = (
+        outline != Color.Unspecified &&
+            outline.alpha > 0f &&
+            opaqueCandidate == outline.copy(alpha = 1f)
+        ) || (
+        outlineVariant != Color.Unspecified &&
+            outlineVariant.alpha > 0f &&
+            opaqueCandidate == outlineVariant.copy(alpha = 1f)
+        )
+    return !isNeutralOutline
+}
+
 fun shouldSuppressSharpBevelSurfaceBorder(
     look: ResolvedLook,
     useDefaultBorder: Boolean = true,
@@ -154,13 +178,36 @@ fun shouldSuppressSharpBevelSurfaceBorder(
     containerColor: Color,
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
-): Boolean = useDefaultBorder &&
-    allowSurfaceTreatment &&
-    allowRuleBorderRouting &&
-    LookResolver.isSharpBevel(look) &&
-    look.surfaceTreatment == SurfaceTreatment.BEVEL &&
-    containerColor != Color.Transparent &&
-    (border == null || border.brush is SolidColor)
+    borderColor: Color? = null,
+    colorScheme: ColorScheme? = null,
+): Boolean {
+    if (
+        !useDefaultBorder ||
+        !allowSurfaceTreatment ||
+        !allowRuleBorderRouting ||
+        !LookResolver.isSharpBevel(look) ||
+        look.surfaceTreatment != SurfaceTreatment.BEVEL ||
+        containerColor == Color.Transparent
+    ) {
+        return false
+    }
+    if (border != null) {
+        val solidColor = (border.brush as? SolidColor)?.value ?: return false
+        return !isSemanticSharpBevelBorderColor(
+            color = solidColor,
+            colorScheme = colorScheme,
+            look = look,
+        )
+    }
+    if (borderColor != null) {
+        return !isSemanticSharpBevelBorderColor(
+            color = borderColor,
+            colorScheme = colorScheme,
+            look = look,
+        )
+    }
+    return true
+}
 
 fun shouldSuppressSurfaceRoleBorder(
     look: ResolvedLook,
@@ -170,6 +217,8 @@ fun shouldSuppressSurfaceRoleBorder(
     allowRuleBorderRouting: Boolean = true,
     containerColor: Color = Color.Unspecified,
     allowSurfaceTreatment: Boolean = true,
+    borderColor: Color? = null,
+    colorScheme: ColorScheme? = null,
 ): Boolean {
     if (shouldSuppressSharpBevelSurfaceBorder(
             look = look,
@@ -178,6 +227,8 @@ fun shouldSuppressSurfaceRoleBorder(
             containerColor = containerColor,
             allowSurfaceTreatment = allowSurfaceTreatment,
             allowRuleBorderRouting = allowRuleBorderRouting,
+            borderColor = borderColor,
+            colorScheme = colorScheme,
         )
     ) {
         return true
@@ -196,6 +247,23 @@ fun shouldSuppressSurfaceRoleBorder(
 
         ThemedSurfaceRole.VIEWPORT_OVERLAY -> false
     }
+}
+
+/**
+ * Resolves an accent [BorderStroke] for a floating viewport overlay banner from [look], [color],
+ * and [width]. Returns `null` for borderless [CardStyle.TONAL] packs when
+ * [ResolvedLook.viewportOverlayBorder] is `null` (normal contrast), while preserving a
+ * contrast-checked [ResolvedLook.borderStroke] in high contrast, explicit tonal overrides, and all
+ * non-tonal packs.
+ */
+fun resolveViewportOverlayAccentBorder(
+    look: ResolvedLook,
+    color: Color,
+    width: Dp = look.controlBorderWidth,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.viewportOverlayBorder == null) {
+    null
+} else {
+    look.borderStroke(color = color, width = width)
 }
 
 fun resolveThemedCardAccentBarColor(
@@ -262,6 +330,7 @@ fun resolveThemedCardSurfacePolicy(
         parentTonalTier = parentTonalTier,
     )
     val hasExplicitContainerColor = containerColor != null && resolvedContainerColor == containerColor
+    val isSharpBevel = LookResolver.isSharpBevel(look)
     val suppressCallerBorder = shouldRouteCardBorderColorToRule(
         look = look,
         useDefaultBorder = useDefaultBorder,
@@ -284,18 +353,52 @@ fun resolveThemedCardSurfacePolicy(
         containerColor = resolvedContainerColor,
         allowSurfaceTreatment = true,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        borderColor = borderColor,
+        colorScheme = colorScheme,
     )
-    val callerBorder = if (suppressCallerBorder) {
+    val rawCallerBorder = if (suppressCallerBorder) {
         null
     } else {
-        resolveContainerAwareCallerBorder(
+        val contrastContainer = when {
+            resolvedContainerColor == Color.Transparent -> colorScheme.surface
+            resolvedContainerColor.alpha < 1f -> ColorContrast.compositeOver(resolvedContainerColor, colorScheme.surface)
+            else -> resolvedContainerColor
+        }
+        val clampSharpBevel = isSharpBevel &&
+            look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+            resolvedContainerColor != Color.Transparent
+        val resolved = resolveContainerAwareCallerBorder(
             look = look,
             border = border,
             borderColor = borderColor,
-            resolvedContainerColor = resolvedContainerColor,
-            hasExplicitContainerColor = hasExplicitContainerColor,
+            resolvedContainerColor = if (clampSharpBevel) contrastContainer else resolvedContainerColor,
+            hasExplicitContainerColor = hasExplicitContainerColor || clampSharpBevel,
         )
+        if (clampSharpBevel && resolved != null && border != null && !isContrastExemptBorder(resolved)) {
+            val solidColor = (resolved.brush as? SolidColor)?.value
+            if (solidColor != null) {
+                val clampedColor = look.resolveInteractiveBorderColor(
+                    color = solidColor,
+                    containerColor = contrastContainer,
+                    clampOpaque = true,
+                )
+                if (clampedColor != solidColor || resolved.width < look.controlBorderWidth) {
+                    look.borderStroke(
+                        color = clampedColor,
+                        width = resolved.width,
+                        enforceContrast = false,
+                    )
+                } else {
+                    resolved
+                }
+            } else {
+                resolved
+            }
+        } else {
+            resolved
+        }
     }
+    val callerBorder = rawCallerBorder
     return resolveThemedSurfaceBackdropPolicy(
         highContrast = look.highContrast,
         surfaceTreatment = look.surfaceTreatment,
@@ -396,6 +499,8 @@ fun resolveThemedSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         containerColor = resolvedContainerColor,
         allowSurfaceTreatment = allowSurfaceTreatment,
+        borderColor = borderColor,
+        colorScheme = colorScheme,
     )
     val effectiveBorder = if (suppressCallerBorder) {
         null

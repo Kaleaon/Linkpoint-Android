@@ -1464,7 +1464,7 @@ class LocalizedCoreMessagesTest {
         assertEquals(enContext.getString(R.string.material_editor_save_failed), genericMaterialFallback)
         assertFalse(genericMaterialFallback.contains("pcode=99"))
 
-        // 2. Every PathfindingError subtype (12)
+        // 2. Every PathfindingError subtype (14)
         val pathfindingErrors = listOf(
             PathfindingError.UnavailableInRegion,
             PathfindingError.PermissionDeniedNavMesh,
@@ -1478,6 +1478,8 @@ class LocalizedCoreMessagesTest {
             PathfindingError.RebakeFailed,
             PathfindingError.LinksetUpdateFailed,
             PathfindingError.TerrainWalkabilityUpdateFailed,
+            PathfindingError.RlvaEditRestricted,
+            PathfindingError.RlvaInteractRestricted,
         )
         val enPathfinding = pathfindingErrors.associateWith { it.formatLocalized(enContext) }
         for ((err, rendered) in enPathfinding) {
@@ -1485,6 +1487,14 @@ class LocalizedCoreMessagesTest {
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%1$"))
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
         }
+        assertEquals(
+            enContext.getString(R.string.core_notice_rlva_edit_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaEditRestricted),
+        )
+        assertEquals(
+            enContext.getString(R.string.core_notice_rlva_interact_restricted),
+            enPathfinding.getValue(PathfindingError.RlvaInteractRestricted),
+        )
         assertTrue(
             enPathfinding.getValue(PathfindingError.CapabilityUnavailable("NavMeshGenerationStatus"))
                 .contains("NavMeshGenerationStatus"),

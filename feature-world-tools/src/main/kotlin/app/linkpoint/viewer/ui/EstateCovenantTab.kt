@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
@@ -42,9 +41,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.time.Instant
@@ -100,8 +98,7 @@ fun EstateCovenantTabContent(
     val updatedTimestamp = covenant?.timestamp?.takeIf { it > 0L }
         ?: estateSettings.covenantTimestamp.takeIf { it > 0L }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
@@ -110,7 +107,6 @@ fun EstateCovenantTabContent(
         val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
-            modifier = Modifier.padding(densityTokens.cardPadding),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4)) {
                 Text(

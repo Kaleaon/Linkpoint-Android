@@ -314,5 +314,6 @@ internal fun defaultOffscreenPassStarvationCeilingImpl(pass: OffscreenPassKind):
 
     OffscreenPassKind.LOCAL_PROBE,
     OffscreenPassKind.SKY_GGX_PREFILTER,
+    OffscreenPassKind.GOD_RAYS,
     -> FilamentRenderPolicy.OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES
 }

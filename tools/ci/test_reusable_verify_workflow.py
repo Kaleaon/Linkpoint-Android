@@ -1265,6 +1265,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("github.run_id", guardrails_group)
         self.assertNotEqual(guardrails_group, " ".join(str(ci_concurrency.get("group") or "").split()))
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
+        cancel_closed_job = ci_wf["jobs"].get("cancel-closed-pr") or {}
+        self.assertTrue(cancel_closed_job, "ci.yml must define cancel-closed-pr job")
+        cancel_closed_conc = cancel_closed_job.get("concurrency") or {}
+        self.assertEqual(
+            " ".join(str(cancel_closed_conc.get("group") or "").split()),
+            "${{ format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}",
+        )
+        self.assertEqual(
+            cancel_closed_conc.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertNotIn("permissions", cancel_closed_job)
         self.assertNotIn(
             "prune-superseded-caches",
             ci_wf["jobs"],
@@ -7725,15 +7737,48 @@ fi
             ":feature-social",
             ":feature-world-tools",
         )
-        for job_id, expected_scope in (
-            ("warm-app-debug", "app-debug"),
-            ("warm-lib-debug", "lib-debug"),
+        for job_id, expected_scope, expected_build_fallbacks in (
+            (
+                "warm-app-debug",
+                "app-debug",
+                ["app-debug-", "lib-debug-", "app-build-", "core-"],
+            ),
+            (
+                "warm-lib-debug",
+                "lib-debug",
+                ["lib-debug-", "app-debug-", "app-build-", "core-"],
+            ),
         ):
             with self.subTest(warm_build_job=job_id):
                 self.assertIn(job_id, jobs)
                 job = jobs[job_id]
                 self.assertEqual(job.get("if"), "github.ref == 'refs/heads/main'")
                 steps = job.get("steps") or []
+                restore_build_step = next(
+                    (
+                        s
+                        for s in steps
+                        if isinstance(s, dict) and s.get("id") == "restore-build-cache"
+                    ),
+                    None,
+                )
+                self.assertIsNotNone(restore_build_step)
+                assert restore_build_step is not None
+                self.assertEqual(
+                    restore_build_step["with"]["key"],
+                    f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-${{{{ github.sha }}}}-${{{{ github.run_attempt }}}}",
+                )
+                self.assertEqual(
+                    [
+                        line.strip()
+                        for line in str(restore_build_step["with"].get("restore-keys") or "").splitlines()
+                        if line.strip()
+                    ],
+                    [
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{prefix}"
+                        for prefix in expected_build_fallbacks
+                    ],
+                )
                 setup_gradle_steps = [
                     s
                     for s in steps
@@ -7794,30 +7839,6 @@ fi
                         "${{ inputs.force_refresh == true && format('-{0}', github.run_id) || '' }}"
                     ),
                 )
-
-        warm_app_steps = jobs["warm-app-debug"].get("steps") or []
-        warm_app_restore_step = next(
-            s
-            for s in warm_app_steps
-            if isinstance(s, dict) and s.get("id") == "restore-build-cache"
-        )
-        self.assertEqual(
-            warm_app_restore_step["with"]["key"],
-            "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
-        )
-        self.assertEqual(
-            [
-                line.strip()
-                for line in str(warm_app_restore_step["with"].get("restore-keys") or "").splitlines()
-                if line.strip()
-            ],
-            [
-                "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
-                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
-                "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-                "gradle-build-cache-v2-${{ runner.os }}-core-",
-            ],
-        )
 
         expected_force_guard = (
             "(steps.restore-lint-build-cache.outputs.cache-hit != 'true' || "

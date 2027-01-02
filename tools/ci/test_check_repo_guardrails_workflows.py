@@ -885,6 +885,55 @@ class CheckRepoGuardrailsWorkflowsTest(CheckRepoGuardrailsTestBase):
             res_guardrails_run_id.stderr,
         )
 
+        for case_name, target_cancel, replacement_cancel, expected_cancel_msg in (
+            (
+                "cancel_closed_pr_missing",
+                "  cancel-closed-pr:\n",
+                "  cancel-closed-pr-renamed:\n",
+                "ci.yml: must define job cancel-closed-pr so closed or merged pull_request events cancel active verify runs",
+            ),
+            (
+                "cancel_closed_pr_wrong_group",
+                "group: ${{ format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}",
+                "group: ci-cancel-closed-${{ github.run_id }}",
+                "ci.yml (job cancel-closed-pr): concurrency.group must share verify's PR concurrency group expression",
+            ),
+            (
+                "cancel_closed_pr_literal_true",
+                "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                "cancel-in-progress: true",
+                "ci.yml (job cancel-closed-pr): concurrency.cancel-in-progress must be",
+            ),
+            (
+                "cancel_closed_pr_widened_if",
+                "github.event.action == 'closed' ||",
+                "github.event.action != 'closed' ||",
+                "ci.yml (job cancel-closed-pr): must run only on closed or merged pull_request events",
+            ),
+            (
+                "cancel_closed_pr_adds_checkout",
+                "      - name: Cancel superseded closed PR verification\n",
+                "      - name: Check out\n"
+                "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+                "        with:\n"
+                "          persist-credentials: false\n"
+                "      - name: Cancel superseded closed PR verification\n",
+                "ci.yml (job cancel-closed-pr): must have a lightweight no-op step without repository checkout",
+            ),
+        ):
+            with self.subTest(case=case_name):
+                fixture_cancel = self._create_repo_fixture(writable_dirs=(".github",))
+                ci_cancel_path = fixture_cancel / ".github/workflows/ci.yml"
+                ci_cancel_content = ci_cancel_path.read_text(encoding="utf-8")
+                self.assertIn(target_cancel, ci_cancel_content)
+                ci_cancel_path.write_text(
+                    ci_cancel_content.replace(target_cancel, replacement_cancel, 1),
+                    encoding="utf-8",
+                )
+                res_cancel = self._run_guardrails(fixture_cancel)
+                self.assertNotEqual(res_cancel.returncode, 0)
+                self.assertIn(expected_cancel_msg, res_cancel.stderr)
+
         fixture_prune_unfiltered = self._create_repo_fixture(writable_dirs=(".github",))
         prune_unfiltered_path = fixture_prune_unfiltered / ".github/workflows/prune-actions-caches.yml"
         target_prune_if = "if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled')"
