@@ -19,14 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.input.InputConfig
-import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.FakeTextInputFocusController
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.NotecardFindReplaceBar
@@ -95,9 +96,9 @@ class InlineFindBarBackAndSoftKeyComposeRobolectricTest {
     @Test
     fun inlineTranscriptSearchBarInsidePredictiveBackContentHostClosesFirstOnRightSoftKeyAndSystemBack() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
-        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val worldInput = FakeTextInputFocusController()
         val softKeyHost = SoftKeyHost(
-            isInterceptBlocked = { worldInput.captureListener != null },
+            isInterceptBlocked = { false },
             isExternalTextInputFocused = { worldInput.textInputFocused },
             externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
         )
@@ -187,9 +188,9 @@ class InlineFindBarBackAndSoftKeyComposeRobolectricTest {
     @Test
     fun notecardFindReplaceBarInsideThemedDialogClosesFirstOnRightSoftKeyAndSystemBack() {
         RuntimeEnvironment.setQualifiers("w360dp-h640dp")
-        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val worldInput = FakeTextInputFocusController()
         val softKeyHost = SoftKeyHost(
-            isInterceptBlocked = { worldInput.captureListener != null },
+            isInterceptBlocked = { false },
             isExternalTextInputFocused = { worldInput.textInputFocused },
             externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
         )
@@ -276,9 +277,9 @@ class InlineFindBarBackAndSoftKeyComposeRobolectricTest {
     @Test
     fun notecardFindReplaceBarInsideThemedBottomSheetClosesFirstOnRightSoftKeyAndSystemBack() {
         RuntimeEnvironment.setQualifiers("w360dp-h800dp")
-        val worldInput = WorldInputController(InputConfig.DEFAULT)
+        val worldInput = FakeTextInputFocusController()
         val softKeyHost = SoftKeyHost(
-            isInterceptBlocked = { worldInput.captureListener != null },
+            isInterceptBlocked = { false },
             isExternalTextInputFocused = { worldInput.textInputFocused },
             externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
         )
@@ -359,5 +360,73 @@ class InlineFindBarBackAndSoftKeyComposeRobolectricTest {
         assertEquals(2, findCloseCount)
         assertEquals(1, sheetDismissCount)
         assertFalse(sheetOpen)
+    }
+
+    @Test
+    fun inlineTranscriptSearchBarFocusUpdatesSoftKeyHostAndBlocksDefaultSoftKeys() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val worldInput = FakeTextInputFocusController()
+        val softKeyHost = SoftKeyHost(
+            isInterceptBlocked = { false },
+            isExternalTextInputFocused = { worldInput.textInputFocused },
+            externalTextInputFocusedFlowProvider = { worldInput.textInputFocusedState },
+        )
+        var visible by mutableStateOf(true)
+        var query by mutableStateOf("")
+        var leftCount = 0
+        var rightCount = 0
+        var closeCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldInputController provides worldInput) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") { leftCount++ },
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back", allowDuringTextInput = true) { rightCount++ },
+                    )
+                    Column {
+                        InlineTranscriptSearchBar(
+                            visible = visible,
+                            query = query,
+                            onQueryChange = { query = it },
+                            activeMatchIndex = 0,
+                            totalMatches = 0,
+                            onPrevious = {},
+                            onNext = {},
+                            onClose = {
+                                closeCount++
+                                visible = false
+                            },
+                            worldInput = worldInput,
+                            testTagPrefix = "transcript",
+                        )
+                        SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("transcript_search_input").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("InlineTranscriptSearchBar must register focus with WorldInputController", worldInput.textInputFocused)
+        assertTrue("InlineTranscriptSearchBar must register focus with SoftKeyHost", softKeyHost.isTextInputFocused.value)
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        composeRule.waitForIdle()
+        assertEquals(0, leftCount)
+        assertEquals(1, closeCount)
+        assertEquals(0, rightCount)
+        assertFalse(visible)
+
+        // Once the find bar closes, right soft key falls back to the parent host.
+        assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+        assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
+        composeRule.waitForIdle()
+        assertEquals(1, closeCount)
+        assertEquals(1, rightCount)
     }
 }
