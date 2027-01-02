@@ -324,7 +324,7 @@
     <string name="settings_cache_confirm_clear_bucket_message">%1$s의 모든 캐시 된 파일을 삭제합니다. 자산은 필요에 따라 다시 다운로드됩니다.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s 캐시를 지우십시오?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="other">Android 키스토어에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
+        <item quantity="other">이 기기에 암호화된 계정 비밀번호 %1$d개가 저장되어 있습니다.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="other">오래된 캐시 파일 %1$d개를 정리했습니다(%2$s).</item>

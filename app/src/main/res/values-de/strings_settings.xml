@@ -340,8 +340,8 @@
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d verschlüsseltes Kontopasswort im Android Keystore gespeichert.</item>
-        <item quantity="other">%1$d verschlüsselte Kontopasswörter im Android Keystore gespeichert.</item>
+        <item quantity="one">%1$d verschlüsseltes Kontopasswort auf diesem Gerät gespeichert.</item>
+        <item quantity="other">%1$d verschlüsselte Kontopasswörter auf diesem Gerät gespeichert.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d ältere Cache-Datei bereinigt (%2$s).</item>

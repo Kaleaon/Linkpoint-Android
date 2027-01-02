@@ -496,7 +496,7 @@
     <string name="offline_outbox_build_upload_assets_label">Envoyer les textures et matériaux PBR inclus</string>
     <string name="offline_outbox_empty">Aucune action en attente pour ce compte. Rédigez une note, mettez une réponse MI en file depuis l\'historique ou choisissez une tenue pour la prochaine connexion.</string>
     <string name="offline_outbox_empty_content">Saisissez du contenu avant d\'enregistrer.</string>
-    <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé Keystore est indisponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés en clair.</string>
+    <string name="offline_outbox_encryption_unavailable">Le chiffrement sécurisé n’est pas disponible sur cet appareil. Les éléments hors ligne ne peuvent pas être enregistrés sans chiffrement.</string>
     <string name="offline_outbox_im_queued_status">Réponse MI à %1$s mise en file.</string>
     <string name="offline_outbox_item_build_any_region">Région actuelle</string>
     <string name="offline_outbox_item_im_title">MI vers %1$s</string>

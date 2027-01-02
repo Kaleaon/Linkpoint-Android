@@ -356,9 +356,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Elimina tutti i file nella cache di %1$s. Le risorse verranno riscaricate al bisogno.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Svuotare la cache %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d password account cifrata salvata in Android Keystore.</item>
-        <item quantity="many">%1$d password account cifrate salvate in Android Keystore.</item>
-        <item quantity="other">%1$d password account cifrate salvate in Android Keystore.</item>
+        <item quantity="one">%1$d password dell’account crittografata salvata su questo dispositivo.</item>
+        <item quantity="many">%1$d password degli account crittografate salvate su questo dispositivo.</item>
+        <item quantity="other">%1$d password degli account crittografate salvate su questo dispositivo.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">Eliminato %1$d file in cache più vecchio (%2$s).</item>

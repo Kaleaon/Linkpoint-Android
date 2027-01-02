@@ -1853,21 +1853,29 @@ class UiLocalizationCoverageTest {
 
     // Kept 1:1 with tools/ci/check_xml_localization_guardrails.py.
     private val protocolJargonDenylistRegex = Regex(
-        """\b(?:SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore)\b""",
+        """\b(?:SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|EstateChangeInfo|DispatchRegionInfo|ExtEnvironment|AISv3|UDP|HTTP\s+404/410|XML-RPC|LLSD(?:\s+XML)?|linden_genepool|Android\s+Keystore|Keystore|MFA\s+(?:device\s+)?hashes?|malformed\s+JSON|Schema\s+v(?:1\s+JSON|\d+|%\d+[$]d)|backup\s+schema\s+version|ANRs?|coroutine|circuit\s+request|capabilities\s+endpoint|Combat\s+2\.0\s+capability|upload\s+capability|AES-GCM\s+Keystore)\b""",
     )
+
+    // Explicit key-based allowlist for developer-only console/settings screens,
+    // network-proxy controls, performance overlays, MCP control center, and
+    // expanded technical-detail diagnostic labels.
     private val protocolJargonKeyAllowlist = setOf(
         "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
+        "qr_mcp_include_secrets_summary",
         "settings_cellular_data_saver_breakdown_udp",
         "settings_connection_max_bandwidth_summary",
+        "settings_mcp_control_center_bearer_token_android_keystore",
+        "settings_mcp_control_center_internet_security_active_tls_https",
         "settings_proxy_error_other_http_requires_socks5",
         "settings_proxy_socks5_enable_summary",
         "settings_proxy_socks5_enable_title",
         "settings_proxy_socks5_section",
         "settings_proxy_status_socks5",
         "settings_proxy_status_socks5_and_http",
+        "shell_dev_auto_capture_enabled_summary",
         "technical_details_missing_capability",
         "world_perf_overlay_network_resend_rate",
         "world_perf_overlay_network_udp",
@@ -8313,6 +8321,25 @@ class UiLocalizationCoverageTest {
             location = "values/strings.xml:string:synthetic_pbr_hint",
         )
         assertTrue("Expected violation for ModifyMaterialParams", syntheticPbrViolation.isNotEmpty())
+        val syntheticPlainLanguageViolations = listOf(
+            "Updated via EstateChangeInfo capability",
+            "Push via ExtEnvironment",
+            "AISv3 thumbnail sync unavailable",
+            "Encrypted in Android Keystore with MFA hashes",
+            "Archive missing LLSD manifest or linden_genepool XML",
+            "Region session expired — capabilities endpoint returned HTTP 404/410",
+            "Captures ANR exits and coroutine failures",
+        )
+        for (sample in syntheticPlainLanguageViolations) {
+            assertTrue(
+                "Expected jargon lint violation for: $sample",
+                findProtocolJargonViolations(
+                    text = sample,
+                    key = "synthetic_user_facing_copy",
+                    location = "values/strings.xml:string:synthetic_user_facing_copy",
+                ).isNotEmpty(),
+            )
+        }
         assertEquals(
             emptyList<String>(),
             findProtocolJargonViolations(
@@ -8321,15 +8348,19 @@ class UiLocalizationCoverageTest {
                 location = "values/strings.xml:string:diagnostics_udp_inbound_label",
             ),
         )
-
-        val resDirs = listOf(
-            "app" to resolveAppFile("src/main/res"),
-            "feature-social" to resolveModuleResDir("feature-social"),
-            "feature-build-studio" to resolveModuleResDir("feature-build-studio"),
-            "feature-world-tools" to resolveModuleResDir("feature-world-tools"),
-            "feature-settings" to resolveModuleResDir("feature-settings"),
-            "viewer-ui-components" to resolveModuleResDir("viewer-ui-components"),
+        assertEquals(
+            emptyList<String>(),
+            findProtocolJargonViolations(
+                text = "Enabled — records fatal crashes, native exits/ANRs, coroutine failures, and shader compile errors.",
+                key = "shell_dev_auto_capture_enabled_summary",
+                location = "values/strings.xml:string:shell_dev_auto_capture_enabled_summary",
+            ),
         )
+
+        val resDirs = allModuleResDirs().map { resDir ->
+            val moduleName = resDir.parentFile?.parentFile?.parentFile?.name ?: resDir.name
+            moduleName to resDir
+        }
         val localeDirs = listOf(
             "values",
             "values-ar",

@@ -450,7 +450,7 @@
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_empty">이 계정에 예약된 작업이 없습니다. 노트카드를 작성하거나 채팅 로그에서 IM 답장을 예약하거나 다음 로그인 시 착용할 의상을 선택하세요.</string>
     <string name="offline_outbox_empty_content">저장하기 전에 내용을 입력하세요.</string>
-    <string name="offline_outbox_encryption_unavailable">이 기기에서는 안전한 Keystore 암호화를 사용할 수 없습니다. 오프라인 항목은 평문으로 저장할 수 없습니다.</string>
+    <string name="offline_outbox_encryption_unavailable">이 기기에서는 안전한 기기 암호화를 사용할 수 없습니다. 오프라인 항목은 암호화하지 않고 저장할 수 없습니다.</string>
     <string name="offline_outbox_im_queued_status">%1$s님에게 보낼 IM 답장이 예약되었습니다.</string>
     <string name="offline_outbox_item_build_any_region">현재 지역</string>
     <string name="offline_outbox_item_im_title">%1$s님에게 IM</string>

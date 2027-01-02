@@ -96,7 +96,7 @@
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Folha de contato salva: %1$s</string>
     <string name="contact_sheet_status_trimmed_memory">Estúdio de folha de contato fechado para liberar memória.</string>
-    <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma grade com suporte a envio para enviar ao Álbum de Fotos do SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma região compatível com envios para enviar ao Álbum de Fotos do SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Folha de contato enviada para o Álbum de Fotos do SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_source_state">Selecionado para trocar</string>
@@ -1105,7 +1105,7 @@
     <string name="offline_grid_asset_type_sound">Som</string>
     <string name="offline_grid_asset_type_texture">Textura</string>
     <string name="offline_grid_asset_upload_btn">ENVIAR AO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">A região atual não anuncia a capacidade de envio de inventário.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Envios não são suportados nesta região. Vá para outra região e tente novamente.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Prepare recursos locais e envie para uma sessão ativa do Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Central de recursos locais e envio ao SL</string>
     <string name="offline_grid_asset_upload_failed">Falha ao enviar recurso: %1$s</string>
@@ -1796,7 +1796,7 @@
     <string name="thumbnail_error_unknown">Algo deu errado. Tente novamente.</string>
     <string name="thumbnail_status_cleared">Miniatura limpa para %1$s.</string>
     <string name="thumbnail_status_update_failed">Não foi possível atualizar a miniatura de %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">O recurso de envio de texturas não está disponível nesta região.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Envios de textura não são suportados nesta região. Vá para outra região e tente novamente.</string>
     <string name="thumbnail_upload_confirm_balance">Saldo: L$%1$d · Restante: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Enviar por L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Enviar (Grátis)</string>

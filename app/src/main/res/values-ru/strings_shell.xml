@@ -519,7 +519,7 @@
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_empty">Нет отложенных действий для этого аккаунта. Создайте заметку, поставьте ответ ЛС в очередь из журнала чата или выберите наряд для следующего входа.</string>
     <string name="offline_outbox_empty_content">Введите текст перед сохранением.</string>
-    <string name="offline_outbox_encryption_unavailable">Безопасное шифрование Keystore недоступно на этом устройстве. Автономные элементы нельзя сохранять в открытом виде.</string>
+    <string name="offline_outbox_encryption_unavailable">Надёжное шифрование недоступно на этом устройстве. Офлайн-элементы нельзя сохранять в незашифрованном виде.</string>
     <string name="offline_outbox_im_queued_status">Ответ ЛС для %1$s добавлен в очередь.</string>
     <string name="offline_outbox_item_build_any_region">Текущий регион</string>
     <string name="offline_outbox_item_im_title">ЛС для %1$s</string>

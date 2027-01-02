@@ -96,7 +96,7 @@
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Planche contact enregistrée : %1$s</string>
     <string name="contact_sheet_status_trimmed_memory">Studio de planche contact fermé pour libérer de la mémoire.</string>
-    <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une grille prenant en charge l\'envoi pour publier dans l\'album photo SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une région prenant en charge les envois pour téléverser vers l’album photo SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Planche contact envoyée vers l\'album photo SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_source_state">Sélectionné pour permuter</string>
@@ -1105,7 +1105,7 @@
     <string name="offline_grid_asset_type_sound">Son</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">TÉLÉVERSER VERS SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">La région actuelle n\'annonce pas la capacité de téléversement d\'inventaire.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Les envois ne sont pas pris en charge dans cette région. Déplacez-vous vers une autre région et réessayez.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Préparez des ressources locales et téléversez-les vers une session Second Life active</string>
     <string name="offline_grid_asset_upload_center_title">Centre de ressources locales et téléversement SL</string>
     <string name="offline_grid_asset_upload_failed">Échec du téléversement de la ressource : %1$s</string>
@@ -1796,7 +1796,7 @@
     <string name="thumbnail_error_unknown">Une erreur est survenue. Veuillez réessayer.</string>
     <string name="thumbnail_status_cleared">Miniature effacée pour %1$s.</string>
     <string name="thumbnail_status_update_failed">Impossible de mettre à jour la miniature de %1$s : %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">La capacité d\'import de textures est indisponible dans cette région.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">L’envoi de textures n’est pas pris en charge dans cette région. Déplacez-vous vers une autre région et réessayez.</string>
     <string name="thumbnail_upload_confirm_balance">Solde : L$%1$d · Restant : L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Importer pour L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Importer (Gratuit)</string>

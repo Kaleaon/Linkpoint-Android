@@ -473,7 +473,7 @@
     <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_empty">Keine vorgemerkten Aktionen für dieses Konto. Erstelle eine Notizkarte, reihe eine IM-Antwort aus dem Chatverlauf ein oder wähle ein Outfit für die nächste Anmeldung.</string>
     <string name="offline_outbox_empty_content">Bitte gib vor dem Speichern Inhalt ein.</string>
-    <string name="offline_outbox_encryption_unavailable">Sichere Keystore-Verschlüsselung ist auf diesem Gerät nicht verfügbar. Offline-Elemente können nicht im Klartext gespeichert werden.</string>
+    <string name="offline_outbox_encryption_unavailable">Sichere Geräteverschlüsselung ist auf diesem Gerät nicht verfügbar. Offline-Elemente können nicht unverschlüsselt gespeichert werden.</string>
     <string name="offline_outbox_im_queued_status">IM-Antwort an %1$s vorgemerkt.</string>
     <string name="offline_outbox_item_build_any_region">Aktuelle Region</string>
     <string name="offline_outbox_item_im_title">IM an %1$s</string>

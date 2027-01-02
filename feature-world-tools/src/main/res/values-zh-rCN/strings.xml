@@ -107,7 +107,7 @@
     <string name="combat_settings_hps_regen_label">生命恢复 HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">请输入 0 到 300 秒之间的无敌时间。</string>
     <string name="combat_settings_invuln_time_label">无敌时间 (0–300 秒)</string>
-    <string name="combat_settings_legacy_fallback_banner">此区域不支持战斗 2.0 功能。仅通过旧版区域设置应用“启用战斗”。</string>
+    <string name="combat_settings_legacy_fallback_banner">此区域不支持 Combat 2.0 设置。此处仅提供“启用战斗”选项。</string>
     <string name="combat_settings_on_death_home">传送回家</string>
     <string name="combat_settings_on_death_label">死亡时</string>
     <string name="combat_settings_on_death_stay">留在原地</string>
@@ -365,14 +365,14 @@
     <string name="eep_admin_confirm_reset_region_title">重置区域环境？</string>
     <string name="eep_admin_default_name">默认环境</string>
     <string name="eep_admin_disabled_disconnected">连接到区域以管理共享 EEP 环境。</string>
-    <string name="eep_admin_disabled_no_capability">此模拟器未提供 ExtEnvironment 能力。</string>
+    <string name="eep_admin_disabled_no_capability">此区域不支持共享环境设置。请在启用了共享环境的区域中重试。</string>
     <string name="eep_admin_disabled_parcel_permission">您没有权限更改此地块的环境。</string>
     <string name="eep_admin_disabled_region_disallows_override">此区域不允许地块所有者覆盖区域环境。</string>
     <string name="eep_admin_disabled_rlva">环境更改受 RLVa 限制。</string>
     <string name="eep_admin_error_apply_failed">应用环境资产失败。</string>
     <string name="eep_admin_error_override_failed">更新地块覆盖设置失败。</string>
     <string name="eep_admin_error_reset_failed">重置共享环境失败。</string>
-    <string name="eep_admin_meta_day_length_ext">昼夜长度：%1$s · 来源：ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">昼夜时长：%1$s · 来源：共享环境</string>
     <string name="eep_admin_meta_default_source">来源：模拟器默认</string>
     <string name="eep_admin_meta_local_override_note">当前已启用本地个人天空覆盖。</string>
     <string name="eep_admin_parcel_name_fallback">自定义地块环境</string>

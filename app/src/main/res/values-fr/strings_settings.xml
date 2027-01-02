@@ -356,9 +356,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Supprime tous les fichiers mis en cache dans %1$s. Les actifs seront téléchargés à nouveau au besoin.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Effacer le cache %1$s ?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d mot de passe chiffré enregistré dans Android Keystore.</item>
-        <item quantity="many">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
-        <item quantity="other">%1$d mots de passe chiffrés enregistrés dans Android Keystore.</item>
+        <item quantity="one">%1$d mot de passe de compte chiffré enregistré sur cet appareil.</item>
+        <item quantity="many">%1$d mots de passe de compte chiffrés enregistrés sur cet appareil.</item>
+        <item quantity="other">%1$d mots de passe de compte chiffrés enregistrés sur cet appareil.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d ancien fichier en cache purgé (%2$s).</item>

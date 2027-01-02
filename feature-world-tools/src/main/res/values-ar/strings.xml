@@ -127,7 +127,7 @@
     <string name="combat_settings_hps_regen_label">تجديد الصحة نقطة/ث (&#x2066;0–100&#x2069;)</string>
     <string name="combat_settings_invuln_time_error">أدخل مدة الحصانة بين 0 و300 ثانية.</string>
     <string name="combat_settings_invuln_time_label">مدة الحصانة (&#x2066;0–300&#x2069; ث)</string>
-    <string name="combat_settings_legacy_fallback_banner">قدرة القتال 2.0 غير متاحة في هذه المنطقة. يُطبّق خيار تفعيل القتال فقط عبر إعدادات المنطقة القديمة.</string>
+    <string name="combat_settings_legacy_fallback_banner">إعدادات Combat 2.0 غير مدعومة في هذه المنطقة. يتوفر خيار تفعيل القتال فقط هنا.</string>
     <string name="combat_settings_on_death_home">الانتقال إلى المنزل</string>
     <string name="combat_settings_on_death_label">عند الموت</string>
     <string name="combat_settings_on_death_stay">البقاء في المكان</string>
@@ -440,14 +440,14 @@
     <string name="eep_admin_confirm_reset_region_title">إعادة تعيين بيئة المنطقة؟</string>
     <string name="eep_admin_default_name">البيئة الافتراضية</string>
     <string name="eep_admin_disabled_disconnected">اتصل بمنطقة لإدارة بيئات EEP المشتركة.</string>
-    <string name="eep_admin_disabled_no_capability">لا يدعم هذا المحاكي ميزة ExtEnvironment.</string>
+    <string name="eep_admin_disabled_no_capability">لا تدعم هذه المنطقة إعدادات البيئة المشتركة. حاول مرة أخرى في منطقة تدعم البيئات المشتركة.</string>
     <string name="eep_admin_disabled_parcel_permission">ليس لديك إذن لتغيير بيئة هذه القطعة.</string>
     <string name="eep_admin_disabled_region_disallows_override">لا تسمح هذه المنطقة لمالكي القطع بتجاوز بيئة المنطقة.</string>
     <string name="eep_admin_disabled_rlva">تغييرات البيئة مقيدة بواسطة RLVa.</string>
     <string name="eep_admin_error_apply_failed">فشل تطبيق أصل البيئة.</string>
     <string name="eep_admin_error_override_failed">فشل تحديث إعداد تجاوز القطعة.</string>
     <string name="eep_admin_error_reset_failed">فشل إعادة تعيين البيئة المشتركة.</string>
-    <string name="eep_admin_meta_day_length_ext">طول اليوم: %1$s · المصدر: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">طول اليوم: %1$s · المصدر: البيئة المشتركة</string>
     <string name="eep_admin_meta_default_source">المصدر: افتراضي المحاكي</string>
     <string name="eep_admin_meta_local_override_note">تجاوز السماء الشخصي المحلي نشط حاليا.</string>
     <string name="eep_admin_parcel_name_fallback">بيئة قطعة مخصصة</string>

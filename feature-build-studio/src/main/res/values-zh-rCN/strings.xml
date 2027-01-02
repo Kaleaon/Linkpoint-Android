@@ -1230,7 +1230,7 @@
     <string name="world_oxp_import_error_empty">归档为空。</string>
     <string name="world_oxp_import_error_invalid_manifest">归档清单不是有效的 XML 文件。</string>
     <string name="world_oxp_import_error_invalid_zip">文件不是有效的压缩 .oxp ZIP 归档。</string>
-    <string name="world_oxp_import_error_missing_manifest">归档缺少 LLSD 清单。</string>
+    <string name="world_oxp_import_error_missing_manifest">此归档缺少必需的清单文件。请导出有效的 .oxp 归档并重试。</string>
     <string name="world_oxp_import_error_open_file">无法打开所选归档。</string>
     <string name="world_oxp_import_error_safety_limit">归档超出解压安全限制。</string>
     <string name="world_oxp_import_error_unsupported_version">不支持的 .oxp 格式版本 %1$d（最高 %2$d）。</string>

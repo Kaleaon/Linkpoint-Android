@@ -107,7 +107,7 @@
     <string name="combat_settings_hps_regen_label">体力回復 HPS (0–100)</string>
     <string name="combat_settings_invuln_time_error">0～300 秒の範囲で無敵時間を入力してください。</string>
     <string name="combat_settings_invuln_time_label">無敵時間 (0–300 秒)</string>
-    <string name="combat_settings_legacy_fallback_banner">このリージョンでは Combat 2.0 機能が利用できません。従来のリージョン設定経由で「戦闘を有効化」のみが適用されます。</string>
+    <string name="combat_settings_legacy_fallback_banner">このリージョンでは Combat 2.0 設定に対応していません。ここでは戦闘の有効化のみ利用できます。</string>
     <string name="combat_settings_on_death_home">ホームへテレポート</string>
     <string name="combat_settings_on_death_label">死亡時</string>
     <string name="combat_settings_on_death_stay">その場に留まる</string>
@@ -365,14 +365,14 @@
     <string name="eep_admin_confirm_reset_region_title">リージョン環境をリセットしますか？</string>
     <string name="eep_admin_default_name">デフォルト環境</string>
     <string name="eep_admin_disabled_disconnected">共有EEP環境を管理するにはリージョンに接続してください。</string>
-    <string name="eep_admin_disabled_no_capability">このシミュレーターはExtEnvironment機能を提供していません。</string>
+    <string name="eep_admin_disabled_no_capability">このリージョンは共有環境設定に対応していません。共有環境が有効なリージョンで再試行してください。</string>
     <string name="eep_admin_disabled_parcel_permission">この区画の環境を変更する権限がありません。</string>
     <string name="eep_admin_disabled_region_disallows_override">このリージョンでは区画所有者によるリージョン環境の上書きが許可されていません。</string>
     <string name="eep_admin_disabled_rlva">環境の変更はRLVaによって制限されています。</string>
     <string name="eep_admin_error_apply_failed">環境アセットの適用に失敗しました。</string>
     <string name="eep_admin_error_override_failed">区画上書き設定の更新に失敗しました。</string>
     <string name="eep_admin_error_reset_failed">共有環境のリセットに失敗しました。</string>
-    <string name="eep_admin_meta_day_length_ext">1日の長さ: %1$s · ソース: ExtEnvironment</string>
+    <string name="eep_admin_meta_day_length_ext">1日の長さ: %1$s · ソース: 共有環境</string>
     <string name="eep_admin_meta_default_source">ソース: シミュレーターのデフォルト</string>
     <string name="eep_admin_meta_local_override_note">ローカルの個人スカイ上書きが現在有効です。</string>
     <string name="eep_admin_parcel_name_fallback">カスタム区画環境</string>

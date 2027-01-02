@@ -99,7 +99,7 @@
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
     <string name="contact_sheet_status_trimmed_memory">Студия контрольного листа закрыта для освобождения памяти.</string>
-    <string name="contact_sheet_status_upload_unavailable">Подключитесь к гриду с поддержкой загрузки, чтобы отправить в фотоальбом SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Подключитесь к региону с поддержкой загрузки, чтобы загрузить в фотоальбом SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Контрольный лист загружен в фотоальбом SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_source_state">Выбрано для замены</string>
@@ -1149,7 +1149,7 @@
     <string name="offline_grid_asset_type_sound">Звук</string>
     <string name="offline_grid_asset_type_texture">Текстура</string>
     <string name="offline_grid_asset_upload_btn">ЗАГРУЗИТЬ В SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Текущий регион не предоставляет возможность загрузки инвентаря.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Загрузка не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Подготавливайте локальные ассеты и загружайте их в активную сессию Second Life</string>
     <string name="offline_grid_asset_upload_center_title">Центр локальных ассетов и загрузки в SL</string>
     <string name="offline_grid_asset_upload_failed">Ошибка загрузки ассета: %1$s</string>
@@ -1853,7 +1853,7 @@
     <string name="thumbnail_error_unknown">Произошла ошибка. Повторите попытку.</string>
     <string name="thumbnail_status_cleared">Миниатюра для %1$s очищена.</string>
     <string name="thumbnail_status_update_failed">Не удалось обновить миниатюру для %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Функция загрузки текстур недоступна в этом регионе.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Загрузка текстур не поддерживается в этом регионе. Перейдите в другой регион и повторите попытку.</string>
     <string name="thumbnail_upload_confirm_balance">Баланс: L$%1$d · Остаток: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Загрузить за L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>

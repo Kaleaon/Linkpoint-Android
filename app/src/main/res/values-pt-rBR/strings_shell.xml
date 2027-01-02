@@ -496,7 +496,7 @@
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_empty">Nenhuma ação na fila para esta conta. Escreva uma nota, enfileire uma resposta IM nos registros de chat ou escolha uma roupa para vestir no próximo login.</string>
     <string name="offline_outbox_empty_content">Digite conteúdo antes de salvar.</string>
-    <string name="offline_outbox_encryption_unavailable">A criptografia segura do Keystore não está disponível neste dispositivo. Itens offline não podem ser salvos em texto simples.</string>
+    <string name="offline_outbox_encryption_unavailable">A criptografia segura do dispositivo não está disponível neste aparelho. Itens off-line não podem ser salvos sem criptografia.</string>
     <string name="offline_outbox_im_queued_status">Resposta IM para %1$s colocada na fila.</string>
     <string name="offline_outbox_item_build_any_region">Região atual</string>
     <string name="offline_outbox_item_im_title">IM para %1$s</string>

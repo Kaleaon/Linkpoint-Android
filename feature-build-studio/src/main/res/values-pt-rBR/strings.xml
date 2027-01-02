@@ -1254,7 +1254,7 @@
     <string name="world_oxp_import_error_empty">O arquivo está vazio.</string>
     <string name="world_oxp_import_error_invalid_manifest">O manifesto do arquivo não é um arquivo XML válido.</string>
     <string name="world_oxp_import_error_invalid_zip">O arquivo não é um ZIP .oxp compactado válido.</string>
-    <string name="world_oxp_import_error_missing_manifest">O arquivo não contém um manifesto LLSD.</string>
+    <string name="world_oxp_import_error_missing_manifest">Este arquivo não contém o arquivo de manifesto obrigatório. Exporte um arquivo .oxp válido e tente novamente.</string>
     <string name="world_oxp_import_error_open_file">Não foi possível abrir o arquivo selecionado.</string>
     <string name="world_oxp_import_error_safety_limit">O arquivo excede os limites de segurança de descompactação.</string>
     <string name="world_oxp_import_error_unsupported_version">Versão de formato .oxp não suportada: %1$d (máx. %2$d).</string>

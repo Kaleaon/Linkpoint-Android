@@ -191,7 +191,7 @@
     <string name="commerce_wishlist_wear_demo">Vestir demo</string>
     <string name="commerce_wishlist_wearing_demo">Vestindo…</string>
     <string name="inventory_action_change_thumbnail">Alterar miniatura</string>
-    <string name="inventory_action_change_thumbnail_subtitle">Definir ou limpar miniatura sincronizada via AISv3</string>
+    <string name="inventory_action_change_thumbnail_subtitle">Definir ou limpar miniatura sincronizada na nuvem</string>
     <string name="inventory_action_cleanup_broken_links_subtitle">Inspecione e remova links pendentes de visuais ou do inventário</string>
     <string name="inventory_action_find_all_links">Encontrar todos os links</string>
     <string name="inventory_action_find_all_links_subtitle">Liste cada visual e pasta que aponta para este item</string>
@@ -369,7 +369,7 @@
     <string name="inventory_protected_folders_unprotect_cd">Desproteger %1$s</string>
     <string name="inventory_settings_apply_local_desc">Visualize este ambiente localmente sem alterar as configurações do terreno</string>
     <string name="inventory_settings_apply_parcel">Aplicar ao terreno</string>
-    <string name="inventory_settings_apply_parcel_desc">Envia este ambiente ao terreno atual via ExtEnvironment</string>
+    <string name="inventory_settings_apply_parcel_desc">Aplicar este ambiente à parcela atual</string>
     <string name="inventory_settings_open_eep">Abrir no editor EEP</string>
     <string name="inventory_settings_open_eep_desc">Carrega os controles deste recurso para editar ou salvar uma cópia</string>
     <string name="inventory_settings_use_shared">Usar ambiente compartilhado</string>
@@ -757,7 +757,7 @@
     <string name="thumbnail_clear_confirm_body">Remover a miniatura atual de %1$s? Esta ação não pode ser desfeita.</string>
     <string name="thumbnail_clear_confirm_title">Limpar miniatura?</string>
     <string name="thumbnail_picker_dialog_title">Escolher textura da miniatura</string>
-    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronização de miniaturas AISv3 indisponível nesta grade · Apenas pré-visualização local</string>
+    <string name="thumbnail_sheet_ais_unavailable_caption">Sincronização de miniaturas na nuvem indisponível nesta grade · Apenas visualização local</string>
     <string name="thumbnail_sheet_capture_upload_subtitle">Visualização 3D ou foto do dispositivo · Taxa de envio de L$10</string>
     <string name="thumbnail_sheet_capture_upload_title">Capturar e enviar instantâneo</string>
     <string name="thumbnail_sheet_clear_action">Limpar miniatura</string>
@@ -768,8 +768,8 @@
     <string name="thumbnail_sheet_save_local_title">Salvar apenas pré-visualização local</string>
     <string name="thumbnail_sheet_synced_caption">Sincronizada entre visualizadores do Second Life</string>
     <string name="thumbnail_sheet_title">Alterar miniatura: %1$s</string>
-    <string name="thumbnail_status_ais_unavailable">A sincronização de miniaturas AISv3 não está disponível nesta grade. A captura de pré-visualização local continua funcionando.</string>
-    <string name="thumbnail_status_cleared_local_only">Miniatura local limpa para %1$s (sincronização AISv3 indisponível nesta grade).</string>
+    <string name="thumbnail_status_ais_unavailable">A sincronização de miniaturas na nuvem não está disponível nesta grade. Você ainda pode salvar uma visualização local.</string>
+    <string name="thumbnail_status_cleared_local_only">Miniatura local removida para %1$s (sincronização na nuvem indisponível nesta grade).</string>
     <string name="thumbnail_status_synced">Miniatura sincronizada para %1$s.</string>
     <string name="thumbnail_upload_asset_description">Miniatura de %1$s</string>
     <string name="thumbnail_upload_asset_name">%1$s miniatura</string>

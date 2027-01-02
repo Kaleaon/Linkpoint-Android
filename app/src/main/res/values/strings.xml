@@ -94,7 +94,7 @@
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
     <string name="contact_sheet_status_trimmed_memory">Closed Contact Sheet Studio to free memory.</string>
-    <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connect to a region that supports uploads to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_source_state">Selected to swap</string>
@@ -1063,7 +1063,7 @@
     <string name="offline_grid_asset_type_sound">Sound</string>
     <string name="offline_grid_asset_type_texture">Texture</string>
     <string name="offline_grid_asset_upload_btn">UPLOAD TO SL</string>
-    <string name="offline_grid_asset_upload_cap_missing">Current region does not advertise the inventory upload capability.</string>
+    <string name="offline_grid_asset_upload_cap_missing">Uploads are not supported in this region. Move to another region and try again.</string>
     <string name="offline_grid_asset_upload_center_subtitle">Stage local assets and upload to an active Second Life session</string>
     <string name="offline_grid_asset_upload_center_title">Local Asset &amp; SL Upload Center</string>
     <string name="offline_grid_asset_upload_failed">Asset upload failed: %1$s</string>
@@ -1741,7 +1741,7 @@
     <string name="thumbnail_error_unknown">Something went wrong. Please try again.</string>
     <string name="thumbnail_status_cleared">Cleared thumbnail for %1$s.</string>
     <string name="thumbnail_status_update_failed">Could not update thumbnail for %1$s: %2$s</string>
-    <string name="thumbnail_status_upload_cap_unavailable">Texture upload capability is unavailable on this region.</string>
+    <string name="thumbnail_status_upload_cap_unavailable">Texture uploads are not supported in this region. Move to another region and try again.</string>
     <string name="thumbnail_upload_confirm_balance">Balance: L$%1$d · Remaining: L$%2$d</string>
     <string name="thumbnail_upload_confirm_btn_fee">Upload for L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Upload (Free)</string>

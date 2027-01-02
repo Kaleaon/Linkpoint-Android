@@ -356,9 +356,9 @@
     <string name="settings_cache_confirm_clear_bucket_message">Exclui todos os arquivos em cache em %1$s. Os recursos serão baixados novamente conforme necessário.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Limpar o Cache %1$s?</string>
     <plurals name="settings_cache_encrypted_passwords_stored">
-        <item quantity="one">%1$d senha de conta criptografada salva no Android Keystore.</item>
-        <item quantity="many">%1$d senhas de conta criptografadas salvas no Android Keystore.</item>
-        <item quantity="other">%1$d senhas de conta criptografadas salvas no Android Keystore.</item>
+        <item quantity="one">%1$d senha de conta criptografada salva neste dispositivo.</item>
+        <item quantity="many">%1$d senhas de conta criptografadas salvas neste dispositivo.</item>
+        <item quantity="other">%1$d senhas de conta criptografadas salvas neste dispositivo.</item>
     </plurals>
     <plurals name="settings_cache_operation_purged">
         <item quantity="one">%1$d arquivo em cache mais antigo purgado (%2$s).</item>

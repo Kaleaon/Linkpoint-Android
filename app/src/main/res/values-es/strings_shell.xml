@@ -496,7 +496,7 @@
     <string name="offline_outbox_build_upload_assets_label">Subir texturas y materiales PBR incluidos</string>
     <string name="offline_outbox_empty">No hay acciones en cola para esta cuenta. Redacta una nota, encola una respuesta MI desde los registros de chat o elige un atuendo para usar en el próximo inicio.</string>
     <string name="offline_outbox_empty_content">Introduce contenido antes de guardar.</string>
-    <string name="offline_outbox_encryption_unavailable">El cifrado seguro de Keystore no está disponible en este dispositivo. Los elementos sin conexión no se pueden guardar en texto plano.</string>
+    <string name="offline_outbox_encryption_unavailable">El cifrado seguro del dispositivo no está disponible en este equipo. Los elementos sin conexión no pueden guardarse sin cifrar.</string>
     <string name="offline_outbox_im_queued_status">Respuesta MI para %1$s puesta en cola.</string>
     <string name="offline_outbox_item_build_any_region">Región actual</string>
     <string name="offline_outbox_item_im_title">MI para %1$s</string>

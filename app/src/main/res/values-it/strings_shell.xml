@@ -496,7 +496,7 @@
     <string name="offline_outbox_build_upload_assets_label">Carica texture e materiali PBR inclusi</string>
     <string name="offline_outbox_empty">Nessuna azione in coda per questo account. Scrivi una nota, accoda una risposta IM dai registri chat o scegli un completo per il prossimo accesso.</string>
     <string name="offline_outbox_empty_content">Inserisci del contenuto prima di salvare.</string>
-    <string name="offline_outbox_encryption_unavailable">La crittografia sicura Keystore non è disponibile su questo dispositivo. Gli elementi offline non possono essere salvati in chiaro.</string>
+    <string name="offline_outbox_encryption_unavailable">La crittografia sicura non è disponibile su questo dispositivo. Gli elementi offline non possono essere salvati in chiaro.</string>
     <string name="offline_outbox_im_queued_status">Risposta IM per %1$s messa in coda.</string>
     <string name="offline_outbox_item_build_any_region">Regione corrente</string>
     <string name="offline_outbox_item_im_title">IM a %1$s</string>
