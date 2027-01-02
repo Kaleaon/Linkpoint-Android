@@ -165,6 +165,10 @@
     <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
     <string name="friend_presence_alerts_desc">控制好友上线和离线提醒的显示方式。联系人分组规则仍会覆盖静音或重点关注的好友。</string>
     <string name="friend_presence_alerts_title">好友在线提醒</string>
+    <string name="friend_presence_clear_history_action">清除在线历史</string>
+    <string name="friend_presence_clear_history_done">已清除保存的在线历史。</string>
+    <string name="friend_presence_history_desc">仅在此设备本地保存好友在线时段用于聚会热力图。关闭后将立即清除已保存记录。</string>
+    <string name="friend_presence_history_title">本地在线历史</string>
     <string name="friend_presence_local_chat_desc">在本地聊天中发布好友上线和离线通知</string>
     <string name="friend_presence_local_chat_preview">系统：Aria Linden 已上线</string>
     <string name="friend_presence_local_chat_title">本地聊天通知</string>
