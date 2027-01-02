@@ -26,6 +26,7 @@ internal class CachedPreparedStaticCandidate(
     val geomKind: String,
     val assetStr: String?,
     val batchKey: StaticInstanceBatchKey,
+    val usesSecondaryMaterialMaps: Boolean = false,
 )
 
 internal class PendingStaticInstance(
@@ -45,6 +46,7 @@ internal class PendingStaticInstance(
     val assetStr: String?,
     val batchKey: StaticInstanceBatchKey,
     val reusedFromCache: Boolean = false,
+    val usesSecondaryMaterialMaps: Boolean = false,
 )
 
 internal class FilamentBatchHandle(
@@ -117,6 +119,7 @@ internal class StaticInstancePool(
                 meshLodOf = { it.meshLod },
                 referencedTexturesOf = { it.referencedTextures },
                 hasPreviewMipOf = { it.hasPreviewMip },
+                usesSecondaryMaterialMapsOf = { it.usesSecondaryMaterialMaps },
                 localHalfExtentsOf = { it.localHalfExtents },
                 posXOf = { it.candidate.pos.x },
                 posYOf = { it.candidate.pos.y },
@@ -467,6 +470,30 @@ internal class StaticInstancePool(
                     }
                 }
             }
+        }
+    }
+
+    fun invalidateSecondaryMaterialBatches() {
+        with(host) {
+            dirtyBatchCoordinator.removeDirtyBatchesWhere { it.usesSecondaryMaterialMaps }
+            sceneRemoveBatch.clear()
+            val removedBatches = stickyPool.removeBatchesWhere(
+                predicate = { it.usesSecondaryMaterialMaps },
+                destroyHandle = { batch -> destroyBatch(batch) },
+            )
+            if (removedBatches > 0) {
+                flushPendingSceneRemoves()
+                var batchCalls = 0
+                var batchTris = 0
+                stickyPool.forEachBatch { batch ->
+                    val perInstanceTris = batch.faces.sumOf { it.indexCount / 3 }
+                    batchCalls += batch.faces.size
+                    batchTris += perInstanceTris * batch.activeCount
+                }
+                totalDrawCalls = batchCalls
+                totalTriangleCount = batchTris
+            }
+            val _ = preparedStaticCandidateCache.removeWhere { it.usesSecondaryMaterialMaps }
         }
     }
 

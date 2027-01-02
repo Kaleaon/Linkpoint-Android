@@ -14,6 +14,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -816,6 +817,164 @@ class RlvaPrivacyRedactorTest {
         assertEquals("Partner Resident", redactedPartner.name)
         assertNull(redactedStranger.id)
         assertEquals(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, redactedStranger.name)
+    }
+
+    @Test
+    fun redactWorldStatsPassesThroughWhenShowNearbyAllowed() {
+        val rawStats = WorldStats(
+            objectsInRegion = 120,
+            drawn = 45,
+            culled = 12,
+            avatars = 4,
+            jellyDolls = 2,
+            attachments = 16,
+        )
+        val expected = RedactedWorldStats(
+            objectsInRegion = 120,
+            drawn = 45,
+            culled = 12,
+            avatars = 4,
+            jellyDolls = 2,
+            attachments = 16,
+        )
+        val snapshot = SceneDiagnosticsSnapshot(
+            regionName = "Sandbox",
+            cameraEye = Vec3.ZERO,
+            cameraLookAt = Vec3.ZERO,
+            cameraMode = "Filament",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            filter = RenderDebugFilter(),
+            drawnCount = 1,
+            inSightTotalCount = 1,
+            regionObjectCount = 1,
+            avatarsCount = 0,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        assertEquals(expected, RlvaPrivacyRedactor.redactWorldStats(rawStats, RlvaPrivacyPolicy.UNRESTRICTED))
+        assertEquals(expected, RlvaPrivacyRedactor.redactWorldStats(rawStats, RlvaPrivacyPolicy.UNRESTRICTED, snapshot))
+        assertEquals(
+            expected,
+            RlvaPrivacyRedactor.redactWorldStats(
+                rawStats,
+                RlvaPrivacyPolicy(canShowLocation = false, canShowNames = false, canShowNearby = true),
+                snapshot,
+            ),
+        )
+    }
+
+    @Test
+    fun redactWorldStatsDerivesCountsFromRedactedSnapshotUnderShowNearby() {
+        val selfId = UUID(0L, 1L)
+        val nearbyId = UUID(0L, 2L)
+        val rawStats = WorldStats(
+            objectsInRegion = 50,
+            drawn = 30,
+            culled = 9,
+            avatars = 4,
+            jellyDolls = 2,
+            attachments = 11,
+        )
+        val liveSnapshot = SceneDiagnosticsSnapshot(
+            regionName = "Public Plaza",
+            cameraEye = Vec3(100f, 100f, 25f),
+            cameraLookAt = Vec3(105f, 100f, 25f),
+            cameraMode = "Filament",
+            fovDegrees = 60f,
+            drawDistanceMeters = 128f,
+            waterHeight = 20f,
+            filter = RenderDebugFilter(),
+            drawnCount = 4,
+            inSightTotalCount = 5,
+            regionObjectCount = 5,
+            avatarsCount = 2,
+            attachmentsCount = 2,
+            particlesCount = 0,
+            lightsCount = 0,
+            skyEnabled = true,
+            cloudsActive = true,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            materialStatuses = emptyList(),
+            objects = listOf(
+                sampleObject(1L, selfId.toString(), "You", "Self Resident", category = SceneObjectCategory.SELF_AVATAR, renderState = "DRAWN"),
+                sampleObject(2L, UUID(0L, 11L).toString(), "Jacket", "Jacket", category = SceneObjectCategory.SELF_ATTACHMENT, renderState = "DRAWN"),
+                sampleObject(3L, nearbyId.toString(), "Alice", "Alice", category = SceneObjectCategory.OTHER_AVATAR, renderState = "DRAWN"),
+                sampleObject(4L, UUID(0L, 22L).toString(), "Alice Hat", "Alice Hat", category = SceneObjectCategory.OTHER_ATTACHMENT, renderState = "DRAWN"),
+                sampleObject(5L, UUID(0L, 33L).toString(), "Fountain", "Fountain", category = SceneObjectCategory.WORLD_MESH, renderState = "FRUSTUM_CULLED"),
+            ),
+        )
+        val policy = RlvaPrivacyPolicy(canShowNearby = false)
+        val redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(liveSnapshot, policy)
+        val redactedStats = RlvaPrivacyRedactor.redactWorldStats(rawStats, policy, redactedSnapshot)
+
+        assertEquals(
+            RedactedWorldStats(
+                objectsInRegion = 3,
+                drawn = 2,
+                culled = 0,
+                avatars = 1,
+                jellyDolls = 0,
+                attachments = 1,
+            ),
+            redactedStats,
+        )
+    }
+
+    @Test
+    fun redactWorldStatsConservativelyRedactsFallbackWithoutSnapshotUnderShowNearby() {
+        val policy = RlvaPrivacyPolicy(canShowNearby = false)
+        val mixedStats = WorldStats(
+            objectsInRegion = 120,
+            drawn = 45,
+            culled = 12,
+            avatars = 4,
+            jellyDolls = 2,
+            attachments = 16,
+        )
+        assertEquals(
+            RedactedWorldStats(
+                objectsInRegion = 100,
+                drawn = 25,
+                culled = 0,
+                avatars = 0,
+                jellyDolls = 0,
+                attachments = 0,
+            ),
+            RlvaPrivacyRedactor.redactWorldStats(mixedStats, policy),
+        )
+
+        val smallDrawnStats = WorldStats(
+            objectsInRegion = 10,
+            drawn = 5,
+            culled = 3,
+            avatars = 4,
+            jellyDolls = 1,
+            attachments = 12,
+        )
+        assertEquals(
+            RedactedWorldStats(
+                objectsInRegion = 0,
+                drawn = 0,
+                culled = 0,
+                avatars = 0,
+                jellyDolls = 0,
+                attachments = 0,
+            ),
+            RlvaPrivacyRedactor.redactWorldStats(smallDrawnStats, policy),
+        )
     }
 
     private fun sampleObject(

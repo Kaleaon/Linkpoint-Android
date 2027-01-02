@@ -33,13 +33,17 @@ internal suspend fun ViewerSession.uploadSnapshotToProfileFeedImpl(
     val simProfileUrl = (_gridCapabilityProfile.value.simulatorFeatures["OpenProfileURL"] as? String)
         ?.trim()
         ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+    val effectiveIncludeLocation = RlvaLocationGate.effectiveIncludeSnapshotLocation(
+        rlva = rlva,
+        requestedIncludeLocation = includeLocation,
+    )
     val (result, updatedCookie) = WebProfileSnapshotClient.uploadSnapshot(
         http = http,
         credentials = creds,
         cachedCookie = webProfileCookie,
         pngBytes = pngBytes,
         caption = caption,
-        includeLocation = includeLocation,
+        includeLocation = effectiveIncludeLocation,
         webProfileBaseUrl = creds.webProfileUrl ?: simProfileUrl,
         endpointPolicy = endpointPolicy,
     )
@@ -61,6 +65,7 @@ internal suspend fun ViewerSession.sendSnapshotPostcardImpl(
     globalPosition: Triple<Double, Double, Double>? = null,
 ) {
     requireConnected()
+    RlvaLocationGate.requireShowLocationOrNotice(this)
     require(jpegBytes.isNotEmpty()) { "Encoded JPEG postcard payload is empty" }
     val cleanRecipient = recipientEmail.trim()
     require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
