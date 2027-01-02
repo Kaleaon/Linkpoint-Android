@@ -796,7 +796,7 @@ fun ChangeThumbnailSheet(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("change_thumbnail_close"),
-                    playInteractionSound = false,
+                    playInteractionSound = false, // ui-audio-quiet: closing thumbnail sheet emits modal close transition audio
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,

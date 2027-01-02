@@ -528,7 +528,7 @@ internal fun HeaderActionIcons(
                             interactionSource = soundInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
-                            sound = null,
+                            sound = null, // ui-audio-quiet: opening sound sheet emits modal transition audio
                             onClick = { setShowSoundSheet(true) },
                         ).semantics(mergeDescendants = true) {
                             contentDescription = soundCd
@@ -686,7 +686,7 @@ internal fun HeaderActionIcons(
                                     modifier = Modifier.testTag("account_hub_balance_button"),
                                     role = Role.Button,
                                     onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                                    playInteractionSound = false,
+                                    playInteractionSound = false, // ui-audio-quiet: opening balance dialog emits modal transition audio
                                     onClick = {
                                         setShowAccountHub(false)
                                         onOpenBalance()
@@ -711,7 +711,7 @@ internal fun HeaderActionIcons(
                                     },
                                     modifier = Modifier.testTag("account_hub_appearance_button"),
                                     role = Role.Button,
-                                    playInteractionSound = false,
+                                    playInteractionSound = false, // ui-audio-quiet: opening appearance sheet emits modal transition audio
                                     onClick = {
                                         setShowAccountHub(false)
                                         onOpenAppearance()

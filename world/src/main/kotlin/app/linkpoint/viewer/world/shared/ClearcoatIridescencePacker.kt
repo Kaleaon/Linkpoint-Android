@@ -821,7 +821,9 @@ class ClearcoatIridescencePackCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_ORM_REPACK_PACK_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int =
+            RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long =
+            RenderMemoryBudget.DEFAULT_MAX_CLEARCOAT_IRIDESCENCE_PACK_BYTES
     }
 }
