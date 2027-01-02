@@ -1042,6 +1042,18 @@ if benchmark_refresh_path.is_file():
         refresh_errors.append(
             f"{benchmark_refresh_path}: must keep raw benchmark report uploads active under if: ${{{{ !cancelled() }}}}"
         )
+    for module in ("core", "world", "viewer-data", "media-audio", "app"):
+        fallback_match = re.search(
+            rf'elif\s+find\s+{re.escape(module)}/src/benchmarkTest\b[^\n]*\n(.*?)(?=\n\s*(?:elif|else|fi)\b)',
+            refresh_active,
+            re.DOTALL,
+        )
+        expected_rm = f'rm -f "{module}/build/reports/benchmarks/${{suite}}.json"'
+        if not fallback_match or expected_rm not in fallback_match.group(1):
+            refresh_errors.append(
+                f"{benchmark_refresh_path}: fallback find rerun branch for '{module}' must run "
+                f"{expected_rm} before invoking Gradle"
+            )
     if refresh_errors:
         for err in refresh_errors:
             print(f"ERROR: {err}", file=sys.stderr)
@@ -1052,6 +1064,8 @@ opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
     "--require-commit",
     "--require-max-spread",
+    "--strict-pending-calibration",
+    "--max-pending-calibration-age-days", "14",
     "--check-refresh-workflow", ".github/workflows/opensim-workload-baseline-refresh.yml",
 ]
 if os.environ.get("OPENSIM_WORKLOAD_STRICT") == "1" or baseline_has_calibrated_metadata(

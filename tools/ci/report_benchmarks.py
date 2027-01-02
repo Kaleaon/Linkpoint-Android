@@ -144,6 +144,9 @@ def validate_workload_contract(
     required_tiers: Sequence[str] | None = None,
     warnings: list[dict[str, str]] | None = None,
     source: str = "<baseline>",
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     if not isinstance(contract, dict):
         raise ValueError(f"Baseline file {source!r} is missing a valid 'workloadContract' JSON object")
@@ -260,6 +263,73 @@ def validate_workload_contract(
                         f"targetTierFingerprints[{tier_id!r}] ({target_digest}) is stale; "
                         f"expected {expected_digest}"
                     )
+        effective_strict_pending = strict_pending_calibration or (
+            max_pending_calibration_age_days is not None
+        )
+        if effective_strict_pending:
+            max_age_days = (
+                float(max_pending_calibration_age_days)
+                if max_pending_calibration_age_days is not None
+                else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+            )
+            if (
+                isinstance(max_pending_calibration_age_days, bool)
+                or not math.isfinite(max_age_days)
+                or max_age_days < 0.0
+            ):
+                raise ValueError(
+                    "max_pending_calibration_age_days must be a non-negative finite number "
+                    f"(got {max_pending_calibration_age_days!r})"
+                )
+            current_time = (
+                datetime.now(timezone.utc)
+                if now_utc is None
+                else (
+                    now_utc.astimezone(timezone.utc)
+                    if now_utc.tzinfo is not None
+                    else now_utc.replace(tzinfo=timezone.utc)
+                )
+            )
+            created_raw = pending.get("createdAtUtc")
+            created_ts = _parse_utc_timestamp(created_raw)
+            if created_ts is None:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.createdAtUtc "
+                    f"({created_raw!r}) must be a valid ISO-8601 UTC timestamp"
+                )
+            expires_raw = pending.get("expiresAtUtc")
+            expires_ts = _parse_utc_timestamp(expires_raw)
+            if expires_ts is None:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.expiresAtUtc "
+                    f"({expires_raw!r}) must be a valid ISO-8601 UTC timestamp"
+                )
+            if expires_ts <= created_ts:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration.expiresAtUtc "
+                    f"({expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) must be after "
+                    f"createdAtUtc ({created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+                )
+            window_days = (expires_ts - created_ts).total_seconds() / 86400.0
+            if window_days > max_age_days:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration window "
+                    f"({window_days:.1f} days from {created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} to "
+                    f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}) exceeds {max_age_days:.1f}-day limit"
+                )
+            if current_time > expires_ts:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration expired at "
+                    f"{expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                    f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+                )
+            age_days = (current_time - created_ts).total_seconds() / 86400.0
+            if age_days > max_age_days:
+                raise ValueError(
+                    f"Baseline file {source!r} workloadContract.pendingCalibration is stale "
+                    f"({age_days:.1f} days old since {created_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+                    f"exceeds {max_age_days:.1f}-day limit)"
+                )
         if warnings is not None:
             reason = str(pending.get("reason") or "").strip()
             reason_suffix = f" ({reason})" if reason else ""
@@ -1840,6 +1910,9 @@ def validate_baseline_document(
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
     manifest_path: str | os.PathLike[str] | None = None,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -1859,6 +1932,9 @@ def validate_baseline_document(
             allow_pending_calibration=allow_pending_workload_calibration,
             warnings=workload_contract_warnings,
             source=source,
+            strict_pending_calibration=strict_pending_calibration,
+            max_pending_calibration_age_days=max_pending_calibration_age_days,
+            now_utc=now_utc,
         )
 
     if require_run_provenance:
@@ -1874,13 +1950,13 @@ def validate_baseline_document(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
             )
-        if require_run_provenance:
+        if require_commit:
             ref_val = commit_info.get("ref")
             if not is_valid_main_branch_ref(ref_val):
                 raise ValueError(
                     f"Baseline file {source!r} commit.ref must be a main-branch ref "
-                    f"('main' or 'refs/heads/main') when --require-run-provenance is enabled "
-                    f"(got {ref_val!r})"
+                    f"('main' or 'refs/heads/main') "
+                    f"(got {ref_val!r}); run .github/workflows/benchmark-baseline-refresh.yml on main"
                 )
         if "workflow" in commit_info or require_run_provenance:
             workflow_val = commit_info.get("workflow")
@@ -2535,6 +2611,9 @@ def load_baseline(
     workload_contract_warnings: list[dict[str, str]] | None = None,
     allow_pending_workload_calibration: bool = True,
     manifest_path: str | os.PathLike[str] | None = None,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any] | None:
     if not baseline_path:
         return None
@@ -2553,6 +2632,9 @@ def load_baseline(
         workload_contract_warnings=workload_contract_warnings,
         allow_pending_workload_calibration=allow_pending_workload_calibration,
         manifest_path=manifest_path,
+        strict_pending_calibration=strict_pending_calibration,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
     )
 
 
@@ -2883,11 +2965,7 @@ def compare_against_baseline(
                     ),
                 })
             elif not is_valid_main_branch_ref(ref_raw):
-                has_ci_run_provenance = bool(
-                    str(commit_info.get("workflow") or "").strip()
-                    or str(commit_info.get("runId") or "").strip()
-                )
-                ref_entry = {
+                failures.append({
                     "key": "benchmark_baseline",
                     "kind": "non_main_baseline_ref",
                     "message": (
@@ -2895,11 +2973,7 @@ def compare_against_baseline(
                         f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
                         f"expected 'main' or 'refs/heads/main' from a calibrated CI refresh on main."
                     ),
-                }
-                if has_ci_run_provenance:
-                    failures.append(ref_entry)
-                else:
-                    warnings.append(ref_entry)
+                })
 
     for key in all_keys:
         rec = filtered_records.get(key)
@@ -4448,9 +4522,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--strict-pending-calibration",
         action="store_true",
         help=(
-            "When used with --fail-on-new, reject unbaselined suites instead of downgrading to a "
-            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
-            "or lacks an active canonical promotion target."
+            "Enforce bounded workloadContract.pendingCalibration expiry (valid ISO-8601 UTC "
+            "createdAtUtc and expiresAtUtc within the allowed window) during --validate-baseline, "
+            "and when used with --fail-on-new reject unbaselined suites instead of downgrading to "
+            "a warning if pendingCalibration exceeds the bounded staleness window or lacks an "
+            "active canonical promotion target."
         ),
     )
     ap.add_argument(
@@ -4458,8 +4534,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         help=(
-            "Maximum allowed age in days for workloadContract.pendingCalibration before "
-            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            "Maximum allowed window/age in days for workloadContract.pendingCalibration during "
+            "--validate-baseline and --fail-on-new (implies --strict-pending-calibration; "
             f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
             "--strict-pending-calibration is set)."
         ),
@@ -4521,6 +4597,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = build_arg_parser()
     args = ap.parse_args(argv)
 
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        ap.error("--max-pending-calibration-age-days must be a non-negative finite number.")
+
     if args.validate_baseline:
         spread_warnings: list[dict[str, str]] | None = [] if args.warn_on_spread else None
         workload_contract_warnings: list[dict[str, str]] = []
@@ -4534,6 +4616,8 @@ def main(argv: list[str] | None = None) -> int:
                 require_scene_rez_baselines=args.require_scene_rez_baselines,
                 spread_warnings=spread_warnings,
                 workload_contract_warnings=workload_contract_warnings,
+                strict_pending_calibration=args.strict_pending_calibration,
+                max_pending_calibration_age_days=args.max_pending_calibration_age_days,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
