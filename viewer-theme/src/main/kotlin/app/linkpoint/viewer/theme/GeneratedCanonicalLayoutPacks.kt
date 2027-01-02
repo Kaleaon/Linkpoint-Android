@@ -83,6 +83,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.SEGMENTED_BLOCKS,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BOX,
@@ -166,6 +167,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.SEGMENTED_BLOCKS,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.CRT,
@@ -249,6 +251,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.BEVEL,
+        sliderTrackStyle = SliderTrackStyle.TACTILE_GROOVE,
         look = LayoutLook(
             head = HeadStyle.TITLEBAR,
             card = CardStyle.BEVEL,
@@ -314,6 +317,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.HAIRLINE,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.RULE,
@@ -397,6 +401,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.NONE,
+        sliderTrackStyle = SliderTrackStyle.SHARP,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BOX,
@@ -462,6 +467,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.TACTILE_GROOVE,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BEVEL,
@@ -545,6 +551,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.NONE,
+        sliderTrackStyle = SliderTrackStyle.SEGMENTED_PILLS,
         look = LayoutLook(
             head = HeadStyle.SWEEP,
             card = CardStyle.CAP,
@@ -610,6 +617,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.NONE,
+        sliderTrackStyle = SliderTrackStyle.SHARP,
         look = LayoutLook(
             head = HeadStyle.PIVOT,
             card = CardStyle.FLAT,
@@ -675,6 +683,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.ROUNDED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.GLOSS,
@@ -758,6 +767,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.HAIRLINE,
         look = LayoutLook(
             head = HeadStyle.RULE,
             card = CardStyle.RULE,
@@ -841,6 +851,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.HAIRLINE,
         look = LayoutLook(
             head = HeadStyle.EDITORIAL,
             card = CardStyle.QUIET,
@@ -925,6 +936,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.ROUNDED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.FROSTED,
@@ -1008,6 +1020,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.ROUNDED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.TONAL,
@@ -1091,6 +1104,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.CHAMFERED,
         look = LayoutLook(
             head = HeadStyle.SWEEP,
             card = CardStyle.CHAMFER,
@@ -1174,6 +1188,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMFORTABLE,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.ROUNDED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.SOFT,
@@ -1257,6 +1272,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.SEGMENTED_PILLS,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.SOFT,
@@ -1340,6 +1356,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.ROUNDED,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BOX,
@@ -1423,6 +1440,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.CHAMFERED,
         look = LayoutLook(
             head = HeadStyle.SWEEP,
             card = CardStyle.CHAMFER,
@@ -1546,6 +1564,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.COMPACT,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.BEVEL,
+        sliderTrackStyle = SliderTrackStyle.SHARP,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.BEVEL,
@@ -1611,6 +1630,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.EXPRESSIVE,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.HAIRLINE,
         look = LayoutLook(
             head = HeadStyle.PIVOT,
             card = CardStyle.SOFT,
@@ -1694,6 +1714,7 @@ object CanonicalLayoutPacks {
         densityProfile = DensityProfile.STANDARD,
         motionProfile = MotionProfile.STANDARD,
         shadowPolicy = ShadowPolicy.ELEVATED,
+        sliderTrackStyle = SliderTrackStyle.TACTILE_GROOVE,
         look = LayoutLook(
             head = HeadStyle.STACK,
             card = CardStyle.SOFT,

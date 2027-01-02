@@ -1210,6 +1210,7 @@ if (!isImportBuild) {
             "and offline/upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        skinContractsV2File.set(skinContractsV2Snapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
         navigationTaxonomyFile.set(navigationTaxonomySnapshot)

@@ -222,6 +222,7 @@ data class LayoutPack(
     val densityProfile: DensityProfile = DensityProfile.STANDARD,
     val motionProfile: MotionProfile = MotionProfile.STANDARD,
     val shadowPolicy: ShadowPolicy = ShadowPolicy.ELEVATED,
+    val sliderTrackStyle: SliderTrackStyle = SliderTrackStyle.ROUNDED,
     val look: LayoutLook,
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val cameraHud: DesktopCameraHudTokens = DesktopCameraHudTokens.defaultFor(

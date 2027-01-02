@@ -123,6 +123,16 @@ object DesignTokenCodegen {
     }
 
     private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
+    private val validSliderTrackStyles =
+        setOf(
+            "ROUNDED",
+            "SHARP",
+            "HAIRLINE",
+            "TACTILE_GROOVE",
+            "CHAMFERED",
+            "SEGMENTED_BLOCKS",
+            "SEGMENTED_PILLS",
+        )
     private val validDesktopHeaderStyles =
         setOf(
             "STANDARD",
@@ -952,6 +962,17 @@ object DesignTokenCodegen {
                     "canonical-tokens.json; expected one of ${validShadowPolicies.joinToString(", ")} " +
                     "(uppercased from linkpoint-design/docs/layout-variations.json)."
             }
+            val rawSliderTrackStyle = layout["sliderTrackStyle"] as? String
+            require(!rawSliderTrackStyle.isNullOrBlank()) {
+                "Missing required 'sliderTrackStyle' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json. Expected one of ${validSliderTrackStyles.joinToString(", ")}. " +
+                    "Update linkpoint-design/scripts/export-android-tokens.mjs and re-export canonical-tokens.json."
+            }
+            val sliderTrackStyle = rawSliderTrackStyle
+            require(sliderTrackStyle in validSliderTrackStyles) {
+                "Invalid 'sliderTrackStyle' '$sliderTrackStyle' on layout '$constName' (androidKey='$androidKey') in " +
+                    "canonical-tokens.json; expected one of ${validSliderTrackStyles.joinToString(", ")}."
+            }
             val look = layout["look"] as Map<String, Any?>
             val lookHead = look["head"] as String
             val lookCard = look["card"] as String
@@ -984,6 +1005,7 @@ object DesignTokenCodegen {
             appendLine("        densityProfile = DensityProfile.$densityProfile,")
             appendLine("        motionProfile = MotionProfile.$motionProfile,")
             appendLine("        shadowPolicy = ShadowPolicy.$shadowPolicy,")
+            appendLine("        sliderTrackStyle = SliderTrackStyle.$sliderTrackStyle,")
             appendLine("        look = LayoutLook(")
             appendLine("            head = HeadStyle.$lookHead,")
             appendLine("            card = CardStyle.$lookCard,")
