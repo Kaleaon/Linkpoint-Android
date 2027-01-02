@@ -1314,4 +1314,38 @@ class DeclutterContractsParityTest {
             )
         }
     }
+
+    @Test
+    fun inventoryActionSheetParityMatchesContract() {
+        val cfg = loadContract().getValue("inventoryActionSheet").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val quickActions = cfg.getValue("quickActions").jsonArray.map { it.jsonPrimitive.content }
+        val showCountBadges = cfg.getValue("showCountBadges").jsonPrimitive.boolean
+        val omitEmptySections = cfg.getValue("omitEmptySections").jsonPrimitive.boolean
+        val separateDestructiveActions = cfg.getValue("separateDestructiveActions").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, InventoryActionSheetDeclutterLogic.DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, InventoryActionSheetDeclutterLogic.DEFAULT_COLLAPSED_SECTIONS)
+        assertEquals(quickActions, InventoryActionSheetDeclutterLogic.QUICK_ACTIONS)
+        assertEquals(showCountBadges, InventoryActionSheetDeclutterLogic.SHOW_COUNT_BADGES)
+        assertEquals(omitEmptySections, InventoryActionSheetDeclutterLogic.OMIT_EMPTY_SECTIONS)
+        assertEquals(separateDestructiveActions, InventoryActionSheetDeclutterLogic.SEPARATE_DESTRUCTIVE_ACTIONS)
+        assertTrue("Contract expects showCountBadges == true", showCountBadges)
+        assertTrue("Contract expects omitEmptySections == true", omitEmptySections)
+        assertTrue("Contract expects separateDestructiveActions == true", separateDestructiveActions)
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded per inventoryActionSheet contract",
+                InventoryActionSheetDeclutterLogic.isSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed per inventoryActionSheet contract",
+                InventoryActionSheetDeclutterLogic.isSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
 }

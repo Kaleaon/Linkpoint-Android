@@ -50,9 +50,9 @@
     "declutter-contracts.v1.json": {
       "file": "declutter-contracts.v1.json",
       "schemaVersion": 1,
-      "contentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
-      "sha256": "ac66a9b4c779929fce2d3da05cd3197b71fa7f3ae6c48eadc19db31d907fe4af",
-      "bytes": 21503
+      "contentHash": "sha256:f21d5bacbb0b6e8d6fa76a276889b63f1468d38210b88227811c4e7777747709",
+      "sha256": "70931fbd4041aad90c23b3684813f9ad3b16398f38c7db9a70ac7e1ac3d37892",
+      "bytes": 21949
     },
     "form-factor-tokens.v1.json": {
       "file": "form-factor-tokens.v1.json",

@@ -280,6 +280,7 @@ data class RenderDebugFilter(
         attachmentPoint: Int = 0,
         isRiggedHeadAttachment: Boolean = false,
         isFriendAvatar: Boolean = false,
+        isAlwaysRenderAvatar: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
@@ -291,7 +292,7 @@ data class RenderDebugFilter(
                 if (MouselookSelfVisibilitySnapshot.shouldHideSelfAvatarForRender(isMouselook, mouselookSelfVisibility)) {
                     return false
                 }
-            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar)) {
+            } else if (!showOtherAvatars || (renderFriendsOnly && !isFriendAvatar && !isAlwaysRenderAvatar)) {
                 return false
             }
             return true
@@ -308,7 +309,10 @@ data class RenderDebugFilter(
                 ) {
                     return false
                 }
-            } else if (!showOtherAttachments || (renderFriendsOnly && !isFriendAvatar && !AttachmentPoint.isHud(attachmentPoint))) {
+            } else if (
+                !showOtherAttachments ||
+                (renderFriendsOnly && !isFriendAvatar && !isAlwaysRenderAvatar && !AttachmentPoint.isHud(attachmentPoint))
+            ) {
                 return false
             }
         }
@@ -335,6 +339,7 @@ data class RenderDebugFilter(
         isReflectionProbe: Boolean = false,
         attachmentPoint: Int = 0,
         isFriendAvatar: Boolean = false,
+        isAlwaysRenderAvatar: Boolean = false,
     ): Boolean = shouldDrawObject(
         localId = localId,
         isAvatar = isAvatar,
@@ -349,6 +354,7 @@ data class RenderDebugFilter(
         attachmentPoint = attachmentPoint,
         isRiggedHeadAttachment = false,
         isFriendAvatar = isFriendAvatar,
+        isAlwaysRenderAvatar = isAlwaysRenderAvatar,
     )
 }
 

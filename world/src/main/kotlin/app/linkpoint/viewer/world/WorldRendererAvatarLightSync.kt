@@ -120,7 +120,7 @@ internal fun WorldRendererAvatarEffectsDelegate.syncLights(
             renderAttachedLights = attachedLightsEnabled,
         )
         val activeCubemapPose = activeFrameCubemapToken.pose
-        val stereoActive = activeCubemapPose == null && isEffectiveStereoPreviewActive()
+        val stereoActive = activeCubemapPose == null && activeFrameEffectiveStereoActive
         val activePose = activeCubemapPose ?: lastCameraPose
         val cam = activePose.eye
         val lookAt = activePose.center
