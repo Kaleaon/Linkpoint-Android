@@ -26,6 +26,61 @@ internal fun Prefs.writeExternalRoutineIntentEnabled(value: Boolean) {
     sp.edit { putBoolean("external_routine_intent_enabled", value) }
 }
 
+internal fun Prefs.readOutboundEventBridgeEnabled(): Boolean = sp.getBoolean("outbound_event_bridge_enabled", false)
+
+internal fun Prefs.writeOutboundEventBridgeEnabled(value: Boolean) {
+    sp.edit { putBoolean("outbound_event_bridge_enabled", value) }
+}
+
+internal fun Prefs.readOutboundBroadcastPackagesJson(): String = sp.getString("outbound_event_bridge_packages_json", "").orEmpty()
+
+internal fun Prefs.writeOutboundBroadcastPackagesJson(encoded: String) {
+    sp.edit { putString("outbound_event_bridge_packages_json", encoded) }
+}
+
+internal fun Prefs.readOutboundWebhookEndpointsJson(): String = sp.getString("outbound_event_bridge_webhooks_json", "").orEmpty()
+
+internal fun Prefs.writeOutboundWebhookEndpointsJson(encoded: String) {
+    sp.edit { putString("outbound_event_bridge_webhooks_json", encoded) }
+}
+
+internal fun Prefs.readOrGenerateOutboundBroadcastHmacSecret(): String {
+    secrets.get(Prefs.OUTBOUND_BROADCAST_HMAC_SECRET)
+        .takeIf { it.length >= 16 }
+        ?.let { return it }
+    return rotateOutboundBroadcastHmacSecretInternal()
+}
+
+internal fun Prefs.rotateOutboundBroadcastHmacSecretInternal(): String {
+    val generated = McpLocalServer.generateBearerToken()
+    secrets.put(Prefs.OUTBOUND_BROADCAST_HMAC_SECRET, generated)
+    return generated
+}
+
+internal fun Prefs.readOutboundWebhookSecret(endpointId: String): String {
+    val cleanId = endpointId.trim().take(64)
+    if (cleanId.isEmpty()) return ""
+    return secrets.get("${Prefs.OUTBOUND_WEBHOOK_SECRET_PREFIX}$cleanId")
+}
+
+internal fun Prefs.writeOutboundWebhookSecret(endpointId: String, secret: String) {
+    val cleanId = endpointId.trim().take(64)
+    if (cleanId.isEmpty()) return
+    val cleanSecret = secret.trim()
+    val key = "${Prefs.OUTBOUND_WEBHOOK_SECRET_PREFIX}$cleanId"
+    if (cleanSecret.isEmpty()) {
+        secrets.remove(key)
+    } else {
+        secrets.put(key, cleanSecret)
+    }
+}
+
+internal fun Prefs.removeOutboundWebhookSecret(endpointId: String) {
+    val cleanId = endpointId.trim().take(64)
+    if (cleanId.isEmpty()) return
+    secrets.remove("${Prefs.OUTBOUND_WEBHOOK_SECRET_PREFIX}$cleanId")
+}
+
 internal fun Prefs.readMcpLanEnabled(): Boolean = sp.getBoolean("mcp_lan_enabled", false)
 
 internal fun Prefs.writeMcpLanEnabled(value: Boolean) {

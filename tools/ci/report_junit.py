@@ -1556,6 +1556,7 @@ def parse_latency_refresh_workflow_defaults(workflow_path):
                 job_name = stripped[:-1].strip()
                 in_refresh_job = job_name in (
                     "refresh-opensim-live-latency-baseline",
+                    "refresh-opensim-baseline",
                     "refresh-latency-baseline",
                     "refresh-baseline",
                 )
@@ -2066,10 +2067,326 @@ def build_latency_baseline_document(
         doc["telemetry"] = telemetry
     return validate_latency_baseline_document(doc, source="<candidate-latency-baseline>")
 
-def compare_latency_against_baseline(latency_reports, baseline_doc):
+def _normalize_test_name_filters(test_names):
+    """Normalize optional --test-name filter values into a set of non-empty stripped strings."""
+    if not test_names:
+        return None
+    if isinstance(test_names, str):
+        raw_items = [test_names]
+    else:
+        raw_items = list(test_names)
+    normalized = set()
+    for item in raw_items:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if text:
+            normalized.add(text)
+    return normalized or None
+
+
+def _latency_label_matches_filter(suite, test_name, filter_set):
+    if not filter_set:
+        return True
+    label = f"{suite}.{test_name}" if suite else test_name
+    return test_name in filter_set or label in filter_set
+
+
+def _baseline_key_matches_filter(key, filter_set):
+    if not filter_set:
+        return True
+    label = key.split("::", 1)[0] if "::" in key else key
+    if label in filter_set:
+        return True
+    if "." in label:
+        _, test_part = label.split(".", 1)
+        if test_part in filter_set:
+            return True
+    return False
+
+
+def filter_latency_reports(latency_reports, test_names=None):
+    """Return latency reports matching the optional test-name / suite.testName filter set."""
+    filter_set = _normalize_test_name_filters(test_names)
+    if not filter_set:
+        return list(latency_reports or [])
+    matched = []
+    for report in latency_reports or []:
+        if not isinstance(report, dict):
+            continue
+        suite = str(report.get("suite") or "")
+        test_name = str(report.get("testName") or "")
+        if _latency_label_matches_filter(suite, test_name, filter_set):
+            matched.append(report)
+    return matched
+
+
+def validate_min_latency_samples(latency_reports, min_samples, *, test_names=None):
+    """Verify at least min_samples reports exist per matched (suite, testName) and requested filter."""
+    if min_samples is None or min_samples <= 0:
+        return []
+    filter_set = _normalize_test_name_filters(test_names)
+    filtered = filter_latency_reports(latency_reports, test_names=filter_set)
+    counts = {}
+    for report in filtered:
+        if not isinstance(report, dict):
+            continue
+        suite = str(report.get("suite") or "")
+        test_name = str(report.get("testName") or "")
+        label = f"{suite}.{test_name}" if suite else test_name
+        counts[label] = counts.get(label, 0) + 1
+
+    violations = []
+    if not counts:
+        scope_desc = (
+            f" for test filter {', '.join(sorted(filter_set))}"
+            if filter_set
+            else ""
+        )
+        violations.append(
+            f"Expected at least {min_samples} live-latency sample(s){scope_desc}, but found 0."
+        )
+        return violations
+
+    for label in sorted(counts.keys()):
+        if counts[label] < min_samples:
+            violations.append(
+                f"Live-latency sample count for {label} is {counts[label]}, "
+                f"below required minimum of {min_samples}."
+            )
+
+    if filter_set:
+        for requested in sorted(filter_set):
+            matched_any = any(
+                label == requested or (label.split(".", 1)[1] if "." in label else label) == requested
+                for label in counts
+            )
+            if not matched_any:
+                violations.append(
+                    f"Expected at least {min_samples} live-latency sample(s) for {requested}, but found 0."
+                )
+    return violations
+
+
+def aggregate_latency_reports(latency_reports):
+    """Aggregate multiple sample reports for the same (suite, testName) by median."""
+    grouped = {}
+    order = []
+    for report in latency_reports or []:
+        if not isinstance(report, dict):
+            continue
+        key = (str(report.get("suite") or ""), str(report.get("testName") or ""))
+        if key not in grouped:
+            grouped[key] = []
+            order.append(key)
+        grouped[key].append(report)
+
+    aggregated = []
+    for key in order:
+        group = grouped[key]
+        if len(group) == 1:
+            aggregated.append(group[0])
+            continue
+
+        suite, test_name = key
+        status = "PASS"
+        for item in group:
+            item_status = str(item.get("status") or "PASS").strip()
+            if item_status.upper() not in ("OK", "PASS"):
+                status = item_status
+                break
+
+        enforcement_mode = str(group[0].get("enforcementMode") or "warn")
+
+        total_vals = [
+            float(item["totalElapsedMs"])
+            for item in group
+            if isinstance(item.get("totalElapsedMs"), (int, float))
+            and not isinstance(item.get("totalElapsedMs"), bool)
+            and math.isfinite(float(item["totalElapsedMs"]))
+            and float(item["totalElapsedMs"]) >= 0.0
+        ]
+        ping_vals = [
+            float(item["lastPingRttMs"])
+            for item in group
+            if isinstance(item.get("lastPingRttMs"), (int, float))
+            and not isinstance(item.get("lastPingRttMs"), bool)
+            and math.isfinite(float(item["lastPingRttMs"]))
+            and float(item["lastPingRttMs"]) >= 0.0
+        ]
+        loss_vals = [
+            float(item["packetLossRatio"])
+            for item in group
+            if isinstance(item.get("packetLossRatio"), (int, float))
+            and not isinstance(item.get("packetLossRatio"), bool)
+            and math.isfinite(float(item["packetLossRatio"]))
+            and 0.0 <= float(item["packetLossRatio"]) <= 1.0
+        ]
+
+        asset_req_vals = []
+        asset_dec_vals = []
+        asset_ratio_vals = []
+        for item in group:
+            assets_obj = item.get("assets")
+            if not isinstance(assets_obj, dict):
+                continue
+            req = assets_obj.get("requested")
+            dec = assets_obj.get("decoded")
+            ratio = assets_obj.get("completionRatio")
+            if (
+                isinstance(req, (int, float))
+                and not isinstance(req, bool)
+                and math.isfinite(float(req))
+                and float(req) >= 0.0
+            ):
+                asset_req_vals.append(float(req))
+            if (
+                isinstance(dec, (int, float))
+                and not isinstance(dec, bool)
+                and math.isfinite(float(dec))
+                and float(dec) >= 0.0
+            ):
+                asset_dec_vals.append(float(dec))
+            if (
+                isinstance(ratio, (int, float))
+                and not isinstance(ratio, bool)
+                and math.isfinite(float(ratio))
+                and 0.0 <= float(ratio) <= 1.0
+                and (
+                    req is None
+                    or (
+                        isinstance(req, (int, float))
+                        and not isinstance(req, bool)
+                        and float(req) > 0.0
+                    )
+                )
+            ):
+                asset_ratio_vals.append(float(ratio))
+
+        agg_assets = None
+        if asset_req_vals or asset_dec_vals or asset_ratio_vals:
+            agg_assets = {}
+            if asset_req_vals:
+                agg_assets["requested"] = int(round(statistics.median(asset_req_vals)))
+            if asset_dec_vals:
+                agg_assets["decoded"] = int(round(statistics.median(asset_dec_vals)))
+            if asset_ratio_vals:
+                agg_assets["completionRatio"] = round(float(statistics.median(asset_ratio_vals)), 6)
+
+        ops_by_name = {}
+        op_order = []
+        for item in group:
+            for op in item.get("operations") or []:
+                if not isinstance(op, dict):
+                    continue
+                op_name = op.get("name")
+                if not op_name:
+                    continue
+                if op_name not in ops_by_name:
+                    ops_by_name[op_name] = []
+                    op_order.append(op_name)
+                ops_by_name[op_name].append(op)
+
+        agg_ops = []
+        for op_name in op_order:
+            op_samples = ops_by_name[op_name]
+            missing_status_op = None
+            for op in op_samples:
+                st = str(op.get("status") or "").strip().upper()
+                if st and st not in ("OK", "PASS", "UNSUPPORTED"):
+                    missing_status_op = op
+                    break
+            if missing_status_op is not None:
+                agg_op = {
+                    "name": op_name,
+                    "status": str(missing_status_op.get("status")).strip(),
+                }
+                if isinstance(missing_status_op.get("note"), str) and missing_status_op["note"].strip():
+                    agg_op["note"] = missing_status_op["note"]
+                agg_ops.append(agg_op)
+                continue
+
+            if all(str(op.get("status") or "").strip().upper() == "UNSUPPORTED" for op in op_samples):
+                agg_op = {"name": op_name, "status": "UNSUPPORTED"}
+                first_note = next(
+                    (op.get("note") for op in op_samples if isinstance(op.get("note"), str) and op["note"].strip()),
+                    None,
+                )
+                if first_note:
+                    agg_op["note"] = first_note
+                agg_ops.append(agg_op)
+                continue
+
+            elapsed_vals = [
+                float(op["elapsedMs"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("elapsedMs"), (int, float))
+                and not isinstance(op.get("elapsedMs"), bool)
+                and math.isfinite(float(op["elapsedMs"]))
+                and float(op["elapsedMs"]) >= 0.0
+            ]
+            if not elapsed_vals:
+                continue
+            agg_op = {
+                "name": op_name,
+                "status": "OK",
+                "elapsedMs": _round_ms_metric(statistics.median(elapsed_vals)),
+            }
+            p50_vals = [
+                float(op["p50Ms"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("p50Ms"), (int, float))
+                and not isinstance(op.get("p50Ms"), bool)
+                and math.isfinite(float(op["p50Ms"]))
+                and float(op["p50Ms"]) >= 0.0
+            ]
+            if p50_vals:
+                agg_op["p50Ms"] = _round_ms_metric(statistics.median(p50_vals))
+            p95_vals = [
+                float(op["p95Ms"])
+                for op in op_samples
+                if str(op.get("status") or "OK").strip().upper() in ("OK", "PASS")
+                and isinstance(op.get("p95Ms"), (int, float))
+                and not isinstance(op.get("p95Ms"), bool)
+                and math.isfinite(float(op["p95Ms"]))
+                and float(op["p95Ms"]) >= 0.0
+            ]
+            if p95_vals:
+                agg_op["p95Ms"] = _round_ms_metric(statistics.median(p95_vals))
+            agg_ops.append(agg_op)
+
+        all_violations = []
+        for item in group:
+            for v in item.get("budgetViolations") or []:
+                if v not in all_violations:
+                    all_violations.append(v)
+
+        aggregated.append({
+            "suite": suite,
+            "testName": test_name,
+            "status": status,
+            "enforcementMode": enforcement_mode,
+            "sampleCount": len(group),
+            "totalElapsedMs": _round_ms_metric(statistics.median(total_vals)) if total_vals else None,
+            "lastPingRttMs": _round_ms_metric(statistics.median(ping_vals)) if ping_vals else None,
+            "packetLossRatio": round(float(statistics.median(loss_vals)), 6) if loss_vals else None,
+            "operations": agg_ops,
+            "assets": agg_assets,
+            "budgetViolations": all_violations,
+        })
+    return aggregated
+
+
+def compare_latency_against_baseline(latency_reports, baseline_doc, *, test_names=None):
     """Compare live-latency operation timings, percentiles, and telemetry against a committed baseline JSON."""
     if not isinstance(baseline_doc, dict):
         return []
+    filter_set = _normalize_test_name_filters(test_names)
+    scoped_reports = aggregate_latency_reports(
+        filter_latency_reports(latency_reports, test_names=filter_set)
+    )
     defaults = baseline_doc.get("defaults") if isinstance(baseline_doc.get("defaults"), dict) else {}
     default_soft = float(defaults.get("softThresholdPct", DEFAULT_LATENCY_SOFT_THRESHOLD_PCT))
     default_hard = float(defaults.get("hardThresholdPct", DEFAULT_LATENCY_HARD_THRESHOLD_PCT))
@@ -2095,7 +2412,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
 
     rows = []
     seen_keys = set()
-    for report in latency_reports or []:
+    for report in scoped_reports:
         suite = report.get("suite") or ""
         test_name = report.get("testName") or ""
         label = f"{suite}.{test_name}" if suite else test_name
@@ -2436,6 +2753,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
 
     for expected_key in sorted(metrics_map.keys()):
         if expected_key in seen_keys:
+            continue
+        if not _baseline_key_matches_filter(expected_key, filter_set):
             continue
         base_entry = metrics_map.get(expected_key)
         if not isinstance(base_entry, dict):
@@ -3142,6 +3461,19 @@ def build_arg_parser():
         help="Exit non-zero if any supported live-latency operation is missing from the baseline (status NEW).",
     )
     ap.add_argument(
+        "--test-name",
+        dest="test_names",
+        action="append",
+        default=[],
+        help="Scope live-latency comparison and missing-metric checks to matching testName or suite.testName (may be repeated).",
+    )
+    ap.add_argument(
+        "--min-latency-samples",
+        type=int,
+        default=0,
+        help="Require at least this many independent live-latency samples per matched (suite, testName) when comparing.",
+    )
+    ap.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -3342,17 +3674,43 @@ def main(argv=None):
             )
             return 1
 
+    filtered_latency_reports = filter_latency_reports(latency_reports, test_names=args.test_names)
+    aggregated_latency_reports = aggregate_latency_reports(filtered_latency_reports)
+
     latency_comparison_skipped = bool(
         latency_baseline
         and args.step_outcome
         and args.step_outcome != "success"
         and totals["files"] == 0
-        and not latency_reports
+        and not filtered_latency_reports
     )
+    min_sample_violations = []
+    if args.min_latency_samples < 0:
+        print(
+            f"--min-latency-samples must be >= 0 (got {args.min_latency_samples})",
+            file=sys.stderr,
+        )
+        return 1
+    if args.min_latency_samples > 0 and not latency_comparison_skipped:
+        min_sample_violations = validate_min_latency_samples(
+            filtered_latency_reports,
+            args.min_latency_samples,
+            test_names=args.test_names,
+        )
+        for violation in min_sample_violations:
+            ann_title = escape_annotation_property("Insufficient Live Latency Samples")
+            ann_body = escape_annotation_value(violation)
+            print(f"::error title={ann_title}::{ann_body}")
+            print(f"ERROR: {violation}", file=sys.stderr)
+
     if latency_comparison_skipped:
         latency_comparison = []
     else:
-        latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
+        latency_comparison = compare_latency_against_baseline(
+            filtered_latency_reports,
+            latency_baseline,
+            test_names=args.test_names,
+        )
     emit_annotations(failures)
     emit_latency_baseline_annotations(
         latency_comparison,
@@ -3419,7 +3777,7 @@ def main(argv=None):
         include_log_section=include_log,
         log_title=args.log_title,
         log_name=log_name,
-        latency_reports=latency_reports,
+        latency_reports=aggregated_latency_reports,
         latency_comparison=latency_comparison,
         latency_comparison_skipped=latency_comparison_skipped,
         slice_diagnostics=slice_diagnostics,
@@ -3431,6 +3789,8 @@ def main(argv=None):
             f.write(markdown)
     else:
         print(markdown)
+    if min_sample_violations:
+        return 1
     if args.fail_on_latency_regression and any(
         r.get("status") in ("FAIL", "MISSING") for r in latency_comparison
     ):

@@ -1,6 +1,5 @@
 package app.linkpoint.core.scene
 
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.PrimPreset
@@ -87,30 +86,6 @@ data class StudioPlan(
     val rootIndex: Int = 0,
     val localTextures: List<StudioPlanLocalTexture> = emptyList(),
 ) {
-    /** Distinct synthetic local texture UUIDs referenced across all prim faces and spotlights. */
-    fun referencedLocalTextureIds(): List<UUID> {
-        val seen = LinkedHashSet<UUID>()
-        for (prim in prims) {
-            prim.textures?.let { te ->
-                if (LocalTextureRegistry.isLocalTextureId(te.default.textureId)) {
-                    val _ = seen.add(te.default.textureId)
-                }
-                for (faceIdx in te.explicitFaces) {
-                    val faceTex = te.face(faceIdx).textureId
-                    if (LocalTextureRegistry.isLocalTextureId(faceTex)) {
-                        val _ = seen.add(faceTex)
-                    }
-                }
-            }
-            prim.lightImage?.texture?.let { spotlightTex ->
-                if (LocalTextureRegistry.isLocalTextureId(spotlightTex)) {
-                    val _ = seen.add(spotlightTex)
-                }
-            }
-        }
-        return seen.toList()
-    }
-
     /** Convert this legacy [StudioPlan] into the unified [PrimforgeProject] model. */
     fun toPrimforgeProject(): PrimforgeProject {
         val effectiveRoot = if (prims.isEmpty()) 0 else rootIndex.coerceIn(0, prims.lastIndex)
