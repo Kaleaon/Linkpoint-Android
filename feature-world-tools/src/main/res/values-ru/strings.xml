@@ -484,6 +484,13 @@
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
     <string name="experiences_view_allowed">Показать разрешённые</string>
     <string name="experiences_view_blocked">Показать заблокированные</string>
+    <string name="grid_search_web_category_all">Все</string>
+    <string name="grid_search_web_category_land">Земля</string>
+    <string name="grid_search_web_empty_body">%1$s не публикует URL веб-поиска. Переключитесь на «Места» для поиска в каталоге грида.</string>
+    <string name="grid_search_web_empty_title">Веб-поиск недоступен</string>
+    <string name="grid_search_web_input_placeholder">Поиск в %1$s…</string>
+    <string name="grid_search_web_reload_cd">Перезагрузить веб-поиск</string>
+    <string name="grid_search_web_webview_cd">Веб-поиск %1$s</string>
     <string name="hop_itinerary_cross_grid_body">%1$s относится к %2$s, что отличается от активной сетки (%3$s). Всё равно телепортироваться?</string>
     <string name="hop_itinerary_cross_grid_confirm">Всё равно телепортироваться</string>
     <string name="hop_itinerary_cross_grid_title">Остановка в другой сетке</string>
@@ -884,6 +891,7 @@
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Экономный режим</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>

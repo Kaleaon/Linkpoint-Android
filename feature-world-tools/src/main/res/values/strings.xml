@@ -455,6 +455,13 @@
     <string name="experiences_unsupported_title">Experiences not supported on this grid</string>
     <string name="experiences_view_allowed">Show allowed</string>
     <string name="experiences_view_blocked">Show blocked</string>
+    <string name="grid_search_web_category_all">All</string>
+    <string name="grid_search_web_category_land">Land</string>
+    <string name="grid_search_web_empty_body">%1$s does not publish a web search URL. Switch to Places to search the grid directory.</string>
+    <string name="grid_search_web_empty_title">No Web Search</string>
+    <string name="grid_search_web_input_placeholder">Search %1$s…</string>
+    <string name="grid_search_web_reload_cd">Reload web search</string>
+    <string name="grid_search_web_webview_cd">%1$s web search</string>
     <string name="hop_itinerary_cross_grid_body">%1$s targets %2$s, which differs from your active grid (%3$s). Teleport anyway?</string>
     <string name="hop_itinerary_cross_grid_confirm">Teleport Anyway</string>
     <string name="hop_itinerary_cross_grid_title">Cross-Grid Stop Warning</string>
@@ -855,6 +862,7 @@
     <string name="phototools_scene_preset_skip_battery">Battery Saver</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Camera unavailable</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 limit</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Conserve mode</string>
     <string name="phototools_scene_preset_skip_inventory">EEP asset unavailable</string>
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>

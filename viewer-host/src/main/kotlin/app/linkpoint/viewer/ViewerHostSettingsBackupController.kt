@@ -426,6 +426,7 @@ class ViewerHostSettingsBackupController(
         host.maxBandwidthKbps.value = restoredBandwidthKbps
         host.session.setMaxBandwidthKbps(restoredBandwidthKbps)
         host.keepWifiOn.value = prefs.keepWifiOn
+        host.preferredBrowserBehavior.value = prefs.preferredBrowserBehavior
         host.recentTeleportLocations.value = prefs.loadRecentTeleportLocations(effectiveGridKey)
         host.lastSyncedMaturityRating.value = prefs.loadLastSyncedMaturityRating(activeGridScope)
 

@@ -52,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests verifying that floating top overlays in flat landscape
@@ -60,6 +61,7 @@ import org.robolectric.annotation.Config
  * header controls in both LTR and RTL.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
     @get:Rule
