@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class MetroMoreTileModel(
@@ -107,7 +108,7 @@ internal fun buildMetroMoreTileModel(
             } ?: defaultSubtitle
 
             MoreScreen.INVENTORY -> inventoryItemCount.takeIf { it > 0 }?.let {
-                pluralStringResource(R.plurals.inventory_folder_item_count, it, it)
+                pluralStringResource(FeatureInventoryR.plurals.inventory_folder_item_count, it, it)
             } ?: defaultSubtitle
 
             else -> defaultSubtitle

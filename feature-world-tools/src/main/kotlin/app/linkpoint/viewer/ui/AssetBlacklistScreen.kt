@@ -47,7 +47,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
@@ -60,8 +59,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.launch
-import java.time.ZoneId
-import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -74,27 +71,6 @@ private enum class BlacklistScopeFilter(val subViewId: String) {
     companion object {
         fun fromSubViewId(id: String?): BlacklistScopeFilter = entries.firstOrNull { it.subViewId == id } ?: ALL
     }
-}
-
-data class BlacklistDisplayRow(
-    val entry: AssetBlacklistEntry,
-    val isPermanent: Boolean,
-)
-
-fun formatBlacklistTimestamp(
-    timestampMs: Long,
-    zoneId: ZoneId = ZoneId.systemDefault(),
-    locale: Locale = Locale.getDefault(),
-): String = if (timestampMs <= 0L) {
-    "—"
-} else {
-    runCatching {
-        LocaleFormatters.formatLocalizedDateTime(
-            timestampMs = timestampMs,
-            zoneId = zoneId,
-            locale = locale,
-        )
-    }.getOrDefault("—")
 }
 
 /**
