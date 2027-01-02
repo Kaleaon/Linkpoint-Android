@@ -212,6 +212,25 @@ class RlvaSafetyHubComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
+        // Dismissing the dialog leaves the audit log intact
+        val _ = composeRule.onNodeWithTag("rlva_clear_log_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.session.rlvaAuditLog.value.isEmpty())
+
+        // Confirming clears the audit log
+        val _ = composeRule.onNodeWithTag("rlva_clear_log_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rlva_clear_log_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
         assertTrue(host.session.rlvaAuditLog.value.isEmpty())
     }
 

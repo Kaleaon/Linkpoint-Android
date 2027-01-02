@@ -69,7 +69,7 @@ class InventoryRefreshUiTest {
         assertTrue("Refresh button must use LinkpointIcons.Action.Refresh", infoSrc.contains("LinkpointIcons.Action.Refresh"))
         assertTrue(
             "Refresh button must have accessible contentDescription",
-            infoSrc.contains("contentDescription = stringResource(R.string.commerce_linden_payment_modal_refresh)"),
+            infoSrc.contains("contentDescription = stringResource(FeatureInventoryR.string.commerce_linden_payment_modal_refresh)"),
         )
         assertTrue("Refresh button must enforce 48dp minimum touch target", infoSrc.contains("defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)"))
         assertTrue("Refresh button must increment forceRefreshNonce", infoSrc.contains("forceRefreshNonce++"))
@@ -229,7 +229,7 @@ class InventoryRefreshUiTest {
         )
         assertTrue(
             "ItemRow must format attached items with localized Attached subtitle resource",
-            infoSrc.contains("R.string.inventory_item_subtitle_attached"),
+            infoSrc.contains("FeatureInventoryR.string.inventory_item_subtitle_attached"),
         )
         assertTrue(
             "ItemRow must render compact Attached badge on attached rows",

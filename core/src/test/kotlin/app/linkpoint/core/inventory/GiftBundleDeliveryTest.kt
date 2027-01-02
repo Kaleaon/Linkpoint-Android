@@ -2,11 +2,13 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.activeSubtreePrefetchPinCounts
 import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.markInventoryFolderStale
 import app.linkpoint.core.model.GiftBundleDeliveryPhase
 import app.linkpoint.core.model.GiftBundleDeliveryProgress
 import app.linkpoint.core.model.GiftBundleDeliveryRequest
@@ -65,7 +67,10 @@ class GiftBundleDeliveryTest {
         displayName = "Kaelen Frost",
     )
 
-    private fun skeletonFolders(includeTrash: Boolean = true) = buildList {
+    private fun skeletonFolders(
+        includeTrash: Boolean = true,
+        extraFolders: List<InventoryFolder> = emptyList(),
+    ) = buildList {
         add(InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1))
         add(InventoryFolder(objectsId, rootId, "Objects", 6, 1))
         add(InventoryFolder(notecardsId, rootId, "Notecards", 7, 1))
@@ -74,9 +79,14 @@ class GiftBundleDeliveryTest {
         }
         add(InventoryFolder(sourceFolderId, rootId, "Gift Source", -1, 1))
         add(InventoryFolder(noCopyFolderId, rootId, "No-Copy Box", -1, 1))
+        addAll(extraFolders)
     }
 
-    private fun buildLogin(sim: FakeSim, includeTrash: Boolean = true) = LoginResult(
+    private fun buildLogin(
+        sim: FakeSim,
+        includeTrash: Boolean = true,
+        extraFolders: List<InventoryFolder> = emptyList(),
+    ) = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
         secureSessionId = "",
@@ -91,7 +101,7 @@ class GiftBundleDeliveryTest {
         message = "",
         buddies = emptyList(),
         inventoryRootId = rootId.toString(),
-        inventorySkeleton = skeletonFolders(includeTrash = includeTrash),
+        inventorySkeleton = skeletonFolders(includeTrash = includeTrash, extraFolders = extraFolders),
         mfaHash = null,
         raw = emptyMap(),
     )
@@ -101,155 +111,170 @@ class GiftBundleDeliveryTest {
     private fun buildTestHttp(
         calls: MutableList<RecordedHttpCall>,
         uploadedNotecards: MutableList<String> = CopyOnWriteArrayList(),
-    ): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
+        extraFolders: List<InventoryFolder> = emptyList(),
+        extraFolderItems: Map<UUID, List<Map<String, Any>>> = emptyMap(),
+    ): Http {
+        val createdFolders = CopyOnWriteArrayList<InventoryFolder>()
+        return object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
 
-        override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
 
-        override suspend fun request(
-            method: String,
-            url: String,
-            body: ByteArray?,
-            contentType: String?,
-            headers: Map<String, String>,
-            timeoutMs: Int,
-            maxResponseBytes: Int,
-        ): HttpResponse {
-            val bodyStr = body?.toString(Charsets.UTF_8)
-            calls += RecordedHttpCall(method, url, bodyStr)
-            return when {
-                url == "https://sim.test/seed" -> HttpResponse(
-                    200,
-                    Llsd.toXml(
-                        mapOf(
-                            "FetchInventoryDescendents2" to "https://sim.test/inv",
-                            "InventoryAPIv3" to "https://sim.test/ais",
-                            "UpdateNotecardAgentInventory" to "https://sim.test/update_notecard",
-                        ),
-                    ).toByteArray(),
-                )
-
-                url == "https://sim.test/inv" -> {
-                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
-                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
-                    val items = when (folderId) {
-                        objectsId -> listOf(
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val bodyStr = body?.toString(Charsets.UTF_8)
+                calls += RecordedHttpCall(method, url, bodyStr)
+                return when {
+                    url == "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
                             mapOf(
-                                "item_id" to copyItemAId,
-                                "parent_id" to objectsId,
-                                "name" to "Mesh Tea Set",
-                                "type" to 6,
-                                "inv_type" to 6,
-                                "desc" to "Copyable tea set",
-                                "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000001"),
-                                "permissions" to mapOf(
-                                    "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
-                                ),
+                                "FetchInventoryDescendents2" to "https://sim.test/inv",
+                                "InventoryAPIv3" to "https://sim.test/ais",
+                                "UpdateNotecardAgentInventory" to "https://sim.test/update_notecard",
                             ),
-                            mapOf(
-                                "item_id" to noCopyItemId,
-                                "parent_id" to objectsId,
-                                "name" to "Rare Key",
-                                "type" to 6,
-                                "inv_type" to 6,
-                                "desc" to "No-copy key",
-                                "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000003"),
-                                "permissions" to mapOf(
-                                    "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
-                                ),
-                            ),
-                        )
+                        ).toByteArray(),
+                    )
 
-                        sourceFolderId -> listOf(
-                            mapOf(
-                                "item_id" to copyItemBId,
-                                "parent_id" to sourceFolderId,
-                                "name" to "Tea Cup",
-                                "type" to 6,
-                                "inv_type" to 6,
-                                "desc" to "",
-                                "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000002"),
-                                "permissions" to mapOf(
-                                    "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
-                                ),
-                            ),
-                        )
+                    url == "https://sim.test/inv" -> {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                        val requestedFolderIds = (req["folders"] as List<*>).map { entry ->
+                            (entry as Map<*, *>)["folder_id"] as UUID
+                        }
+                        val allFolders = skeletonFolders(extraFolders = extraFolders) + createdFolders
+                        val folderResponses = requestedFolderIds.map { folderId ->
+                            val items = extraFolderItems[folderId] ?: when (folderId) {
+                                objectsId -> listOf(
+                                    mapOf(
+                                        "item_id" to copyItemAId,
+                                        "parent_id" to objectsId,
+                                        "name" to "Mesh Tea Set",
+                                        "type" to 6,
+                                        "inv_type" to 6,
+                                        "desc" to "Copyable tea set",
+                                        "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000001"),
+                                        "permissions" to mapOf(
+                                            "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                                        ),
+                                    ),
+                                    mapOf(
+                                        "item_id" to noCopyItemId,
+                                        "parent_id" to objectsId,
+                                        "name" to "Rare Key",
+                                        "type" to 6,
+                                        "inv_type" to 6,
+                                        "desc" to "No-copy key",
+                                        "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000003"),
+                                        "permissions" to mapOf(
+                                            "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
+                                        ),
+                                    ),
+                                )
 
-                        noCopyFolderId -> listOf(
-                            mapOf(
-                                "item_id" to noCopyFolderItemId,
-                                "parent_id" to noCopyFolderId,
-                                "name" to "Heirloom Token",
-                                "type" to 6,
-                                "inv_type" to 6,
-                                "desc" to "No-copy heirloom inside folder",
-                                "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000004"),
-                                "permissions" to mapOf(
-                                    "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
-                                ),
-                            ),
-                        )
+                                sourceFolderId -> listOf(
+                                    mapOf(
+                                        "item_id" to copyItemBId,
+                                        "parent_id" to sourceFolderId,
+                                        "name" to "Tea Cup",
+                                        "type" to 6,
+                                        "inv_type" to 6,
+                                        "desc" to "",
+                                        "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000002"),
+                                        "permissions" to mapOf(
+                                            "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                                        ),
+                                    ),
+                                )
 
-                        else -> emptyList()
-                    }
-                    val categories = skeletonFolders()
-                        .filter { it.parentId == folderId }
-                        .map {
+                                noCopyFolderId -> listOf(
+                                    mapOf(
+                                        "item_id" to noCopyFolderItemId,
+                                        "parent_id" to noCopyFolderId,
+                                        "name" to "Heirloom Token",
+                                        "type" to 6,
+                                        "inv_type" to 6,
+                                        "desc" to "No-copy heirloom inside folder",
+                                        "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000004"),
+                                        "permissions" to mapOf(
+                                            "owner_mask" to InventoryPermissions.PERM_TRANSFER.toInt(),
+                                        ),
+                                    ),
+                                )
+
+                                else -> emptyList()
+                            }
+                            val categories = allFolders
+                                .filter { it.parentId == folderId }
+                                .map {
+                                    mapOf(
+                                        "category_id" to it.id,
+                                        "parent_id" to folderId,
+                                        "name" to it.name,
+                                        "type_default" to it.typeDefault,
+                                        "version" to it.version,
+                                    )
+                                }
                             mapOf(
-                                "category_id" to it.id,
-                                "parent_id" to folderId,
-                                "name" to it.name,
-                                "type_default" to it.typeDefault,
-                                "version" to it.version,
+                                "folder_id" to folderId,
+                                "owner_id" to UUID.randomUUID(),
+                                "version" to 1,
+                                "descendents" to categories.size + items.size,
+                                "categories" to categories,
+                                "items" to items,
                             )
                         }
-                    HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "folders" to listOf(
-                                    mapOf(
-                                        "folder_id" to folderId,
-                                        "owner_id" to UUID.randomUUID(),
-                                        "version" to 1,
-                                        "descendents" to categories.size + items.size,
-                                        "categories" to categories,
-                                        "items" to items,
-                                    ),
-                                ),
-                            ),
-                        ).toByteArray(),
-                    )
-                }
-
-                url == "https://sim.test/update_notecard" -> HttpResponse(
-                    200,
-                    Llsd.toXml(mapOf("uploader" to "https://sim.test/upload_notecard")).toByteArray(),
-                )
-
-                url == "https://sim.test/upload_notecard" -> {
-                    uploadedNotecards += (bodyStr ?: "")
-                    HttpResponse(
-                        200,
-                        Llsd.toXml(
-                            mapOf(
-                                "state" to "complete",
-                                "new_asset" to UUID.randomUUID(),
-                            ),
-                        ).toByteArray(),
-                    )
-                }
-
-                url.startsWith("https://sim.test/ais/") -> {
-                    val responseBody = if (method == "POST" && url.contains("/category/")) {
-                        Llsd.toXml(mapOf("category_id" to UUID.randomUUID()))
-                    } else {
-                        Llsd.toXml(emptyMap<String, Any>())
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("folders" to folderResponses)).toByteArray(),
+                        )
                     }
-                    HttpResponse(200, responseBody.toByteArray())
-                }
 
-                else -> HttpResponse(404, ByteArray(0))
+                    url == "https://sim.test/update_notecard" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("uploader" to "https://sim.test/upload_notecard")).toByteArray(),
+                    )
+
+                    url == "https://sim.test/upload_notecard" -> {
+                        uploadedNotecards += (bodyStr ?: "")
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "state" to "complete",
+                                    "new_asset" to UUID.randomUUID(),
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+
+                    url.startsWith("https://sim.test/ais/") -> {
+                        val responseBody = if (method == "POST" && url.contains("/category/")) {
+                            val createdId = UUID.randomUUID()
+                            val parsed = body?.let { runCatching { Llsd.parseXml(it) as? Map<*, *> }.getOrNull() }
+                            val cat = (parsed?.get("categories") as? List<*>)?.firstOrNull() as? Map<*, *>
+                            val parentId = (cat?.get("parent_id") as? UUID)
+                                ?: (cat?.get("parent_id") as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            val name = cat?.get("name") as? String
+                            val typeDefault = (cat?.get("type_default") as? Number)?.toInt() ?: -1
+                            if (parentId != null && name != null) {
+                                createdFolders += InventoryFolder(createdId, parentId, name, typeDefault, 0)
+                            }
+                            Llsd.toXml(mapOf("category_id" to createdId))
+                        } else {
+                            Llsd.toXml(emptyMap<String, Any>())
+                        }
+                        HttpResponse(200, responseBody.toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
             }
         }
     }
@@ -430,6 +455,24 @@ class GiftBundleDeliveryTest {
     }
 
     private fun aisDeleteCalls(calls: List<RecordedHttpCall>): List<RecordedHttpCall> = calls.filter { it.method == "DELETE" && it.url.startsWith("https://sim.test/ais/") }
+
+    private fun extractCopiedItems(sim: FakeSim): List<Pair<UUID, UUID>> = buildList {
+        for ((msgId, pktBody) in sim.receivedPackets) {
+            if (msgId != Msg.CopyInventoryItem) continue
+            val r = WireReader(pktBody)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val count = r.u8()
+            repeat(count) {
+                val _ = r.u32() // CallbackID
+                val _ = r.uuid() // OldAgentID
+                val oldItemId = r.uuid()
+                val destFolderId = r.uuid()
+                val _ = r.str1() // NewName
+                add(oldItemId to destFolderId)
+            }
+        }
+    }
 
     @Test
     fun deliverGiftBundlePackagesCopyableTargetsNotecardDeliversToMultipleRecipientsAndCleansUp(): Unit = runBlocking {
@@ -755,6 +798,169 @@ class GiftBundleDeliveryTest {
                 assertEquals(rootId, stagingFolder?.parentId)
                 assertTrue(aisDeleteCalls(calls).isEmpty())
                 assertTrue(extractUdpFolderMoves(sim).isEmpty())
+            } finally {
+                responder.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deliverGiftBundleHoldsSubtreePinsThroughAssemblyUnderLowCacheLimitsAndReleasesAfter(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        val nestedSubfolderId = UUID.fromString("00000000-0000-4000-8000-0000000000ac")
+        val nestedCopyItemId = UUID.fromString("10000000-0000-4000-8000-000000000005")
+        val extraFolders = listOf(
+            InventoryFolder(nestedSubfolderId, sourceFolderId, "Nested Accessories", -1, 1),
+        )
+        val extraFolderItems = mapOf(
+            nestedSubfolderId to listOf(
+                mapOf(
+                    "item_id" to nestedCopyItemId,
+                    "parent_id" to nestedSubfolderId,
+                    "name" to "Silver Spoon",
+                    "type" to 6,
+                    "inv_type" to 6,
+                    "desc" to "Nested copyable item",
+                    "asset_id" to UUID.fromString("90000000-0000-4000-8000-000000000005"),
+                    "permissions" to mapOf(
+                        "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(),
+                    ),
+                ),
+            ),
+        )
+
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = buildTestHttp(
+                    calls = calls,
+                    extraFolders = extraFolders,
+                    extraFolderItems = extraFolderItems,
+                ),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            // Force immediate eviction pressure once subtree pins are released.
+            session.inventoryMaxLoadedFolders = 1
+            session.inventoryMaxLoadedItems = 1
+            val responder = scope.launchInventoryMutationResponder(sim)
+            try {
+                session.connect(buildLogin(sim, extraFolders = extraFolders))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                var pinsHeldDuringAssembly = false
+                var pinsReleasedBeforeDelivery = false
+                val result = session.deliverGiftBundleAsync(
+                    request = GiftBundleDeliveryRequest(
+                        folderName = "Nested Cache-Bounded Gift",
+                        folderIds = listOf(sourceFolderId),
+                        itemIds = emptyList(),
+                        recipients = listOf(recipientA),
+                        keepLocalCopy = true,
+                    ),
+                    onProgress = { progress ->
+                        when (progress.phase) {
+                            GiftBundleDeliveryPhase.ASSEMBLING -> {
+                                val pins = session.activeSubtreePrefetchPinCounts
+                                pinsHeldDuringAssembly = sourceFolderId in pins && nestedSubfolderId in pins
+                            }
+
+                            GiftBundleDeliveryPhase.DELIVERING -> {
+                                if (progress.completedRecipients == 0) {
+                                    pinsReleasedBeforeDelivery = session.activeSubtreePrefetchPinCounts.isEmpty()
+                                }
+                            }
+
+                            GiftBundleDeliveryPhase.CLEANING_UP -> Unit
+                        }
+                    },
+                )
+
+                assertTrue("Expected delivery success under tight cache limits: $result", result.allSucceeded)
+                assertTrue("Subtree pins must remain held when assembly starts", pinsHeldDuringAssembly)
+                assertTrue("Subtree pins must be released before recipient delivery begins", pinsReleasedBeforeDelivery)
+                assertTrue(
+                    "Subtree pins must be empty after delivery finishes",
+                    session.activeSubtreePrefetchPinCounts.isEmpty(),
+                )
+
+                val stagingId = result.stagingFolderId!!
+                val copiedSourceFolder = session.inventory.value.folders.values.singleOrNull {
+                    it.parentId == stagingId && it.name == "Gift Source"
+                }
+                assertNotNull("Expected copied source folder under staging folder", copiedSourceFolder)
+                val copiedNestedFolder = session.inventory.value.folders.values.singleOrNull {
+                    it.parentId == copiedSourceFolder!!.id && it.name == "Nested Accessories"
+                }
+                assertNotNull("Expected copied nested subfolder under copied source folder", copiedNestedFolder)
+
+                val copiedItems = extractCopiedItems(sim)
+                assertTrue(
+                    "Expected parent folder item to be copied into copied source folder, got: $copiedItems",
+                    (copyItemBId to copiedSourceFolder!!.id) in copiedItems,
+                )
+                assertTrue(
+                    "Expected nested folder item to be copied into copied nested subfolder, got: $copiedItems",
+                    (nestedCopyItemId to copiedNestedFolder!!.id) in copiedItems,
+                )
+            } finally {
+                responder.cancel()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deliverGiftBundleFailsAssemblyWithErrorWhenSourceFolderBecomesUnloaded(): Unit = runBlocking {
+        val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(
+                http = buildTestHttp(calls),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val responder = scope.launchInventoryMutationResponder(sim)
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val result = session.deliverGiftBundleAsync(
+                    request = GiftBundleDeliveryRequest(
+                        folderName = "Unloaded Source Gift",
+                        folderIds = listOf(sourceFolderId),
+                        itemIds = emptyList(),
+                        recipients = listOf(recipientA),
+                        keepLocalCopy = false,
+                    ),
+                    onProgress = { progress ->
+                        if (progress.phase == GiftBundleDeliveryPhase.ASSEMBLING) {
+                            // Simulate concurrent invalidation clearing the folder from loaded state.
+                            session.markInventoryFolderStale(sourceFolderId)
+                        }
+                    },
+                )
+
+                assertFalse("Gift delivery must fail when source folder is not loaded", result.allSucceeded)
+                assertNotNull("Expected assemblyError when source folder is unloaded", result.assemblyError)
+                assertTrue(
+                    "Expected error message to mention unloaded folder, got: ${result.assemblyError}",
+                    result.assemblyError!!.contains("not loaded", ignoreCase = true),
+                )
+                assertEquals(GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE, result.stagingFolderDisposition)
+                assertTrue("No recipient offers may be sent when assembly fails", extractInventoryOffers(sim).isEmpty())
+                val stagingId = result.stagingFolderId
+                assertNotNull(stagingId)
+                val orphanedSubfolders = session.inventory.value.folders.values.filter { it.parentId == stagingId }
+                assertTrue(
+                    "Must not create orphaned empty subfolder when source folder is unloaded",
+                    orphanedSubfolders.isEmpty(),
+                )
+                assertTrue(
+                    "Subtree pins must be released even when assembly fails",
+                    session.activeSubtreePrefetchPinCounts.isEmpty(),
+                )
             } finally {
                 responder.cancel()
                 scope.cancel()

@@ -35,18 +35,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.SoundChunkPlan
-import app.linkpoint.core.audio.SplitSoundChunk
+import app.linkpoint.core.audio.StagedWavSoundChunk
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -54,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -62,9 +73,13 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -76,7 +91,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
  */
 data class SoundStudioMultiChunkExport(
     val baseName: String,
-    val chunks: List<SplitSoundChunk>,
+    val chunks: List<StagedWavSoundChunk>,
     val includeLslScript: Boolean,
     val lslScriptSource: String,
     val lslScriptName: String,
@@ -94,6 +109,35 @@ internal fun formatStudioTimestamp(
         LocaleFormatters.format("%d:%04.1f", mins, remSec, locale = locale),
         locale = locale,
     )
+}
+
+internal fun computeTrimStepFraction(
+    totalDurationSec: Float,
+    minSpanFraction: Float,
+): Float {
+    if (!totalDurationSec.isFinite() || totalDurationSec <= 0f) return 0.05f
+    val floorStep = maxOf(minSpanFraction, 0.02f).coerceAtMost(0.5f)
+    return (0.25f / totalDurationSec).coerceIn(floorStep, 0.5f)
+}
+
+internal fun clampTrimStartFraction(
+    target: Float,
+    trimEndFraction: Float,
+    minSpanFraction: Float,
+): Float {
+    val maxStart = (trimEndFraction - minSpanFraction).coerceAtLeast(0f)
+    if (!target.isFinite()) return 0f
+    return target.coerceIn(0f, maxStart)
+}
+
+internal fun clampTrimEndFraction(
+    target: Float,
+    trimStartFraction: Float,
+    minSpanFraction: Float,
+): Float {
+    val minEnd = (trimStartFraction + minSpanFraction).coerceAtMost(1f)
+    if (!target.isFinite()) return 1f
+    return target.coerceIn(minEnd, 1f)
 }
 
 @Composable
@@ -117,11 +161,19 @@ internal fun SoundStudioWaveformScrubber(
     val endSec = totalDurationSec * trimEndFraction
     val selectedSec = (endSec - startSec).coerceAtLeast(0f)
     val minSpanFraction = if (totalDurationSec > 0.2f) (0.1f / totalDurationSec).coerceIn(0.01f, 0.2f) else 0.05f
+    val stepFraction = computeTrimStepFraction(totalDurationSec, minSpanFraction)
+    val maxStartFraction = (trimEndFraction - minSpanFraction).coerceAtLeast(0f)
+    val minEndFraction = (trimStartFraction + minSpanFraction).coerceAtMost(1f)
+    val startTimestamp = formatStudioTimestamp(startSec)
+    val endTimestamp = formatStudioTimestamp(endSec)
 
     val latestStart by rememberUpdatedState(trimStartFraction)
     val latestEnd by rememberUpdatedState(trimEndFraction)
     val latestOnStart by rememberUpdatedState(onTrimStartChange)
     val latestOnEnd by rememberUpdatedState(onTrimEndChange)
+    val latestStepFraction by rememberUpdatedState(stepFraction)
+    val latestMinSpanFraction by rememberUpdatedState(minSpanFraction)
+    val latestEnabled by rememberUpdatedState(enabled)
 
     val densityTokens = LocalLinkpointDensity.current
     Column(
@@ -192,7 +244,7 @@ internal fun SoundStudioWaveformScrubber(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 104.dp, max = 104.dp),
+                        .heightIn(min = 64.dp, max = 64.dp),
                 ) {
                     val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                     val handleTouchWidthPx = with(density) { 48.dp.toPx() }
@@ -283,105 +335,343 @@ internal fun SoundStudioWaveformScrubber(
 
                     val startHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_a11y)
                     val endHandleDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_a11y)
+                    val startDecDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_dec_a11y)
+                    val startIncDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_inc_a11y)
+                    val startResetDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_reset_a11y)
+                    val endDecDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_dec_a11y)
+                    val endIncDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_inc_a11y)
+                    val endResetDesc = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_reset_a11y)
 
                     PhysicalCanvasOverlayBox(modifier = Modifier.fillMaxSize()) {
-                        var startDragFraction by remember(trimStartFraction) { mutableFloatStateOf(trimStartFraction) }
-                        val startOffsetX = ((trackWidthPx * trimStartFraction) - handleTouchWidthPx / 2f)
-                            .roundToInt()
-                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                        Box(
-                            modifier = Modifier
-                                .absoluteOffset { IntOffset(startOffsetX, 0) }
-                                .width(48.dp)
-                                .fillMaxHeight()
-                                .semantics { contentDescription = startHandleDesc }
-                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                    if (!enabled) return@pointerInput
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { startDragFraction = latestStart },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val delta = dragAmount / trackWidthPx
-                                            startDragFraction = (startDragFraction + delta)
-                                                .coerceIn(0f, (latestEnd - minSpanFraction).coerceAtLeast(0f))
-                                            latestOnStart(startDragFraction)
-                                        },
-                                    )
-                                }
-                                .testTag("mic_studio_trim_start_handle"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .background(surfaceCs.primary),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 14.dp, height = 32.dp)
-                                    .clip(look.badgeShape)
-                                    .background(surfaceCs.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 2.dp, height = 14.dp)
-                                        .clip(look.badgeShape)
-                                        .background(surfaceCs.onPrimary),
-                                )
-                            }
-                        }
+                        SoundStudioTrimHandle(
+                            fraction = trimStartFraction,
+                            minFraction = 0f,
+                            maxFraction = maxStartFraction,
+                            resetFraction = 0f,
+                            trackWidthPx = trackWidthPx,
+                            handleTouchWidthPx = handleTouchWidthPx,
+                            minSpanFraction = minSpanFraction,
+                            enabled = enabled,
+                            formattedTimestamp = startTimestamp,
+                            contentDescription = startHandleDesc,
+                            stepBackwardLabel = startDecDesc,
+                            stepForwardLabel = startIncDesc,
+                            resetLabel = startResetDesc,
+                            testTag = "mic_studio_trim_start_handle",
+                            latestFraction = { latestStart },
+                            latestEnabled = { latestEnabled },
+                            latestStepFraction = { latestStepFraction },
+                            clampTarget = { target ->
+                                clampTrimStartFraction(target, latestEnd, latestMinSpanFraction)
+                            },
+                            onFractionChange = { next -> latestOnStart(next) },
+                        )
 
-                        var endDragFraction by remember(trimEndFraction) { mutableFloatStateOf(trimEndFraction) }
-                        val endOffsetX = ((trackWidthPx * trimEndFraction) - handleTouchWidthPx / 2f)
-                            .roundToInt()
-                            .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
-                        Box(
-                            modifier = Modifier
-                                .absoluteOffset { IntOffset(endOffsetX, 0) }
-                                .width(48.dp)
-                                .fillMaxHeight()
-                                .semantics { contentDescription = endHandleDesc }
-                                .pointerInput(enabled, trackWidthPx, minSpanFraction) {
-                                    if (!enabled) return@pointerInput
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { endDragFraction = latestEnd },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            val delta = dragAmount / trackWidthPx
-                                            endDragFraction = (endDragFraction + delta)
-                                                .coerceIn((latestStart + minSpanFraction).coerceAtMost(1f), 1f)
-                                            latestOnEnd(endDragFraction)
-                                        },
-                                    )
-                                }
-                                .testTag("mic_studio_trim_end_handle"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .background(surfaceCs.primary),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 14.dp, height = 32.dp)
-                                    .clip(look.badgeShape)
-                                    .background(surfaceCs.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 2.dp, height = 14.dp)
-                                        .clip(look.badgeShape)
-                                        .background(surfaceCs.onPrimary),
-                                )
-                            }
-                        }
+                        SoundStudioTrimHandle(
+                            fraction = trimEndFraction,
+                            minFraction = minEndFraction,
+                            maxFraction = 1f,
+                            resetFraction = 1f,
+                            trackWidthPx = trackWidthPx,
+                            handleTouchWidthPx = handleTouchWidthPx,
+                            minSpanFraction = minSpanFraction,
+                            enabled = enabled,
+                            formattedTimestamp = endTimestamp,
+                            contentDescription = endHandleDesc,
+                            stepBackwardLabel = endDecDesc,
+                            stepForwardLabel = endIncDesc,
+                            resetLabel = endResetDesc,
+                            testTag = "mic_studio_trim_end_handle",
+                            latestFraction = { latestEnd },
+                            latestEnabled = { latestEnabled },
+                            latestStepFraction = { latestStepFraction },
+                            clampTarget = { target ->
+                                clampTrimEndFraction(target, latestStart, latestMinSpanFraction)
+                            },
+                            onFractionChange = { next -> latestOnEnd(next) },
+                        )
                     }
                 }
+            }
+        }
+
+        SoundStudioTrimSteppersRow(
+            trimStartFraction = trimStartFraction,
+            trimEndFraction = trimEndFraction,
+            maxStartFraction = maxStartFraction,
+            minEndFraction = minEndFraction,
+            stepFraction = stepFraction,
+            enabled = enabled,
+            onTrimStartChange = { target ->
+                onTrimStartChange(clampTrimStartFraction(target, trimEndFraction, minSpanFraction))
+            },
+            onTrimEndChange = { target ->
+                onTrimEndChange(clampTrimEndFraction(target, trimStartFraction, minSpanFraction))
+            },
+        )
+    }
+}
+
+@Composable
+private fun SoundStudioTrimHandle(
+    fraction: Float,
+    minFraction: Float,
+    maxFraction: Float,
+    resetFraction: Float,
+    trackWidthPx: Float,
+    handleTouchWidthPx: Float,
+    minSpanFraction: Float,
+    enabled: Boolean,
+    formattedTimestamp: String,
+    contentDescription: String,
+    stepBackwardLabel: String,
+    stepForwardLabel: String,
+    resetLabel: String,
+    testTag: String,
+    latestFraction: () -> Float,
+    latestEnabled: () -> Boolean,
+    latestStepFraction: () -> Float,
+    clampTarget: (Float) -> Float,
+    onFractionChange: (Float) -> Unit,
+) {
+    val surfaceCs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    var dragFraction by remember(fraction) { mutableFloatStateOf(fraction) }
+    val offsetX = ((trackWidthPx * fraction) - handleTouchWidthPx / 2f)
+        .roundToInt()
+        .coerceIn(0, (trackWidthPx - handleTouchWidthPx).roundToInt().coerceAtLeast(0))
+    val clampedCurrent = fraction.coerceIn(minFraction, maxFraction)
+
+    val handleActions = listOf(
+        audioCustomAccessibilityAction(stepBackwardLabel) {
+            if (!latestEnabled()) return@audioCustomAccessibilityAction false
+            onFractionChange(clampTarget(latestFraction() - latestStepFraction()))
+            true
+        },
+        audioCustomAccessibilityAction(stepForwardLabel) {
+            if (!latestEnabled()) return@audioCustomAccessibilityAction false
+            onFractionChange(clampTarget(latestFraction() + latestStepFraction()))
+            true
+        },
+        audioCustomAccessibilityAction(resetLabel) {
+            if (!latestEnabled()) return@audioCustomAccessibilityAction false
+            onFractionChange(clampTarget(resetFraction))
+            true
+        },
+    )
+
+    Box(
+        modifier = Modifier
+            .absoluteOffset { IntOffset(offsetX, 0) }
+            .width(48.dp)
+            .fillMaxHeight()
+            .linkpointDpadCapture(
+                shape = look.badgeShape,
+                enabled = enabled,
+                baseStateDescription = formattedTimestamp,
+                onCapturedKeyEvent = { event ->
+                    if (!latestEnabled() || event.type != KeyEventType.KeyDown) {
+                        return@linkpointDpadCapture false
+                    }
+                    val target = when (event.key) {
+                        Key.DirectionLeft -> latestFraction() - latestStepFraction()
+                        Key.DirectionRight -> latestFraction() + latestStepFraction()
+                        Key.MoveHome -> 0f
+                        Key.MoveEnd -> 1f
+                        else -> return@linkpointDpadCapture false
+                    }
+                    onFractionChange(clampTarget(target))
+                    true
+                },
+            )
+            .pointerInput(enabled, trackWidthPx, minSpanFraction) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { dragFraction = latestFraction() },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val delta = dragAmount / trackWidthPx
+                        dragFraction = clampTarget(dragFraction + delta)
+                        onFractionChange(dragFraction)
+                    },
+                )
+            }
+            .semantics {
+                this.contentDescription = contentDescription
+                stateDescription = formattedTimestamp
+                if (!enabled) {
+                    disabled()
+                }
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = clampedCurrent,
+                    range = minFraction..maxFraction,
+                )
+                setProgress { target ->
+                    if (!latestEnabled()) return@setProgress false
+                    onFractionChange(clampTarget(target))
+                    true
+                }
+                customActions = handleActions
+            }
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(surfaceCs.primary),
+        )
+        Box(
+            modifier = Modifier
+                .size(width = 14.dp, height = 32.dp)
+                .clip(look.badgeShape)
+                .background(surfaceCs.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 2.dp, height = 14.dp)
+                    .clip(look.badgeShape)
+                    .background(surfaceCs.onPrimary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SoundStudioTrimSteppersRow(
+    trimStartFraction: Float,
+    trimEndFraction: Float,
+    maxStartFraction: Float,
+    minEndFraction: Float,
+    stepFraction: Float,
+    enabled: Boolean,
+    onTrimStartChange: (Float) -> Unit,
+    onTrimEndChange: (Float) -> Unit,
+) {
+    val densityTokens = LocalLinkpointDensity.current
+    val canDecreaseStart = enabled && trimStartFraction > 1e-5f
+    val canIncreaseStart = enabled && trimStartFraction < maxStartFraction - 1e-5f
+    val canDecreaseEnd = enabled && trimEndFraction > minEndFraction + 1e-5f
+    val canIncreaseEnd = enabled && trimEndFraction < 1f - 1e-5f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mic_studio_trim_steppers_row"),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SoundStudioTrimStepperGroup(
+            label = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_label),
+            decreaseContentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_dec_a11y),
+            increaseContentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_start_inc_a11y),
+            decreaseTestTag = "mic_studio_trim_start_dec",
+            increaseTestTag = "mic_studio_trim_start_inc",
+            canDecrease = canDecreaseStart,
+            canIncrease = canIncreaseStart,
+            onDecrease = { onTrimStartChange(trimStartFraction - stepFraction) },
+            onIncrease = { onTrimStartChange(trimStartFraction + stepFraction) },
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing, Alignment.Start),
+            modifier = Modifier.weight(1f),
+        )
+        SoundStudioTrimStepperGroup(
+            label = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_label),
+            decreaseContentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_dec_a11y),
+            increaseContentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_studio_trim_end_inc_a11y),
+            decreaseTestTag = "mic_studio_trim_end_dec",
+            increaseTestTag = "mic_studio_trim_end_inc",
+            canDecrease = canDecreaseEnd,
+            canIncrease = canIncreaseEnd,
+            onDecrease = { onTrimEndChange(trimEndFraction - stepFraction) },
+            onIncrease = { onTrimEndChange(trimEndFraction + stepFraction) },
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing, Alignment.End),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun SoundStudioTrimStepperGroup(
+    label: String,
+    decreaseContentDescription: String,
+    increaseContentDescription: String,
+    decreaseTestTag: String,
+    increaseTestTag: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    horizontalArrangement: Arrangement.Horizontal,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainer,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            enabled = canDecrease,
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            ThemedIconButton(
+                onClick = onDecrease,
+                enabled = canDecrease,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .testTag(decreaseTestTag),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Decrease,
+                    contentDescription = decreaseContentDescription,
+                    tint = if (canDecrease) contentCs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.surfaceContainer,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            enabled = canIncrease,
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            ThemedIconButton(
+                onClick = onIncrease,
+                enabled = canIncrease,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .testTag(increaseTestTag),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Add,
+                    contentDescription = increaseContentDescription,
+                    tint = if (canIncrease) contentCs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -587,6 +877,8 @@ fun SoundStudioLslPreviewDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_preview_title),
         onDismissRequest = onDismiss,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
+        compactBodyHeaderReserve = 0.dp,
         dismissButton = {
             ThemedButton(
                 onClick = onCopy,

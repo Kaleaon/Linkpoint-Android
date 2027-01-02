@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun ColumnScope.PlacesHistoryTabContent(
@@ -76,7 +77,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
         if (hideLocation) {
             item(key = "places_history_hidden") {
                 LinkpointStateBlock(
-                    message = stringResource(R.string.shell_topbar_parcel_location_hidden_note),
+                    message = stringResource(FeatureWorldToolsR.string.shell_topbar_parcel_location_hidden_note),
                     scrollable = false,
                     modifier = Modifier
                         .fillMaxWidth()

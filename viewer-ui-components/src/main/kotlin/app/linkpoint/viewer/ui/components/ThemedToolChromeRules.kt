@@ -21,6 +21,8 @@ internal sealed interface ToolChromeFooterDivider {
 
     data object ArtDecoRule : ToolChromeFooterDivider
 
+    data object StargateRule : ToolChromeFooterDivider
+
     data class Horizontal(
         val style: ThemedDividerStyle,
     ) : ToolChromeFooterDivider
@@ -66,9 +68,10 @@ internal fun resolveToolPanelFooterDivider(
 
     PanelDividerStyle.ART_DECO_RULE -> ToolChromeFooterDivider.ArtDecoRule
 
+    PanelDividerStyle.STARGATE_TACTICAL_RULE -> ToolChromeFooterDivider.StargateRule
+
     PanelDividerStyle.SINGLE,
     PanelDividerStyle.DOUBLE_EDITORIAL,
-    PanelDividerStyle.STARGATE_TACTICAL_RULE,
     PanelDividerStyle.PIP_BOY_TELEMETRY_RULE,
     -> ToolChromeFooterDivider.Horizontal(resolveToolChromeFooterDividerStyle(navChrome))
 }
@@ -86,6 +89,8 @@ internal fun resolveUntitledBottomSheetFooterDivider(
 ): ToolChromeFooterDivider = when {
     dividerKind == DialogFooterDividerKind.ART_DECO_RULE ||
         navChrome == NavChrome.LEFT_RAIL -> ToolChromeFooterDivider.ArtDecoRule
+
+    dividerKind == DialogFooterDividerKind.STARGATE_RULE -> ToolChromeFooterDivider.StargateRule
 
     dividerKind == DialogFooterDividerKind.NONE &&
         chromeProfile != ChromeProfile.TERMINAL_CRT -> ToolChromeFooterDivider.None

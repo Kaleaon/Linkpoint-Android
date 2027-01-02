@@ -347,6 +347,7 @@ fun SharedEepAdminSection(
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${testPrefix}_use_inventory_btn"),
+                        playInteractionSound = false,
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Package,

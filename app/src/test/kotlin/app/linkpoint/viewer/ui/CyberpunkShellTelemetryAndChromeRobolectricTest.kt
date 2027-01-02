@@ -90,8 +90,10 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @get:Rule
@@ -239,7 +241,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRailTelemetry_mergesIntoSingleAccessibleNodeWithLocalizedSummary() {
         var telemetry by mutableStateOf<ShellTelemetrySummary?>(
             ShellTelemetrySummary(
@@ -324,7 +325,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_rendersLiveAndFallbackTelemetryWithinRailBoundsWithoutClippingTabs() {
         var telemetry by mutableStateOf<ShellTelemetrySummary?>(
             ShellTelemetrySummary(
@@ -406,13 +406,11 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeCompactHeight360dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
         assertCompactLandscapeCyberpunkRail(viewportWidthDp = 800, viewportHeightDp = 360)
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeCompactHeight390dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
         assertCompactLandscapeCyberpunkRail(viewportWidthDp = 844, viewportHeightDp = 390)
     }
@@ -670,7 +668,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCompactLandscapeCyberpunkRail_rendersContrastVerifiedRailDividerWhenHeaderMerged() {
         val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
         var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
@@ -752,7 +749,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactHeightLandscape560To719dp_rendersLiveTelemetryAndDisconnectedFallbackWithoutClippingTabs() {
         var viewportWidthDp by mutableStateOf(560.dp)
         var connected by mutableStateOf(true)
@@ -920,7 +916,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compressedLandscapeCyberpunkRail_rendersFullUppercaseLabelsWithoutTruncationAt89dpWidth() {
         assertCompressedRailLabelsUnclipped(
             viewports = listOf(800 to 360, 844 to 390),
@@ -929,7 +924,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compressedLandscapeCyberpunkRail_rtlPreservesBoundsAndUnclippedLabels() {
         assertCompressedRailLabelsUnclipped(
             viewports = listOf(800 to 360, 844 to 390),
@@ -1226,7 +1220,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun standardFontTelemetryBudgetRemainsSingleLineEvenForLongRegionNames() {
         var telemetry by mutableStateOf(
             ShellTelemetrySummary(
@@ -1282,7 +1275,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun largeFontScaleCyberpunkRail_keepsTelemetryInsideRailBoundsWithoutClippingTabs() {
         var activeFontScale by mutableFloatStateOf(1.5f)
         val connectedTelemetry = ShellTelemetrySummary(
@@ -1410,7 +1402,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBar_overflowFadeMatchesSurfaceContainerLowestInLtrAndRtl() {
         val palette = Palettes.requireByKey("cyber_ice")
         val scheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
@@ -1566,7 +1557,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compressedLandscapeCyberpunkRail_badgesStayInsideClippedTabsInLtrAndRtl() {
         val badgedDestinations = mapOf(
             NavDestination.CHAT to 3,
@@ -1653,7 +1643,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBottomBar_badgesStayInsideClippedTabsAtDefaultAndEnlargedFontScales() {
         val badgedDestinations = mapOf(
             NavDestination.CHAT to 7,
@@ -1801,7 +1790,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val friendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_friends).uppercase()),
+                listOf(app.getString(FeatureSocialR.string.tab_friends).uppercase()),
                 friendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(friendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
@@ -1849,7 +1838,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
             val badgedFriendsNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.FRIENDS.testTagKey}").fetchSemanticsNode()
             assertEquals(
-                listOf(app.getString(R.string.tab_friends).uppercase()),
+                listOf(app.getString(FeatureSocialR.string.tab_friends).uppercase()),
                 badgedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
             )
             assertNull(badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
@@ -1906,7 +1895,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w480dp-h1400dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBar_at480dp13xFontScale_enablesOverflowScrollAndRendersFullInventoryWithoutOverflow() {
         RuntimeEnvironment.setFontScale(1.3f)
         assertFalse(
@@ -2003,7 +1991,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactCyberpunkBar_at400dp10xFontScale_staysNonScrollableWhenAbbreviatedMonospaceLabelsFit() {
         RuntimeEnvironment.setQualifiers("w400dp-h800dp")
         RuntimeEnvironment.setFontScale(1.0f)
@@ -2093,7 +2080,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_rendersContrastVerifiedTopAccentBarAcrossRegressionPalettes() {
         val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
         var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
@@ -2173,7 +2159,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_exposesSharedVerticalRailItemTagsInNormalAndCompressedStates() {
         var viewportHeightDp by mutableStateOf(1100.dp)
         var compactHeight by mutableStateOf(false)
@@ -2314,7 +2299,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun portraitCyberpunkShell_rendersTrackedTitleSweepRuleAndCompactTopBarTelemetryTicker() {
         var telemetry by mutableStateOf<ShellTelemetrySummary?>(
             ShellTelemetrySummary(
@@ -2596,7 +2580,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkShell_rendersSweepRuleAndTrackedTitleWithoutDuplicateTopBarTicker() {
         val telemetry = ShellTelemetrySummary(
             fps = 60,
@@ -2645,7 +2628,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactHeightNonRailCyberpunkShell_omitsTopBarTickerKeepsSweepRuleAndStaysWithin48dpBudget() {
         val telemetry = ShellTelemetrySummary(
             fps = 48,
@@ -3057,7 +3039,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeTablet1024x768_cyberpunkRailTabsAndPauseToggleDoNotClipInLiveOrPausedState() {
         assertLandscapeTabletCyberpunkRailDoesNotClip(
             viewportWidthDp = 1024,
@@ -3067,7 +3048,6 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun landscapeTablet1280x800_cyberpunkRailTabsAndPauseToggleDoNotClipInLiveOrPausedState() {
         assertLandscapeTabletCyberpunkRailDoesNotClip(
             viewportWidthDp = 1280,

@@ -721,7 +721,7 @@ internal class WorldRendererEnvironmentDelegate(
             val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
                 requestedEnabled = grade.dofEnabled && postRequiredByPasses && !cubemapCaptureActive,
                 deviceTier = deviceTier,
-                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+                thermalThrottling = powerPolicy.thermalThrottling,
                 capOptionalPostFx = capOptionalPostFx || cubemapCaptureActive,
                 powerPolicy = powerPolicy,
                 cocScale = grade.dofCocScale,
@@ -987,7 +987,7 @@ internal class WorldRendererEnvironmentDelegate(
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
                 motionVectorsSupported = motionVectorsSupported,
-                stereoActive = stereoPreviewEnabled,
+                stereoActive = activeFrameEffectiveStereoActive,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,

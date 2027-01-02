@@ -18,8 +18,10 @@ Uses only the Python standard library. Verifies:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import glob
 import json
+import math
 import os
 import sys
 from typing import Any
@@ -31,6 +33,7 @@ from baseline_common import (
     CANONICAL_WORKLOADS_PATH,
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS,
     DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
@@ -38,7 +41,9 @@ from baseline_common import (
     SCHEMA_VERSION,
     build_baseline_provenance,
     build_baseline_workload_contract,
+    evaluate_pending_calibration_strict,
     extract_provenance_kwargs,
+    get_pending_uncalibrated_tiers,
     is_finite_number as _is_finite_number,
     is_metric_uncapped_noise_floor,
     load_baseline as _load_baseline_common,
@@ -1463,8 +1468,29 @@ def compare_against_baseline(
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
     fail_on_new: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
 ) -> dict[str, Any]:
     """Compare per-backend, per-phase frame-pacing metrics against a versioned baseline."""
+    effective_strict_pending = strict_pending_calibration or (
+        max_pending_calibration_age_days is not None
+    )
+    resolved_max_pending_age_days = (
+        float(max_pending_calibration_age_days)
+        if max_pending_calibration_age_days is not None
+        else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+    )
+    if effective_strict_pending and (
+        not math.isfinite(resolved_max_pending_age_days)
+        or resolved_max_pending_age_days < 0.0
+    ):
+        raise ValueError(
+            "max_pending_calibration_age_days must be a non-negative finite number "
+            f"(got {max_pending_calibration_age_days!r})"
+        )
+    pending_uncalibrated_tiers = get_pending_uncalibrated_tiers(baseline)
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
     default_soft = (
         float(soft_threshold_pct)
@@ -1586,14 +1612,45 @@ def compare_against_baseline(
                 if not _is_finite_number(base_raw):
                     new_status = STATUS_NEW
                     if fail_on_new:
-                        new_status = STATUS_FAIL
-                        new_msg = (
-                            f"Unbaselined thermal stability metric {key} "
-                            f"(actual={_format_metric_value(metric_key, actual_f)}) "
-                            "is missing from the baseline file; add a calibrated baseline entry before merging."
-                        )
-                        failures.append(new_msg)
-                        unbaselined_failures.append(new_msg)
+                        report_tier_id = str(summary.get("workloadTierId") or "").strip()
+                        if report_tier_id and report_tier_id in pending_uncalibrated_tiers:
+                            strict_failure_reason: str | None = None
+                            if effective_strict_pending and isinstance(baseline, dict):
+                                strict_failure_reason = evaluate_pending_calibration_strict(
+                                    baseline,
+                                    report_tier_id,
+                                    max_age_days=resolved_max_pending_age_days,
+                                    now_utc=now_utc,
+                                    manifest_path=manifest_path,
+                                )
+                            if strict_failure_reason is not None:
+                                new_status = STATUS_FAIL
+                                stale_msg = (
+                                    f"Unbaselined thermal stability metric {key} "
+                                    f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                    "cannot downgrade --fail-on-new under strict pendingCalibration enforcement: "
+                                    f"{strict_failure_reason}; promote a calibrated baseline before merging."
+                                )
+                                failures.append(stale_msg)
+                                unbaselined_failures.append(stale_msg)
+                            else:
+                                new_status = STATUS_WARN
+                                warnings.append(
+                                    f"Unbaselined thermal stability metric {key} "
+                                    f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                    f"belongs to canonical workload tier {report_tier_id!r} listed in "
+                                    "workloadContract.pendingCalibration.targetTierFingerprints; "
+                                    "warning until a calibrated baseline is promoted."
+                                )
+                        else:
+                            new_status = STATUS_FAIL
+                            new_msg = (
+                                f"Unbaselined thermal stability metric {key} "
+                                f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                                "is missing from the baseline file; add a calibrated baseline entry before merging."
+                            )
+                            failures.append(new_msg)
+                            unbaselined_failures.append(new_msg)
                     rows.append({
                         "key": key,
                         "backend": backend,
@@ -2032,6 +2089,10 @@ def verify_directory_with_baseline(
     fail_on_new: bool = False,
     allow_ceiling_breach_candidate: bool = False,
     require_hardware_soak: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str = CANONICAL_WORKLOADS_PATH,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     breach_warnings: list[str] = []
@@ -2140,6 +2201,10 @@ def verify_directory_with_baseline(
         soft_threshold_pct=soft_threshold_pct,
         hard_threshold_pct=hard_threshold_pct,
         fail_on_new=fail_on_new,
+        strict_pending_calibration=strict_pending_calibration,
+        max_pending_calibration_age_days=max_pending_calibration_age_days,
+        now_utc=now_utc,
+        manifest_path=manifest_path,
     )
     live_soak_comparison = compare_live_soak_against_baseline(
         live_soak_summaries,
@@ -2478,6 +2543,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--strict-pending-calibration",
+        action="store_true",
+        help=(
+            "When used with --fail-on-new, reject unbaselined tiers instead of downgrading to a "
+            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
+            "or lacks an active canonical promotion target."
+        ),
+    )
+    parser.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=None,
+        help=(
+            "Maximum allowed age in days for workloadContract.pendingCalibration before "
+            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
+            "--strict-pending-calibration is set)."
+        ),
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -2535,6 +2620,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--results-dir is required unless --validate-baseline is specified.")
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         parser.error("--allow-ceiling-breach-candidate requires --write-baseline.")
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        parser.error("--max-pending-calibration-age-days must be a non-negative finite number.")
 
     normalized_step_outcome = (args.step_outcome or "").strip().lower()
     upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
@@ -2557,6 +2647,8 @@ def main(argv: list[str] | None = None) -> int:
         fail_on_new=args.fail_on_new,
         allow_ceiling_breach_candidate=args.allow_ceiling_breach_candidate,
         require_hardware_soak=args.require_hardware_soak,
+        strict_pending_calibration=args.strict_pending_calibration,
+        max_pending_calibration_age_days=args.max_pending_calibration_age_days,
     )
     errors = baseline_errors + errors
     breach_warnings = list(comparison.get("breachWarnings", []))

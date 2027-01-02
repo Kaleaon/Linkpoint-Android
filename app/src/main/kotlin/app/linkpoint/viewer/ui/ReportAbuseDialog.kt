@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val REPORT_ABUSE_DRAFT_PERSIST_DEBOUNCE_MS = 300L
 
@@ -208,7 +209,7 @@ fun ReportAbuseDialog(
     }
 
     ThemedDialog(
-        title = stringResource(R.string.report_abuse_title),
+        title = stringResource(UiComponentsR.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
         onDismissRequest = {
             flushDossierDraft()
@@ -222,6 +223,7 @@ fun ReportAbuseDialog(
         },
         accentColor = cs.error,
         maxWidth = 540.dp,
+        applyReadingMeasure = false,
         maxHeight = 680.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("report_abuse_dialog"),

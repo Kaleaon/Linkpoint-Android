@@ -33,18 +33,29 @@ fun shouldStackTwoColumnFormRow(
  * Shared adaptive two-column form row that renders [first] and [second] side by side when
  * available width and font scale allow readable labels, and stacks them vertically in a single
  * column on narrow viewports or large font scales (`>= 1.5x`) without disposing focused inputs.
+ *
+ * Optional [firstWeight] and [secondWeight] control horizontal proportions in two-column row
+ * mode while stacked vertical mode always gives both slots full container width.
  */
 @Composable
 fun AdaptiveTwoColumnFormRow(
     first: @Composable (Modifier) -> Unit,
     second: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    firstWeight: Float = 1f,
+    secondWeight: Float = 1f,
     horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_FORM_ROW_MIN_WIDTH,
     collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
     itemVerticalAlignment: Alignment.Vertical = Alignment.Top,
 ) {
+    require(firstWeight.isFinite() && firstWeight > 0f) {
+        "firstWeight must be finite and > 0f, got $firstWeight"
+    }
+    require(secondWeight.isFinite() && secondWeight > 0f) {
+        "secondWeight must be finite and > 0f, got $secondWeight"
+    }
     val effectiveFontScale = currentEffectiveFontScale()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val stacked = shouldStackTwoColumnFormRow(
@@ -53,16 +64,18 @@ fun AdaptiveTwoColumnFormRow(
             minTwoColumnWidth = minTwoColumnWidth,
             collapseFontScale = collapseFontScale,
         )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            itemVerticalAlignment = itemVerticalAlignment,
-            maxItemsInEachRow = if (stacked) 1 else 2,
-        ) {
-            first(Modifier.weight(1f))
-            second(Modifier.weight(1f))
-        }
+        MovableReflowRowOrColumn(
+            useRow = !stacked,
+            primaryContent = first,
+            secondaryContent = second,
+            horizontalSpacing = horizontalSpacing,
+            verticalSpacing = verticalSpacing,
+            rowVerticalAlignment = itemVerticalAlignment,
+            primaryRowModifier = { Modifier.weight(firstWeight) },
+            secondaryRowModifier = { Modifier.weight(secondWeight) },
+            primaryColumnModifier = { Modifier.fillMaxWidth() },
+            secondaryColumnModifier = { Modifier.fillMaxWidth() },
+        )
     }
 }
 

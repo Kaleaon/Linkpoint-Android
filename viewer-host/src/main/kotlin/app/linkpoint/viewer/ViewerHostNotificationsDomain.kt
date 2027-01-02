@@ -31,6 +31,7 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
@@ -109,6 +110,7 @@ interface ViewerHostNotificationsDomain {
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
+    val ignoredSimulatorAlerts: MutableStateFlow<List<IgnoredAlertRecord>>
     val notifyAppUpdates: MutableStateFlow<Boolean>
     val notifyChatBubbles: MutableStateFlow<Boolean>
     val keywordAlertConfig: MutableStateFlow<KeywordAlertConfig>
@@ -197,6 +199,13 @@ interface ViewerHostNotificationsDomain {
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
+    fun ignoreSimulatorAlert(
+        record: NotificationRecord,
+        displayLabel: String? = null,
+        ignoredAtMs: Long = System.currentTimeMillis(),
+    ): Boolean
+    fun restoreIgnoredSimulatorAlert(alertKey: String)
+    fun restoreAllIgnoredSimulatorAlerts()
     fun setNotifyAppUpdates(on: Boolean)
     fun setNotifyChatBubbles(on: Boolean)
     fun setKeywordAlertsEnabled(enabled: Boolean)
@@ -457,6 +466,7 @@ internal class ViewerHostNotificationsDomainImpl(
         onPlayAlertSound = { record -> with(host) { foregroundAlertRouter.onNotificationPresented(record) } },
         onMarkNotificationRead = { with(host) { session.markNotificationRead(it) } },
         isPrivacyShieldActive = { with(host) { privacyShieldState.value.isActive } },
+        notificationPrivacyPolicy = { currentNotificationPrivacyPolicy() },
         redactToast = { record ->
             with(host) {
                 val localized = LocalizedContextProvider.wrap(app)
@@ -466,6 +476,28 @@ internal class ViewerHostNotificationsDomainImpl(
                     redactedBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_NOTIFICATION_BODY)),
                 )
             }
+        },
+        redactToastForPolicy = { record, policy ->
+            with(host) {
+                val localized = LocalizedContextProvider.wrap(app)
+                PrivacyShieldPolicy.redactNotificationToastForPolicy(
+                    record = record,
+                    policy = policy,
+                    anonymousResidentLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT)),
+                    conferenceFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE)),
+                    lureFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK)),
+                    teleportRequestFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK)),
+                    hiddenLocationLabel = ViewerResourceBridge.getStringByName(
+                        localized,
+                        "shell_root_location_hidden",
+                        PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+                    ),
+                )
+            }
+        },
+        isAlertSuppressed = { record ->
+            val key = IgnoredAlertRecord.alertKeyFor(record)
+            ignoredSimulatorAlerts.value.any { it.alertKey == key }
         },
     )
 
@@ -636,6 +668,8 @@ internal class ViewerHostNotificationsDomainImpl(
     override val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
 
     override val friendPresenceToast = MutableStateFlow(prefs.friendPresenceToast)
+
+    override val ignoredSimulatorAlerts = MutableStateFlow(prefs.ignoredSimulatorAlerts)
 
     override val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
 
@@ -999,8 +1033,14 @@ internal class ViewerHostNotificationsDomainImpl(
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
                     val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val privacyActive = privacyShieldState.value.isActive
+                    val canShowNames = !privacyActive && (!rlvaActive || session.rlva.canShowNames())
                     val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
+                    val watchlistEntry = safetyWatchlistStore.activeEntry(event.avatarId)
+                    val isWatchlistTrigger = canShowNames && RadarAlertFormatter.isWatchlistAlertTrigger(
+                        event = event,
+                        watchlistEntry = watchlistEntry,
+                    )
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
@@ -1010,27 +1050,49 @@ internal class ViewerHostNotificationsDomainImpl(
                             youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
                             canShowNames = canShowNames,
                             canShowNearby = canShowNearby.value,
+                            watchlistEntry = watchlistEntry,
                         )
                     ) {
                         return@collect
                     }
                     val strings = RadarAlertStrings.fromContext(app)
+                    val matchedTier = if (isWatchlistTrigger) watchlistEntry?.tier else null
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
                         canShowNames = canShowNames,
                         canShowLocation = canShowLocation,
                         strings = strings,
+                        watchlistTier = matchedTier,
                     )
-                    if (radarAlertLocalChat.value) {
+                    if (matchedTier != null) {
+                        val resolvedName = event.displayName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: watchlistEntry?.displayName?.takeIf { it.isNotEmpty() }
+                            ?: strings.unknownResident
+                        val roundedMeters = if (canShowLocation) {
+                            event.distanceMeters?.takeIf { it.isFinite() && it >= 0.0 }?.toInt()
+                        } else {
+                            null
+                        }
+                        runtime.latestWatchlistAlert.value = RadarWatchlistAlertState(
+                            avatarId = event.avatarId,
+                            displayName = resolvedName,
+                            tier = matchedTier,
+                            zone = event.zone,
+                            distanceMeters = roundedMeters,
+                            message = message,
+                            timestampMs = event.timestampMs,
+                        )
+                    }
+                    if (radarAlertLocalChat.value || matchedTier != null) {
                         session.appendSystemMessage(message)
                     }
-                    if (radarAlertToast.value && appInForeground.value && !session.doNotDisturb.value) {
+                    if ((radarAlertToast.value || matchedTier != null) && appInForeground.value && !session.doNotDisturb.value) {
                         notificationPresentation.enqueueRadarAlertToast(
                             NotificationRecord(
                                 id = "radar_${event.avatarId}_${event.zone}_${event.transition}_${event.timestampMs}",
                                 category = NotificationCategory.ALERTS,
                                 kind = NotificationKind.SIMULATOR_ALERT,
-                                title = strings.title,
+                                title = if (matchedTier != null) strings.watchlistTitle else strings.title,
                                 body = message,
                                 timestampMs = event.timestampMs,
                                 modal = false,
@@ -1038,7 +1100,7 @@ internal class ViewerHostNotificationsDomainImpl(
                             ),
                         )
                     }
-                    if (notifyRadarAlerts.value && !appInForeground.value && !session.doNotDisturb.value) {
+                    if ((notifyRadarAlerts.value || matchedTier != null) && !appInForeground.value && !session.doNotDisturb.value) {
                         val alertKey = "radar:${event.avatarId}:${event.zone}:${event.transition}:${event.timestampMs}"
                         backgroundNotifications.onRadarPresenceAlert(
                             alertKey = alertKey,
@@ -1414,6 +1476,50 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.friendPresenceToast = on
             friendPresenceToast.value = on
+        }
+    }
+
+    override fun ignoreSimulatorAlert(
+        record: NotificationRecord,
+        displayLabel: String?,
+        ignoredAtMs: Long,
+    ): Boolean {
+        val entry = IgnoredAlertRecord.fromNotificationRecord(
+            record = record,
+            ignoredAtMs = ignoredAtMs,
+            displayLabel = displayLabel,
+        ) ?: return false
+        with(host) {
+            val updated = buildList {
+                add(entry)
+                ignoredSimulatorAlerts.value.forEach { existing ->
+                    if (existing.alertKey != entry.alertKey && size < IgnoredAlertRecord.MAX_RECORDS) {
+                        add(existing)
+                    }
+                }
+            }
+            prefs.ignoredSimulatorAlerts = updated
+            ignoredSimulatorAlerts.value = updated
+        }
+        return true
+    }
+
+    override fun restoreIgnoredSimulatorAlert(alertKey: String) {
+        val cleanKey = alertKey.trim()
+        if (cleanKey.isEmpty()) return
+        with(host) {
+            val updated = ignoredSimulatorAlerts.value.filterNot { it.alertKey == cleanKey }
+            if (updated.size == ignoredSimulatorAlerts.value.size) return
+            prefs.ignoredSimulatorAlerts = updated
+            ignoredSimulatorAlerts.value = updated
+        }
+    }
+
+    override fun restoreAllIgnoredSimulatorAlerts() {
+        with(host) {
+            if (ignoredSimulatorAlerts.value.isEmpty() && prefs.ignoredSimulatorAlerts.isEmpty()) return
+            prefs.ignoredSimulatorAlerts = emptyList()
+            ignoredSimulatorAlerts.value = emptyList()
         }
     }
 

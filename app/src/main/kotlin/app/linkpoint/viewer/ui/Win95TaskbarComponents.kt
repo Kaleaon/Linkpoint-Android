@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,25 +33,38 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,13 +83,16 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedPopup
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 private const val WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP: Float = 600f
 private val WIN95_START_MENU_SIDEBAR_WIDTH: Dp = 28.dp
@@ -100,6 +118,19 @@ internal fun shouldShowWin95ClassicTaskbarClockTray(
 }
 
 /**
+ * Resolves the active viewport navigation items from [state]'s [NavigationLayoutProjection],
+ * selecting [NavigationLayoutProjection.wideItems] on wide viewports and
+ * [NavigationLayoutProjection.compactItems] on compact viewports.
+ */
+internal fun resolveWin95ActiveViewportDestinations(state: ShellChromeState): List<NavDestination> = if (state.isWide) state.navLayout.wideItems else state.navLayout.compactItems
+
+/**
+ * Resolves the active non-[NavDestination.MORE] primary destinations for Win95 navigation chrome
+ * (Start menu, menu bar, and taskbar) from [state]'s active viewport projection.
+ */
+internal fun resolveWin95PrimaryDestinations(state: ShellChromeState): List<NavDestination> = resolveWin95ActiveViewportDestinations(state).filterNot { it == NavDestination.MORE }
+
+/**
  * Computes a single non-double-counted unread count for the Win95 recessed taskbar tray cue.
  */
 internal fun resolveWin95TrayUnreadCount(state: ShellChromeState): Int {
@@ -122,8 +153,25 @@ internal fun Win95StartButtonWithMenu(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val inputModeManager = LocalInputModeManager.current
     var startMenuExpanded by remember { mutableStateOf(false) }
+    var pendingStartButtonFocusRestore by remember { mutableStateOf(false) }
+    var startButtonHasFocus by remember { mutableStateOf(false) }
     var anchorHeightPx by remember { mutableIntStateOf(0) }
+    val startButtonFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(startMenuExpanded, pendingStartButtonFocusRestore) {
+        if (!startMenuExpanded && pendingStartButtonFocusRestore) {
+            pendingStartButtonFocusRestore = false
+            repeat(4) {
+                if (startButtonHasFocus) return@LaunchedEffect
+                val _ = inputModeManager.requestInputMode(InputMode.Keyboard)
+                val focused = startButtonFocusRequester.requestFocusSafely()
+                if (focused && startButtonHasFocus) return@LaunchedEffect
+                withFrameNanos { }
+            }
+        }
+    }
 
     val startSelected =
         if (state.isWide) {
@@ -132,6 +180,24 @@ internal fun Win95StartButtonWithMenu(
             state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
         }
     val startActive = startSelected || startMenuExpanded
+    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
+    val baseExpandedLabel = stringResource(UiComponentsR.string.a11y_state_expanded)
+    val baseCollapsedLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)
+    val moreUnreadSemantics = if (moreBadgeCount > 0) {
+        pluralStringResource(R.plurals.shell_tab_unread_count, moreBadgeCount, moreBadgeCount)
+    } else {
+        null
+    }
+    val startExpandedStateLabel = if (moreUnreadSemantics != null) {
+        "$baseExpandedLabel, $moreUnreadSemantics"
+    } else {
+        baseExpandedLabel
+    }
+    val startCollapsedStateLabel = if (moreUnreadSemantics != null) {
+        "$baseCollapsedLabel, $moreUnreadSemantics"
+    } else {
+        baseCollapsedLabel
+    }
     val startInteractionSource = remember { MutableInteractionSource() }
     val startBevelPolarity = rememberRetroBevelPolarity(
         look = state.look,
@@ -148,6 +214,12 @@ internal fun Win95StartButtonWithMenu(
                 .background(cs.surface)
                 .shellTabFocusRing(startInteractionSource, RectangleShape)
                 .retroBevelChrome(look = state.look, polarity = startBevelPolarity)
+                .linkpointExpandableSemantics(
+                    expanded = startMenuExpanded,
+                    role = Role.Button,
+                    expandedStateLabel = startExpandedStateLabel,
+                    collapsedStateLabel = startCollapsedStateLabel,
+                )
                 .semantics { selected = startActive }
                 .themedInteractiveState(
                     interactionSource = startInteractionSource,
@@ -156,13 +228,38 @@ internal fun Win95StartButtonWithMenu(
                     pointerIcon = PointerIcon.Hand,
                     drawBorder = false,
                 )
+                .focusRequester(startButtonFocusRequester)
+                .onFocusChanged { focusState ->
+                    startButtonHasFocus = focusState.isFocused
+                }
+                .onKeyEvent { keyEvent ->
+                    if (
+                        keyEvent.type == KeyEventType.KeyDown &&
+                        (
+                            keyEvent.key == Key.Enter ||
+                                keyEvent.key == Key.NumPadEnter ||
+                                keyEvent.key == Key.Spacebar ||
+                                keyEvent.key == Key.DirectionCenter
+                            )
+                    ) {
+                        pendingStartButtonFocusRestore = false
+                        startMenuExpanded = !startMenuExpanded
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .focusable(interactionSource = startInteractionSource)
                 .audioClickable(
                     interactionSource = startInteractionSource,
                     indication = ripple(),
                     role = Role.Button,
                     // ui-audio-quiet: start menu popup emits menu open and close transition audio
                     sound = null,
-                    onClick = { startMenuExpanded = !startMenuExpanded },
+                    onClick = {
+                        pendingStartButtonFocusRestore = false
+                        startMenuExpanded = !startMenuExpanded
+                    },
                 )
                 .padding(horizontal = density.compactSpacing, vertical = density.microSpacing)
                 .testTag("win95_start_button"),
@@ -195,6 +292,10 @@ internal fun Win95StartButtonWithMenu(
                 state = state,
                 anchorHeightPx = anchorHeightPx,
                 onDismissRequest = { startMenuExpanded = false },
+                onDismissWithFocusRestore = {
+                    pendingStartButtonFocusRestore = true
+                    startMenuExpanded = false
+                },
             )
         }
     }
@@ -205,6 +306,7 @@ private fun Win95StartMenuPopup(
     state: ShellChromeState,
     anchorHeightPx: Int,
     onDismissRequest: () -> Unit,
+    onDismissWithFocusRestore: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val windowSize = LocalWindowInfo.current.containerSize
@@ -263,8 +365,8 @@ private fun Win95StartMenuPopup(
         colorScheme = cs,
         highContrast = state.look.highContrast,
     )
-    val primaryDestinations = remember(state.navLayout.compactItems) {
-        state.navLayout.compactItems.filterNot { it == NavDestination.MORE }
+    val primaryDestinations = remember(state.isWide, state.navLayout) {
+        resolveWin95PrimaryDestinations(state)
     }
 
     ThemedPopup(
@@ -273,16 +375,22 @@ private fun Win95StartMenuPopup(
         offset = IntOffset(0, -anchorHeightPx),
         properties = PopupProperties(
             focusable = true,
-            dismissOnBackPress = true,
+            dismissOnBackPress = false,
             dismissOnClickOutside = true,
         ),
         playTransitionSound = true,
         autoEmitOpen = true,
         lifecycleKey = Unit,
     ) {
-        val popupFocusRequester = remember { FocusRequester() }
+        val popupInputModeManager = LocalInputModeManager.current
+        val totalItemCount = primaryDestinations.size + 5
+        val itemFocusRequesters = remember(totalItemCount) {
+            List(totalItemCount) { FocusRequester() }
+        }
+        var activeItemIndex by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) {
-            popupFocusRequester.requestFocusSafely()
+            val _ = popupInputModeManager.requestInputMode(InputMode.Keyboard)
+            val _ = itemFocusRequesters.firstOrNull()?.requestFocusSafely()
         }
         Box(
             modifier = Modifier
@@ -295,8 +403,43 @@ private fun Win95StartMenuPopup(
                     doubleBevel = true,
                 )
                 .sharpBevelFrameInset(look = state.look, layout = state.layout)
-                .focusRequester(popupFocusRequester)
-                .linkpointFocusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val moveFocusTo: (Int) -> Boolean = { targetIndex ->
+                        if (itemFocusRequesters.isNotEmpty()) {
+                            val clamped = targetIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            activeItemIndex = clamped
+                            val _ = popupInputModeManager.requestInputMode(InputMode.Keyboard)
+                            val _ = itemFocusRequesters[clamped].requestFocusSafely()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    when (keyEvent.key) {
+                        Key.DirectionDown -> {
+                            val current = activeItemIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            moveFocusTo((current + 1) % itemFocusRequesters.size)
+                        }
+
+                        Key.DirectionUp -> {
+                            val current = activeItemIndex.coerceIn(0, itemFocusRequesters.lastIndex)
+                            moveFocusTo((current - 1 + itemFocusRequesters.size) % itemFocusRequesters.size)
+                        }
+
+                        Key.Home, Key.MoveHome -> moveFocusTo(0)
+
+                        Key.MoveEnd -> moveFocusTo(itemFocusRequesters.lastIndex)
+
+                        Key.Escape, Key.Back -> {
+                            onDismissWithFocusRestore()
+                            dismiss()
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
                 .testTag("win95_start_menu_popup"),
         ) {
             Row(
@@ -337,44 +480,61 @@ private fun Win95StartMenuPopup(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 2.dp),
                 ) {
-                    primaryDestinations.forEach { dest ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .testTag("win95_start_menu_destinations_group"),
+                    ) {
+                        primaryDestinations.forEachIndexed { index, dest ->
+                            Win95StartMenuItem(
+                                label = localizedTabLabel(dest, useRailLabel = true),
+                                icon = dest.icon,
+                                selected = state.isDestinationActive(dest),
+                                destination = dest,
+                                badgeCount = state.badgeCount(dest),
+                                // ui-audio-quiet: destination switch audio is dispatched centrally on route change
+                                playInteractionSound = false,
+                                focusRequester = itemFocusRequesters[index],
+                                onFocused = { activeItemIndex = index },
+                                onClick = {
+                                    onDismissRequest()
+                                    state.onSelectDestination(dest)
+                                },
+                                modifier = Modifier.testTag("win95_start_menu_item_${dest.testTagKey}"),
+                            )
+                        }
+
+                        ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+
+                        val moreItemIndex = primaryDestinations.size
                         Win95StartMenuItem(
-                            label = localizedTabLabel(dest, useRailLabel = true),
-                            icon = dest.icon,
-                            selected = state.isDestinationActive(dest),
-                            badgeCount = state.badgeCount(dest),
+                            label = stringResource(R.string.shell_classic_menu_more_hub),
+                            icon = NavDestination.MORE.icon,
+                            selected = state.isDestinationActive(NavDestination.MORE),
+                            destination = NavDestination.MORE,
+                            badgeCount = state.badgeCount(NavDestination.MORE),
                             // ui-audio-quiet: destination switch audio is dispatched centrally on route change
                             playInteractionSound = false,
+                            focusRequester = itemFocusRequesters[moreItemIndex],
+                            onFocused = { activeItemIndex = moreItemIndex },
                             onClick = {
                                 onDismissRequest()
-                                state.onSelectDestination(dest)
+                                state.onSelectDestination(NavDestination.MORE)
                             },
-                            modifier = Modifier.testTag("win95_start_menu_item_${dest.testTagKey}"),
+                            modifier = Modifier.testTag("win95_start_menu_item_more"),
                         )
                     }
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
-                    Win95StartMenuItem(
-                        label = stringResource(R.string.shell_classic_menu_more_hub),
-                        icon = NavDestination.MORE.icon,
-                        selected = state.isDestinationActive(NavDestination.MORE),
-                        badgeCount = state.badgeCount(NavDestination.MORE),
-                        // ui-audio-quiet: destination switch audio is dispatched centrally on route change
-                        playInteractionSound = false,
-                        onClick = {
-                            onDismissRequest()
-                            state.onSelectDestination(NavDestination.MORE)
-                        },
-                        modifier = Modifier.testTag("win95_start_menu_item_more"),
-                    )
-
-                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
-
+                    val appearanceItemIndex = primaryDestinations.size + 1
                     Win95StartMenuItem(
                         label = stringResource(R.string.shell_desktop_theme_studio),
                         icon = LinkpointIcons.System.ThemeStudio,
                         selected = false,
+                        focusRequester = itemFocusRequesters[appearanceItemIndex],
+                        onFocused = { activeItemIndex = appearanceItemIndex },
                         onClick = {
                             onDismissRequest()
                             state.onOpenAppearance()
@@ -382,10 +542,13 @@ private fun Win95StartMenuPopup(
                         modifier = Modifier.testTag("win95_start_menu_item_appearance"),
                     )
 
+                    val balanceItemIndex = primaryDestinations.size + 2
                     Win95StartMenuItem(
                         label = stringResource(R.string.shell_classic_menu_balance),
                         icon = LinkpointIcons.System.Wallet,
                         selected = false,
+                        focusRequester = itemFocusRequesters[balanceItemIndex],
+                        onFocused = { activeItemIndex = balanceItemIndex },
                         onClick = {
                             onDismissRequest()
                             state.onOpenBalance()
@@ -393,10 +556,13 @@ private fun Win95StartMenuPopup(
                         modifier = Modifier.testTag("win95_start_menu_item_balance"),
                     )
 
+                    val profileItemIndex = primaryDestinations.size + 3
                     Win95StartMenuItem(
                         label = stringResource(R.string.shell_root_my_profile),
                         icon = LinkpointIcons.Avatar.Profile,
                         selected = false,
+                        focusRequester = itemFocusRequesters[profileItemIndex],
+                        onFocused = { activeItemIndex = profileItemIndex },
                         onClick = {
                             onDismissRequest()
                             state.onOpenMyProfile()
@@ -406,10 +572,13 @@ private fun Win95StartMenuPopup(
 
                     ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
 
+                    val logoutItemIndex = primaryDestinations.size + 4
                     Win95StartMenuItem(
                         label = stringResource(R.string.shell_root_log_out),
                         icon = LinkpointIcons.System.Logout,
                         selected = false,
+                        focusRequester = itemFocusRequesters[logoutItemIndex],
+                        onFocused = { activeItemIndex = logoutItemIndex },
                         onClick = {
                             onDismissRequest()
                             state.onLogout()
@@ -427,23 +596,34 @@ private fun Win95StartMenuItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    destination: NavDestination? = null,
     badgeCount: Int = 0,
     playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val performUiAudio = rememberUiAudioPerformer()
     val interactionSource = remember { MutableInteractionSource() }
-    val badgeLabel = formatShellBadgeCount(badgeCount)
+    val itemBackground = if (selected) cs.surfaceContainerHigh else cs.surface
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RectangleShape)
-            .background(if (selected) cs.surfaceContainerHigh else cs.surface)
+            .background(itemBackground)
             .shellTabFocusRing(interactionSource, RectangleShape)
+            .then(
+                if (destination != null) {
+                    Modifier.semantics { this.selected = selected }
+                } else {
+                    Modifier
+                },
+            )
             .themedInteractiveState(
                 interactionSource = interactionSource,
                 enabled = true,
@@ -451,6 +631,33 @@ private fun Win95StartMenuItem(
                 pointerIcon = PointerIcon.Hand,
                 drawBorder = false,
             )
+            .focusRequester(focusRequester)
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    onFocused()
+                }
+            }
+            .onKeyEvent { keyEvent ->
+                if (
+                    keyEvent.type == KeyEventType.KeyDown &&
+                    (
+                        keyEvent.key == Key.Enter ||
+                            keyEvent.key == Key.NumPadEnter ||
+                            keyEvent.key == Key.Spacebar ||
+                            keyEvent.key == Key.DirectionCenter
+                        )
+                ) {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .linkpointBringIntoViewOnFocus()
+            .focusable(interactionSource = interactionSource)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -477,23 +684,14 @@ private fun Win95StartMenuItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (badgeLabel != null) {
-            Box(
-                modifier = Modifier
-                    .background(cs.primary)
-                    .padding(horizontal = density.compactSpacing, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        if (destination != null) {
+            ShellTabBadge(
+                count = badgeCount,
+                destination = destination,
+                active = selected,
+                activeTabContainerColor = if (selected) itemBackground else Color.Unspecified,
+                testTag = "win95_start_menu_badge_${destination.testTagKey}",
+            )
         }
     }
 }
@@ -530,8 +728,11 @@ internal fun Win95TaskbarClockTray(
         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         if (unreadLabel != null) {
+            val unreadSemantics = pluralStringResource(R.plurals.shell_tab_unread_count, unreadCount, unreadCount)
             Row(
-                modifier = Modifier.testTag("win95_taskbar_tray_unread"),
+                modifier = Modifier
+                    .testTag("win95_taskbar_tray_unread")
+                    .clearAndSetSemantics { contentDescription = unreadSemantics },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
