@@ -112,11 +112,19 @@
     <string name="enum_video_resolution_vertical_9_16">9:16 Reel</string>
     <string name="enum_weather_preset_blizzard">Ventisca</string>
     <string name="hud_layout_cluster_perf_lag">Rendimiento y latencia</string>
+    <string name="hud_layout_edit_2d_banner_hint_freeform">Arrastra cualquier asa para colocar libremente dentro del área segura</string>
     <string name="hud_layout_edit_2d_button">Editar diseño del HUD 2D</string>
     <string name="hud_layout_edit_2d_nudge_blocked_left">No se puede mover %1$s más a la izquierda</string>
     <string name="hud_layout_edit_2d_nudge_moved">%1$s movido a la columna %2$d, fila %3$d de la cuadrícula</string>
     <string name="hud_layout_edit_2d_reset_button">Restablecer posiciones (%1$s)</string>
     <string name="hud_layout_edit_2d_reset_undo">Posiciones del HUD 2D (%1$s) restablecidas a valores predeterminados</string>
+    <string name="hud_layout_grid_density_cd">Densidad de cuadrícula %1$d por %2$d</string>
+    <string name="hud_layout_grid_density_coarse">4×4</string>
+    <string name="hud_layout_grid_density_fine">8×8</string>
+    <string name="hud_layout_grid_density_label">Densidad de cuadrícula</string>
+    <string name="hud_layout_grid_density_standard">6×6</string>
+    <string name="hud_layout_grid_density_ultra_fine">12×12</string>
+    <string name="hud_layout_grid_section_label">Cuadrícula de ajuste del HUD 2D</string>
     <string name="hud_layout_one_handed_custom_positions_paused">Las posiciones personalizadas guardadas en vertical quedan en pausa mientras el modo a una mano esté activo y se restauran al desactivarlo.</string>
     <string name="hud_layout_one_handed_label">Arco de pulgar con una mano</string>
     <string name="hud_layout_one_handed_off">Desactivado</string>
@@ -128,6 +136,8 @@
     <string name="hud_layout_reset_button">Restablecer todas las escalas, rellenos y posiciones</string>
     <string name="hud_layout_reset_undo">Escalas, rellenos y posiciones verticales y horizontales del HUD restablecidos a valores predeterminados</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
+    <string name="hud_layout_snap_to_grid_summary">Alinea los grupos del HUD 2D arrastrados a la cuadrícula; desactívalo para colocarlos libremente</string>
+    <string name="hud_layout_snap_to_grid_title">Ajustar a la cuadrícula</string>
     <string name="hud_visibility_inline_cam_gfx_summary">Barra rápida de preajustes de cámara y lecturas gráficas</string>
     <string name="hud_visibility_inline_cam_gfx_title">Barra integrada de cámara y gráficos</string>
     <string name="hud_visibility_show_all_button">Mostrar HUD principal</string>
@@ -2854,7 +2864,11 @@
     <string name="world_render_metadata_range_label">Alcance de metadatos</string>
     <string name="world_render_metadata_section_title">Metadatos de renderizado</string>
     <string name="world_render_metadata_texture_density">%1$d píx/m</string>
-    <string name="world_render_metadata_tris">%1$d tri.</string>
+    <plurals name="world_render_metadata_tris">
+        <item quantity="one">%1$d triángulo</item>
+        <item quantity="many">%1$d triángulos</item>
+        <item quantity="other">%1$d triángulos</item>
+    </plurals>
     <string name="world_render_metadata_tris_k">%1$sk tri.</string>
     <string name="world_rlva_inventory_locked_message">El acceso al inventario está restringido actualmente por una sesión activa de RLVa.</string>
     <string name="world_rlva_location_locked_message">Los detalles de ubicación de la región están ocultos actualmente por una sesión activa de RLVa.</string>

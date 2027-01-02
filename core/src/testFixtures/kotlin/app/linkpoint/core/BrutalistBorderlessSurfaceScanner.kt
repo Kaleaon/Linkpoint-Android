@@ -3,16 +3,18 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static guardrail scanner ensuring `ThemedSurface(..., useDefaultBorder = false)` calls across
- * every UI module root declared in `tools/ci/ui_token_exemption_manifest.json` explicitly declare
- * their Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a non-null
- * `border` (or `borderColor`) argument.
+ * Static guardrail scanner ensuring `ThemedSurface`, `ThemedViewportOverlay`,
+ * `ThemedClickableSurface`, and `ThemedToggleableSurface` calls with `useDefaultBorder = false`
+ * across every UI module root declared in `tools/ci/ui_token_exemption_manifest.json` explicitly
+ * declare their Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a
+ * verified non-null `border` (or `borderColor`) argument.
  *
- * In Brutalist mode, `ThemedSurface` enforces a four-sided 1dp default border whenever `border`
- * is `null` and `allowBorderlessInBrutalist` is `false`, even when `useDefaultBorder = false`.
- * Docked bars with their own edge dividers and intentionally borderless rows must pass
- * `allowBorderlessInBrutalist = true`, while cards, tiles, and badges that intentionally rely on
- * Brutalist's 1dp default border must pass `allowBorderlessInBrutalist = false` explicitly.
+ * In Brutalist mode, these themed surface wrappers enforce a four-sided 1dp default border
+ * whenever `border` is `null` and `allowBorderlessInBrutalist` is `false`, even when
+ * `useDefaultBorder = false`. Docked bars with their own edge dividers and intentionally
+ * borderless rows must pass `allowBorderlessInBrutalist = true`, while cards, tiles, and badges
+ * that intentionally rely on Brutalist's 1dp default border must pass
+ * `allowBorderlessInBrutalist = false` explicitly.
  */
 object BrutalistBorderlessSurfaceScanner {
 
@@ -20,17 +22,23 @@ object BrutalistBorderlessSurfaceScanner {
         val filePath: String,
         val lineNumber: Int,
         val line: String,
+        val wrapperName: String = "ThemedSurface",
     ) {
-        override fun toString(): String = "$filePath:$lineNumber: ThemedSurface(..., useDefaultBorder = false) omits " +
-            "allowBorderlessInBrutalist and does not supply a non-null border -> ${line.trim()}"
+        override fun toString(): String = "$filePath:$lineNumber: $wrapperName(..., useDefaultBorder = false) omits " +
+            "allowBorderlessInBrutalist and does not supply a verified non-null border -> ${line.trim()}"
     }
 
-    private val THEMED_SURFACE_CALL_REGEX = Regex("""(?<![A-Za-z0-9_.])ThemedSurface\s*\(""")
+    private val THEMED_SURFACE_CALL_REGEX = Regex(
+        """(?<![A-Za-z0-9_.])(ThemedSurface|ThemedViewportOverlay|ThemedClickableSurface|ThemedToggleableSurface)\s*\(""",
+    )
     private val FUN_DECL_PREFIX_REGEX = Regex("""\bfun\s+$""")
     private val USE_DEFAULT_BORDER_FALSE_ARG_REGEX = Regex("""^useDefaultBorder\s*=\s*false$""")
     private val ALLOW_BORDERLESS_ARG_REGEX = Regex("""^allowBorderlessInBrutalist\s*=""")
     private val BORDER_ARG_REGEX = Regex("""^border\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val BORDER_COLOR_ARG_REGEX = Regex("""^borderColor\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
+    private val NULL_EQUALITY_CHECK_REGEX = Regex("""[!=]==?\s*null\b""")
+    private val NULL_LITERAL_REGEX = Regex("""\bnull\b""")
+    private val NULLABLE_BORDER_OPERATOR_REGEX = Regex("""\?\.|\btakeIf\b|\btakeUnless\b|\bas\?""")
 
     fun resolveMainKotlinRoots(
         repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
@@ -60,6 +68,7 @@ object BrutalistBorderlessSurfaceScanner {
         val violations = mutableListOf<Violation>()
 
         for (match in THEMED_SURFACE_CALL_REGEX.findAll(masked)) {
+            val wrapperName = match.groupValues[1]
             val callStart = match.range.first
             val prefixStart = (callStart - 16).coerceAtLeast(0)
             val prefix = masked.substring(prefixStart, callStart)
@@ -85,8 +94,8 @@ object BrutalistBorderlessSurfaceScanner {
                 val borderMatch = BORDER_ARG_REGEX.matchEntire(arg)
                 val borderColorMatch = BORDER_COLOR_ARG_REGEX.matchEntire(arg)
                 when {
-                    borderMatch != null -> borderMatch.groupValues[1].trim() != "null"
-                    borderColorMatch != null -> borderColorMatch.groupValues[1].trim() != "null"
+                    borderMatch != null -> isVerifiedNonNullBorderExpression(borderMatch.groupValues[1])
+                    borderColorMatch != null -> isVerifiedNonNullBorderExpression(borderColorMatch.groupValues[1])
                     else -> false
                 }
             }
@@ -100,9 +109,25 @@ object BrutalistBorderlessSurfaceScanner {
                 filePath = filePath,
                 lineNumber = lineNumber,
                 line = rawLine,
+                wrapperName = wrapperName,
             )
         }
         return violations
+    }
+
+    internal fun isVerifiedNonNullBorderExpression(rawExpression: String): Boolean {
+        val expression = rawExpression.trim()
+        if (expression.isEmpty() || expression == "null") {
+            return false
+        }
+        val withoutNullComparisons = NULL_EQUALITY_CHECK_REGEX.replace(expression, " ")
+        if (NULL_LITERAL_REGEX.containsMatchIn(withoutNullComparisons)) {
+            return false
+        }
+        if (NULLABLE_BORDER_OPERATOR_REGEX.containsMatchIn(expression)) {
+            return false
+        }
+        return true
     }
 
     private fun splitTopLevelArgs(argsText: String): List<String> {

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveFeedbackCardChrome
+import app.linkpoint.viewer.theme.themedBorderTint
 /**
  * Visual placeholder rendered by [LinkpointAsyncStateContainer] while [AsyncLoadState.Loading]
  * is active and no custom `loadingContent` lambda is supplied.
@@ -350,6 +352,7 @@ fun LinkpointInlineStatusBanner(
     retryLabel: String? = null,
     dismissLabel: String? = null,
     testTag: String? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     when (feedback) {
@@ -390,18 +393,12 @@ fun LinkpointInlineStatusBanner(
             val resolvedRetry = retryLabel ?: viewerStringResource("action_retry", "Retry")
             val resolvedDismiss = dismissLabel ?: viewerStringResource("social_info_dismiss", "Dismiss")
 
-            ThemedCard(
-                containerColor = containerColor,
-                contentColor = contentColor,
-                border = borderStroke,
-                useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
-                accentBarColor = accentColor,
-                modifier = modifier
-                    .fillMaxWidth()
-                    .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-            ) {
+            val bannerModifier = modifier
+                .fillMaxWidth()
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            val bannerRow: @Composable (PaddingValues, androidx.compose.ui.graphics.Color) -> Unit = { contentPadding, resolvedContentColor ->
                 AdaptiveContentActionRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(contentPadding),
                     content = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -410,13 +407,13 @@ fun LinkpointInlineStatusBanner(
                             Icon(
                                 imageVector = if (isError) LinkpointIcons.Status.ErrorOutline else LinkpointIcons.Status.CheckCircle,
                                 contentDescription = null,
-                                tint = contentColor,
+                                tint = resolvedContentColor,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
                                 text = message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = contentColor,
+                                color = resolvedContentColor,
                                 modifier = Modifier
                                     .then(
                                         if (isError) {
@@ -455,6 +452,31 @@ fun LinkpointInlineStatusBanner(
                         }
                     },
                 )
+            }
+            if (embeddedInAccordion) {
+                val effectiveContentColor = if (usesFlatThemedAccordionBody(look)) {
+                    if (isError) cs.error else cs.primary
+                } else {
+                    contentColor
+                }
+                ThemedAccordionBodyContainer(
+                    containerColor = containerColor,
+                    borderColor = cs.themedBorderTint(accentColor, alpha = 0.45f),
+                    modifier = bannerModifier,
+                ) { contentPadding ->
+                    bannerRow(contentPadding, effectiveContentColor)
+                }
+            } else {
+                ThemedCard(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    border = borderStroke,
+                    useDefaultBorder = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET,
+                    accentBarColor = accentColor,
+                    modifier = bannerModifier,
+                ) {
+                    bannerRow(PaddingValues(0.dp), contentColor)
+                }
             }
         }
     }

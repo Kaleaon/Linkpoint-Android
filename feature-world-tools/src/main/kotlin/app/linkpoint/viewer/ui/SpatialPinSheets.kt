@@ -118,6 +118,7 @@ fun resolveSpatialPinBadgeAccentColor(
     val minRatio = look.chromeFloor
     val rawAccent = Color(pinColor.argb).copy(alpha = 1f)
     var resolved = rawAccent
+    var targetRatio = minRatio
     repeat(12) {
         val tintedFills = containerSurfaces.map { surface ->
             ColorContrast.blend(surface, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
@@ -125,15 +126,19 @@ fun resolveSpatialPinBadgeAccentColor(
         val candidate = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawAccent,
             backgrounds = containerSurfaces + tintedFills,
-            minRatio = minRatio,
+            minRatio = targetRatio,
         )
+        val candidateFills = containerSurfaces.map { surface ->
+            ColorContrast.blend(surface, candidate, SPATIAL_PIN_BADGE_FILL_ALPHA)
+        }
+        val passes = (containerSurfaces + candidateFills).all { bg ->
+            ColorContrast.contrastRatio(candidate, bg) >= minRatio
+        }
+        if (passes) {
+            return candidate
+        }
         if (candidate == resolved) {
-            val allPass = (containerSurfaces + tintedFills).all { bg ->
-                ColorContrast.contrastRatio(resolved, bg) >= minRatio
-            }
-            if (allPass) {
-                return resolved
-            }
+            targetRatio += 0.05
         }
         resolved = candidate
     }
@@ -185,26 +190,72 @@ fun SpatialPinDetailSheet(
 ) {
     var confirmDelete by remember(pin.id) { mutableStateOf(false) }
 
+    val categoryLabelText = spatialPinCategoryLabel(pin.category)
+    val categoryStateLabel = stringResource(FeatureWorldToolsR.string.spatial_pin_category_label)
+    val coordsSubtitle = stringResource(
+        FeatureWorldToolsR.string.spatial_pin_coords_format,
+        pin.regionName,
+        pin.x.roundToInt(),
+        pin.y.roundToInt(),
+        pin.z.roundToInt(),
+    )
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = pin.title,
+        title = pin.title,
+        titleTestTag = "spatial_pin_detail_title",
+        subtitle = coordsSubtitle,
+        subtitleTestTag = "spatial_pin_detail_coords",
+        leadingHeaderContent = {
+            val headerCs = MaterialTheme.colorScheme
+            val headerLook = LocalLinkpointLook.current
+            val glassEnabled = LocalGlassEffectsEnabled.current
+            val frostedEnvelope = if (glassEnabled) headerLook.frostedCardEnvelope else emptyList()
+            val accent = remember(pin.color, headerCs, headerLook, frostedEnvelope) {
+                resolveSpatialPinBadgeAccentColor(
+                    pinColor = pin.color,
+                    containerSurface = headerCs.surfaceContainerHigh,
+                    colorScheme = headerCs,
+                    look = headerLook,
+                    frostedEnvelope = frostedEnvelope,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(headerLook.badgeShape)
+                    .background(
+                        headerCs.themedSurfaceTint(
+                            tint = accent,
+                            alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                            opaqueFallback = ColorContrast.blend(headerCs.surfaceContainerHigh, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                        ),
+                    )
+                    .themedBorder(width = headerLook.emphasisBorderWidth(1.5.dp), color = accent, shape = headerLook.badgeShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = spatialPinCategoryIcon(pin.category),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        headerActions = {
+            ThemedStatusBadge(
+                label = categoryLabelText,
+                stateDescriptionText = categoryStateLabel,
+                surface = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.testTag("spatial_pin_detail_category"),
+            )
+        },
         scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         val look = LocalLinkpointLook.current
-        val glassEnabled = LocalGlassEffectsEnabled.current
-        val frostedEnvelope = if (glassEnabled) look.frostedCardEnvelope else emptyList()
-        val accent = remember(pin.color, contentCs, look, frostedEnvelope) {
-            resolveSpatialPinBadgeAccentColor(
-                pinColor = pin.color,
-                containerSurface = contentCs.surfaceContainerHigh,
-                colorScheme = contentCs,
-                look = look,
-                frostedEnvelope = frostedEnvelope,
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -214,70 +265,6 @@ fun SpatialPinDetailSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            val categoryLabelText = spatialPinCategoryLabel(pin.category)
-            val categoryStateLabel = stringResource(FeatureWorldToolsR.string.spatial_pin_category_label)
-            AdaptiveCompactEntityHeader(
-                horizontalSpacing = look.densityTokens.listSpacing,
-                verticalSpacing = look.densityTokens.compactSpacing,
-                leading = {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(look.badgeShape)
-                            .background(
-                                contentCs.themedSurfaceTint(
-                                    tint = accent,
-                                    alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
-                                    opaqueFallback = ColorContrast.blend(contentCs.surfaceContainerHigh, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
-                                ),
-                            )
-                            .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = spatialPinCategoryIcon(pin.category),
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = pin.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = contentCs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .linkpointHeading()
-                            .testTag("spatial_pin_detail_title"),
-                    )
-                    Text(
-                        text = stringResource(
-                            FeatureWorldToolsR.string.spatial_pin_coords_format,
-                            pin.regionName,
-                            pin.x.roundToInt(),
-                            pin.y.roundToInt(),
-                            pin.z.roundToInt(),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("spatial_pin_detail_coords"),
-                    )
-                },
-                trailing = {
-                    ThemedStatusBadge(
-                        label = categoryLabelText,
-                        stateDescriptionText = categoryStateLabel,
-                        surface = contentCs.surfaceContainerHigh,
-                        modifier = Modifier.testTag("spatial_pin_detail_category"),
-                    )
-                },
-            )
-
             Text(
                 text = pin.note.ifBlank { stringResource(FeatureWorldToolsR.string.spatial_pin_no_note) },
                 style = MaterialTheme.typography.bodyMedium,
@@ -407,9 +394,18 @@ fun SpatialPinEditorSheet(
         if (existingPin != null) FeatureWorldToolsR.string.spatial_pin_edit_title else FeatureWorldToolsR.string.spatial_pin_create_title,
     )
 
+    val coordsSubtitle = stringResource(
+        FeatureWorldToolsR.string.spatial_pin_coords_format,
+        regionName,
+        x.roundToInt(),
+        y.roundToInt(),
+        z.roundToInt(),
+    )
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = editorPaneTitle,
+        title = editorPaneTitle,
+        subtitle = coordsSubtitle,
         scrollableBody = true,
         archetype = archetype,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
@@ -424,24 +420,6 @@ fun SpatialPinEditorSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            Text(
-                text = editorPaneTitle,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = contentCs.onSurface,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Text(
-                text = stringResource(
-                    FeatureWorldToolsR.string.spatial_pin_coords_format,
-                    regionName,
-                    x.roundToInt(),
-                    y.roundToInt(),
-                    z.roundToInt(),
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = contentCs.onSurfaceVariant,
-            )
-
             ThemedTextField(
                 value = title,
                 onValueChange = { if (it.length <= SpatialPinLimits.MAX_TITLE_LENGTH) title = it },
@@ -634,14 +612,19 @@ fun UriSpatialPinImportSheet(
             )
         }
 
+    val sourceSubtitle = pending.sourceLabel?.takeIf { it.isNotBlank() }?.let { src ->
+        stringResource(FeatureWorldToolsR.string.spatial_pin_import_source, src)
+    }
+
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = heading,
+        title = heading,
+        titleTestTag = "uri_spatial_pin_import_title",
+        subtitle = sourceSubtitle,
         scrollableBody = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -651,22 +634,6 @@ fun UriSpatialPinImportSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            Text(
-                text = heading,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = contentCs.onSurface,
-                modifier = Modifier
-                    .linkpointHeading()
-                    .testTag("uri_spatial_pin_import_title"),
-            )
-            pending.sourceLabel?.takeIf { it.isNotBlank() }?.let { src ->
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.spatial_pin_import_source, src),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),

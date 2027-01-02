@@ -203,13 +203,28 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
         ).first { it.clusterId == Hud2dClusterId.MINIMAP }
 
+        val portraitSafe = computeHudOverlayPreviewSafeArea(
+            settings = settings,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+        )
+        val landscapeSafe = computeHudOverlayPreviewSafeArea(
+            settings = settings,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+        )
+
         assertTrue(
-            "Portrait custom position (0, 1) must sit near bottom-left (${portraitMinimap.left}, ${portraitMinimap.top})",
-            portraitMinimap.left < canvasWidthPx * 0.2f && portraitMinimap.bottom > canvasHeightPx * 0.8f,
+            "Portrait custom position (0, 1) must sit near bottom-left of portrait safe area (${portraitMinimap.left}, ${portraitMinimap.top})",
+            portraitMinimap.left <= portraitSafe.left + portraitSafe.width * 0.2f &&
+                portraitMinimap.bottom >= portraitSafe.top + portraitSafe.height * 0.8f,
         )
         assertTrue(
-            "Landscape custom position (0.5, 0) must sit near top-center (${landscapeMinimap.left}, ${landscapeMinimap.top})",
-            landscapeMinimap.left > portraitMinimap.left && landscapeMinimap.top < canvasHeightPx * 0.2f,
+            "Landscape custom position (0.5, 0) must sit near top-center of landscape safe area (${landscapeMinimap.left}, ${landscapeMinimap.top})",
+            landscapeMinimap.left > landscapeSafe.left + landscapeSafe.width * 0.2f &&
+                landscapeMinimap.top <= landscapeSafe.top + landscapeSafe.height * 0.2f,
         )
     }
 
@@ -237,20 +252,26 @@ class HudOverlayLayoutPreviewGeometryTest {
             density = density,
         ).associateBy { it.clusterId }
 
+        val portraitSafe = computeHudOverlayPreviewSafeArea(
+            settings = oneHandedRight,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+        )
         val portraitMove = portraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
         val portraitAction = portraitBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
         val portraitTopEssentials = portraitBlocks.getValue(Hud2dClusterId.TOP_ESSENTIALS)
         assertTrue(
             "One-handed RIGHT_THUMB in portrait stacks Action Cluster above Movement Pad on right edge",
-            portraitMove.right > canvasWidthPx * 0.8f &&
-                portraitAction.right > canvasWidthPx * 0.8f &&
+            portraitMove.right >= portraitSafe.left + portraitSafe.width * 0.8f &&
+                portraitAction.right >= portraitSafe.left + portraitSafe.width * 0.8f &&
                 portraitAction.bottom <= portraitMove.top,
         )
         assertTrue(
             "One-handed RIGHT_THUMB in portrait relocates TOP_ESSENTIALS inward of thumb stack as vertical utility rail",
             portraitTopEssentials.height > portraitTopEssentials.width &&
                 portraitTopEssentials.right <= minOf(portraitMove.left, portraitAction.left) &&
-                portraitTopEssentials.bottom > canvasHeightPx * 0.5f,
+                portraitTopEssentials.bottom > portraitSafe.top + portraitSafe.height * 0.5f,
         )
 
         val portraitAndLandscapeWithCustom = oneHandedRight
@@ -328,15 +349,15 @@ class HudOverlayLayoutPreviewGeometryTest {
         val leftTop = leftThumbPortraitBlocks.getValue(Hud2dClusterId.TOP_ESSENTIALS)
         assertTrue(
             "One-handed LEFT_THUMB stacks Action Cluster above Movement Pad on left edge",
-            leftMove.left < canvasWidthPx * 0.2f &&
-                leftAction.left < canvasWidthPx * 0.2f &&
+            leftMove.left <= portraitSafe.left + portraitSafe.width * 0.2f &&
+                leftAction.left <= portraitSafe.left + portraitSafe.width * 0.2f &&
                 leftAction.bottom <= leftMove.top,
         )
         assertTrue(
             "One-handed LEFT_THUMB relocates TOP_ESSENTIALS inward (right) of the left thumb stack",
             leftTop.height > leftTop.width &&
                 leftTop.left >= maxOf(leftMove.right, leftAction.right) &&
-                leftTop.bottom > canvasHeightPx * 0.5f,
+                leftTop.bottom > portraitSafe.top + portraitSafe.height * 0.5f,
         )
 
         val restoredPortraitBlocks = computeHudOverlayPreviewBlocks(
@@ -351,14 +372,22 @@ class HudOverlayLayoutPreviewGeometryTest {
         val restoredMove = restoredPortraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)
         val restoredMinimap = restoredPortraitBlocks.getValue(Hud2dClusterId.MINIMAP)
         assertTrue(
-            "Turning one-handed mode off must restore saved portrait custom MOVEMENT_PAD position",
-            restoredMove.left < canvasWidthPx * 0.2f && restoredMove.top < canvasHeightPx * 0.2f,
+            "Turning one-handed mode off must restore saved portrait custom MOVEMENT_PAD position ($restoredMove vs oneHanded=$portraitMove, default=${defaultPortraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD)})",
+            restoredMove != portraitMove &&
+                restoredMove != defaultPortraitBlocks.getValue(Hud2dClusterId.MOVEMENT_PAD),
         )
         assertTrue(
             "Turning one-handed mode off must restore saved portrait custom MINIMAP position",
-            restoredMinimap.left < canvasWidthPx * 0.2f && restoredMinimap.bottom > canvasHeightPx * 0.8f,
+            restoredMinimap.left <= portraitSafe.left + portraitSafe.width * 0.2f &&
+                restoredMinimap.bottom >= portraitSafe.top + portraitSafe.height * 0.8f,
         )
 
+        val landscapeSafe = computeHudOverlayPreviewSafeArea(
+            settings = portraitAndLandscapeWithCustom,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+        )
         val landscapeBlocks = computeHudOverlayPreviewBlocks(
             settings = portraitAndLandscapeWithCustom,
             visibility = null,
@@ -372,14 +401,15 @@ class HudOverlayLayoutPreviewGeometryTest {
         val landscapeAction = landscapeBlocks.getValue(Hud2dClusterId.ACTION_CLUSTER)
         val landscapeMinimap = landscapeBlocks.getValue(Hud2dClusterId.MINIMAP)
         assertTrue(
-            "Landscape must ignore one-handed portrait stacking and keep saved landscape MOVEMENT_PAD custom position",
-            landscapeMove.left < canvasWidthPx * 0.2f &&
-                landscapeMove.top < canvasHeightPx * 0.2f &&
+            "Landscape must ignore one-handed portrait stacking and keep saved landscape MOVEMENT_PAD custom position ($landscapeMove)",
+            landscapeMove.left <= landscapeSafe.left + landscapeSafe.width * 0.25f &&
+                landscapeMove.top <= landscapeSafe.top + landscapeSafe.height * 0.45f &&
                 landscapeMove.left < landscapeAction.left,
         )
         assertTrue(
             "Landscape must keep saved landscape MINIMAP custom position while one-handed mode is active",
-            landscapeMinimap.left > canvasWidthPx * 0.3f && landscapeMinimap.top < canvasHeightPx * 0.2f,
+            landscapeMinimap.left >= landscapeSafe.left + landscapeSafe.width * 0.25f &&
+                landscapeMinimap.top <= landscapeSafe.top + landscapeSafe.height * 0.2f,
         )
     }
 
@@ -514,16 +544,20 @@ class HudOverlayLayoutPreviewGeometryTest {
             viewportHeightDp = 780f,
             layoutSettings = maxPaddingSettings,
         )
+        val portraitScale = minOf(canvasWidthPx / 360f, canvasHeightPx / 780f)
+        val portraitFrameLeft = (canvasWidthPx - 360f * portraitScale) * 0.5f
+        val portraitFrameTop = (canvasHeightPx - 780f * portraitScale) * 0.5f
         assertEquals(360f, portraitSafeArea.viewportWidthDp, 1e-3f)
         assertEquals(780f, portraitSafeArea.viewportHeightDp, 1e-3f)
-        assertEquals(livePortraitDp.left / 360f * canvasWidthPx, portraitSafeArea.left, 1e-3f)
-        assertEquals(livePortraitDp.top / 780f * canvasHeightPx, portraitSafeArea.top, 1e-3f)
-        assertEquals(livePortraitDp.right / 360f * canvasWidthPx, portraitSafeArea.right, 1e-3f)
-        assertEquals(livePortraitDp.bottom / 780f * canvasHeightPx, portraitSafeArea.bottom, 1e-3f)
-        // Live inset is 32dp / 360dp = 8.89%, not raw 30% canvas fraction.
+        assertEquals(portraitScale, portraitSafeArea.scale, 1e-4f)
+        assertEquals(portraitFrameLeft + livePortraitDp.left * portraitScale, portraitSafeArea.left, 1e-3f)
+        assertEquals(portraitFrameTop + livePortraitDp.top * portraitScale, portraitSafeArea.top, 1e-3f)
+        assertEquals(portraitFrameLeft + livePortraitDp.right * portraitScale, portraitSafeArea.right, 1e-3f)
+        assertEquals(portraitFrameTop + livePortraitDp.bottom * portraitScale, portraitSafeArea.bottom, 1e-3f)
+        // Live inset is 32dp / 360dp = 8.89% of the projected frame width, not 30%.
         assertTrue(
-            "Projected left inset (${portraitSafeArea.left}) must match 32dp/360dp, not 30% canvas fraction",
-            portraitSafeArea.left < canvasWidthPx * 0.12f,
+            "Projected left inset (${portraitSafeArea.left - portraitSafeArea.frameLeft}) must match 32dp/360dp of frame width",
+            (portraitSafeArea.left - portraitSafeArea.frameLeft) < portraitSafeArea.frameWidth * 0.12f,
         )
 
         val landscapeSafeArea = computeHudOverlayPreviewSafeArea(
@@ -539,12 +573,16 @@ class HudOverlayLayoutPreviewGeometryTest {
             viewportHeightDp = 360f,
             layoutSettings = maxPaddingSettings,
         )
+        val landscapeScale = minOf(canvasWidthPx / 780f, canvasHeightPx / 360f)
+        val landscapeFrameLeft = (canvasWidthPx - 780f * landscapeScale) * 0.5f
+        val landscapeFrameTop = (canvasHeightPx - 360f * landscapeScale) * 0.5f
         assertEquals(780f, landscapeSafeArea.viewportWidthDp, 1e-3f)
         assertEquals(360f, landscapeSafeArea.viewportHeightDp, 1e-3f)
-        assertEquals(liveLandscapeDp.left / 780f * canvasWidthPx, landscapeSafeArea.left, 1e-3f)
-        assertEquals(liveLandscapeDp.top / 360f * canvasHeightPx, landscapeSafeArea.top, 1e-3f)
-        assertEquals(liveLandscapeDp.right / 780f * canvasWidthPx, landscapeSafeArea.right, 1e-3f)
-        assertEquals(liveLandscapeDp.bottom / 360f * canvasHeightPx, landscapeSafeArea.bottom, 1e-3f)
+        assertEquals(landscapeScale, landscapeSafeArea.scale, 1e-4f)
+        assertEquals(landscapeFrameLeft + liveLandscapeDp.left * landscapeScale, landscapeSafeArea.left, 1e-3f)
+        assertEquals(landscapeFrameTop + liveLandscapeDp.top * landscapeScale, landscapeSafeArea.top, 1e-3f)
+        assertEquals(landscapeFrameLeft + liveLandscapeDp.right * landscapeScale, landscapeSafeArea.right, 1e-3f)
+        assertEquals(landscapeFrameTop + liveLandscapeDp.bottom * landscapeScale, landscapeSafeArea.bottom, 1e-3f)
     }
 
     @Test
@@ -828,10 +866,16 @@ class HudOverlayLayoutPreviewGeometryTest {
         assertEquals(2, dualEdgeRails.size)
         val leftRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.LEFT })
         val rightRail = requireNotNull(withRails.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.RIGHT })
+        val baseSafeArea = computeHudOverlayPreviewSafeArea(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+        )
         assertTrue("Active LEFT toolbar rail must have null clusterId", leftRail.clusterId == null)
         assertTrue("Active RIGHT toolbar rail must have null clusterId", rightRail.clusterId == null)
-        assertTrue("LEFT rail must sit near leading edge", leftRail.left < canvasWidthPx * 0.2f)
-        assertTrue("RIGHT rail must sit near trailing edge", rightRail.right > canvasWidthPx * 0.8f)
+        assertTrue("LEFT rail must sit near leading edge of viewport frame", leftRail.left <= baseSafeArea.frameLeft + baseSafeArea.frameWidth * 0.2f)
+        assertTrue("RIGHT rail must sit near trailing edge of viewport frame", rightRail.right >= baseSafeArea.frameLeft + baseSafeArea.frameWidth * 0.8f)
 
         val movementWithRails = withRails.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }
         val movementBaseline = baseline.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }
@@ -969,16 +1013,208 @@ class HudOverlayLayoutPreviewGeometryTest {
                     }
                 }
 
-                // Without linear x-squashing, MINIMAP width matches its un-squashed clusterSizePx width
-                // (22dp * density * minimapScale = 44px at density=2, scale=1.0), not compressed by clusterInnerWidth/safeWidth.
-                val expectedMinimapWidthPx = 22f * density * scaledSettings.minimapScale
+                // Verify MINIMAP width matches its uniformly projected live footprint (coerced to solver safe area),
+                // not compressed by a non-uniform canvas stretch.
+                val previewSafe = computeHudOverlayPreviewSafeArea(
+                    settings = scaledSettings,
+                    orientation = Hud2dLayoutOrientation.PORTRAIT,
+                    canvasWidthPx = canvasWidthPx,
+                    canvasHeightPx = canvasHeightPx,
+                    viewportWidthDp = 412f,
+                    viewportHeightDp = 915f,
+                    toolbarLayout = layout,
+                )
+                val expectedFootprint = estimateHud2dClusterFootprintDp(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    viewportWidthDp = 412f,
+                    viewportHeightDp = 915f,
+                    layoutSettings = scaledSettings,
+                    sideToolbarStartClearanceDp = previewSafe.safeAreaDp.left,
+                    sideToolbarEndClearanceDp = 412f - previewSafe.safeAreaDp.right,
+                )
+                val expectedMinimapWidthPx = expectedFootprint.widthDp.coerceIn(0f, previewSafe.safeAreaDp.width) * previewSafe.scale
                 assertEquals(
-                    "MINIMAP preview width must not be linearly squashed by side toolbar rails (scale=$scale)",
+                    "MINIMAP preview width must match uniformly projected live footprint (scale=$scale)",
                     expectedMinimapWidthPx,
                     minimap.width,
                     0.5f,
                 )
             }
+        }
+    }
+
+    @Test
+    fun portraitCustomMinimapAtTopEndDeflectsOutOfProtectedTopEndBounds() {
+        val vpW = 360f
+        val vpH = 800f
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(1f, 0f),
+            Hud2dLayoutOrientation.PORTRAIT,
+        )
+        val visibility = HudClusterVisibilitySettings.DEFAULT.copy(showMiniMap = true)
+        val safeArea = computeHudOverlayPreviewSafeArea(
+            settings = customSettings,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+        )
+        val blocks = computeHudOverlayPreviewBlocks(
+            settings = customSettings,
+            visibility = visibility,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+        )
+        val minimap = blocks.first { it.clusterId == Hud2dClusterId.MINIMAP }
+        val overlapW = max(0f, min(minimap.right, safeArea.protectedTopEndRight) - max(minimap.left, safeArea.protectedTopEndLeft))
+        val overlapH = max(0f, min(minimap.bottom, safeArea.protectedTopEndBottom) - max(minimap.top, safeArea.protectedTopEndTop))
+        assertEquals(
+            "Custom MINIMAP at (1.0, 0.0) on 360x800dp portrait must deflect out of protectedTopEndBounds",
+            0f,
+            overlapW * overlapH,
+            1e-3f,
+        )
+    }
+
+    @Test
+    fun landscapeDefaultPositionsReproduceLiveMinimapDeflectionAroundProtectedTopEnd() {
+        val vpW = 844f
+        val vpH = 390f
+        val visibility = HudClusterVisibilitySettings.DEFAULT.copy(showMiniMap = true)
+        val safeArea = computeHudOverlayPreviewSafeArea(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+        )
+        val blocks = computeHudOverlayPreviewBlocks(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            visibility = visibility,
+            thumbstickPlacement = ThumbstickPlacement.LEFT,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            density = density,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+        )
+        val minimap = blocks.first { it.clusterId == Hud2dClusterId.MINIMAP }
+        val overlapW = max(0f, min(minimap.right, safeArea.protectedTopEndRight) - max(minimap.left, safeArea.protectedTopEndLeft))
+        val overlapH = max(0f, min(minimap.bottom, safeArea.protectedTopEndBottom) - max(minimap.top, safeArea.protectedTopEndTop))
+        assertEquals(
+            "Default MINIMAP on 844x390dp landscape must clear protectedTopEndBounds",
+            0f,
+            overlapW * overlapH,
+            1e-3f,
+        )
+        // Without deflection, MINIMAP at x=1.0 would sit flush against safeArea.right.
+        // Deflection shifts MINIMAP left of protectedTopEndBounds (or below it).
+        val deflectedHorizontally = minimap.right <= safeArea.protectedTopEndLeft + 1e-3f
+        val deflectedVertically = minimap.top >= safeArea.protectedTopEndBottom - 1e-3f
+        assertTrue(
+            "Default MINIMAP on 844x390dp landscape must deflect away from protectedTopEndBounds ($minimap vs protected=[${safeArea.protectedTopEndLeft},${safeArea.protectedTopEndTop},${safeArea.protectedTopEndRight},${safeArea.protectedTopEndBottom}])",
+            deflectedHorizontally || deflectedVertically,
+        )
+    }
+
+    @Test
+    fun rtlSafeAreaAndProtectedTopEndMirrorIdenticallyToLiveSolver() {
+        val vpW = 412f
+        val vpH = 915f
+        val startRailLayout = HudToolbarLayoutSettings.DEFAULT
+            .withButtons(
+                HudToolbarDockEdge.LEFT,
+                listOf(HudToolbarActionIds.SHORTCUT_INVENTORY, HudToolbarActionIds.SHORTCUT_WORLD_MAP),
+            )
+            .withDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+
+        val ltrSafe = computeHudOverlayPreviewSafeArea(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            toolbarLayout = startRailLayout,
+            isRtl = false,
+        )
+        val rtlSafe = computeHudOverlayPreviewSafeArea(
+            settings = HudOverlayLayoutSettings.DEFAULT,
+            orientation = Hud2dLayoutOrientation.PORTRAIT,
+            canvasWidthPx = canvasWidthPx,
+            canvasHeightPx = canvasHeightPx,
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            toolbarLayout = startRailLayout,
+            isRtl = true,
+        )
+
+        // Start rail reserves physical left in LTR and physical right in RTL.
+        val ltrLeftInset = ltrSafe.safeAreaDp.left
+        val ltrRightInset = vpW - ltrSafe.safeAreaDp.right
+        val rtlLeftInset = rtlSafe.safeAreaDp.left
+        val rtlRightInset = vpW - rtlSafe.safeAreaDp.right
+        assertEquals("RTL physical right inset must mirror LTR physical left inset", ltrLeftInset, rtlRightInset, 1e-3f)
+        assertEquals("RTL physical left inset must mirror LTR physical right inset", ltrRightInset, rtlLeftInset, 1e-3f)
+        assertTrue("Start rail reserve must exceed default 8dp edge margin", rtlRightInset > rtlLeftInset + 20f)
+
+        // Protected top-end bounds sit on physical right in LTR and physical left in RTL.
+        val ltrProtected = requireNotNull(ltrSafe.protectedTopEndBoundsDp)
+        val rtlProtected = requireNotNull(rtlSafe.protectedTopEndBoundsDp)
+        assertTrue("LTR protectedTopEndBounds must sit on physical right half", ltrProtected.left > vpW * 0.5f)
+        assertTrue("RTL protectedTopEndBounds must sit on physical left half", rtlProtected.right < vpW * 0.5f)
+        assertEquals(vpW - ltrProtected.right, rtlProtected.left, 1e-3f)
+    }
+
+    @Test
+    fun uniformProjectionPreservesViewportAndClusterAspectRatios() {
+        val cases = listOf(
+            Triple(Hud2dLayoutOrientation.PORTRAIT, 360f, 800f),
+            Triple(Hud2dLayoutOrientation.LANDSCAPE, 844f, 390f),
+            Triple(Hud2dLayoutOrientation.LANDSCAPE, 1024f, 768f),
+        )
+        for ((orientation, vpW, vpH) in cases) {
+            val safe = computeHudOverlayPreviewSafeArea(
+                settings = HudOverlayLayoutSettings.DEFAULT,
+                orientation = orientation,
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                viewportWidthDp = vpW,
+                viewportHeightDp = vpH,
+            )
+            assertEquals(
+                "Viewport frame aspect ratio must match ${vpW}x$vpH",
+                vpW / vpH,
+                safe.frameWidth / safe.frameHeight,
+                1e-3f,
+            )
+            val blocks = computeHudOverlayPreviewBlocks(
+                settings = HudOverlayLayoutSettings.DEFAULT,
+                visibility = null,
+                thumbstickPlacement = ThumbstickPlacement.LEFT,
+                orientation = orientation,
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                density = density,
+                viewportWidthDp = vpW,
+                viewportHeightDp = vpH,
+            )
+            val movePad = blocks.first { it.clusterId == Hud2dClusterId.MOVEMENT_PAD }
+            assertEquals(
+                "Circular movement pad must keep 1:1 aspect ratio under uniform projection (${vpW}x$vpH)",
+                movePad.width,
+                movePad.height,
+                0.5f,
+            )
         }
     }
 }

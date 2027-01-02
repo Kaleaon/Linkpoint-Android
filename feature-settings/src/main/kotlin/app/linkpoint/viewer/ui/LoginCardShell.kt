@@ -146,10 +146,9 @@ fun LoginCardShell(
         }
 
         CardStyle.RULE -> {
+            val isSwissGridRule = look.loginHeaderStyle == LoginHeaderStyle.SWISS_GRID_RULE
             Column(modifier = modifier) {
-                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE &&
-                    look.loginHeaderStyle != LoginHeaderStyle.SWISS_GRID_RULE
-                ) {
+                if (look.loginHeaderStyle != LoginHeaderStyle.ART_DECO_RULE && !isSwissGridRule) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -162,8 +161,14 @@ fun LoginCardShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = 2.dp,
-                            vertical = look.densityTokens.cardContentPadding.calculateTopPadding(),
+                            start = if (isSwissGridRule) 0.dp else 2.dp,
+                            top = if (isSwissGridRule) 0.dp else look.densityTokens.cardContentPadding.calculateTopPadding(),
+                            end = if (isSwissGridRule) 0.dp else 2.dp,
+                            bottom = if (isSwissGridRule) {
+                                look.densityTokens.cardContentPadding.calculateBottomPadding()
+                            } else {
+                                look.densityTokens.cardContentPadding.calculateTopPadding()
+                            },
                         ),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
@@ -207,6 +212,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (glassEnabled) null else look.cardBorder,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -227,6 +233,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (isSharp) null else look.cardBorder,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
             ) {
                 Column(
@@ -328,6 +335,7 @@ fun LoginCardShell(
                 contentColor = look.cardContentColor,
                 border = if (retroBevel.enabled) null else resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 shadowElevation = look.cardElevation,
                 applySurfaceTreatment = !retroBevel.enabled,
             ) {
