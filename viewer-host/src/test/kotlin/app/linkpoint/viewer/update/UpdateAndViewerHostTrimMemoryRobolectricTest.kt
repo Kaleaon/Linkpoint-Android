@@ -5,9 +5,15 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -29,6 +35,7 @@ import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -37,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -209,6 +217,115 @@ class UpdateAndViewerHostTrimMemoryRobolectricTest {
             assertEquals(2, httpEvictCalls.get())
         } finally {
             server.stop(0)
+            host.streamingCache.release()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedLegacyBakeEntry(
+        session: ViewerSession,
+        bakeIndex: Int,
+        assetId: UUID,
+        hashId: UUID,
+    ): Pair<Map<Int, UUID>, Map<Int, UUID>> {
+        val appearanceStateField = ViewerSession::class.java.getDeclaredField("appearanceState")
+        appearanceStateField.isAccessible = true
+        val appearanceState = requireNotNull(appearanceStateField.get(session))
+        val cacheField = appearanceState.javaClass.getDeclaredField("legacyBakeCache")
+        cacheField.isAccessible = true
+        val cache = requireNotNull(cacheField.get(appearanceState))
+        val lockField = cache.javaClass.getDeclaredField("lock")
+        lockField.isAccessible = true
+        val lock = requireNotNull(lockField.get(cache))
+        val bakedField = cache.javaClass.getDeclaredField("bakedTextures")
+        bakedField.isAccessible = true
+        val bakedTextures = bakedField.get(cache) as MutableMap<Int, UUID>
+        val hashesField = cache.javaClass.getDeclaredField("bakeCacheHashes")
+        hashesField.isAccessible = true
+        val bakeCacheHashes = hashesField.get(cache) as MutableMap<Int, UUID>
+        val rgbaField = cache.javaClass.getDeclaredField("localBakedRgba")
+        rgbaField.isAccessible = true
+        val localBakedRgba = rgbaField.get(cache) as MutableMap<UUID, TextureData>
+        synchronized(lock) {
+            bakedTextures[bakeIndex] = assetId
+            bakeCacheHashes[bakeIndex] = hashId
+            localBakedRgba[assetId] = TextureData(
+                width = 4,
+                height = 4,
+                hasAlpha = false,
+                levels = listOf(ByteArray(4 * 4 * 4) { 255.toByte() }),
+                isFullyTransparent = false,
+                isPreviewMip = false,
+                targetMaxDimension = 4,
+                pixelFormat = TexturePixelFormat.RGBA8,
+                usage = TextureUsage.SRGB_COLOR,
+                isTopDown = true,
+            )
+        }
+        return bakedTextures to bakeCacheHashes
+    }
+
+    @Test
+    fun viewerHostTrimMemoryClearsLegacyBakeRgbaAcrossAllTiersWhilePreservingMetadata() {
+        val spyHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+        val sp = app.getSharedPreferences("viewer_host_trim_legacy_bake_test", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(
+            app = app,
+            prefs = Prefs(sp),
+            httpOverride = spyHttp,
+        ).apply {
+            toneRotationDispatcher = Dispatchers.Unconfined
+        }
+        try {
+            for (tier in MemoryTrimTier.entries) {
+                val assetId = UUID.randomUUID()
+                val hashId = UUID.randomUUID()
+                val (bakedTextures, bakeCacheHashes) = seedLegacyBakeEntry(
+                    session = host.session,
+                    bakeIndex = BakedTextureLayer.HEAD.bakeIndex,
+                    assetId = assetId,
+                    hashId = hashId,
+                )
+                assertNotNull(
+                    "Expected local baked RGBA before trimMemory($tier)",
+                    host.session.resolveLocalBakedTextureData(assetId),
+                )
+
+                host.trimMemory(tier)
+
+                assertNull(
+                    "ViewerHost.trimMemory($tier) must clear LegacyBakeCache RGBA buffers",
+                    host.session.resolveLocalBakedTextureData(assetId),
+                )
+                assertEquals(
+                    "ViewerHost.trimMemory($tier) must preserve bakedTextures metadata",
+                    assetId,
+                    bakedTextures[BakedTextureLayer.HEAD.bakeIndex],
+                )
+                assertEquals(
+                    "ViewerHost.trimMemory($tier) must preserve bakeCacheHashes metadata",
+                    hashId,
+                    bakeCacheHashes[BakedTextureLayer.HEAD.bakeIndex],
+                )
+            }
+        } finally {
             host.streamingCache.release()
         }
     }

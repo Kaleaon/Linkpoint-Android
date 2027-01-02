@@ -530,6 +530,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     val _ = session.trimInventoryMemory(aggressive = aggressive)
     val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
     if (evictedLocalTextures.isNotEmpty()) evictLocalTextureIds(evictedLocalTextures)
+    session.trimLegacyBakeCache()
     localMeshController.trimLocalMeshes(aggressive)
     chatTranslationController.trimMemory(tier)
     chatIntelligenceController.trimMemory(tier)
