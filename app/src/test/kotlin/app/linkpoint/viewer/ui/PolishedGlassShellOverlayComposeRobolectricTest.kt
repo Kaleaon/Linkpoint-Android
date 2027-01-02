@@ -1335,11 +1335,160 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             teleportButtonBounds.bottom.value <= dockBounds.top.value + 1.5f,
         )
         assertEquals(
+            "Polished dock bottom must sit flush with root viewport bottom when navBottom is non-zero",
+            rootBounds.bottom.value,
+            dockBounds.bottom.value,
+            1.5f,
+        )
+        assertEquals(
+            "Polished dock start edge must preserve 8dp outer margin",
+            rootBounds.left.value + 8f,
+            dockBounds.left.value,
+            1.5f,
+        )
+        assertEquals(
+            "Polished dock right edge must clear right-edge display cutout plus 8dp outer margin",
+            rootBounds.right.value - cutoutRightDp - 8f,
+            dockBounds.right.value,
+            1.5f,
+        )
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} bottom (${tabBounds.bottom}) must stay above ${navBottomDp}dp navBottom inset",
+                tabBounds.bottom.value <= rootBounds.bottom.value - navBottomDp + 1.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must remain >= 48dp",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+        }
+        assertEquals(
             "Right-edge display cutout must remain applied on destination content",
             rootBounds.right.value - cutoutRightDp,
             safeDrawingBounds.right.value,
             1.5f,
         )
+    }
+
+    @Test
+    fun bookPosturePolishedDockExtendsBehindNavBarAndOmitsTrailingCutoutInset() {
+        RuntimeEnvironment.setQualifiers("w640dp-h600dp-land")
+        val viewportWidth = 640.dp
+        val viewportHeight = 600.dp
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidth.value / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidth.value / 2f + hingeHalfWidthDp
+        val navBottomDp = 48f
+        val cutoutLeftDp = 20f
+        val cutoutRightDp = 20f
+        lateinit var hostView: View
+        var directionState by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.dp.roundToPx() },
+                    bottom = with(density) { viewportHeight.roundToPx() },
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides directionState,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = viewportWidth, height = viewportHeight)
+                            .testTag("polished_book_root_viewport"),
+                    ) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+
+        for (layoutDirection in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            directionState = layoutDirection
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    statusTop = (24f * density).toInt(),
+                    navBottom = (navBottomDp * density).toInt(),
+                    cutoutLeft = if (layoutDirection == LayoutDirection.Rtl) (cutoutLeftDp * density).toInt() else 0,
+                    cutoutRight = if (layoutDirection == LayoutDirection.Ltr) (cutoutRightDp * density).toInt() else 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onNodeWithTag("polished_book_root_viewport").getUnclippedBoundsInRoot()
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+
+            assertEquals(
+                "BOOK ($layoutDirection) Polished dock bottom must sit flush with viewport bottom when navBottom=$navBottomDp",
+                rootBounds.bottom.value,
+                dockBounds.bottom.value,
+                1.5f,
+            )
+            if (layoutDirection == LayoutDirection.Ltr) {
+                assertEquals(
+                    "LTR BOOK Polished dock left must preserve 8dp outer margin",
+                    rootBounds.left.value + 8f,
+                    dockBounds.left.value,
+                    1.5f,
+                )
+                assertEquals(
+                    "LTR BOOK Polished dock right must clamp to leading pane ($hingeLeftDp) - 8dp margin without trailing cutout inset",
+                    hingeLeftDp - 8f,
+                    dockBounds.right.value,
+                    1.5f,
+                )
+            } else {
+                assertEquals(
+                    "RTL BOOK Polished dock right must preserve 8dp outer margin",
+                    rootBounds.right.value - 8f,
+                    dockBounds.right.value,
+                    1.5f,
+                )
+                assertEquals(
+                    "RTL BOOK Polished dock left must clamp to leading pane ($hingeRightDp) + 8dp margin without trailing cutout inset",
+                    hingeRightDp + 8f,
+                    dockBounds.left.value,
+                    1.5f,
+                )
+            }
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "BOOK ($layoutDirection) tab ${dest.testTagKey} bottom (${tabBounds.bottom}) must stay above ${navBottomDp}dp navBottom",
+                    tabBounds.bottom.value <= rootBounds.bottom.value - navBottomDp + 1.5f,
+                )
+                assertTrue(
+                    "BOOK ($layoutDirection) tab ${dest.testTagKey} height (${tabBounds.height}) must remain >= 48dp",
+                    tabBounds.height.value >= 48f - 0.5f,
+                )
+            }
+        }
     }
 
     @Test
@@ -2814,8 +2963,20 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             )
         }
 
+        val navBottomDp = 16f / hostView.resources.displayMetrics.density
+        assertEquals(
+            "Polished ${viewportWidthInt}dp BOOK ($layoutDirection) dock bottom must sit flush with viewport bottom",
+            600f,
+            dockBounds.bottom.value,
+            1.5f,
+        )
+
         for (dest in NavDestination.COMPACT_ITEMS) {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} bottom (${tabBounds.bottom}) must stay above ${navBottomDp}dp navBottom inset in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.bottom.value <= 600f - navBottomDp + 1.5f,
+            )
             assertTrue(
                 "Tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
                 tabBounds.width.value >= 48f - 0.5f,
