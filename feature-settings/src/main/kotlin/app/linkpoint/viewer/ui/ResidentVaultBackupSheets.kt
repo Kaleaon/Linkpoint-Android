@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,7 +152,6 @@ fun ExportResidentVaultSheet(
             (passphrase.length >= ResidentVaultCodec.MIN_PASSPHRASE_LENGTH && passphrase == confirmPassphrase)
         )
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = {
             passphrase = ""
@@ -163,9 +159,8 @@ fun ExportResidentVaultSheet(
             onDismiss()
         },
         title = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
-        sheetState = sheetState,
-        scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        scrollableBody = true,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("settings_backup_export_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -190,7 +185,6 @@ fun ExportResidentVaultSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = LocalLinkpointDensity.current.sectionSpacing,
                     vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
@@ -469,16 +463,15 @@ fun UnlockResidentVaultSheet(
     var passphrase by remember { mutableStateOf("") }
     var passphraseVisible by remember { mutableStateOf(false) }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = {
             passphrase = ""
             onDismiss()
         },
         title = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
-        sheetState = sheetState,
-        scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        canDismiss = !unlocking,
+        scrollableBody = true,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("settings_backup_vault_unlock_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -488,7 +481,6 @@ fun UnlockResidentVaultSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = LocalLinkpointDensity.current.sectionSpacing,
                     vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
@@ -563,8 +555,11 @@ fun UnlockResidentVaultSheet(
                         passphrase = ""
                         onDismiss()
                     },
+                    enabled = !unlocking,
                     shape = buttonShape,
-                    modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
+                    modifier = itemModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_backup_restore_unlock_cancel_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
@@ -604,7 +599,6 @@ fun RestoreResidentVaultSheet(
     onDismiss: () -> Unit,
     onConfirmRestore: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
@@ -614,9 +608,9 @@ fun RestoreResidentVaultSheet(
             preview.exportedAtUtc.ifBlank { "—" },
             preview.settingsDocument?.schemaVersion ?: 1,
         ),
-        sheetState = sheetState,
-        scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        canDismiss = !restoring,
+        scrollableBody = true,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -624,7 +618,6 @@ fun RestoreResidentVaultSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = LocalLinkpointDensity.current.sectionSpacing,
                     vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
