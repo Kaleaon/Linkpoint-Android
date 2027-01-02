@@ -98,6 +98,35 @@ object WearPresenceKeys {
     const val KEY_HAPTIC_FEEDBACK_ENABLED = "haptic_feedback_enabled"
     const val KEY_PALETTE_KEY = "palette_key"
     const val KEY_LAYOUT_PACK_KEY = "layout_pack_key"
+    const val KEY_HIGH_CONTRAST = "high_contrast"
+    const val KEY_COLOR_VISION_MODE = "color_vision_mode"
+}
+
+/**
+ * Color-vision deficiency (CVD) palette remapping mode synchronized over the Wearable Data Layer.
+ *
+ * Matches `app.linkpoint.viewer.theme.ColorVisionMode` storage keys so `:wear-contract` and `:wear`
+ * remain decoupled from `:viewer-theme`.
+ */
+enum class WearColorVisionMode(val storageKey: String) {
+    OFF("off"),
+    PROTANOPIA("protanopia"),
+    DEUTERANOPIA("deuteranopia"),
+    TRITANOPIA("tritanopia"),
+    ;
+
+    val isActive: Boolean
+        get() = this != OFF
+
+    companion object {
+        fun fromKey(raw: String?): WearColorVisionMode {
+            val trimmed = raw?.trim() ?: return OFF
+            return entries.firstOrNull {
+                it.storageKey.equals(trimmed, ignoreCase = true) ||
+                    it.name.equals(trimmed, ignoreCase = true)
+            } ?: OFF
+        }
+    }
 }
 
 /**
@@ -118,6 +147,8 @@ data class WearPresenceSnapshot(
     val hapticFeedbackEnabled: Boolean = true,
     val paletteKey: String = "",
     val layoutPackKey: String = "",
+    val highContrast: Boolean = false,
+    val colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
 ) {
     val isAway: Boolean
         get() = connected && (presenceStatus == PresenceStatus.AWAY || presenceStatus == PresenceStatus.BUSY)
@@ -134,6 +165,8 @@ data class WearPresenceSnapshot(
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = normalizedPaletteKey,
                 layoutPackKey = normalizedLayoutPackKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             )
         }
         return copy(
@@ -147,12 +180,14 @@ data class WearPresenceSnapshot(
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = normalizedPaletteKey,
             layoutPackKey = normalizedLayoutPackKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
         )
     }
 
     fun toPayloadMap(): Map<String, Any> {
         val norm = normalized()
-        val map = LinkedHashMap<String, Any>(13)
+        val map = LinkedHashMap<String, Any>(15)
         map[WearPresenceKeys.CONNECTED] = norm.connected
         if (norm.regionName != null) {
             map[WearPresenceKeys.REGION_NAME] = norm.regionName
@@ -168,6 +203,8 @@ data class WearPresenceSnapshot(
         map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] = norm.hapticFeedbackEnabled
         map[WearPresenceKeys.KEY_PALETTE_KEY] = norm.paletteKey
         map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] = norm.layoutPackKey
+        map[WearPresenceKeys.KEY_HIGH_CONTRAST] = norm.highContrast
+        map[WearPresenceKeys.KEY_COLOR_VISION_MODE] = norm.colorVisionMode.storageKey
         return map
     }
 
@@ -186,6 +223,8 @@ data class WearPresenceSnapshot(
             hapticFeedbackEnabled = true,
             paletteKey = "",
             layoutPackKey = "",
+            highContrast = false,
+            colorVisionMode = WearColorVisionMode.OFF,
         )
 
         fun fromPayloadMap(map: Map<String, Any?>): WearPresenceSnapshot {
@@ -196,6 +235,8 @@ data class WearPresenceSnapshot(
             val hapticFeedbackEnabled = map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] as? Boolean ?: true
             val paletteKey = (map[WearPresenceKeys.KEY_PALETTE_KEY] as? String).orEmpty().trim()
             val layoutPackKey = (map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] as? String).orEmpty().trim()
+            val highContrast = map[WearPresenceKeys.KEY_HIGH_CONTRAST] as? Boolean ?: false
+            val colorVisionMode = WearColorVisionMode.fromKey(map[WearPresenceKeys.KEY_COLOR_VISION_MODE] as? String)
             if (!connected) {
                 return OFFLINE.copy(
                     updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -204,6 +245,8 @@ data class WearPresenceSnapshot(
                     hapticFeedbackEnabled = hapticFeedbackEnabled,
                     paletteKey = paletteKey,
                     layoutPackKey = layoutPackKey,
+                    highContrast = highContrast,
+                    colorVisionMode = colorVisionMode,
                 )
             }
             return WearPresenceSnapshot(
@@ -220,6 +263,8 @@ data class WearPresenceSnapshot(
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
                 layoutPackKey = layoutPackKey,
+                highContrast = highContrast,
+                colorVisionMode = colorVisionMode,
             ).normalized()
         }
     }

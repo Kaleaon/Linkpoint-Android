@@ -1408,11 +1408,12 @@ private fun TransactionsTopCounterpartiesSection(
             contentPadding = compactCardPadding,
             modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                 Text(
                     text = stringResource(R.string.transactions_top_payers_title),
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
+                    color = surfaceCs.onSurfaceVariant,
                     modifier = Modifier.linkpointHeading(),
                 )
                 topPayers.forEach { payer ->
@@ -1424,7 +1425,7 @@ private fun TransactionsTopCounterpartiesSection(
                         Text(
                             text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
                             style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurface,
+                            color = surfaceCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -1456,11 +1457,12 @@ private fun TransactionsTopCounterpartiesSection(
             contentPadding = compactCardPadding,
             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
                 Text(
                     text = stringResource(R.string.transactions_top_recipients_title),
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
+                    color = surfaceCs.onSurfaceVariant,
                     modifier = Modifier.linkpointHeading(),
                 )
                 topRecipients.forEach { recipient ->
@@ -1472,7 +1474,7 @@ private fun TransactionsTopCounterpartiesSection(
                         Text(
                             text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
                             style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurface,
+                            color = surfaceCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -1483,7 +1485,7 @@ private fun TransactionsTopCounterpartiesSection(
                                 fontFamily = look.monoFontFamily,
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = contentCs.onSurface,
+                            color = surfaceCs.onSurface,
                         )
                     }
                 }

@@ -38,7 +38,7 @@ class ScreenCatalogContractTest {
             ScreenSubViewRegistry.SCREEN_INVENTORY to listOf("all", "recent", "worn", "inbox", "marketplace", "library"),
             ScreenSubViewRegistry.SCREEN_GROUPS to listOf("groups", "titles", "roles", "notices"),
             ScreenSubViewRegistry.SCREEN_OUTFITS to listOf("outfits", "saved", "favorites", "starters", "appearance"),
-            ScreenSubViewRegistry.SCREEN_PARCEL to listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences"),
+            ScreenSubViewRegistry.SCREEN_PARCEL to listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences", "environment"),
             ScreenSubViewRegistry.SCREEN_TRANSACTIONS to listOf("all", "payments", "receipts"),
             ScreenSubViewRegistry.SCREEN_MUTE_LIST to listOf("all", "residents", "objects", "sounds"),
             ScreenSubViewRegistry.SCREEN_SEARCH to listOf("destinations", "places", "land_sales", "events", "groups", "people", "classifieds"),

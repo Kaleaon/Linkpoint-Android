@@ -90,12 +90,14 @@ internal fun TransportCircleButton(
     onClick: () -> Unit,
     testTag: String,
     stateDescription: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
     ThemedClickableSurface(
         onClick = onClick,
         enabled = enabled,
+        playInteractionSound = playInteractionSound,
         shape = LocalLinkpointLook.current.buttonShape,
         color = if (enabled) cs.surfaceContainerHigh else stateTokens.filledTonalIconButtonDisabledContainerColor,
         contentColor = if (enabled) cs.onSurface else stateTokens.filledTonalIconButtonDisabledContentColor,
