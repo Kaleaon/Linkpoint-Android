@@ -217,6 +217,8 @@ class Prefs private constructor(
         internal const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         internal const val MCP_RELAY_TOKEN = "mcp_relay_token"
         internal const val EXTERNAL_ROUTINE_TRIGGER_TOKEN = "external_routine_trigger_token"
+        internal const val OUTBOUND_BROADCAST_HMAC_SECRET = "outbound_broadcast_hmac_secret"
+        internal const val OUTBOUND_WEBHOOK_SECRET_PREFIX = "outbound_webhook_secret_"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_ANDROID_HANDOFF_ENABLED = "android_handoff_enabled"
         const val KEY_LOCAL_HANDOFF_RELEASE_ENABLED = "local_handoff_release_enabled"

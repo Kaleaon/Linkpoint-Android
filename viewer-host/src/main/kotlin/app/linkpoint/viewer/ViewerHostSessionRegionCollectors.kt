@@ -229,6 +229,9 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
     if (prefs.mcpEnabled || prefs.externalRoutineIntentEnabled) {
         ensureMcpTokensLoadedAsync()
     }
+    if (prefs.outboundEventBridgeEnabled) {
+        mcpController.ensureOutboundBroadcastSecretLoadedAsync()
+    }
     val _ = scope.launch(Dispatchers.IO) {
         val activeUpload = pendingInboundUpload.value
         val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -254,6 +257,16 @@ private fun ViewerHost.wireUploadSpoolingCollectors(): String {
         val _ = LinkpointBackupAgent.cleanupStaleFiles(filesDir = app.filesDir)
     }
     McpRuntime.quickRoutineRunner = quickRoutineRunner
+    quickRoutineRunner.outboundStepDispatcher = { step, stepContext ->
+        outboundEventBridge.dispatchRoutineStepAsync(step, stepContext)
+    }
+    val _ = scope.launch {
+        automationRuleEngine.events.collect { event ->
+            if (event is app.linkpoint.core.mcp.AutomationRuleEvent.Fired) {
+                outboundEventBridge.mirrorRuleFiredAsync(event)
+            }
+        }
+    }
     McpRuntime.routinesProvider = { allRoutinesState.value }
     McpRuntime.appFunctionsEnabledProvider = { mcpAppFunctionsEnabled.value }
     McpRuntime.externalRoutineIntentEnabledProvider = { externalRoutineIntentEnabled.value }

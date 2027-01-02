@@ -228,6 +228,11 @@ fun McpControlCenterScreen(
             ExternalRoutineIntentSection(host = host, onCopyToken = { label, value -> copyText(label, value, isSensitive = true) })
         }
 
+        // ---- Opt-In Outbound Event Bridge (Broadcasts & Smart-Home Webhooks) ----
+        item {
+            OutboundEventBridgeSection(host = host, onCopySecret = { label, value -> copyText(label, value, isSensitive = true) })
+        }
+
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
             McpServerEndpointCard(

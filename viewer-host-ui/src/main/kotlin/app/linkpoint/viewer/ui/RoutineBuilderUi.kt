@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,8 +30,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStepKind
+import app.linkpoint.core.mcp.AutomationStorageCodec.boolArg
 import app.linkpoint.core.mcp.AutomationStorageCodec.intArg
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
+import app.linkpoint.core.mcp.OutboundDeliveryResult
+import app.linkpoint.core.mcp.OutboundPackageTarget
+import app.linkpoint.core.mcp.OutboundWebhookEndpoint
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
@@ -56,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.HudTapMacro
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import java.util.UUID
@@ -324,7 +330,12 @@ fun RoutineBuilderSheet(
     onDismiss: () -> Unit,
     onSave: (QuickRoutine) -> Unit,
     inventoryLockedByRlva: Boolean = false,
+    availableOutboundPackages: List<OutboundPackageTarget> = emptyList(),
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint> = emptyList(),
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)? = null,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> OutboundDeliveryResult)? = null,
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var name by remember(initialRoutine) { mutableStateOf(initialRoutine?.name.orEmpty()) }
     var selectedIcon by remember(initialRoutine) {
         mutableStateOf(initialRoutine?.icon ?: QuickRoutineIcon.AUTO_AWESOME)
@@ -342,6 +353,11 @@ fun RoutineBuilderSheet(
     var frameRateCapParam by remember { mutableStateOf<String?>(null) }
     var dataSaverPresetParam by remember { mutableStateOf<String?>(null) }
     var pocketModeParam by remember { mutableStateOf<Boolean?>(null) }
+    var outboundTargetId by remember { mutableStateOf("") }
+    var outboundIncludeContext by remember { mutableStateOf(true) }
+    var outboundSignWithHmac by remember { mutableStateOf(true) }
+    var outboundTesting by remember { mutableStateOf(false) }
+    var outboundLastTestResult by remember { mutableStateOf<OutboundDeliveryResult?>(null) }
     var editingStepIndex by remember(initialRoutine) { mutableStateOf<Int?>(null) }
 
     val builderKinds = remember {
@@ -356,6 +372,8 @@ fun RoutineBuilderSheet(
             AutomationStepKind.GRAPHICS,
             AutomationStepKind.HUD_TAP,
             AutomationStepKind.STOP_MOVEMENT,
+            AutomationStepKind.EXTERNAL_BROADCAST,
+            AutomationStepKind.LOCAL_WEBHOOK,
         )
     }
 
@@ -376,6 +394,13 @@ fun RoutineBuilderSheet(
         frameRateCapParam = null
         dataSaverPresetParam = null
         pocketModeParam = null
+        outboundTargetId = when (kind) {
+            AutomationStepKind.LOCAL_WEBHOOK -> availableOutboundWebhooks.firstOrNull()?.id.orEmpty()
+            else -> ""
+        }
+        outboundIncludeContext = true
+        outboundSignWithHmac = true
+        outboundLastTestResult = null
     }
 
     fun loadStepIntoComposer(index: Int, step: QuickRoutineStep) {
@@ -467,6 +492,25 @@ fun RoutineBuilderSheet(
                 textParam = macroName
             }
 
+            AutomationStepKind.EXTERNAL_BROADCAST -> {
+                selectedStepKind = AutomationStepKind.EXTERNAL_BROADCAST
+                textParam = step.stringArg("eventName")
+                outboundTargetId = step.stringArg("targetPackage")
+                outboundIncludeContext = step.boolArg("includeContext", default = true)
+                outboundSignWithHmac = step.boolArg("signWithHmac", default = true)
+                outboundLastTestResult = null
+            }
+
+            AutomationStepKind.LOCAL_WEBHOOK -> {
+                selectedStepKind = AutomationStepKind.LOCAL_WEBHOOK
+                textParam = step.stringArg("eventName")
+                outboundTargetId = step.stringArg("endpointId")
+                    .ifBlank { availableOutboundWebhooks.firstOrNull()?.id.orEmpty() }
+                outboundIncludeContext = step.boolArg("includeContext", default = true)
+                outboundSignWithHmac = step.boolArg("signWithHmac", default = true)
+                outboundLastTestResult = null
+            }
+
             else -> {
                 selectedStepKind = AutomationStepKind.OUTFIT
                 resetComposerInputs(AutomationStepKind.OUTFIT)
@@ -474,11 +518,14 @@ fun RoutineBuilderSheet(
         }
     }
 
+    val effectiveWebhookId = outboundTargetId.ifBlank { availableOutboundWebhooks.firstOrNull()?.id.orEmpty() }
     val canCommitStep = when (selectedStepKind) {
         AutomationStepKind.OUTFIT -> textParam.isNotBlank() || !selectedOutfitFolderUuid.isNullOrBlank()
         AutomationStepKind.AO_SET -> textParam.isNotBlank()
         AutomationStepKind.LANDMARK -> isHomeTeleportSelected || textParam.isNotBlank()
         AutomationStepKind.HUD_TAP -> textParam.isNotBlank() || !selectedHudMacroId.isNullOrBlank()
+        AutomationStepKind.EXTERNAL_BROADCAST -> textParam.isNotBlank()
+        AutomationStepKind.LOCAL_WEBHOOK -> textParam.isNotBlank() && effectiveWebhookId.isNotBlank()
         else -> true
     }
 
@@ -490,6 +537,8 @@ fun RoutineBuilderSheet(
             AutomationStepKind.AO_SET -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_ao_set)
             AutomationStepKind.LANDMARK -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_landmark)
             AutomationStepKind.HUD_TAP -> stringResource(UiComponentsR.string.automation_hint_pick_or_enter_hud_macro)
+            AutomationStepKind.EXTERNAL_BROADCAST -> stringResource(UiComponentsR.string.automation_hint_pick_outbound_broadcast)
+            AutomationStepKind.LOCAL_WEBHOOK -> stringResource(UiComponentsR.string.automation_hint_pick_outbound_webhook)
             else -> null
         }
     }
@@ -778,6 +827,79 @@ fun RoutineBuilderSheet(
                     )
                 }
 
+                AutomationStepKind.EXTERNAL_BROADCAST -> {
+                    RoutineExternalBroadcastStepEditor(
+                        availablePackages = availableOutboundPackages,
+                        selectedPackageName = outboundTargetId,
+                        eventName = textParam,
+                        includeContext = outboundIncludeContext,
+                        signWithHmac = outboundSignWithHmac,
+                        isTesting = outboundTesting,
+                        lastTestResult = outboundLastTestResult,
+                        onSelectPackageName = { outboundTargetId = it },
+                        onEventNameChange = { textParam = it },
+                        onIncludeContextChange = { outboundIncludeContext = it },
+                        onSignWithHmacChange = { outboundSignWithHmac = it },
+                        onSendTestEvent = onTestOutboundBroadcast?.let { testFn ->
+                            {
+                                if (!outboundTesting) {
+                                    outboundTesting = true
+                                    val pkg = outboundTargetId.ifBlank {
+                                        availableOutboundPackages.firstOrNull()?.packageName.orEmpty()
+                                    }
+                                    val _ = coroutineScope.launch {
+                                        try {
+                                            outboundLastTestResult = testFn(
+                                                pkg,
+                                                textParam.trim(),
+                                                outboundIncludeContext,
+                                                outboundSignWithHmac,
+                                            )
+                                        } finally {
+                                            outboundTesting = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+
+                AutomationStepKind.LOCAL_WEBHOOK -> {
+                    RoutineLocalWebhookStepEditor(
+                        availableWebhooks = availableOutboundWebhooks,
+                        selectedEndpointId = effectiveWebhookId,
+                        eventName = textParam,
+                        includeContext = outboundIncludeContext,
+                        signWithHmac = outboundSignWithHmac,
+                        isTesting = outboundTesting,
+                        lastTestResult = outboundLastTestResult,
+                        onSelectEndpoint = { endpoint -> outboundTargetId = endpoint.id },
+                        onEventNameChange = { textParam = it },
+                        onIncludeContextChange = { outboundIncludeContext = it },
+                        onSignWithHmacChange = { outboundSignWithHmac = it },
+                        onSendTestEvent = onTestOutboundWebhook?.let { testFn ->
+                            {
+                                if (!outboundTesting && effectiveWebhookId.isNotBlank()) {
+                                    outboundTesting = true
+                                    val _ = coroutineScope.launch {
+                                        try {
+                                            outboundLastTestResult = testFn(
+                                                effectiveWebhookId,
+                                                textParam.trim(),
+                                                outboundIncludeContext,
+                                                outboundSignWithHmac,
+                                            )
+                                        } finally {
+                                            outboundTesting = false
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+
                 AutomationStepKind.STOP_MOVEMENT,
                 AutomationStepKind.AVATAR_POSE,
                 AutomationStepKind.CINEMATIC_LOOK,
@@ -808,6 +930,11 @@ fun RoutineBuilderSheet(
                     frameRateCapParam = frameRateCapParam,
                     dataSaverPresetParam = dataSaverPresetParam,
                     selectedHudMacroId = selectedHudMacroId,
+                    outboundTargetId = effectiveWebhookId.takeIf { selectedStepKind == AutomationStepKind.LOCAL_WEBHOOK }
+                        ?: outboundTargetId,
+                    outboundIncludeContext = outboundIncludeContext,
+                    outboundSignWithHmac = outboundSignWithHmac,
+                    availableOutboundWebhooks = availableOutboundWebhooks,
                 )
                 if (builtStep != null) {
                     val editIdx = editingStepIndex
@@ -974,6 +1101,10 @@ private fun buildQuickRoutineStep(
     frameRateCapParam: String?,
     dataSaverPresetParam: String?,
     selectedHudMacroId: String?,
+    outboundTargetId: String = "",
+    outboundIncludeContext: Boolean = true,
+    outboundSignWithHmac: Boolean = true,
+    availableOutboundWebhooks: List<OutboundWebhookEndpoint> = emptyList(),
 ): QuickRoutineStep? = when (selectedStepKind) {
     AutomationStepKind.OUTFIT -> {
         val query = textParam.trim()
@@ -1038,6 +1169,37 @@ private fun buildQuickRoutineStep(
     AutomationStepKind.AVATAR_POSE -> AutomationStepBuilders.stopMovementStep()
 
     AutomationStepKind.CINEMATIC_LOOK -> AutomationStepBuilders.stopMovementStep()
+
+    AutomationStepKind.EXTERNAL_BROADCAST -> {
+        val cleanEvent = textParam.trim()
+        if (cleanEvent.isEmpty()) {
+            null
+        } else {
+            AutomationStepBuilders.externalBroadcastStep(
+                eventName = cleanEvent,
+                targetPackage = outboundTargetId.trim(),
+                includeContext = outboundIncludeContext,
+                signWithHmac = outboundSignWithHmac,
+            )
+        }
+    }
+
+    AutomationStepKind.LOCAL_WEBHOOK -> {
+        val cleanEvent = textParam.trim()
+        val cleanEndpointId = outboundTargetId.trim()
+        if (cleanEvent.isEmpty() || cleanEndpointId.isEmpty()) {
+            null
+        } else {
+            val endpointLabel = availableOutboundWebhooks.firstOrNull { it.id == cleanEndpointId }?.label.orEmpty()
+            AutomationStepBuilders.localWebhookStep(
+                endpointId = cleanEndpointId,
+                endpointLabel = endpointLabel,
+                eventName = cleanEvent,
+                includeContext = outboundIncludeContext,
+                signWithHmac = outboundSignWithHmac,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1154,6 +1316,8 @@ private fun stepKindLabel(kind: AutomationStepKind): String = when (kind) {
     AutomationStepKind.HUD_TAP -> stringResource(UiComponentsR.string.automation_step_hud_tap)
     AutomationStepKind.AVATAR_POSE -> stringResource(UiComponentsR.string.automation_step_pose)
     AutomationStepKind.CINEMATIC_LOOK -> stringResource(UiComponentsR.string.automation_step_look)
+    AutomationStepKind.EXTERNAL_BROADCAST -> stringResource(UiComponentsR.string.automation_step_external_broadcast)
+    AutomationStepKind.LOCAL_WEBHOOK -> stringResource(UiComponentsR.string.automation_step_local_webhook)
 }
 
 @Composable

@@ -224,6 +224,8 @@ fun RoutinesAndRulesDialog(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val outboundPackages by host.outboundBroadcastPackages.collectAsStateWithLifecycle()
+    val outboundWebhooks by host.outboundWebhookEndpoints.collectAsStateWithLifecycle()
 
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
@@ -300,6 +302,10 @@ fun RoutinesAndRulesDialog(
             inventoryLockedByRlva = rlvaInventoryLocked,
             availableContactSets = contactSetState.sets,
             availableHudMacros = hudTapMacros,
+            availableOutboundPackages = outboundPackages,
+            availableOutboundWebhooks = outboundWebhooks,
+            onTestOutboundBroadcast = host::sendTestOutboundBroadcast,
+            onTestOutboundWebhook = host::sendTestOutboundWebhook,
             routineStatus = routineStatus,
             killSwitchEngaged = killSwitchEngaged,
             bannerState = bannerState,
@@ -355,6 +361,10 @@ fun RoutinesAndRulesContent(
     inventoryLockedByRlva: Boolean = false,
     availableContactSets: List<ContactSet> = emptyList(),
     availableHudMacros: List<HudTapMacro> = emptyList(),
+    availableOutboundPackages: List<app.linkpoint.core.mcp.OutboundPackageTarget> = emptyList(),
+    availableOutboundWebhooks: List<app.linkpoint.core.mcp.OutboundWebhookEndpoint> = emptyList(),
+    onTestOutboundBroadcast: (suspend (packageName: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)? = null,
+    onTestOutboundWebhook: (suspend (endpointId: String, eventName: String, includeContext: Boolean, signWithHmac: Boolean) -> app.linkpoint.core.mcp.OutboundDeliveryResult)? = null,
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
     host: ViewerHost? = null,
@@ -787,6 +797,10 @@ fun RoutinesAndRulesContent(
             availableLandmarks = availableLandmarks,
             inventoryLockedByRlva = inventoryLockedByRlva,
             availableHudMacros = availableHudMacros,
+            availableOutboundPackages = availableOutboundPackages,
+            availableOutboundWebhooks = availableOutboundWebhooks,
+            onTestOutboundBroadcast = onTestOutboundBroadcast,
+            onTestOutboundWebhook = onTestOutboundWebhook,
             onDismiss = {
                 showRoutineBuilder = false
                 editingRoutine = null
@@ -998,6 +1012,9 @@ private fun AutomationRuleEditorSheet(
         mutableStateOf((cooldownMs / 1_000L).toString())
     }
     var enabled by remember(initialRule) { mutableStateOf(defaults.enabled) }
+    var mirrorToOutboundBridge by remember(initialRule) {
+        mutableStateOf(initialRule?.mirrorToOutboundBridge ?: false)
+    }
 
     val debounceSec = (debounceMs / 1_000L).toInt()
     val isCustomDebounce = debounceSec.toLong() !in DEBOUNCE_PRESET_SECONDS
@@ -1276,6 +1293,14 @@ private fun AutomationRuleEditorSheet(
                 },
             )
 
+            app.linkpoint.viewer.ui.components.ThemedSwitchRow(
+                title = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_label),
+                summary = stringResource(UiComponentsR.string.automation_rule_mirror_outbound_summary),
+                checked = mirrorToOutboundBridge,
+                onCheckedChange = { mirrorToOutboundBridge = it },
+                modifier = Modifier.testTag("rule_editor_mirror_outbound_switch"),
+            )
+
             val defaultAutoRuleName = stringResource(UiComponentsR.string.settings_automation_default_rule_name)
             AdaptiveCardActionBar(
                 actions = listOf(
@@ -1300,6 +1325,7 @@ private fun AutomationRuleEditorSheet(
                                     cooldownMs = cooldownMs,
                                     conditions = conditions,
                                     conditionMatchMode = conditionMatchMode,
+                                    mirrorToOutboundBridge = mirrorToOutboundBridge,
                                 ),
                             )
                         },
