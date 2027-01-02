@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -308,9 +309,6 @@ fun VirtualTouchJoystick(
     inputEnabled: Boolean = true,
     recessed: Boolean = false,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val layout = LocalLinkpointLayout.current
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
     val scope = rememberCoroutineScope()
@@ -566,453 +564,480 @@ fun VirtualTouchJoystick(
                 }
             },
     ) {
-        val glassEnabled = LocalGlassEffectsEnabled.current
-        val highContrast = LocalHighContrastEnabled.current
-        val aeroPolicy = FrutigerAeroAccessibilityPolicy.from(
-            look = look,
-            glassEnabled = glassEnabled,
-            highContrast = highContrast,
-        )
-        val isCyberpunk = look.radialHudChrome.useOctagonGeometry
-        val useFrostedGlass = !recessed && look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val isAeroGloss = !recessed && aeroPolicy.allowOrbGloss
-        val isAquaPorcelain = !recessed && (
-            look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
-                layout.navChrome == NavChrome.MAC_AQUA
-            )
-        val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
-        val opaqueHudSurface = look.hudOverlaySurfaceAlpha >= 1f
-        val contrastColors = resolveJoystickContrastColors(
-            colorScheme = cs,
-            extra = lp,
+        VirtualTouchJoystickVisual(
+            diameter = diameter,
+            maxRadiusPx = maxRadiusPx,
+            knobNormX = knobNormX,
+            knobNormY = knobNormY,
             isPressed = isPressed,
             isRunDetent = isRunDetent,
-            opaqueBaseFill = opaqueHudSurface ||
-                (
-                    (
-                        look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                            look.surfaceTreatment == SurfaceTreatment.GLOSS ||
-                            isAquaPorcelain
-                        ) && !glassEnabled
-                    ),
-            look = look,
             recessed = recessed,
-            glassEnabled = glassEnabled,
-            highContrast = highContrast,
+            look = look,
         )
-        if (useFrostedGlass) {
-            val frostedDiameter = diameter * 0.92f
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(frostedDiameter)
-                    .clip(RoundedCornerShape(frostedDiameter / 2f))
-                    .liquidGlassSurface(
-                        tint = contrastColors.frostedBaseTint,
-                        accent = cs.primary,
-                        highlight = lp.specularHighlight,
-                        cornerRadius = frostedDiameter / 2f,
-                        isLight = lp.isLight,
-                        refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
-                        glassEnabled = true,
-                        borderColor = contrastColors.frostedOuterBorder,
-                        drawRim = false,
-                    )
-                    .testTag("virtual_touch_joystick_frosted_backdrop"),
+    }
+}
+
+@Composable
+private fun BoxScope.VirtualTouchJoystickVisual(
+    diameter: Dp,
+    maxRadiusPx: Float,
+    knobNormX: Float,
+    knobNormY: Float,
+    isPressed: Boolean,
+    isRunDetent: Boolean,
+    recessed: Boolean,
+    look: ResolvedLook,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val layout = LocalLinkpointLayout.current
+    val density = LocalDensity.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = LocalHighContrastEnabled.current
+    val aeroPolicy = FrutigerAeroAccessibilityPolicy.from(
+        look = look,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+    )
+    val isCyberpunk = look.radialHudChrome.useOctagonGeometry
+    val useFrostedGlass = !recessed && look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val isAeroGloss = !recessed && aeroPolicy.allowOrbGloss
+    val isAquaPorcelain = !recessed && (
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+            layout.navChrome == NavChrome.MAC_AQUA
+        )
+    val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+    val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
+    val opaqueHudSurface = look.hudOverlaySurfaceAlpha >= 1f
+    val contrastColors = resolveJoystickContrastColors(
+        colorScheme = cs,
+        extra = lp,
+        isPressed = isPressed,
+        isRunDetent = isRunDetent,
+        opaqueBaseFill = opaqueHudSurface ||
+            (
+                (
+                    look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                        look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                        isAquaPorcelain
+                    ) && !glassEnabled
+                ),
+        look = look,
+        recessed = recessed,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+    )
+    if (useFrostedGlass) {
+        val frostedDiameter = diameter * 0.92f
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(frostedDiameter)
+                .clip(RoundedCornerShape(frostedDiameter / 2f))
+                .liquidGlassSurface(
+                    tint = contrastColors.frostedBaseTint,
+                    accent = cs.primary,
+                    highlight = lp.specularHighlight,
+                    cornerRadius = frostedDiameter / 2f,
+                    isLight = lp.isLight,
+                    refractionStrength = JOYSTICK_FROSTED_REFRACTION_STRENGTH,
+                    glassEnabled = true,
+                    borderColor = contrastColors.frostedOuterBorder,
+                    drawRim = false,
+                )
+                .testTag("virtual_touch_joystick_frosted_backdrop"),
+        )
+    }
+    val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+    val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isArtDeco = look.radialHudChrome.perimeterStyle == RadialHudPerimeterStyle.ART_DECO_STEPPED
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
+    val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
+    val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
+    val pipBoyOuterHaloStroke = remember(outerStrokeWidth, strokePx) {
+        Stroke(width = outerStrokeWidth + strokePx * 2.0f)
+    }
+    val pipBoyOuterBorderStroke = remember(outerStrokeWidth) {
+        Stroke(width = outerStrokeWidth)
+    }
+    val pipBoyRunHaloStroke = remember(strokePx, pipBoyRunDashEffect) {
+        Stroke(width = strokePx * 2.6f, pathEffect = pipBoyRunDashEffect)
+    }
+    val pipBoyRunStroke = remember(strokePx, pipBoyRunDashEffect) {
+        Stroke(width = strokePx * 1.4f, pathEffect = pipBoyRunDashEffect)
+    }
+    val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
+    val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+    val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
+    val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
+    val artDecoInnerHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.2f) }
+    val artDecoInnerRuleStroke = remember(strokePx) { Stroke(width = (strokePx * 0.9f).coerceAtLeast(1f)) }
+    val artDecoColors = remember(isArtDeco, cs, lp, isRunDetent, reducedMotion, highContrast) {
+        if (isArtDeco) {
+            resolveArtDecoRadialHudColors(
+                metallic = lp.metallic,
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                reticleHalo = lp.reticleHalo,
+                alternateHalo = cs.surface,
+                isRunDetent = isRunDetent,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
             )
+        } else {
+            null
         }
-        val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
-        val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
-        val isArtDeco = look.radialHudChrome.perimeterStyle == RadialHudPerimeterStyle.ART_DECO_STEPPED
-        val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-        val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
-        val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
-        val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
-        val pipBoyOuterHaloStroke = remember(outerStrokeWidth, strokePx) {
-            Stroke(width = outerStrokeWidth + strokePx * 2.0f)
-        }
-        val pipBoyOuterBorderStroke = remember(outerStrokeWidth) {
-            Stroke(width = outerStrokeWidth)
-        }
-        val pipBoyRunHaloStroke = remember(strokePx, pipBoyRunDashEffect) {
-            Stroke(width = strokePx * 2.6f, pathEffect = pipBoyRunDashEffect)
-        }
-        val pipBoyRunStroke = remember(strokePx, pipBoyRunDashEffect) {
-            Stroke(width = strokePx * 1.4f, pathEffect = pipBoyRunDashEffect)
-        }
-        val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
-        val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
-        val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
-        val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
-        val artDecoInnerHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.2f) }
-        val artDecoInnerRuleStroke = remember(strokePx) { Stroke(width = (strokePx * 0.9f).coerceAtLeast(1f)) }
-        val artDecoColors = remember(isArtDeco, cs, lp, isRunDetent, reducedMotion, highContrast) {
-            if (isArtDeco) {
-                resolveArtDecoRadialHudColors(
-                    metallic = lp.metallic,
-                    primary = cs.primary,
-                    secondary = cs.secondary,
-                    tertiary = cs.tertiary,
-                    reticleHalo = lp.reticleHalo,
-                    alternateHalo = cs.surface,
-                    isRunDetent = isRunDetent,
-                    reducedMotion = reducedMotion,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
-        val artDecoKnobColors = remember(isArtDeco, cs, lp, look, isPressed, isRunDetent, reducedMotion, highContrast) {
-            if (isArtDeco) {
-                resolveArtDecoJoystickKnobColors(
-                    colorScheme = cs,
-                    extra = lp,
-                    look = look,
-                    isPressed = isPressed,
-                    isRunDetent = isRunDetent,
-                    reducedMotion = reducedMotion,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
-        val stargateChevronColors = remember(isStargate, cs, lp, isRunDetent, highContrast) {
-            if (isStargate) {
-                resolveStargateRadialChevronColors(
-                    primary = cs.primary,
-                    secondary = cs.secondary,
-                    tertiary = cs.tertiary,
-                    reticleHalo = lp.reticleHalo,
-                    isRunDetent = isRunDetent,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
-        val stargateKnobColors = remember(isStargate, cs, lp, look, isPressed, isRunDetent, highContrast) {
-            if (isStargate) {
-                resolveStargateJoystickKnobColors(
-                    colorScheme = cs,
-                    extra = lp,
-                    look = look,
-                    isPressed = isPressed,
-                    isRunDetent = isRunDetent,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
-        }
-        val cyberpunkOctagonPath = remember { Path() }
-        val pipBoyKnobAccentColor = when {
-            isRunDetent -> cs.tertiary
-            isPressed -> cs.primary
-            else -> contrastColors.directionTick
-        }
-        val pipBoyKnobFillColor = remember(cs, look, isPressed, isRunDetent, highContrast) {
-            resolvePipBoyJoystickKnobFillColor(
+    }
+    val artDecoKnobColors = remember(isArtDeco, cs, lp, look, isPressed, isRunDetent, reducedMotion, highContrast) {
+        if (isArtDeco) {
+            resolveArtDecoJoystickKnobColors(
                 colorScheme = cs,
+                extra = lp,
+                look = look,
+                isPressed = isPressed,
+                isRunDetent = isRunDetent,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
+    val stargateChevronColors = remember(isStargate, cs, lp, isRunDetent, highContrast) {
+        if (isStargate) {
+            resolveStargateRadialChevronColors(
+                primary = cs.primary,
+                secondary = cs.secondary,
+                tertiary = cs.tertiary,
+                reticleHalo = lp.reticleHalo,
+                isRunDetent = isRunDetent,
+                highContrast = highContrast,
+            )
+        } else {
+            null
+        }
+    }
+    val stargateKnobColors = remember(isStargate, cs, lp, look, isPressed, isRunDetent, highContrast) {
+        if (isStargate) {
+            resolveStargateJoystickKnobColors(
+                colorScheme = cs,
+                extra = lp,
                 look = look,
                 isPressed = isPressed,
                 isRunDetent = isRunDetent,
                 highContrast = highContrast,
             )
+        } else {
+            null
         }
-        val pipBoyKnobHaloColor = remember(pipBoyKnobAccentColor, cs, lp, highContrast) {
-            resolvePipBoyJoystickKnobHaloColor(
+    }
+    val cyberpunkOctagonPath = remember { Path() }
+    val pipBoyKnobAccentColor = when {
+        isRunDetent -> cs.tertiary
+        isPressed -> cs.primary
+        else -> contrastColors.directionTick
+    }
+    val pipBoyKnobFillColor = remember(cs, look, isPressed, isRunDetent, highContrast) {
+        resolvePipBoyJoystickKnobFillColor(
+            colorScheme = cs,
+            look = look,
+            isPressed = isPressed,
+            isRunDetent = isRunDetent,
+            highContrast = highContrast,
+        )
+    }
+    val pipBoyKnobHaloColor = remember(pipBoyKnobAccentColor, cs, lp, highContrast) {
+        resolvePipBoyJoystickKnobHaloColor(
+            knobAccentColor = pipBoyKnobAccentColor,
+            colorScheme = cs,
+            extra = lp,
+            highContrast = highContrast,
+        )
+    }
+    Canvas(modifier = Modifier.size(diameter)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerRadius = size.minDimension * 0.46f
+        val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
+        val colors = contrastColors
+        val knobCenter = Offset(
+            x = center.x + knobNormX * maxRadiusPx,
+            y = center.y - knobNormY * maxRadiusPx,
+        )
+        val knobRadius = outerRadius * 0.40f
+
+        if (isPipBoy) {
+            drawPipBoyJoystickReticle(
+                center = center,
+                outerRadius = outerRadius,
+                runRingRadius = runRingRadius,
+                knobCenter = knobCenter,
+                knobRadius = knobRadius,
+                strokePx = strokePx,
+                colors = colors,
                 knobAccentColor = pipBoyKnobAccentColor,
-                colorScheme = cs,
-                extra = lp,
-                highContrast = highContrast,
+                knobFillColor = pipBoyKnobFillColor,
+                outerHaloStroke = pipBoyOuterHaloStroke,
+                outerBorderStroke = pipBoyOuterBorderStroke,
+                runDetentHaloStroke = pipBoyRunHaloStroke,
+                runDetentStroke = pipBoyRunStroke,
+                knobHaloStroke = pipBoyKnobHaloStroke,
+                knobRingStroke = pipBoyKnobRingStroke,
+                knobHaloColor = pipBoyKnobHaloColor,
             )
+            return@Canvas
         }
-        Canvas(modifier = Modifier.size(diameter)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val outerRadius = size.minDimension * 0.46f
-            val runRingRadius = VirtualJoystickMath.runRingRadiusPx(maxRadiusPx)
-            val colors = contrastColors
-            val knobCenter = Offset(
-                x = center.x + knobNormX * maxRadiusPx,
-                y = center.y - knobNormY * maxRadiusPx,
+
+        if (isStargate && stargateChevronColors != null && stargateKnobColors != null) {
+            drawStargateJoystickReticle(
+                center = center,
+                outerRadius = outerRadius,
+                runRingRadius = runRingRadius,
+                knobCenter = knobCenter,
+                knobRadius = knobRadius,
+                strokePx = strokePx,
+                isPressed = isPressed,
+                isRunDetent = isRunDetent,
+                colors = colors,
+                chevronColors = stargateChevronColors,
+                knobColors = stargateKnobColors,
+                outerHaloStroke = pipBoyOuterHaloStroke,
+                outerBorderStroke = pipBoyOuterBorderStroke,
+                runDetentHaloStroke = stargateRunHaloStroke,
+                runDetentStroke = stargateRunStroke,
+                knobHaloStroke = pipBoyKnobHaloStroke,
+                knobRingStroke = pipBoyKnobRingStroke,
             )
-            val knobRadius = outerRadius * 0.40f
+            return@Canvas
+        }
 
-            if (isPipBoy) {
-                drawPipBoyJoystickReticle(
-                    center = center,
-                    outerRadius = outerRadius,
-                    runRingRadius = runRingRadius,
-                    knobCenter = knobCenter,
-                    knobRadius = knobRadius,
-                    strokePx = strokePx,
-                    colors = colors,
-                    knobAccentColor = pipBoyKnobAccentColor,
-                    knobFillColor = pipBoyKnobFillColor,
-                    outerHaloStroke = pipBoyOuterHaloStroke,
-                    outerBorderStroke = pipBoyOuterBorderStroke,
-                    runDetentHaloStroke = pipBoyRunHaloStroke,
-                    runDetentStroke = pipBoyRunStroke,
-                    knobHaloStroke = pipBoyKnobHaloStroke,
-                    knobRingStroke = pipBoyKnobRingStroke,
-                    knobHaloColor = pipBoyKnobHaloColor,
-                )
-                return@Canvas
+        if (isArtDeco && artDecoColors != null && artDecoKnobColors != null) {
+            drawArtDecoJoystickReticle(
+                center = center,
+                outerRadius = outerRadius,
+                runRingRadius = runRingRadius,
+                knobCenter = knobCenter,
+                knobRadius = knobRadius,
+                strokePx = strokePx,
+                colors = colors,
+                artDecoColors = artDecoColors,
+                knobColors = artDecoKnobColors,
+                outerHaloStroke = pipBoyOuterHaloStroke,
+                outerBorderStroke = pipBoyOuterBorderStroke,
+                innerHaloStroke = artDecoInnerHaloStroke,
+                innerRuleStroke = artDecoInnerRuleStroke,
+                runDetentHaloStroke = stargateRunHaloStroke,
+                runDetentStroke = stargateRunStroke,
+            )
+            return@Canvas
+        }
+
+        if (isCyberpunk) {
+            val knobBaseColor = when {
+                isRunDetent -> cs.tertiaryContainer
+                isPressed -> cs.primaryContainer
+                else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
             }
-
-            if (isStargate && stargateChevronColors != null && stargateKnobColors != null) {
-                drawStargateJoystickReticle(
-                    center = center,
-                    outerRadius = outerRadius,
-                    runRingRadius = runRingRadius,
-                    knobCenter = knobCenter,
-                    knobRadius = knobRadius,
-                    strokePx = strokePx,
-                    isPressed = isPressed,
-                    isRunDetent = isRunDetent,
-                    colors = colors,
-                    chevronColors = stargateChevronColors,
-                    knobColors = stargateKnobColors,
-                    outerHaloStroke = pipBoyOuterHaloStroke,
-                    outerBorderStroke = pipBoyOuterBorderStroke,
-                    runDetentHaloStroke = stargateRunHaloStroke,
-                    runDetentStroke = stargateRunStroke,
-                    knobHaloStroke = pipBoyKnobHaloStroke,
-                    knobRingStroke = pipBoyKnobRingStroke,
-                )
-                return@Canvas
+            val knobBorderColor = when {
+                isRunDetent -> cs.tertiary
+                isPressed -> cs.primary
+                else -> cs.outline
             }
+            val knobHaloColor = ColorContrast.bestOnColor(
+                container = knobBorderColor,
+                preferred = lp.reticleHalo,
+                alternate = cs.surface,
+                minRatio = look.chromeFloor,
+            )
+            drawCyberpunkJoystickReticle(
+                center = center,
+                outerRadius = outerRadius,
+                runRingRadius = runRingRadius,
+                knobCenter = knobCenter,
+                knobRadius = knobRadius,
+                strokePx = strokePx,
+                outerStrokeWidth = outerStrokeWidth,
+                colors = colors,
+                knobBaseColor = knobBaseColor,
+                knobBorderColor = knobBorderColor,
+                knobHaloColor = knobHaloColor,
+                octagonPath = cyberpunkOctagonPath,
+            )
+            return@Canvas
+        }
 
-            if (isArtDeco && artDecoColors != null && artDecoKnobColors != null) {
-                drawArtDecoJoystickReticle(
+        // High-opacity themed base fill when not frosted; when frosted glass backdrop is active,
+        // liquidGlassSurface owns the translucent fill while Canvas draws the dual-ring outer
+        // halo + border for strong separation over bright/dark 3D scenes.
+        if (!useFrostedGlass) {
+            if (isAeroGloss) {
+                drawFrutigerAeroOrbGloss(
                     center = center,
-                    outerRadius = outerRadius,
-                    runRingRadius = runRingRadius,
-                    knobCenter = knobCenter,
-                    knobRadius = knobRadius,
-                    strokePx = strokePx,
-                    colors = colors,
-                    artDecoColors = artDecoColors,
-                    knobColors = artDecoKnobColors,
-                    outerHaloStroke = pipBoyOuterHaloStroke,
-                    outerBorderStroke = pipBoyOuterBorderStroke,
-                    innerHaloStroke = artDecoInnerHaloStroke,
-                    innerRuleStroke = artDecoInnerRuleStroke,
-                    runDetentHaloStroke = stargateRunHaloStroke,
-                    runDetentStroke = stargateRunStroke,
+                    radius = outerRadius,
+                    base = colors.baseFill,
+                    accent = aeroGlossColors.accent,
+                    highlight = aeroGlossColors.highlight,
+                    glassEnabled = aeroPolicy.allowOrbGloss,
+                    drawBase = true,
+                    drawRim = true,
+                    drawOuterRim = false,
+                    minRimRatio = aeroPolicy.chromeFloor,
                 )
-                return@Canvas
-            }
-
-            if (isCyberpunk) {
-                val knobBaseColor = when {
-                    isRunDetent -> cs.tertiaryContainer
-                    isPressed -> cs.primaryContainer
-                    else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
-                }
-                val knobBorderColor = when {
-                    isRunDetent -> cs.tertiary
-                    isPressed -> cs.primary
-                    else -> cs.outline
-                }
-                val knobHaloColor = ColorContrast.bestOnColor(
-                    container = knobBorderColor,
-                    preferred = lp.reticleHalo,
-                    alternate = cs.surface,
-                    minRatio = look.chromeFloor,
-                )
-                drawCyberpunkJoystickReticle(
-                    center = center,
-                    outerRadius = outerRadius,
-                    runRingRadius = runRingRadius,
-                    knobCenter = knobCenter,
-                    knobRadius = knobRadius,
-                    strokePx = strokePx,
-                    outerStrokeWidth = outerStrokeWidth,
-                    colors = colors,
-                    knobBaseColor = knobBaseColor,
-                    knobBorderColor = knobBorderColor,
-                    knobHaloColor = knobHaloColor,
-                    octagonPath = cyberpunkOctagonPath,
-                )
-                return@Canvas
-            }
-
-            // High-opacity themed base fill when not frosted; when frosted glass backdrop is active,
-            // liquidGlassSurface owns the translucent fill while Canvas draws the dual-ring outer
-            // halo + border for strong separation over bright/dark 3D scenes.
-            if (!useFrostedGlass) {
-                if (isAeroGloss) {
-                    drawFrutigerAeroOrbGloss(
-                        center = center,
+            } else if (isAquaPorcelain) {
+                if (!glassEnabled) {
+                    drawCircle(
+                        color = colors.baseFill.copy(alpha = 1f),
                         radius = outerRadius,
-                        base = colors.baseFill,
-                        accent = aeroGlossColors.accent,
-                        highlight = aeroGlossColors.highlight,
-                        glassEnabled = aeroPolicy.allowOrbGloss,
-                        drawBase = true,
-                        drawRim = true,
-                        drawOuterRim = false,
-                        minRimRatio = aeroPolicy.chromeFloor,
+                        center = center,
                     )
-                } else if (isAquaPorcelain) {
-                    if (!glassEnabled) {
-                        drawCircle(
-                            color = colors.baseFill.copy(alpha = 1f),
-                            radius = outerRadius,
-                            center = center,
-                        )
-                    } else {
-                        drawCircle(
-                            color = colors.baseFill,
-                            radius = outerRadius,
-                            center = center,
-                        )
-                        drawCircle(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
-                                    0.28f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
-                                    0.55f to Color.Transparent,
-                                    1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
-                                ),
-                                startY = center.y - outerRadius,
-                                endY = center.y + outerRadius,
-                            ),
-                            radius = outerRadius,
-                            center = center,
-                        )
-                        val insetPx = 1.dp.toPx()
-                        if (outerRadius > insetPx * 2f) {
-                            drawCircle(
-                                color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
-                                radius = outerRadius - insetPx,
-                                center = center,
-                                style = Stroke(width = insetPx),
-                            )
-                        }
-                    }
                 } else {
                     drawCircle(
                         color = colors.baseFill,
                         radius = outerRadius,
                         center = center,
                     )
+                    drawCircle(
+                        brush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                                0.28f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                                0.55f to Color.Transparent,
+                                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                            ),
+                            startY = center.y - outerRadius,
+                            endY = center.y + outerRadius,
+                        ),
+                        radius = outerRadius,
+                        center = center,
+                    )
+                    val insetPx = 1.dp.toPx()
+                    if (outerRadius > insetPx * 2f) {
+                        drawCircle(
+                            color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                            radius = outerRadius - insetPx,
+                            center = center,
+                            style = Stroke(width = insetPx),
+                        )
+                    }
                 }
-            }
-            drawCircle(
-                color = if (useFrostedGlass) colors.frostedOuterHalo else colors.outerHalo,
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
-            )
-            drawCircle(
-                color = if (useFrostedGlass) colors.frostedOuterBorder else colors.outerBorder,
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = outerStrokeWidth),
-            )
-            // Contrasting inner run-threshold guide ring with subtle halo
-            drawCircle(
-                color = colors.guideHalo,
-                radius = runRingRadius,
-                center = center,
-                style = Stroke(width = strokePx * 2.4f),
-            )
-            drawCircle(
-                color = colors.runGuideRing,
-                radius = runRingRadius,
-                center = center,
-                style = Stroke(width = strokePx * 1.25f),
-            )
-            // Crosshair direction ticks with contrasting outer halo
-            val tickInner = outerRadius * 0.72f
-            val tickOuter = outerRadius * 0.88f
-            val tickHaloWidth = strokePx * 3.0f
-            val tickWidth = strokePx * 1.6f
-            val tickSegments = arrayOf(
-                Offset(center.x, center.y - tickInner) to Offset(center.x, center.y - tickOuter),
-                Offset(center.x, center.y + tickInner) to Offset(center.x, center.y + tickOuter),
-                Offset(center.x - tickInner, center.y) to Offset(center.x - tickOuter, center.y),
-                Offset(center.x + tickInner, center.y) to Offset(center.x + tickOuter, center.y),
-            )
-            for ((start, end) in tickSegments) {
-                drawLine(colors.tickHalo, start, end, strokeWidth = tickHaloWidth)
-                drawLine(colors.directionTick, start, end, strokeWidth = tickWidth)
-            }
-
-            // Thumbstick knob
-            val knobBaseColor = when {
-                isRunDetent -> cs.tertiaryContainer
-
-                isPressed -> cs.primaryContainer
-
-                else -> resolveJoystickIdleKnobFillColor(
-                    colorScheme = cs,
-                    look = look,
-                    opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS || isAquaPorcelain) && !glassEnabled,
-                )
-            }
-            if (isAeroGloss) {
-                drawFrutigerAeroOrbGloss(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    base = knobBaseColor,
-                    accent = colors.knobBorderColor,
-                    highlight = aeroGlossColors.highlight,
-                    glassEnabled = aeroPolicy.allowOrbGloss,
-                    borderColor = colors.knobBorderColor,
-                    borderWidthPx = strokePx * 1.8f,
-                    drawBase = true,
-                    drawRim = true,
-                    drawOuterRim = true,
-                    minRimRatio = aeroPolicy.chromeFloor,
-                )
-            } else if (isAquaPorcelain) {
-                val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
-                val aquaKnobGel = resolveMacAquaGelStyle(
-                    containerColor = knobBaseColor,
-                    primary = if (isRunDetent) cs.tertiary else cs.primary,
-                    scrim = cs.scrim,
-                    specularHighlight = lp.specularHighlight,
-                    foreground = colors.knobCenterDot,
-                    minContrastRatio = aquaPolicy.chromeFloor,
-                    pressed = isPressed || isRunDetent,
-                    allowSpecular = aquaPolicy.allowGelSpecular,
-                )
-                drawMacAquaGelOrb(
-                    center = knobCenter,
-                    radius = knobRadius,
-                    base = aquaKnobGel.base,
-                    highlight = aquaKnobGel.highlight,
-                    glassEnabled = aquaPolicy.allowGelSpecular,
-                    borderColor = colors.knobBorderColor,
-                    borderWidthPx = strokePx * 1.8f,
-                    drawBase = true,
-                    drawRim = true,
-                )
             } else {
                 drawCircle(
-                    color = knobBaseColor,
-                    radius = knobRadius,
-                    center = knobCenter,
-                )
-                drawCircle(
-                    color = colors.knobBorderColor,
-                    radius = knobRadius,
-                    center = knobCenter,
-                    style = Stroke(width = strokePx * 1.8f),
+                    color = colors.baseFill,
+                    radius = outerRadius,
+                    center = center,
                 )
             }
-            drawCircle(
-                color = colors.knobCenterDot,
-                radius = knobRadius * 0.24f,
-                center = knobCenter,
+        }
+        drawCircle(
+            color = if (useFrostedGlass) colors.frostedOuterHalo else colors.outerHalo,
+            radius = outerRadius,
+            center = center,
+            style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
+        )
+        drawCircle(
+            color = if (useFrostedGlass) colors.frostedOuterBorder else colors.outerBorder,
+            radius = outerRadius,
+            center = center,
+            style = Stroke(width = outerStrokeWidth),
+        )
+        // Contrasting inner run-threshold guide ring with subtle halo
+        drawCircle(
+            color = colors.guideHalo,
+            radius = runRingRadius,
+            center = center,
+            style = Stroke(width = strokePx * 2.4f),
+        )
+        drawCircle(
+            color = colors.runGuideRing,
+            radius = runRingRadius,
+            center = center,
+            style = Stroke(width = strokePx * 1.25f),
+        )
+        // Crosshair direction ticks with contrasting outer halo
+        val tickInner = outerRadius * 0.72f
+        val tickOuter = outerRadius * 0.88f
+        val tickHaloWidth = strokePx * 3.0f
+        val tickWidth = strokePx * 1.6f
+        val tickSegments = arrayOf(
+            Offset(center.x, center.y - tickInner) to Offset(center.x, center.y - tickOuter),
+            Offset(center.x, center.y + tickInner) to Offset(center.x, center.y + tickOuter),
+            Offset(center.x - tickInner, center.y) to Offset(center.x - tickOuter, center.y),
+            Offset(center.x + tickInner, center.y) to Offset(center.x + tickOuter, center.y),
+        )
+        for ((start, end) in tickSegments) {
+            drawLine(colors.tickHalo, start, end, strokeWidth = tickHaloWidth)
+            drawLine(colors.directionTick, start, end, strokeWidth = tickWidth)
+        }
+
+        // Thumbstick knob
+        val knobBaseColor = when {
+            isRunDetent -> cs.tertiaryContainer
+
+            isPressed -> cs.primaryContainer
+
+            else -> resolveJoystickIdleKnobFillColor(
+                colorScheme = cs,
+                look = look,
+                opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS || isAquaPorcelain) && !glassEnabled,
             )
         }
+        if (isAeroGloss) {
+            drawFrutigerAeroOrbGloss(
+                center = knobCenter,
+                radius = knobRadius,
+                base = knobBaseColor,
+                accent = colors.knobBorderColor,
+                highlight = aeroGlossColors.highlight,
+                glassEnabled = aeroPolicy.allowOrbGloss,
+                borderColor = colors.knobBorderColor,
+                borderWidthPx = strokePx * 1.8f,
+                drawBase = true,
+                drawRim = true,
+                drawOuterRim = true,
+                minRimRatio = aeroPolicy.chromeFloor,
+            )
+        } else if (isAquaPorcelain) {
+            val aquaPolicy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled)
+            val aquaKnobGel = resolveMacAquaGelStyle(
+                containerColor = knobBaseColor,
+                primary = if (isRunDetent) cs.tertiary else cs.primary,
+                scrim = cs.scrim,
+                specularHighlight = lp.specularHighlight,
+                foreground = colors.knobCenterDot,
+                minContrastRatio = aquaPolicy.chromeFloor,
+                pressed = isPressed || isRunDetent,
+                allowSpecular = aquaPolicy.allowGelSpecular,
+            )
+            drawMacAquaGelOrb(
+                center = knobCenter,
+                radius = knobRadius,
+                base = aquaKnobGel.base,
+                highlight = aquaKnobGel.highlight,
+                glassEnabled = aquaPolicy.allowGelSpecular,
+                borderColor = colors.knobBorderColor,
+                borderWidthPx = strokePx * 1.8f,
+                drawBase = true,
+                drawRim = true,
+            )
+        } else {
+            drawCircle(
+                color = knobBaseColor,
+                radius = knobRadius,
+                center = knobCenter,
+            )
+            drawCircle(
+                color = colors.knobBorderColor,
+                radius = knobRadius,
+                center = knobCenter,
+                style = Stroke(width = strokePx * 1.8f),
+            )
+        }
+        drawCircle(
+            color = colors.knobCenterDot,
+            radius = knobRadius * 0.24f,
+            center = knobCenter,
+        )
     }
 }
 
