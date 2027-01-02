@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -62,8 +63,6 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.KeypadZoomAction
-import app.linkpoint.viewer.ui.RegisterSoftKeys
-import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.classifyKeypadZoomKey
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -120,6 +120,7 @@ fun VisualLensCropOverlay(
     modifier: Modifier = Modifier,
     fallbackBannerText: String? = null,
     playCancelInteractionSound: Boolean = true,
+    headerFocusRequester: FocusRequester? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -164,7 +165,6 @@ fun VisualLensCropOverlay(
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val currentPlayCancelInteractionSound by rememberUpdatedState(playCancelInteractionSound)
-    val currentOnConfirmScan by rememberUpdatedState(onConfirmScan)
     val currentOnCancel by rememberUpdatedState(onCancel)
     fun cancelWithAudio(performUiAudio: (UiInteractionSound) -> Unit = currentPerformUiAudio) {
         if (currentPlayCancelInteractionSound) {
@@ -172,24 +172,6 @@ fun VisualLensCropOverlay(
         }
         currentOnCancel()
     }
-    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
-    RegisterSoftKeys(
-        left = SoftKeyAction(
-            label = scanLabel,
-            onInvoke = { currentOnConfirmScan() },
-        ),
-        center = SoftKeyAction(
-            label = selectSoftKeyLabel,
-            legendOnly = true,
-        ),
-        right = SoftKeyAction(
-            label = closeSoftKeyLabel,
-            sound = if (playCancelInteractionSound) UiInteractionSound.DRAWER_CLOSE else null,
-            allowDuringTextInput = true,
-            onInvoke = { currentOnCancel() },
-        ),
-    )
 
     val motion = LocalLinkpointMotion.current
     val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
@@ -525,7 +507,14 @@ fun VisualLensCropOverlay(
                     modifier = Modifier.padding(density.cardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                 ) {
-                    ThemedSectionTitle(cropTitle)
+                    ThemedSectionTitle(
+                        title = cropTitle,
+                        modifier = if (headerFocusRequester != null) {
+                            Modifier.linkpointFocusableHeader(headerFocusRequester)
+                        } else {
+                            Modifier
+                        },
+                    )
                     Text(
                         text = fallbackBannerText ?: stringResource(R.string.visual_lens_crop_hint),
                         style = MaterialTheme.typography.bodySmall,

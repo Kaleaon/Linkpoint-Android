@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
@@ -65,7 +66,9 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -465,13 +468,17 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
         ThemedToolPanel(
             title = stringResource(FeatureSettingsR.string.shell_bug_report_manual_title),
             subtitle = stringResource(FeatureSettingsR.string.shell_bug_report_manual_subtitle),
+            widthPolicy = PanelContentWidthPolicy.READING,
         ) {
             ThemedTextField(
                 value = manualTitle,
                 onValueChange = { manualTitle = it.take(120) },
                 label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_short_summary)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("manual_bug_title"),
+                modifier = Modifier
+                    .widthIn(max = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH)
+                    .fillMaxWidth()
+                    .testTag("manual_bug_title"),
             )
             ThemedTextField(
                 value = manualNotes,
@@ -479,7 +486,10 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                 label = { Text(stringResource(FeatureSettingsR.string.shell_bug_report_steps_to_reproduce_what_happened)) },
                 minLines = 2,
                 maxLines = 4,
-                modifier = Modifier.fillMaxWidth().testTag("manual_bug_notes"),
+                modifier = Modifier
+                    .widthIn(max = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH)
+                    .fillMaxWidth()
+                    .testTag("manual_bug_notes"),
             )
             ThemedSwitchRow(
                 title = stringResource(FeatureSettingsR.string.shell_bug_report_attach_scene_title),
@@ -948,12 +958,13 @@ fun DiagnosticsAndBugReportsListHost(
     circuitPingRttMs: Long? = sectionState.session.currentCircuit?.lastPingRttMs,
     circuitPacketLossRatio: Float? = sectionState.session.currentCircuit?.packetLossRatio,
 ) {
+    var pendingDeleteReport by remember { mutableStateOf<BugReport?>(null) }
     with(sectionState) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ResponsiveLazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("diagnostics_bug_list"),
-                maxWidth = 780.dp,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
                 applyShellOverlayBottomPadding = true,
             ) {
                 item(key = "live_sim_telemetry") {
@@ -1059,7 +1070,7 @@ fun DiagnosticsAndBugReportsListHost(
                                     statusNotice = res.message
                                 }
                             },
-                            onDelete = { host.bugReporter.deleteReport(report.id) },
+                            onDelete = { pendingDeleteReport = report },
                         )
                     }
                 }
@@ -1090,6 +1101,24 @@ fun DiagnosticsAndBugReportsListHost(
                 },
                 onDismiss = { onShowClearShaderCacheConfirmChange(false) },
                 confirmTestTag = "filamat_clear_cache_confirm",
+            )
+        }
+
+        pendingDeleteReport?.let { report ->
+            ConfirmDestructiveDialog(
+                title = stringResource(FeatureSettingsR.string.shell_bug_report_delete_confirm_title),
+                message = stringResource(
+                    FeatureSettingsR.string.shell_bug_report_delete_confirm_message,
+                    report.title,
+                ),
+                confirmLabel = stringResource(FeatureSettingsR.string.shell_bug_report_delete_confirm_action),
+                onConfirm = {
+                    pendingDeleteReport = null
+                    host.bugReporter.deleteReport(report.id)
+                },
+                onDismiss = { pendingDeleteReport = null },
+                confirmTestTag = "bug_report_delete_confirm",
+                dismissTestTag = "bug_report_delete_dismiss",
             )
         }
     }

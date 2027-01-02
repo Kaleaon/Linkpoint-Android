@@ -467,7 +467,11 @@ data class ParcelInfo(
     val snapshotId: UUID? = null,
     /** When true, avatars on other parcels can see and chat with avatars on this parcel (`ParcelData.SeeAVs`). */
     val seeAvatars: Boolean = true,
-    /** True when the simulator provided `ParcelData.SeeAVs` (modern parcel limit data support). */
+    /** When true, any avatar on the parcel can play gesture and attachment sounds (`ParcelData.AnyAVSounds`). */
+    val anyAvSounds: Boolean = true,
+    /** When true, group members on the parcel can play gesture and attachment sounds (`ParcelData.GroupAVSounds`). */
+    val groupAvSounds: Boolean = true,
+    /** True when the simulator provided modern parcel limit data (`SeeAVs`, `AnyAVSounds`, or `GroupAVSounds`). */
     val haveNewParcelLimitData: Boolean = false,
     /** Live parcel dwell / traffic score from `ParcelDwellReply`, or null while loading or unavailable. */
     val dwell: Float? = null,

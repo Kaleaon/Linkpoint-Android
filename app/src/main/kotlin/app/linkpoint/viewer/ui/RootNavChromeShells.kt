@@ -142,6 +142,23 @@ internal fun resolvePolishedTopBarRuleColor(
     )
 }
 
+/**
+ * Resolves a WCAG 2.2 AA non-text contrast (>= [ResolvedLook.chromeFloor]) color for the
+ * [PolishedGlassShell] compact dock active tab 2dp bottom accent rule against the opaque
+ * [ContainerTone.PRIMARY] tab container, preserving [ColorScheme.primary] when it already passes.
+ */
+internal fun resolvePolishedDockActiveTabRuleColor(
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): Color {
+    val container = colorScheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+    return ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = container,
+        minRatio = look.chromeFloor,
+    )
+}
+
 /** 1. Polished / Glass: bottom-anchored 18dp top-rounded glass dock on mobile, sleek edge-docked side rail on wide screens. */
 @Composable
 internal fun PolishedGlassShell(
@@ -184,7 +201,7 @@ internal fun PolishedGlassShell(
         activeSafetyPillCount = activeSafetyPillCount,
         safetyPillSpacing = safetyPillSpacing,
     )
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive
@@ -456,9 +473,9 @@ internal fun PolishedGlassShell(
                                 .onSizeChanged { bottomDockHeightPx = it.height }
                                 .then(
                                     if (bookDockWidthDp != null) {
-                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Start)
                                     } else {
-                                        Modifier.safeBottomBarPadding()
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Horizontal)
                                     },
                                 )
                                 .padding(start = dockOuterHorizontalMargin, end = dockOuterHorizontalMargin, bottom = 0.dp),
@@ -472,7 +489,8 @@ internal fun PolishedGlassShell(
                                 drawRim = false,
                                 tonalElevation = chromeElevation,
                                 shadowElevation = chromeElevation,
-                                applySystemBarPadding = false,
+                                applySystemBarPadding = true,
+                                applyHorizontalSystemBarPadding = false,
                                 applySurfaceTreatment = true,
                                 verticalArrangement = Arrangement.Center,
                                 clampToBookLeadingPane = false,
@@ -486,6 +504,7 @@ internal fun PolishedGlassShell(
                                     .testTag("shell_polished_dock"),
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                                val activeDockTabRuleColor = resolvePolishedDockActiveTabRuleColor(cs, state.look)
                                 AdaptiveCompactNavBar(
                                     items = state.navLayout.compactItems,
                                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -513,7 +532,7 @@ internal fun PolishedGlassShell(
                                             .background(pillBg, navShape)
                                             .then(
                                                 if (active) {
-                                                    Modifier.drawBottomHairlineRule(width = 2.dp, color = cs.primary)
+                                                    Modifier.drawBottomHairlineRule(width = 2.dp, color = activeDockTabRuleColor)
                                                 } else {
                                                     Modifier
                                                 },
@@ -574,11 +593,21 @@ internal fun TerminalWireframeShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+    val activeSafetyPillCount = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberActiveCompactRailSafetyPillCount(state)
+    } else {
+        0
+    }
+    val safetyPillSpacing = LocalLinkpointDensity.current.microSpacing.coerceAtMost(
+        SHELL_COMPACT_RAIL_HEADER_STACK_GAP,
+    )
     val railBudget = resolveTerminalRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
         fontScale = currentEffectiveFontScale(),
+        activeSafetyPillCount = activeSafetyPillCount,
+        safetyPillSpacing = safetyPillSpacing,
     )
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {

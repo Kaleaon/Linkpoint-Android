@@ -486,6 +486,7 @@ class WorldRenderer(
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val sitTargetGhostOverlayRenderer = FilamentSitTargetGhostOverlayRenderer()
     internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal val parcelOverlayEntities = ArrayList<Int>()
@@ -517,7 +518,7 @@ class WorldRenderer(
         forceSync = true
     }
 
-    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier != ThermalHeadroomTier.NORMAL ||
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier == ThermalHeadroomTier.THROTTLED ||
         displayPowerMonitor.telemetry.value.powerState.thermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()

@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -50,6 +52,8 @@ fun settingsPanelSearchText(
             stringResource(FeatureSettingsR.string.settings_large_type_title),
             stringResource(FeatureSettingsR.string.settings_desktop_floaters_title),
             viewerStringResource("settings_reduce_motion", "Reduce motion"),
+            stringResource(FeatureSettingsR.string.settings_pause_live_telemetry_title),
+            viewerStringResource("world_visual_comfort_title", "Visual Comfort Shield"),
         ).joinToString(" "),
         SETTINGS_LANGUAGE_PANEL_KEY to
             stringResource(FeatureSettingsR.string.settings_language_system_default_summary, ""),
@@ -62,6 +66,7 @@ fun settingsPanelSearchText(
         SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_default),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_typing),
+            stringResource(FeatureSettingsR.string.settings_chat_typing_sound_title),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_bubbles),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_auto_replace),
             stringResource(FeatureSettingsR.string.settings_chat_behavior_subtitle_dictation),
@@ -176,19 +181,27 @@ fun settingsPanelSearchText(
         ).joinToString(" "),
         SETTINGS_SECURITY_PANEL_KEY to listOf(
             stringResource(FeatureSettingsR.string.settings_security_subtitle_unavailable),
+            stringResource(FeatureSettingsR.string.settings_guest_handoff_subtitle_active),
             stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_all),
             stringResource(FeatureSettingsR.string.settings_security_subtitle_payments_threshold, 0),
             stringResource(FeatureSettingsR.string.settings_security_subtitle_saved_accounts),
             stringResource(FeatureSettingsR.string.settings_security_subtitle_off),
+            stringResource(FeatureSettingsR.string.settings_guest_handoff_title),
+            stringResource(FeatureSettingsR.string.settings_guest_handoff_screen_pinning_title),
             stringResource(FeatureSettingsR.string.settings_clear_history_title),
         ).joinToString(" "),
         SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
             viewerStringResource("settings_backup_panel_subtitle", "Export, selectively restore, or reset viewer settings without touching saved passwords or device keys"),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
     )
+    val context = LocalContext.current
     val sectionTitles = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
         descriptor.key to descriptor.sectionTitleResIds.map { resId ->
-            stringResource(resId)
+            if (ViewerResourceBridge.isSyntheticFallbackId(resId)) {
+                ViewerResourceBridge.resolveStringById(context, resId)
+            } else {
+                stringResource(resId)
+            }
         }.joinToString(" ")
     }
     val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->

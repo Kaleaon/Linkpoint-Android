@@ -298,11 +298,10 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                 attachmentAssetType = parsed.attachmentAssetType,
                 attachmentName = parsed.attachmentName,
             )
-            _groupNotices.update { list ->
-                (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
+            if (upsertGroupNotice(notice)) {
+                incrementUnreadNotice(parsed.groupId)
+                recordGroupNoticeNotification(notice)
             }
-            incrementUnreadNotice(parsed.groupId)
-            recordGroupNoticeNotification(notice)
         }
 
         ImDialog.LURE_USER -> {
@@ -521,9 +520,22 @@ private fun ViewerSession.onGroupNoticeIm(m: Incoming.InstantMessage) {
         attachmentAssetType = parsed.attachmentAssetType,
         attachmentName = parsed.attachmentName,
     )
+    val _ = upsertGroupNotice(notice)
+}
+
+private fun ViewerSession.upsertGroupNotice(notice: GroupNotice): Boolean {
+    var isNew = false
     _groupNotices.update { list ->
-        (listOf(notice) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
+        val existing = list.firstOrNull { it.id == notice.id }
+        isNew = existing == null
+        val merged = if (existing != null) {
+            notice.copy(attachmentState = existing.attachmentState)
+        } else {
+            notice
+        }
+        (listOf(merged) + list.filterNot { it.id == notice.id }).take(MAX_GROUP_NOTICES)
     }
+    return isNew
 }
 
 /** Ask [toId] to be friends. The answer arrives later as a friendship accepted/declined message. */
@@ -681,6 +693,19 @@ internal fun ViewerSession.handleIncomingConferenceInvitation(
     messageText: String,
 ) {
     val cleanSender = senderName.ifBlank { "—" }
+    val isSelf = senderId != null && senderId == agentIdBacking
+    if (
+        !isSelf &&
+        !RlvaImGate.canReceiveGroupOrConferenceIm(
+            rlva = rlva,
+            sessionId = confSessionId,
+            senderId = senderId,
+            senderName = cleanSender,
+            isGroup = false,
+        )
+    ) {
+        return
+    }
     val resolvedTitle = sessionName?.takeIf { it.isNotBlank() } ?: "$cleanSender's Conference"
     if (senderId != null && senderId != Messages.NULL_UUID && cleanSender != "—" && names[senderId].isNullOrBlank()) {
         names[senderId] = cleanSender

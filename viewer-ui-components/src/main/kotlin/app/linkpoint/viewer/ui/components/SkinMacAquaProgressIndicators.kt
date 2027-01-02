@@ -1,11 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,7 +7,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -35,10 +28,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import kotlin.math.ceil
 
@@ -173,10 +166,28 @@ fun SkinMacAquaLinearProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
+    SkinMacAquaLinearProgressIndicatorInternal(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        options = LinearTrackRenderOptions.Default,
+    )
+}
+
+@Composable
+internal fun SkinMacAquaLinearProgressIndicatorInternal(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    options: LinearTrackRenderOptions = LinearTrackRenderOptions.Default,
+) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -200,39 +211,29 @@ fun SkinMacAquaLinearProgressIndicator(
     )
 
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = motionCollapsed,
-        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    val stripePhase = rememberIndeterminateProgressPhase(
+        active = clampedProgress == null && !motionCollapsed,
+        durationMillis = 900,
+        label = "mac_aqua_linear_progress",
     )
-    val stripePhase = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "mac_aqua_linear_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "mac_aqua_linear_stripe_phase",
-        )
-        animated
-    } else {
-        0f
-    }
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
     } else {
         ProgressBarRangeInfo.Indeterminate
     }
+    val semanticsMod = if (options.exposeSemantics) {
+        Modifier.semantics(mergeDescendants = true) {
+            progressBarRangeInfo = rangeInfo
+        }
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                progressBarRangeInfo = rangeInfo
-            }
-            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+            .then(semanticsMod)
+            .linearProgressTrackSize(options = options, defaultMinHeight = 12.dp),
     ) {
         Canvas(
             modifier = Modifier
@@ -300,8 +301,36 @@ fun SkinMacAquaLinearProgressIndicator(
                         val fillWidth = (innerWidth * clampedProgress).coerceAtLeast(1f)
                         val fillLeft = if (isRtl) innerLeft + innerWidth - fillWidth else innerLeft
                         clipPath(innerTrackPath) {
+                            val customFillBrush = options.fillBrush
                             val flatFill = gelPalette.flatFillColor
-                            if (flatFill != null) {
+                            if (customFillBrush != null) {
+                                drawRect(
+                                    brush = customFillBrush,
+                                    topLeft = Offset(fillLeft, innerTop),
+                                    size = Size(fillWidth, innerHeight),
+                                )
+                                if (policy.allowGelSpecular) {
+                                    val capH = (innerHeight * 0.44f).coerceAtLeast(1f).coerceAtMost(innerHeight)
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = gelPalette.specularStops,
+                                            startY = innerTop,
+                                            endY = innerTop + capH,
+                                        ),
+                                        topLeft = Offset(fillLeft, innerTop),
+                                        size = Size(fillWidth, capH),
+                                    )
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = gelPalette.bottomBounceStops,
+                                            startY = innerTop + innerHeight * 0.6f,
+                                            endY = innerTop + innerHeight,
+                                        ),
+                                        topLeft = Offset(fillLeft, innerTop + innerHeight * 0.6f),
+                                        size = Size(fillWidth, innerHeight * 0.4f),
+                                    )
+                                }
+                            } else if (flatFill != null) {
                                 drawRect(
                                     color = flatFill,
                                     topLeft = Offset(fillLeft, innerTop),
@@ -317,7 +346,7 @@ fun SkinMacAquaLinearProgressIndicator(
                                     topLeft = Offset(fillLeft, innerTop),
                                     size = Size(fillWidth, innerHeight),
                                 )
-                                val capH = (innerHeight * 0.44f).coerceAtLeast(2f)
+                                val capH = (innerHeight * 0.44f).coerceAtLeast(1f).coerceAtMost(innerHeight)
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colors = gelPalette.specularStops,
@@ -419,6 +448,15 @@ fun SkinMacAquaLinearProgressIndicator(
                 style = Stroke(width = borderWidthPx),
             )
         }
+        LinearTrackFillModifierOverlay(
+            clampedProgress = clampedProgress,
+            modifier = options.fillModifier,
+        )
+        LinearTrackCeilingMarkerOverlay(
+            markerFraction = options.markerFraction,
+            markerColor = options.markerColor,
+            markerWidth = options.markerWidth,
+        )
     }
 }
 
@@ -464,26 +502,11 @@ fun SkinMacAquaCircularProgressIndicator(
     )
 
     val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
-    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-        requested = clampedProgress == null,
-        reducedMotion = motionCollapsed,
-        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    val chaseRotation = rememberIndeterminateRotationDegrees(
+        active = clampedProgress == null && !motionCollapsed,
+        durationMillis = 1100,
+        label = "mac_aqua_circular_progress",
     )
-    val chaseRotation = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "mac_aqua_circular_progress")
-        val animated by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1100, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "mac_aqua_circular_rotation",
-        )
-        animated
-    } else {
-        0f
-    }
 
     val rangeInfo = if (clampedProgress != null) {
         ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
@@ -509,9 +532,13 @@ fun SkinMacAquaCircularProgressIndicator(
 
             val radius = minDim / 2f
             val borderPx = (if (highContrast) 1.5.dp else 1.dp).toPx()
-            val strokePx = strokeWidth.toPx()
-                .coerceAtMost(radius * 0.45f)
-                .coerceAtLeast(1.5.dp.toPx())
+            val strokePx = resolveCircularProgressStrokePx(
+                strokeWidthPx = strokeWidth.toPx(),
+                minDimensionPx = minDim,
+                density = density,
+                maxRadiusFraction = 0.45f,
+                standardMinStrokeDp = 1.5f,
+            )
             val ringRadius = (radius - borderPx - strokePx / 2f).coerceAtLeast(1f)
             val arcDiameter = ringRadius * 2f
             val arcTopLeft = Offset(

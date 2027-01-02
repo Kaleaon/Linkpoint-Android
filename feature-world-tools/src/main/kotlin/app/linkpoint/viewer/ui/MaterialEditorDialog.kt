@@ -377,7 +377,6 @@ fun MaterialEditorContent(
     val canSave = isEditable && !loading && !saving && loadError == null &&
         (mode is MaterialEditMode.Create || isDirty)
     val canTriggerSaveAs = canSaveAs && !loading && !saving && loadError == null
-
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showSaveAsDialog by remember { mutableStateOf(false) }
     val defaultCopyName = stringResource(
@@ -406,11 +405,9 @@ fun MaterialEditorContent(
         val fallback = currentLinkpointWindowClass()
         fallback.widthDp.dp to fallback.heightDp.dp
     }
-    val isTabletOrDesktop = resolveTabletModalBounds(
-        windowWidthDp = windowWidthDp,
-        windowHeightDp = windowHeightDp,
-    ).isBoundedTabletModal
+    val isTabletOrDesktop = resolveTabletModalBounds(windowWidthDp = windowWidthDp, windowHeightDp = windowHeightDp).isBoundedTabletModal
     val modalShape = LocalLinkpointLook.current.cardShape
+
     ThemedModalDialog(
         onDismissRequest = requestClose,
         paneTitle = paneTitle,
@@ -422,6 +419,8 @@ fun MaterialEditorContent(
         ),
         canDismiss = !saving,
         hingeSafe = false,
+        dimBehind = !isTabletOrDesktop,
+        blurBackdrop = true,
     ) { _ ->
         val density = LocalLinkpointDensity.current
         HingeSafeModalFrame(
@@ -531,6 +530,7 @@ fun MaterialEditorContent(
                                         enabled = canTriggerSaveAs,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier = actionModifier.testTag("material_editor_save_as"),
+                                        playInteractionSound = false,
                                     ) {
                                         Text(
                                             text = stringResource(ViewerResourceBridge.stringResByName("material_editor_save_as", "Save As")),
@@ -587,28 +587,25 @@ fun MaterialEditorContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(density.sectionSpacing)
-                                .testTag("material_editor_load_error"),
+                                .padding(density.sectionSpacing),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                Text(
-                                    text = loadError,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.error,
-                                )
-                                ThemedButton(
-                                    onClick = onRetryLoad,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("material_editor_retry_load"),
-                                ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
-                                }
-                            }
+                            ThemedInlineStatusBanner(
+                                message = loadError,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                bottomAction = {
+                                    ThemedButton(
+                                        onClick = onRetryLoad,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("material_editor_retry_load"),
+                                    ) {
+                                        Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
+                                    }
+                                },
+                                modifier = Modifier.testTag("material_editor_load_error"),
+                            )
                         }
                     } else {
                         val leadingStudioFocusController = rememberMovableFocusController(useTwoColumnBody)

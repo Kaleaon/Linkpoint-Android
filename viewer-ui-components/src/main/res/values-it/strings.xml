@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_dpad_capture_active">Controllo acquisito. Usa le frecce per regolare e Indietro per uscire.</string>
+    <string name="a11y_state_collapsed">Compresso</string>
+    <string name="a11y_state_expanded">Espanso</string>
     <string name="account_scope_grid_subtitle">%1$s · Le modifiche si applicano solo a questo account</string>
     <string name="account_scope_reset_action">Ripristina per questo account</string>
+    <string name="account_scope_reset_confirm_action">Ripristina</string>
+    <string name="account_scope_reset_confirm_message">Ripristinare queste impostazioni predefinite per %1$s su %2$s? Gli altri account su questo dispositivo non verranno modificati.</string>
+    <string name="account_scope_reset_confirm_title">Ripristinare le impostazioni dell\'account?</string>
     <string name="account_scope_saved_for">Salvato per %1$s</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="action_close">Chiudi</string>
+    <string name="action_retry">Riprova</string>
     <string name="alpha_body_map_action_next_zone">Zona corporea successiva</string>
     <string name="alpha_body_map_action_previous_zone">Zona corporea precedente</string>
     <string name="alpha_body_map_action_toggle_zone">Attiva o disattiva %1$s</string>
@@ -390,11 +398,14 @@
     <string name="automation_hint_pick_or_enter_hud_macro">Seleziona una macro HUD fissata o inserisci un nome macro per aggiungere questo passaggio.</string>
     <string name="automation_hint_pick_or_enter_landmark">Scegli Casa, un segnaposto o inserisci una regione o una SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Scegli un outfit salvato o inserisci il nome di una cartella outfit.</string>
+    <string name="automation_hint_pick_outbound_broadcast">Inserisci un nome evento per il broadcast esterno.</string>
+    <string name="automation_hint_pick_outbound_webhook">Seleziona un endpoint webhook salvato e inserisci un nome evento.</string>
     <string name="automation_icon_club">Locale</string>
     <string name="automation_icon_custom">Personalizzato</string>
     <string name="automation_icon_safety">Sicurezza</string>
     <string name="automation_icon_section_title">Icona</string>
     <string name="automation_icon_stealth">Discreto</string>
+    <string name="automation_import_recipe_button">Importa ricetta</string>
     <string name="automation_match_bt_device_label">Filtro nome dispositivo Bluetooth (facoltativo)</string>
     <string name="automation_match_parcel_label">Filtro terreno (vuoto per tutti)</string>
     <string name="automation_match_region_label">Filtro regione (vuoto per tutte)</string>
@@ -407,6 +418,23 @@
     <string name="automation_new_button">Nuova</string>
     <string name="automation_nfc_write_button">Scrivi NFC</string>
     <string name="automation_nfc_write_dialog_summary">Avvicina un tag NDEF scrivibile per programmare %1$s (%2$s).</string>
+    <string name="automation_outbound_all_allowlisted_packages">Tutti i pacchetti consentiti</string>
+    <string name="automation_outbound_broadcast_card_title">Broadcast esterno</string>
+    <string name="automation_outbound_event_name_label">Nome evento</string>
+    <string name="automation_outbound_include_context_label">Includi contesto regione e affollamento</string>
+    <string name="automation_outbound_no_packages_hint">Aggiungi prima un pacchetto Android consentito nel Centro di controllo MCP.</string>
+    <string name="automation_outbound_no_webhooks_hint">Aggiungi prima un endpoint webhook nel Centro di controllo MCP.</string>
+    <string name="automation_outbound_saved_endpoint_label">Endpoint salvato</string>
+    <string name="automation_outbound_saved_package_label">Pacchetto di destinazione</string>
+    <string name="automation_outbound_scope_explicit_pkg">Pacchetto esplicito</string>
+    <string name="automation_outbound_scope_local_lan">LAN locale</string>
+    <string name="automation_outbound_send_test_button">Invia evento di test</string>
+    <string name="automation_outbound_sending_test">Invio test…</string>
+    <string name="automation_outbound_sign_hmac_label">Firma con HMAC</string>
+    <string name="automation_outbound_test_delivered_broadcast">Broadcast di test inviato (%1$d ms)</string>
+    <string name="automation_outbound_test_delivered_http">Test consegnato · HTTP %1$d (%2$d ms)</string>
+    <string name="automation_outbound_test_failed">Test non riuscito: %1$s</string>
+    <string name="automation_outbound_webhook_card_title">Webhook smart home</string>
     <string name="automation_param_ao_set_label">Nome set AO</string>
     <string name="automation_param_hud_macro_label">Nome macro HUD</string>
     <string name="automation_param_landmark_label">Nome regione o SLURL</string>
@@ -416,11 +444,32 @@
     <string name="automation_pin_shortcut_unsupported">Il tuo launcher non supporta le scorciatoie fissate.</string>
     <string name="automation_routine_name_label">Nome routine</string>
     <string name="automation_routines_subtitle">Tocca per eseguire o creare routine personalizzate in più passaggi.</string>
+    <string name="automation_rule_dry_run_battery_label">Percentuale batteria</string>
+    <string name="automation_rule_dry_run_blocked">Bloccato · Nessuna azione dal vivo</string>
+    <string name="automation_rule_dry_run_charging_label">Caricabatterie collegato</string>
+    <string name="automation_rule_dry_run_check_fail">Non superato</string>
+    <string name="automation_rule_dry_run_check_pass">Superato</string>
+    <string name="automation_rule_dry_run_cooldown_check">Raffreddamento e blocchi</string>
+    <string name="automation_rule_dry_run_grid_check">Ambito grid</string>
+    <string name="automation_rule_dry_run_guards_header">Controlli di sicurezza</string>
+    <string name="automation_rule_dry_run_nearby_label">Avatar vicini</string>
+    <string name="automation_rule_dry_run_parcel_label">Parcella simulata</string>
+    <string name="automation_rule_dry_run_region_label">Regione simulata</string>
+    <string name="automation_rule_dry_run_sample_context">Contesto di prova</string>
+    <string name="automation_rule_dry_run_steps_header">Simulazione routine collegata</string>
+    <string name="automation_rule_dry_run_title">Simulatore di regola</string>
+    <string name="automation_rule_dry_run_trigger_check">Transizione trigger</string>
+    <string name="automation_rule_dry_run_would_fire">Si attiverebbe · Nessuna azione dal vivo</string>
+    <string name="automation_rule_dry_run_would_not_trigger">Non si attiverebbe · Nessuna azione dal vivo</string>
     <string name="automation_rule_editor_edit_title">Modifica regola automatica</string>
     <string name="automation_rule_editor_new_title">Nuova regola automatica</string>
     <string name="automation_rule_enabled_label">Regola attiva</string>
+    <string name="automation_rule_mirror_outbound_badge">Bridge uscita</string>
+    <string name="automation_rule_mirror_outbound_label">Duplica sul bridge eventi in uscita</string>
+    <string name="automation_rule_mirror_outbound_summary">Invia anche un evento firmato alle app consentite e ai webhook quando la regola si attiva.</string>
     <string name="automation_rule_missing_routine">Routine collegata non disponibile</string>
     <string name="automation_rule_name_label">Nome regola</string>
+    <string name="automation_rule_simulate_button">Simula</string>
     <string name="automation_rules_empty_body">Tocca Nuova per associare una routine a una regione, terreno, batteria/calore o passaggio in background.</string>
     <string name="automation_rules_empty_title">Nessuna regola automatica</string>
     <string name="automation_rules_subtitle">Esegui routine automaticamente al cambio di regione, terreno, batteria, temperatura o background.</string>
@@ -437,11 +486,14 @@
     <string name="automation_schedule_end_label">Fine (HH:MM)</string>
     <string name="automation_schedule_invalid_hint">Usa il formato 24 ore HH:MM (es. 20:00).</string>
     <string name="automation_seconds_short">%1$d s.</string>
+    <string name="automation_share_button">Condividi</string>
     <string name="automation_step_ao_set">Set AO</string>
     <string name="automation_step_camera">Fotocamera</string>
     <string name="automation_step_eep">Cielo EEP</string>
+    <string name="automation_step_external_broadcast">Broadcast esterno</string>
     <string name="automation_step_hud_tap">Tocco HUD</string>
     <string name="automation_step_landmark">Segnaposto</string>
+    <string name="automation_step_local_webhook">Webhook smart home</string>
     <string name="automation_step_look">Stile cinematografico</string>
     <string name="automation_step_outfit">Abito</string>
     <string name="automation_step_pose">Posa avatar</string>
@@ -549,6 +601,9 @@
     <string name="buy_linden_configure_billing">Configura fatturazione</string>
     <string name="buy_linden_confirm_cta">Acquista %1$s ora</string>
     <string name="buy_linden_current_balance_label">Saldo attuale</string>
+    <string name="buy_linden_error_purchase_failed">Acquisto di valuta non riuscito.</string>
+    <string name="buy_linden_error_quote_failed">Impossibile recuperare un preventivo in tempo reale.</string>
+    <string name="buy_linden_error_service_unavailable">Il servizio di valuta non è disponibile.</string>
     <string name="buy_linden_estimated_cost_label">Costo stimato</string>
     <string name="buy_linden_exact_chip">Esatto (%1$s)</string>
     <string name="buy_linden_fetching_quote">Recupero quotazione…</string>
@@ -569,6 +624,8 @@
     <string name="camera_permission_recovery_eep_lighting_title">Accesso fotocamera per luce EEP</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
+    <string name="chat_action_back_cd">Indietro</string>
+    <string name="chat_action_unblock">Sblocca</string>
     <string name="chat_im_inbox_filter_all">Tutto</string>
     <string name="chat_im_inbox_filter_clear_cd">Cancella filtro conversazioni</string>
     <string name="chat_im_inbox_filter_empty">Nessuna conversazione corrisponde a \"%1$s\".</string>
@@ -879,6 +936,7 @@
     <string name="commerce_grid_search_fallback_event">Evento n. %1$s</string>
     <string name="commerce_grid_search_fallback_group">Gruppo</string>
     <string name="commerce_grid_search_fallback_parcel">Particella</string>
+    <string name="commerce_grid_search_filters">Filtri</string>
     <string name="commerce_grid_search_filters_count">Filtri (%1$d)</string>
     <string name="commerce_grid_search_find">Trova</string>
     <string name="commerce_grid_search_invite_only">Solo su invito</string>
@@ -938,11 +996,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflitto di posizione: %1$s</string>
     <string name="conflict_resolver_temp_destroy_warning">Sostituire un allegato temporaneo lo distrugge definitivamente perché non esiste alcuna copia nell\'inventario.</string>
-    <string name="core_disconnect_capabilities_expired">Sessione della regione scaduta — l\'endpoint delle capacità ha restituito HTTP 404/410</string>
-    <string name="core_disconnect_capabilities_unreachable">Le capacità della regione non sono raggiungibili</string>
-    <string name="core_disconnect_capabilities_unreachable_detail">Le capacità della regione non sono raggiungibili (%1$s)</string>
-    <string name="core_disconnect_event_queue_expired">La coda eventi della regione è scaduta (HTTP 404/410)</string>
-    <string name="core_disconnect_event_queue_unresponsive">La coda eventi della regione ha smesso di rispondere</string>
+    <string name="core_disconnect_capabilities_expired">La sessione della regione è scaduta. Riconnettiti per continuare.</string>
+    <string name="core_disconnect_capabilities_unreachable">Impossibile raggiungere i servizi della regione. Controlla la connessione e prova a riconnetterti.</string>
+    <string name="core_disconnect_capabilities_unreachable_detail">Impossibile raggiungere i servizi della regione (%1$s). Controlla la connessione e prova a riconnetterti.</string>
+    <string name="core_disconnect_event_queue_expired">La sessione della regione è scaduta. Riconnettiti per riprendere.</string>
+    <string name="core_disconnect_event_queue_unresponsive">Gli aggiornamenti della regione non rispondono più. Riconnettiti per riprendere.</string>
     <string name="core_disconnect_in_region">%1$s nella regione %2$s.</string>
     <string name="core_disconnect_kicked_detail">Disconnesso dal simulatore: %1$s</string>
     <string name="core_disconnect_kicked_generic">Sei stato disconnesso dal simulatore</string>
@@ -977,7 +1035,7 @@
     <string name="core_login_tos_not_accepted">Accetta i Termini di servizio per %1$s prima di accedere</string>
     <string name="core_login_tos_required">Devi accettare i Termini di servizio della griglia prima di accedere</string>
     <string name="core_login_update_required">Questa griglia richiede una versione più recente del viewer</string>
-    <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
+    <string name="core_login_xmlrpc_fault">Il server di accesso ha restituito un errore: %1$s. Riprova tra poco.</string>
     <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_ancestor_contains_worn_item_add_object">La cartella %1$s contiene l\'oggetto indossato non copiabile %2$s e non può essere aggiunta a un oggetto. Toglilo o staccalo prima.</string>
@@ -1015,8 +1073,8 @@
     <string name="core_notice_cannot_target_avatar_take">Impossibile prendere un avatar.</string>
     <string name="core_notice_cannot_target_avatar_take_copy">Impossibile prendere una copia di un avatar.</string>
     <string name="core_notice_cannot_target_avatar_trash">Impossibile spostare un avatar nel Cestino.</string>
-    <string name="core_notice_capabilities_expired_restoring">Le capacità della sessione sono scadute. Ripristino della connessione…</string>
-    <string name="core_notice_circuit_unanswered">Il simulatore non ha risposto alla richiesta del circuito</string>
+    <string name="core_notice_capabilities_expired_restoring">La sessione della regione è scaduta. Ripristino della connessione…</string>
+    <string name="core_notice_circuit_unanswered">La regione non ha risposto alla richiesta di connessione. Prova a riconnetterti.</string>
     <string name="core_notice_cof_folder_cannot_remove">Impossibile rimuovere la cartella Outfit attuale.</string>
     <string name="core_notice_cof_folder_cannot_update">Impossibile aggiornare direttamente la cartella Outfit attuale.</string>
     <string name="core_notice_cof_folder_cannot_wear">Impossibile indossare direttamente la cartella Outfit attuale.</string>
@@ -1172,6 +1230,7 @@
     <string name="core_notice_rlva_teleport_request_restricted">Restrizione RLVa attiva: le richieste di teletrasporto sono bloccate</string>
     <string name="core_notice_rlva_teleport_seated_restricted">Restrizione RLVa attiva: impossibile teletrasportarsi da seduti</string>
     <string name="core_notice_rlva_touch_distance_exceeded">Restrizione RLVa attiva: l\'oggetto è oltre la distanza di tocco di %1$s</string>
+    <string name="core_notice_rlva_viewscript_restricted">La visualizzazione o la modifica degli script è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_save_new_shape_failed">Impossibile salvare la nuova forma.</string>
     <plurals name="core_notice_save_outfit_partial">
         <item quantity="one">%1$s salvato parzialmente (%2$d salvato, %3$d non riusciti).</item>
@@ -1531,7 +1590,7 @@
         <item quantity="many">Permessi di contenuto aggiornati per %1$d elementi su %2$s</item>
         <item quantity="other">Permessi di contenuto aggiornati per %1$d elementi su %2$s</item>
     </plurals>
-    <string name="core_syschat_updated_estate_settings">Impostazioni della tenuta aggiornate tramite EstateChangeInfo</string>
+    <string name="core_syschat_updated_estate_settings">Impostazioni della tenuta aggiornate.</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="one">Elenco ban del gruppo aggiornato (%1$d bannato)</item>
         <item quantity="many">Elenco ban del gruppo aggiornato (%1$d bannati)</item>
@@ -1554,7 +1613,7 @@
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Vendita aggiornata per la particella \"%1$s\" (%2$s)</string>
     <string name="core_syschat_updated_pbr_terrain">Materiali terreno PBR della regione aggiornati</string>
-    <string name="core_syschat_updated_region_combat">Impostazioni di combattimento della regione aggiornate tramite DispatchRegionInfo</string>
+    <string name="core_syschat_updated_region_combat">Impostazioni di combattimento della regione aggiornate.</string>
     <string name="core_syschat_updated_resident_profile">Profilo del residente aggiornato</string>
     <string name="core_syschat_updated_wearable_layer_order">Ordine dei livelli aggiornato per %1$s</string>
     <string name="core_syschat_uploaded_asset">Caricato %1$s \"%2$s\"</string>
@@ -1739,7 +1798,7 @@
     <string name="enum_bom_channel_skirt">Gonna</string>
     <string name="enum_bom_channel_upper_body">Parte superiore</string>
     <string name="enum_bug_report_severity_fatal_crash">Arresto critico</string>
-    <string name="enum_bug_report_severity_native_or_anr">Nativo / ANR</string>
+    <string name="enum_bug_report_severity_native_or_anr">Blocco / Arresto anomalo</string>
     <string name="enum_bug_report_severity_network_error">Rete / Griglia</string>
     <string name="enum_bug_report_severity_non_fatal_error">Errore non fatale</string>
     <string name="enum_bug_report_severity_user_feedback">Segnalazione utente</string>
@@ -2089,6 +2148,7 @@
     <string name="group_ability_session_join">Partecipa alla chat di gruppo</string>
     <string name="group_ability_session_moderate">Modera la chat di gruppo</string>
     <string name="group_ability_session_voice">Partecipa alla chat vocale di gruppo</string>
+    <string name="group_mute_chip_label">Silenzia</string>
     <string name="hud_toolbar_action_ao">Override animazioni</string>
     <string name="hud_toolbar_action_build_studio">Studio di costruzione</string>
     <string name="hud_toolbar_action_cam">Fotocamera</string>
@@ -2277,6 +2337,14 @@
     <string name="inventory_marketplace_error_invalid_response">Ricevuta una risposta non valida da Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Impossibile caricare le inserzioni Marketplace.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace non è supportato su questa grid.</string>
+    <string name="inventory_multi_select_select_all">Seleziona tutto</string>
+    <string name="inventory_properties_creator">Creatore</string>
+    <string name="inventory_properties_description">Descrizione</string>
+    <string name="inventory_properties_for_sale">In vendita</string>
+    <string name="inventory_properties_owner">Proprietario</string>
+    <string name="inventory_properties_sale_contents">Contenuti</string>
+    <string name="inventory_properties_sale_copy">Copia</string>
+    <string name="inventory_properties_sale_original">Originale</string>
     <string name="inventory_redo_applied">Ripetuto: %1$s</string>
     <plurals name="inventory_redo_applied_partial_failed">
         <item quantity="one">Ripetuto %1$s per %2$d elemento (%3$d non riusciti).</item>
@@ -2294,6 +2362,9 @@
         <item quantity="other">Ripetuto %1$s per %2$d elementi (%3$d mancanti).</item>
     </plurals>
     <string name="inventory_share_group_notice_copy_transfer_required">Gli allegati agli avvisi di gruppo richiedono i permessi Copia e Trasferisci.</string>
+    <string name="inventory_share_nocopy_body">\"%1$s\" non è copiabile. Darlo a %2$s lo rimuoverà definitivamente dal tuo inventario.</string>
+    <string name="inventory_share_nocopy_confirm">Invia elemento</string>
+    <string name="inventory_share_nocopy_title">Inviare elemento non copiabile?</string>
     <string name="inventory_share_picker_empty">Nessun elemento o cartella dell\'inventario qui.</string>
     <string name="inventory_share_picker_folder_confirm_action">Condividi cartella</string>
     <string name="inventory_share_picker_folder_confirm_body">Inviare la cartella \"%1$s\" e il suo contenuto a %2$s?</string>
@@ -2305,6 +2376,7 @@
     <string name="inventory_share_picker_item_share_cd">Condividi oggetto %1$s</string>
     <string name="inventory_share_picker_search_hint">Cerca elementi o cartelle dell\'inventario…</string>
     <string name="inventory_share_picker_sending">Invio di \"%1$s\" a %2$s…</string>
+    <string name="inventory_share_tab_nearby">Vicini</string>
     <plurals name="inventory_undo_applied_partial_failed">
         <item quantity="one">Annullato %1$s per %2$d elemento (%3$d non riusciti).</item>
         <item quantity="many">Annullato %1$s per %2$d elementi (%3$d non riusciti).</item>
@@ -2365,6 +2437,7 @@
     <string name="notecard_replace_action">Sostituisci</string>
     <string name="notecard_replace_all_action">Sostituisci tutto</string>
     <string name="notecard_replace_placeholder">Sostituisci con</string>
+    <string name="notif_fallback_resident">Residente</string>
     <string name="outfits_action_add_count">Aggiungi (%1$d)</string>
     <string name="outfits_action_more">Altro</string>
     <string name="outfits_action_wear_count">Indossa (%1$d)</string>
@@ -2560,9 +2633,11 @@
     <string name="radar_always_render_toggle_enable">Renderizza sempre</string>
     <string name="radar_always_render_toggle_enable_cd">Renderizza sempre %1$s con tutti i dettagli</string>
     <string name="radar_always_render_toggle_restore_cd">Ripristina il rendering automatico per %1$s</string>
+    <string name="radar_clear_filters">Cancella filtri</string>
     <string name="radar_jellydoll_toggle_enable_cd">Semplifica %1$s come JellyDoll</string>
     <string name="radar_jellydoll_toggle_restore">Ripristina</string>
     <string name="radar_jellydoll_toggle_restore_cd">Ripristina rendering completo per %1$s</string>
+    <string name="radar_search_clear_cd">Cancella ricerca</string>
     <string name="region_restart_countdown_cd">%1$s rimanenti prima del riavvio della regione</string>
     <string name="region_restart_evacuate_landmark_label">Evacua verso un segnaposto salvato</string>
     <string name="region_restart_from_favorites">Dai Preferiti</string>
@@ -2581,7 +2656,56 @@
     <string name="render_fallback_vulkan_init_failed">Impossibile inizializzare Filament Vulkan su questa GPU (%1$s). Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unavailable">Il supporto hardware Vulkan 1.1+ non è disponibile su questo dispositivo. Filament è passato automaticamente a OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Questo dispositivo segnala Vulkan %1$d.%2$d, mentre Linkpoint richiede Vulkan 1.1+. Filament è passato automaticamente a OpenGL ES.</string>
+    <string name="report_abuse_title">Segnala abuso</string>
     <string name="roleplay_dice_private_result">(Privato) %1$s</string>
+    <string name="routine_dry_run_adjust_button">Modifica</string>
+    <string name="routine_dry_run_complete_title">Simulazione completata</string>
+    <string name="routine_dry_run_empty_steps">Aggiungi almeno un passaggio nella scheda Crea per avviare una simulazione.</string>
+    <string name="routine_dry_run_fix_button">Correggi</string>
+    <string name="routine_dry_run_kill_switch_banner">L’interruttore di emergenza è attivo. Tutti i passaggi sono bloccati fino al ripristino.</string>
+    <string name="routine_dry_run_rerun_button">Riesegui</string>
+    <string name="routine_dry_run_status_ask_policy">Richiede conferma</string>
+    <string name="routine_dry_run_status_blocked">Bloccato</string>
+    <string name="routine_dry_run_status_ready">Pronto</string>
+    <string name="routine_dry_run_status_warning">Avviso</string>
+    <plurals name="routine_dry_run_summary_zero_live">
+        <item quantity="many">%1$d passaggi verificati · Nessuna azione dal vivo</item>
+        <item quantity="one">%1$d passaggio verificato · Nessuna azione dal vivo</item>
+        <item quantity="other">%1$d passaggi verificati · Nessuna azione dal vivo</item>
+    </plurals>
+    <string name="routine_dry_run_zero_side_effects_note">La simulazione verifica solo schemi e criteri. Non viene inviata alcuna azione dal vivo.</string>
+    <string name="routine_recipe_copied_notice">Copiato negli appunti</string>
+    <string name="routine_recipe_copy_json_button">Copia JSON</string>
+    <string name="routine_recipe_copy_link_button">Copia link</string>
+    <string name="routine_recipe_import_confirm_button">Conferma e salva routine</string>
+    <string name="routine_recipe_import_error_empty">Incolla un link ricetta o un JSON da ispezionare.</string>
+    <string name="routine_recipe_import_error_malformed">Impossibile leggere la ricetta. Controlla il link o il JSON e riprova.</string>
+    <string name="routine_recipe_import_error_no_steps">Questa ricetta non ha passaggi sicuri dopo la rimozione degli strumenti limitati.</string>
+    <string name="routine_recipe_import_error_too_large">La ricetta supera il limite di dimensione sicuro.</string>
+    <string name="routine_recipe_import_error_version">Questa ricetta utilizza una versione di schema non supportata.</string>
+    <string name="routine_recipe_import_input_label">Link ricetta o JSON</string>
+    <string name="routine_recipe_import_input_placeholder">Incolla linkpoint://routine-recipe?v=1&amp;d=… o JSON</string>
+    <string name="routine_recipe_import_local_refs_header">Riferimenti locali da verificare</string>
+    <string name="routine_recipe_import_local_refs_hint">Outfit, set AO e macro HUD variano per account. Aggiornali qui sotto prima di salvare se necessario.</string>
+    <string name="routine_recipe_import_parse_button">Ispeziona ricetta</string>
+    <string name="routine_recipe_import_remap_label">Riassegna %1$s (%2$s)</string>
+    <string name="routine_recipe_import_stripped_warning">Strumenti limitati rimossi per sicurezza (%1$d): %2$s</string>
+    <string name="routine_recipe_import_title">Importa ricetta routine</string>
+    <string name="routine_recipe_share_intent_button">Condividi…</string>
+    <string name="routine_recipe_share_subtitle">Scansiona questo codice QR o condividi il link. Le ricette includono solo passaggi consentiti e mai credenziali.</string>
+    <string name="routine_recipe_share_title">Condividi ricetta routine</string>
+    <string name="routine_recipe_unavailable_notice">Aggiungi almeno un passaggio sicuro per generare una ricetta condivisibile.</string>
+    <string name="routine_studio_all_categories">Tutte</string>
+    <string name="routine_studio_no_params_needed">Questo strumento non richiede parametri.</string>
+    <string name="routine_studio_no_tools_match">Nessuno strumento sicuro corrisponde alla ricerca.</string>
+    <string name="routine_studio_required_suffix">%1$s *</string>
+    <string name="routine_studio_schema_params_header">Parametri dello strumento</string>
+    <string name="routine_studio_share_recipe_button">Condividi ricetta</string>
+    <string name="routine_studio_tab_build">Crea</string>
+    <string name="routine_studio_tab_dry_run">Simulazione</string>
+    <string name="routine_studio_tab_share">Condividi</string>
+    <string name="routine_studio_tool_search_label">Cerca strumenti sicuri</string>
+    <string name="routine_studio_tool_search_placeholder">Filtra per nome o categoria</string>
     <string name="script_dialog_delete_macro_cd">Elimina macro %1$s</string>
     <string name="script_dialog_history_close_preview">Nascondi</string>
     <plurals name="script_dialog_macro_chip_label">
@@ -2613,7 +2737,7 @@
     <string name="script_dialog_shortcuts_heading">Scorciatoie per questo oggetto</string>
     <string name="script_dialog_unpin_action_cd">Rimuovi fissaggio di %1$s</string>
     <string name="settings_auto_replace_import_empty">Il file selezionato è vuoto.</string>
-    <string name="settings_auto_replace_import_invalid_schema">Il file non è un documento LLSD autoreplace.xml di Firestorm valido.</string>
+    <string name="settings_auto_replace_import_invalid_schema">Il file selezionato non è un file XML di sostituzione automatica Firestorm valido. Scegli un file autoreplace.xml esportato e riprova.</string>
     <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_automation_default_rule_name">Regola automatica</string>
@@ -2631,6 +2755,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supporta FXAA e 4x MSAA (ES 2.0 supporta 4x MSAA); TAA richiede Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 usa FXAA al posto di 4x MSAA mentre SSAO, SSR o la profondità di campo sono attivi</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA e MSAA in pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
@@ -2640,6 +2765,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Disattivato — mantiene l\'esposizione della fotocamera fissa all\'ambiente attuale</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Adatta gradualmente l\'esposizione della fotocamera tra esterni luminosi e interni in ombra</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">In pausa con il risparmio energetico attivo per ridurre la banda GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Disattivato sui dispositivi con risorse limitate per restare entro la banda di memoria GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per proteggere la fluidità.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">In pausa con la protezione termica attiva per ridurre il calore della GPU.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Limitato a 4x durante la riduzione termica per mantenere stabile la temperatura della GPU.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
@@ -2676,6 +2806,7 @@
     <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
     <string name="settings_graphics_badge_low_battery">Batteria scarica</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Riduzione termica</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Gestito dalla modalità Gioco di Android (Batteria)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Gestito dal risparmio energetico di sistema</string>
     <string name="settings_graphics_bloom_strength_summary_on">Regola l’intensità del bloom su OpenGL ES e Filament</string>
@@ -2684,6 +2815,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Disattivato — renderizza sempre alla risoluzione nativa</string>
     <string name="settings_graphics_dynamic_res_summary_on">Regola automaticamente la scala GPU nelle scene pesanti per mantenere FPS fluidi</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Gestito dalla protezione termica — scala di rendering 3D ridotta per mantenere sicure le temperature del dispositivo</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Attivo automaticamente durante la riduzione termica (limite al %1$d%% di scala) per mantenere stabili le temperature</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Limitato a %1$s (%2$d luce locale) mentre il risparmio batteria è attivo. La preferenza salvata viene mantenuta.</item>
         <item quantity="many">Limitato a %1$s (%2$d luci locali) mentre il risparmio batteria è attivo. La preferenza salvata viene mantenuta.</item>
@@ -2763,6 +2895,7 @@
     <string name="settings_graphics_power_os_saver">Risparmio energetico di sistema</string>
     <string name="settings_graphics_power_thermal_limit">Limite termico</string>
     <string name="settings_graphics_sky_aurora_summary">Tende animate di aurora boreale nei cieli notturni e crepuscolari</string>
+    <string name="settings_graphics_slider_effective_value">%1$s (attivo %2$s)</string>
     <string name="settings_graphics_ssao_summary">Aggiunge ombreggiatura morbida di contatto in angoli e fessure (mezza ris. su Basso/Medio, piena su Alto)</string>
     <string name="settings_graphics_ssao_summary_battery_saver">In pausa mentre Risparmio energetico è attivo per mantenere stabile il framerate</string>
     <string name="settings_graphics_ssao_summary_constrained">Disattivato sui dispositivi limitati per mantenere i tempi di frame GPU entro il budget</string>
@@ -2821,6 +2954,9 @@
     <string name="settings_maturity_error_unsupported_capabilities">Questa grid non annuncia gli aggiornamenti delle preferenze di classificazione.</string>
     <string name="settings_maturity_error_update_failed">Impossibile aggiornare la classificazione account.</string>
     <string name="settings_maturity_error_update_failed_detail">Impossibile aggiornare la classificazione account: %1$s</string>
+    <string name="settings_maturity_option_adult">Adulti</string>
+    <string name="settings_maturity_option_general">Generale</string>
+    <string name="settings_maturity_option_moderate">Moderato</string>
     <string name="settings_notification_drawer_settings_cd">Impostazioni notifiche</string>
     <string name="settings_outfit_bom_adds_alongside">Aggiunge accanto agli allegati esistenti sul punto scelto.</string>
     <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
@@ -2930,7 +3066,7 @@
     <string name="settings_outfits_appearance_xml_import_empty_input">Il file XML selezionato è vuoto.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Il file XML selezionato non contiene parametri di forma riconosciuti.</string>
     <string name="settings_outfits_appearance_xml_import_expand_cat_cd">Espandi %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_invalid_schema">Il file XML selezionato non è una forma Firestorm linden_genepool valida.</string>
+    <string name="settings_outfits_appearance_xml_import_invalid_schema">Il file selezionato non è un file XML di forma corporea Firestorm valido. Scegli un file di forma esportato e riprova.</string>
     <string name="settings_outfits_appearance_xml_import_malformed">Il file selezionato non è un XML valido.</string>
     <string name="settings_outfits_appearance_xml_import_no_changes">Tutti i cursori della forma in questo file XML corrispondono già alla bozza attuale.</string>
     <string name="settings_outfits_appearance_xml_import_no_modify_notice">La forma indossata non è modificabile. Applica per l\'anteprima, poi usa Salva come nuova forma.</string>
@@ -2945,7 +3081,7 @@
         <item quantity="many">%1$d cursori invariati</item>
         <item quantity="other">%1$d cursori invariati</item>
     </plurals>
-    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versione XML linden_genepool non supportata. È attesa la versione 1.0.</string>
+    <string name="settings_outfits_appearance_xml_import_unsupported_version">Versione XML della forma corporea non supportata. Esporta la forma nel formato versione 1.0 e riprova.</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
     <string name="settings_outfits_restored_shape_edits">Modifiche forma precedenti ripristinate</string>
     <string name="settings_outfits_restored_slot_edits">Modifiche a %1$s ripristinate</string>
@@ -3140,6 +3276,7 @@
     <string name="shell_desktop_window_state_open">Aperta</string>
     <string name="shell_logo_full_content_description">Linkpoint, comunicatore SecondLife</string>
     <string name="shell_master_audio_mute_label">Disattiva audio del mondo</string>
+    <string name="shell_more_block">Blocca</string>
     <string name="shell_notification_badge_new">NUOVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">Non disturbare attivato</string>
     <string name="shell_notification_bell_security_warning_cd">avviso di sicurezza in attesa</string>
@@ -3178,6 +3315,8 @@
     <string name="shell_reader_dyslexia_state_off">Modalità lettura dislessia disattiva</string>
     <string name="shell_reader_dyslexia_state_on">Modalità lettura dislessia attiva</string>
     <string name="shell_reader_dyslexia_toggle_cd">Modalità lettura dislessia</string>
+    <string name="shell_reconnecting_action_unavailable">Riconnessione al simulatore. Attendi il completamento della connessione.</string>
+    <string name="shell_root_location_hidden">Posizione nascosta</string>
     <string name="shell_slider_decrease_cd">Diminuisci %1$s</string>
     <string name="shell_slider_increase_cd">Aumenta %1$s</string>
     <string name="shell_slider_numeric_dialog_label">Valore</string>
@@ -3196,6 +3335,14 @@
     <string name="shell_teleport_history_dropd_recent_teleports">Teletrasporti recenti</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Le regioni da cui parti o in cui arrivi tramite teletrasporto appaiono qui.</string>
     <string name="shell_teleport_history_dropd_show_all">Mostra tutto (%1$s)</string>
+    <string name="shell_topbar_parcel_restriction_damage">Danno attivo</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">In vendita</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Costruzione vietata</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Volo vietato</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Spinte vietate</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Script vietati</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Voce vietata</string>
+    <string name="shell_undo_action">Annulla</string>
     <plurals name="social_batch_teleport_offline_only_body">
         <item quantity="one">%1$d amico selezionato è offline. Attiva l\'opzione qui sotto per inviare un IM con SLURL.</item>
         <item quantity="many">%1$d amici selezionati sono offline. Attiva l\'opzione qui sotto per inviare IM con SLURL.</item>
@@ -3311,6 +3458,8 @@
     <string name="social_identity_unlink_alt_action">Scollega</string>
     <string name="social_identity_unlink_alt_cd">Scollega %1$s</string>
     <string name="social_identity_unlinked_alt_notice">%1$s scollegato dal gruppo di alt</string>
+    <string name="social_info_by_sender">Da %1$s</string>
+    <string name="social_info_close">Chiudi</string>
     <plurals name="social_inventory_saved_outfit_partial">
         <item quantity="one">Avviso: salvato \"%1$s\" con %2$d collegato e %3$d non riusciti; outfit attivo invariato</item>
         <item quantity="many">Avviso: salvato \"%1$s\" con %2$d collegati e %3$d non riusciti; outfit attivo invariato</item>
@@ -3326,16 +3475,23 @@
     <string name="social_notifications_close_cd">Chiudi notifiche</string>
     <string name="social_outfit_attach_item_title">Collega %1$s</string>
     <string name="social_outfits_status_discarded">Modifiche non salvate annullate</string>
+    <string name="social_people_pay_l">Paga L$</string>
+    <string name="social_people_profile">Profilo</string>
+    <string name="social_people_radar_legend_resident">Residente</string>
     <string name="social_profile_display_name_cooldown_hint">Second Life consente di cambiare il nome visualizzato una volta ogni 7 giorni.</string>
     <string name="social_profile_display_name_cooldown_until">Prossima modifica disponibile dopo il %1$s.</string>
     <string name="social_profile_display_name_dialog_title">Modifica nome visualizzato</string>
     <string name="social_profile_display_name_empty_error">Il nome visualizzato non può essere vuoto.</string>
     <string name="social_profile_display_name_input_label">Nome visualizzato (%1$d/31)</string>
     <string name="social_profile_display_name_invalid_chars_error">Il nome visualizzato non può contenere interruzioni di riga o caratteri di controllo.</string>
+    <string name="social_profile_display_name_reset">Ripristina</string>
+    <string name="social_profile_display_name_resetting">Ripristino…</string>
     <string name="social_profile_display_name_save">Aggiorna nome</string>
     <string name="social_profile_display_name_saving">Aggiornamento…</string>
     <string name="social_profile_display_name_too_long_error">Il nome visualizzato deve avere al massimo 31 caratteri.</string>
     <string name="social_profile_display_name_unavailable">Questa grid non supporta nomi visualizzati personalizzati.</string>
+    <string name="social_profile_extras_add_friend">Aggiungi amico</string>
+    <string name="social_profile_extras_offer_tp">Offri TP</string>
     <string name="social_profile_group_charter_empty">Nessuno statuto del gruppo fornito.</string>
     <string name="social_profile_group_fee">Quota: L$%1$d</string>
     <string name="social_profile_group_free">Gratuito</string>
@@ -3577,6 +3733,8 @@
     <string name="social_rlva_hub_title">Hub sicurezza RLVa</string>
     <string name="social_rlva_last_blocked_preview">Ultimo bloccato: %1$s da %2$s</string>
     <string name="social_rlva_log_clear">Cancella registro</string>
+    <string name="social_rlva_log_clear_confirm_message">Questa operazione rimuove in modo permanente tutte le voci del registro di controllo dei comandi RLVa di questa sessione.</string>
+    <string name="social_rlva_log_clear_confirm_title">Cancellare il registro comandi RLVa?</string>
     <string name="social_rlva_log_empty">Nessun comando RLVa registrato in questa sessione.</string>
     <string name="social_rlva_log_owner_trusted">Proprietario fidato</string>
     <string name="social_rlva_log_status_applied">Applicato</string>
@@ -3620,6 +3778,9 @@
     <string name="social_texture_picker_search_label">Cerca texture nell\'inventario</string>
     <string name="social_texture_picker_title_fl">Scegli foto Prima Vita</string>
     <string name="social_texture_picker_title_sl">Scegli ritratto Second Life</string>
+    <string name="split_detail_label_region">Regione</string>
+    <string name="split_detail_label_type">Tipo</string>
+    <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="technical_details_hide">Nascondi dettagli tecnici</string>
     <string name="technical_details_missing_capability">Capacità mancante: %1$s</string>
     <string name="technical_details_show">Dettagli tecnici</string>
@@ -3628,6 +3789,22 @@
     <string name="telemetry_resume_live_cd">Riprendi la telemetria live</string>
     <string name="telemetry_state_live">Attivo</string>
     <string name="telemetry_state_paused">In pausa</string>
+    <string name="teleport_error_access_denied">L\'accesso alla destinazione del teletrasporto è limitato.</string>
+    <string name="teleport_error_cancelled">Teletrasporto annullato.</string>
+    <string name="teleport_error_couldnt_start">Impossibile avviare il teletrasporto. Riprova tra un momento.</string>
+    <string name="teleport_error_in_progress">Un altro teletrasporto è già in corso.</string>
+    <string name="teleport_error_invalid_tport">Si è verificato un problema durante l\'elaborazione della richiesta di teletrasporto. Riprova, oppure esci e accedi di nuovo se il problema persiste.</string>
+    <string name="teleport_error_landmark_not_found">Impossibile trovare la destinazione del segnaposto.</string>
+    <string name="teleport_error_maturity_restricted">Le impostazioni di classificazione del tuo account non consentono l\'accesso a questa destinazione.</string>
+    <string name="teleport_error_no_home">Non hai impostato una posizione di casa.</string>
+    <string name="teleport_error_no_host">Impossibile individuare la destinazione del teletrasporto. La regione potrebbe essere offline o non esistere più.</string>
+    <string name="teleport_error_no_response">La regione di destinazione non ha risposto alla richiesta di teletrasporto.</string>
+    <string name="teleport_error_parcel_full">La particella di destinazione è piena.</string>
+    <string name="teleport_error_payment_info_required">La destinazione richiede un metodo di pagamento registrato.</string>
+    <string name="teleport_error_region_full">La regione di destinazione è piena.</string>
+    <string name="teleport_error_region_restarting">La regione di destinazione si sta riavviando. Riprova tra qualche minuto.</string>
+    <string name="teleport_error_sitting">Non puoi teletrasportarti mentre sei seduto. Alzati e riprova.</string>
+    <string name="teleport_error_too_many_requests">Troppe richieste di teletrasporto. Attendi un momento e riprova.</string>
     <string name="teleport_keypad_backspace_cd">Cancella</string>
     <string name="teleport_keypad_bounds_error">La coordinata deve essere %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Cancella coordinata</string>
@@ -3702,6 +3879,7 @@
     <string name="world_ao_sit_mode_off_summary">Non sostituisce mai le pose dei mobili; mette in pausa l\'AO quando sei seduto</string>
     <string name="world_ao_sit_mode_smart">Automatico</string>
     <string name="world_ao_sit_mode_smart_summary">Usa la seduta AO su sedie senza script; cede ai mobili scriptati</string>
+    <string name="world_area_search_action_more">Altre azioni</string>
     <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
         <item quantity="one">%1$d oggetto vegetazione ha proprietà esclusive dei prim o collegamenti linkset che i simulatori non possono applicare ad alberi o erba e verranno omessi.</item>
         <item quantity="many">%1$d oggetti vegetazione hanno proprietà esclusive dei prim o collegamenti linkset che i simulatori non possono applicare ad alberi o erba e verranno omessi.</item>
@@ -3979,6 +4157,12 @@
         <item quantity="many">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
         <item quantity="other">\'%1$s\' richiede %2$d argomenti, trovati %3$d: %4$s</item>
     </plurals>
+    <string name="world_map_sim_rating_adult">Adulti</string>
+    <string name="world_map_sim_rating_general">Generale</string>
+    <string name="world_map_sim_rating_moderate">Moderato</string>
+    <string name="world_map_sim_rating_unknown">Sconosciuto</string>
+    <string name="world_map_sim_status_offline">Offline</string>
+    <string name="world_map_sim_status_water">Acqua</string>
     <string name="world_minimap_autopilot_announce_arrived">Arrivato a %1$s</string>
     <string name="world_minimap_autopilot_announce_following">Seguendo %1$s</string>
     <string name="world_minimap_autopilot_announce_stopped">Pilota automatico fermato</string>
@@ -4016,6 +4200,7 @@
     <string name="world_outfit_lookbook_unpin_action">Rimuovi fissaggio outfit</string>
     <string name="world_outfit_lookbook_wear">Indossa</string>
     <string name="world_outfit_replace_chip">Sostituisci</string>
+    <string name="world_phototools_sky_env_locked_rlva">Modifiche a cielo e ambiente bloccate da RLVa (@setenv=n)</string>
     <string name="world_physics_legend_convex_hull">Involucro convesso</string>
     <string name="world_physics_legend_none">Nessuna</string>
     <string name="world_physics_legend_prim">Primitiva</string>
@@ -4026,6 +4211,7 @@
     <string name="world_places_history_copy_slurl_cd">Copia SLurl per %1$s</string>
     <string name="world_places_history_save_landmark">Salva come segnalibro</string>
     <string name="world_places_history_save_landmark_cd">Salva %1$s come segnalibro</string>
+    <string name="world_places_landmark_unresolved">Le coordinate del segnaposto non sono ancora disponibili.</string>
     <string name="world_places_unpin_from_favorites">Rimuovi dai preferiti</string>
     <string name="world_pose_stand_ao_paused">AO in pausa</string>
     <string name="world_pose_stand_hud_ao_default_name">AO HUD</string>
@@ -4061,6 +4247,8 @@
     <string name="world_tp_history_clear_recent_cd">Cancella cronologia teletrasporti recenti</string>
     <string name="world_tp_history_close_recent_cd">Chiudi cronologia teletrasporti recenti</string>
     <string name="world_tp_history_teleport_to_cd">Teletrasportati a %1$s</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">È richiesta l\'autorizzazione microfono per la dettatura vocale.</string>
+    <string name="world_world_up">Su</string>
     <string name="world_zen_mode_enter_cd">Attiva la modalità Zen 3D</string>
     <string name="world_zen_mode_exit_cd">Esci dalla modalità Zen 3D</string>
 </resources>

@@ -94,6 +94,7 @@ NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
     (":viewer-host", Path("viewer-host/src/main/kotlin")),
     (":viewer-theme", Path("viewer-theme/src/main/kotlin")),
     (":viewer-ui-state", Path("viewer-ui-state/src/main/kotlin")),
+    (":test-support", Path("test-support/src/main/kotlin")),
 )
 
 COMPOSE_CONSUMER_MODULES: tuple[tuple[str, Path], ...] = (
