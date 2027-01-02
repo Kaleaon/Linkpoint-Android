@@ -1,14 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
@@ -21,15 +33,20 @@ import app.linkpoint.viewer.data.ScriptRevisionKey
 import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LslScriptRevisionHistoryComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -241,5 +258,152 @@ class LslScriptRevisionHistoryComposeRobolectricTest {
         val _ = rollbackNode.performClick()
         composeRule.waitForIdle()
         assertEquals("rev_2", rolledBackId)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun revisionDiffPreviewSupports2dDpadCaptureScrollingAndBackExitOn320dp() {
+        var dismissed = false
+        val oldLines = (1..32).joinToString("\n") { idx ->
+            "    llOwnerSay(\"older_line_${idx}_payload_with_extra_columns_for_horizontal_overflow_test_abcdef0123456789\");"
+        }
+        val newLines = (1..32).joinToString("\n") { idx ->
+            "    llOwnerSay(\"newer_line_${idx}_payload_with_extra_columns_for_horizontal_overflow_test_9876543210fedcba\");"
+        }
+        val revisions = listOf(
+            ScriptRevision(
+                id = "rev_long",
+                scriptKey = "inv-compact-dpad-320",
+                timestampMs = 3_000L,
+                kind = ScriptRevisionKind.POST_COMPILE,
+                compileOutcome = ScriptCompileOutcome.SUCCESS,
+                target = "MONO",
+                source = "default\n{\n$oldLines\n}",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "DpadDiff.lsl",
+                    revisions = revisions,
+                    currentSource = "default\n{\n$newLines\n}",
+                    baselineSource = null,
+                    readOnly = false,
+                    initialSelectedRevisionId = "rev_long",
+                    onRollback = {},
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val diffNode = composeRule.onNodeWithTag("lsl_revision_diff_preview")
+        try {
+            val _ = diffNode.performScrollTo()
+        } catch (_: AssertionError) {
+            // Diff preview is already within viewport.
+        }
+        val _ = diffNode.assertIsDisplayed()
+            .assert(isFocusable())
+            .assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+
+        // Enter capture mode with DirectionCenter.
+        val _ = diffNode.requestFocus().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.waitForIdle()
+        val _ = diffNode.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        val verticalScrollNode = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("lsl_revision_diff_preview")),
+        )
+        val horizontalScrollNode = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("lsl_revision_diff_preview")),
+        ).onFirst()
+
+        val initialVertical = verticalScrollNode.fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val initialHorizontal = horizontalScrollNode.fetchSemanticsNode()
+            .config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        assertEquals(0f, initialVertical, 0.01f)
+        assertEquals(0f, initialHorizontal, 0.01f)
+
+        // Scroll vertically (DirectionDown + PageDown) and horizontally (DirectionRight) while captured.
+        val _ = diffNode.performKeyInput {
+            pressKey(Key.DirectionDown)
+            pressKey(Key.PageDown)
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionRight)
+        }
+        composeRule.waitForIdle()
+
+        val afterDownVertical = verticalScrollNode.fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val afterRightHorizontal = horizontalScrollNode.fetchSemanticsNode()
+            .config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        assertTrue("Expected vertical scroll offset to advance, was $afterDownVertical", afterDownVertical > 0f)
+        assertTrue("Expected horizontal scroll offset to advance, was $afterRightHorizontal", afterRightHorizontal > 0f)
+
+        // Scroll back up and left while captured.
+        val _ = diffNode.performKeyInput {
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.waitForIdle()
+
+        val afterLeftHorizontal = horizontalScrollNode.fetchSemanticsNode()
+            .config[SemanticsProperties.HorizontalScrollAxisRange].value()
+        assertTrue(
+            "Expected horizontal scroll offset to decrease on DirectionLeft ($afterLeftHorizontal < $afterRightHorizontal)",
+            afterLeftHorizontal < afterRightHorizontal,
+        )
+
+        // Exit capture mode with Key.Back without dismissing the dialog.
+        val _ = diffNode.performKeyInput {
+            pressKey(Key.Back)
+        }
+        composeRule.waitForIdle()
+        val _ = diffNode.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertFalse("Key.Back should exit diff capture without dismissing the dialog", dismissed)
+        val _ = composeRule.onNodeWithTag("lsl_history_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun identicalRevisionDiffPreviewIsNotFocusable() {
+        val source = "default { state_entry() { llSay(0, \"same\"); } }"
+        val revisions = listOf(
+            ScriptRevision(
+                id = "rev_same",
+                scriptKey = "inv-same-320",
+                timestampMs = 1_000L,
+                kind = ScriptRevisionKind.AUTOSAVE,
+                compileOutcome = ScriptCompileOutcome.NONE,
+                target = "MONO",
+                source = source,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "Identical.lsl",
+                    revisions = revisions,
+                    currentSource = source,
+                    baselineSource = null,
+                    readOnly = false,
+                    initialSelectedRevisionId = "rev_same",
+                    onRollback = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_revision_diff_preview").assert(isNotFocusable())
     }
 }

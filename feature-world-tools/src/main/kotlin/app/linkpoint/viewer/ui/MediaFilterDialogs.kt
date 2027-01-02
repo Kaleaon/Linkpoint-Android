@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,19 +21,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaFilterPromptRequest
@@ -49,7 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import kotlinx.coroutines.launch
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -115,21 +129,62 @@ fun MediaFilterConsentDialog(
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
             ) {
                 val isLargeFont = currentEffectiveFontScale() >= 1.5f
-                Text(
-                    text = prompt.domain,
-                    style = if (isLargeFont) {
-                        MaterialTheme.typography.bodySmall
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
-                    color = contentCs.primary,
-                    maxLines = if (isLargeFont) 1 else Int.MAX_VALUE,
-                    softWrap = !isLargeFont,
+                val domainScrollState = rememberScrollState()
+                val domainScrollScope = rememberCoroutineScope()
+                val composeDensity = LocalDensity.current
+                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                LaunchedEffect(prompt.domain) {
+                    domainScrollState.scrollTo(0)
+                }
+                val canScrollDomain = isLargeFont && domainScrollState.maxValue > 0
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isLargeFont) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        .onKeyEvent { event ->
+                            if (!canScrollDomain || event.type != KeyEventType.KeyDown) {
+                                return@onKeyEvent false
+                            }
+                            val stepPx = with(composeDensity) { DOMAIN_DPAD_SCROLL_STEP_DP.toPx() }
+                            val horizontalSign = if (isRtl) -1f else 1f
+                            when (event.key) {
+                                Key.DirectionRight -> {
+                                    val _ = domainScrollScope.launch {
+                                        val _ = domainScrollState.scrollBy(stepPx * horizontalSign)
+                                    }
+                                    true
+                                }
+
+                                Key.DirectionLeft -> {
+                                    val _ = domainScrollScope.launch {
+                                        val _ = domainScrollState.scrollBy(-stepPx * horizontalSign)
+                                    }
+                                    true
+                                }
+
+                                else -> false
+                            }
+                        }
+                        .linkpointFocusable(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            enabled = canScrollDomain,
+                        )
                         .testTag("media_filter_prompt_domain"),
-                )
+                ) {
+                    Text(
+                        text = prompt.domain,
+                        style = if (isLargeFont) {
+                            MaterialTheme.typography.bodySmall
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
+                        color = contentCs.primary,
+                        maxLines = if (isLargeFont) 1 else Int.MAX_VALUE,
+                        softWrap = !isLargeFont,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isLargeFont) Modifier.horizontalScroll(domainScrollState) else Modifier),
+                    )
+                }
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.world_media_filter_ip_warning),
                     style = MaterialTheme.typography.bodySmall,
@@ -417,3 +472,5 @@ fun ManageMediaSitesDialog(
         }
     }
 }
+
+private val DOMAIN_DPAD_SCROLL_STEP_DP = 48.dp

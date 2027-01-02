@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,22 +17,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.data.ScriptCompileOutcome
@@ -57,6 +68,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -446,6 +459,15 @@ fun LslScriptRevisionHistoryDialog(
                             }
 
                             // Unified diff preview
+                            val diffListState = rememberLazyListState()
+                            val hScroll = rememberScrollState()
+                            val diffScrollScope = rememberCoroutineScope()
+                            val composeDensity = LocalDensity.current
+                            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                            LaunchedEffect(selectedRevisionId, compareMode) {
+                                diffListState.scrollToItem(0, 0)
+                                hScroll.scrollTo(0)
+                            }
                             ThemedSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -455,6 +477,65 @@ fun LslScriptRevisionHistoryDialog(
                                         unifiedScrollMaxHeight = 240.dp,
                                     )
                                     .heightIn(min = 120.dp)
+                                    .linkpointDpadCapture(
+                                        enabled = diffResult.hasChanges,
+                                        onCapturedKeyEvent = { event ->
+                                            if (event.type != KeyEventType.KeyDown) {
+                                                return@linkpointDpadCapture false
+                                            }
+                                            val verticalStepPx = with(composeDensity) { DIFF_DPAD_VERTICAL_STEP_DP.toPx() }
+                                            val horizontalStepPx = with(composeDensity) { DIFF_DPAD_HORIZONTAL_STEP_DP.toPx() }
+                                            val pageStepPx = (diffListState.layoutInfo.viewportSize.height * 0.85f)
+                                                .takeIf { it > 0f }
+                                                ?: (verticalStepPx * 4f)
+                                            val horizontalSign = if (isRtl) -1f else 1f
+                                            when (event.key) {
+                                                Key.DirectionDown -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = diffListState.scrollBy(verticalStepPx)
+                                                    }
+                                                    true
+                                                }
+
+                                                Key.DirectionUp -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = diffListState.scrollBy(-verticalStepPx)
+                                                    }
+                                                    true
+                                                }
+
+                                                Key.PageDown -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = diffListState.scrollBy(pageStepPx)
+                                                    }
+                                                    true
+                                                }
+
+                                                Key.PageUp -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = diffListState.scrollBy(-pageStepPx)
+                                                    }
+                                                    true
+                                                }
+
+                                                Key.DirectionRight -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = hScroll.scrollBy(horizontalStepPx * horizontalSign)
+                                                    }
+                                                    true
+                                                }
+
+                                                Key.DirectionLeft -> {
+                                                    val _ = diffScrollScope.launch {
+                                                        val _ = hScroll.scrollBy(-horizontalStepPx * horizontalSign)
+                                                    }
+                                                    true
+                                                }
+
+                                                else -> false
+                                            }
+                                        },
+                                    )
                                     .testTag("lsl_revision_diff_preview"),
                                 containerColor = cs.surfaceContainerLowest,
                             ) {
@@ -472,13 +553,13 @@ fun LslScriptRevisionHistoryDialog(
                                         )
                                     }
                                 } else {
-                                    val hScroll = rememberScrollState()
                                     val codeStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = look.monoFontFamily,
                                     )
                                     val addedBg = cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
                                     val removedBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
                                     LazyColumn(
+                                        state = diffListState,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = density.itemSpacing),
@@ -685,6 +766,9 @@ private fun RevisionRowItem(
         }
     }
 }
+
+private val DIFF_DPAD_VERTICAL_STEP_DP = 48.dp
+private val DIFF_DPAD_HORIZONTAL_STEP_DP = 48.dp
 
 private fun formatRevisionTimestamp(timestampMs: Long): String {
     if (timestampMs <= 0L) return "—"
