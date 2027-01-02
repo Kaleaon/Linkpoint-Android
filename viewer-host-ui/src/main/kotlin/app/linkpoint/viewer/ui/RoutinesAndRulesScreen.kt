@@ -831,70 +831,66 @@ fun RoutinesAndRulesContent(
     }
 
     pendingDeleteRoutine?.let { target ->
-        ThemedAlertDialog(
-            onDismissRequest = { pendingDeleteRoutine = null },
+        AutomationDeleteConfirmDialog(
             title = stringResource(UiComponentsR.string.automation_delete_routine_title),
-            text = {
-                Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
+            body = stringResource(UiComponentsR.string.automation_delete_routine_body, target.name),
+            confirmTag = "automation_confirm_delete_routine",
+            onConfirm = {
+                onDeleteRoutine(target.id)
+                pendingDeleteRoutine = null
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        onDeleteRoutine(target.id)
-                        pendingDeleteRoutine = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                    modifier = Modifier.testTag("automation_confirm_delete_routine"),
-                ) {
-                    Text(stringResource(UiComponentsR.string.automation_delete_button))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { pendingDeleteRoutine = null },
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
-                }
-            },
+            onDismiss = { pendingDeleteRoutine = null },
         )
     }
 
     pendingDeleteRule?.let { target ->
-        ThemedAlertDialog(
-            onDismissRequest = { pendingDeleteRule = null },
+        AutomationDeleteConfirmDialog(
             title = stringResource(UiComponentsR.string.automation_delete_rule_title),
-            text = {
-                Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
+            body = stringResource(UiComponentsR.string.automation_delete_rule_body, target.name),
+            confirmTag = "automation_confirm_delete_rule",
+            onConfirm = {
+                onDeleteRule(target.id)
+                pendingDeleteRule = null
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        onDeleteRule(target.id)
-                        pendingDeleteRule = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.errorContainer,
-                        contentColor = cs.onErrorContainer,
-                    ),
-                    modifier = Modifier.testTag("automation_confirm_delete_rule"),
-                ) {
-                    Text(stringResource(UiComponentsR.string.automation_delete_button))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { pendingDeleteRule = null },
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
-                }
-            },
+            onDismiss = { pendingDeleteRule = null },
         )
     }
+}
+
+@Composable
+private fun AutomationDeleteConfirmDialog(
+    title: String,
+    body: String,
+    confirmTag: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = title,
+        text = { Text(body) },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                ),
+                modifier = Modifier.testTag(confirmTag),
+            ) {
+                Text(stringResource(UiComponentsR.string.automation_delete_button))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")))
+            }
+        },
+    )
 }
 
 private val DEBOUNCE_PRESET_SECONDS = listOf(0L, 3L, 5L, 15L, 30L)

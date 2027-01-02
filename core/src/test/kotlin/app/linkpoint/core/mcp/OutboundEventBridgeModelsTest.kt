@@ -1,5 +1,6 @@
 package app.linkpoint.core.mcp
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.NetworkTransport
 import app.linkpoint.core.tools.RegionRatingKind
 import kotlinx.coroutines.runBlocking
@@ -13,10 +14,14 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.InetAddress
 
 class OutboundEventBridgeModelsTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `webhook url validator enforces HTTPS by default and allows opt-in RFC1918 and loopback HTTP`() {
