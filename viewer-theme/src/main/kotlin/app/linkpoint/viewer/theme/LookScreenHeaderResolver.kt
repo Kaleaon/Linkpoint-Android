@@ -23,6 +23,7 @@ enum class ScreenHeaderDividerStyle {
     DOUBLE_EDITORIAL,
     ART_DECO_RULE,
     STARGATE_TACTICAL_RULE,
+    PIP_BOY_TELEMETRY_RULE,
 }
 
 /**
@@ -104,6 +105,8 @@ fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle {
         look.head == HeadStyle.RULE -> ScreenHeaderDividerStyle.ART_DECO_RULE
 
         layout.navChrome == NavChrome.STARGATE_COMMAND -> ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE
+
+        layout.navChrome == NavChrome.PIP_BOY -> ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE
 
         look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> ScreenHeaderDividerStyle.NONE
 
@@ -387,6 +390,7 @@ fun resolveScreenHeaderStyle(
         ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> colorScheme.onSurface
         ScreenHeaderDividerStyle.ART_DECO_RULE -> accentColor
         ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> accentColor
+        ScreenHeaderDividerStyle.PIP_BOY_TELEMETRY_RULE -> accentColor
         ScreenHeaderDividerStyle.SINGLE -> colorScheme.outlineVariant
         ScreenHeaderDividerStyle.NONE -> Color.Transparent
     }
