@@ -84,6 +84,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -1065,5 +1066,51 @@ class FloorplanEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floorplan_insert_offline")
             .assertIsDisplayed()
             .assertIsEnabled()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 2.0f)
+    fun floorplanStepperControlsStackAndStayInteractiveAt2xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                    FloorplanEditorDialog(
+                        mode = FloorplanEditorMode.OFFLINE,
+                        gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                        onDismiss = {},
+                        onInsertOfflineProject = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val heightIncNode = composeRule.onNodeWithTag("floorplan_height_inc")
+        val _ = heightIncNode
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Height 3.4m")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val thicknessIncNode = composeRule.onNodeWithTag("floorplan_thickness_inc")
+        val _ = thicknessIncNode
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Thick 0.3m")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }
