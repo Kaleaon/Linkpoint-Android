@@ -4,6 +4,7 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.PrecipitationKind
+import app.linkpoint.core.env.RegionWaterMeshPolicy
 import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.scene.CameraMode
@@ -400,48 +401,19 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lightDir = lighting.lightDir,
         activeProjectors = activeProjectors,
     )
-    val dynamicIblFlag = dynamicSkyIbl
-    val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
-        dynamicSkyIbl = dynamicIblFlag,
+    syncSkyIblForFrame(
+        envSynced = envSynced,
         batterySaverEnabled = effectiveBatterySaver,
         thermalThrottling = thermalThrottling,
         budgetAllowsDynamicIblRebuilds = currentBudget.allowDynamicIblRebuilds,
-        isGpuOverloaded = framePacing.isGpuOverloaded,
     )
-    if (envSynced ||
-        lastAppliedDynamicSkyIbl != dynamicIblFlag ||
-        lastAllowedDynamicSkyIblRebuild != allowDynamicIblRebuild
-    ) {
-        lastAppliedDynamicSkyIbl = dynamicIblFlag
-        lastAllowedDynamicSkyIblRebuild = allowDynamicIblRebuild
-        skyIblManager?.syncEnvironment(
-            sample = latestEnvSample,
-            ambient = lighting.ambient,
-            dynamicEnabled = dynamicIblFlag,
-            allowRebuild = allowDynamicIblRebuild,
-        )
-    }
-    val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
-    val rippleConfig = resolveGlesWaterRippleConfig(
-        deviceTier = deviceTier,
-        effectsBudgetTier = effectsBudgetTier,
-        batterySaverEnabled = effectiveBatterySaver,
-        thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
-        appliedThermalTier = appliedThermalTier,
-        budgetTier = currentBudget.tier,
-        showWater = syncFilter.showWater,
-        isolatedLocalId = syncFilter.isolatedLocalId,
+    syncRegionWaterMeshAndRipples(
+        avatarPos = avatarPos,
+        waterHeight = waterHeight,
+        dt = dt,
+        frozen = frozen,
+        syncFilter = syncFilter,
     )
-    if (!frozen || !rippleConfig.enabled) {
-        envPasses?.updateWaterRipples(
-            avatarX = avatarPos.x,
-            avatarY = avatarPos.y,
-            avatarZ = avatarPos.z,
-            waterHeight = waterHeight,
-            dtSeconds = dt,
-            config = rippleConfig,
-        )
-    }
     if (!frozen) {
         evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
     }
@@ -848,6 +820,79 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     }
     frameUiPhaseNs += (System.nanoTime() - labelsStartNs).coerceAtLeast(0L)
+}
+
+private fun GlesWorldRenderer.syncSkyIblForFrame(
+    envSynced: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    budgetAllowsDynamicIblRebuilds: Boolean,
+) {
+    val dynamicIblFlag = dynamicSkyIbl
+    val staticIblFlag = effectivePbrMaterialsEnabled() || dynamicIblFlag
+    val allowDynamicIblRebuild = shouldAllowGlesDynamicSkyIblRebuild(
+        dynamicSkyIbl = dynamicIblFlag,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        budgetAllowsDynamicIblRebuilds = budgetAllowsDynamicIblRebuilds,
+        isGpuOverloaded = framePacing.isGpuOverloaded,
+    )
+    if (envSynced ||
+        lastAppliedDynamicSkyIbl != dynamicIblFlag ||
+        lastAppliedStaticSkyIbl != staticIblFlag ||
+        lastAllowedDynamicSkyIblRebuild != allowDynamicIblRebuild
+    ) {
+        lastAppliedDynamicSkyIbl = dynamicIblFlag
+        lastAppliedStaticSkyIbl = staticIblFlag
+        lastAllowedDynamicSkyIblRebuild = allowDynamicIblRebuild
+        skyIblManager?.syncEnvironment(
+            sample = latestEnvSample,
+            ambient = lighting.ambient,
+            dynamicEnabled = dynamicIblFlag,
+            allowRebuild = allowDynamicIblRebuild,
+            staticEnabled = staticIblFlag,
+        )
+    }
+    val _ = skyIblManager?.pollAndUpload(allowDynamicUpload = allowDynamicIblRebuild)
+}
+
+private fun GlesWorldRenderer.syncRegionWaterMeshAndRipples(
+    avatarPos: Vec3,
+    waterHeight: Float,
+    dt: Float,
+    frozen: Boolean,
+    syncFilter: RenderDebugFilter,
+) {
+    val powerThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+    val waterMeshConfig = RegionWaterMeshPolicy.resolve(
+        deviceTier = deviceTier,
+        effectsBudgetTier = effectsBudgetTier.toCoreQualityTier(),
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = powerThermalThrottling || appliedThermalTier != ThermalHeadroomTier.NORMAL,
+        conserveMode = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        gpuOverloaded = framePacing.isGpuOverloaded,
+    )
+    val _ = envPasses?.updateWaterMeshPolicy(waterMeshConfig)
+    val rippleConfig = resolveGlesWaterRippleConfig(
+        deviceTier = deviceTier,
+        effectsBudgetTier = effectsBudgetTier,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalThrottling = powerThermalThrottling,
+        appliedThermalTier = appliedThermalTier,
+        budgetTier = currentBudget.tier,
+        showWater = syncFilter.showWater,
+        isolatedLocalId = syncFilter.isolatedLocalId,
+    )
+    if (!frozen || !rippleConfig.enabled) {
+        envPasses?.updateWaterRipples(
+            avatarX = avatarPos.x,
+            avatarY = avatarPos.y,
+            avatarZ = avatarPos.z,
+            waterHeight = waterHeight,
+            dtSeconds = dt,
+            config = rippleConfig,
+        )
+    }
 }
 
 /**

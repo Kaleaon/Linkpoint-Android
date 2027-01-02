@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -1508,7 +1509,13 @@ private fun TelemetryMetricTile(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = density.cardPadding,
+                ),
+                vertical = density.rowVerticalPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
         ) {
             Text(

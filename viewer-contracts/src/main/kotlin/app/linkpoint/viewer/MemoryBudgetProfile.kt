@@ -224,6 +224,20 @@ data class MemoryBudgetProfile(
             gpuRiggedMeshCacheBytes +
             gpuSculptCacheBytes
 
+    /**
+     * Sum of all seven auxiliary PBR GPU texture caches (split specular + split
+     * transmission/thickness + ORM repack + split clearcoat + split sheen +
+     * clearcoat/iridescence + diffuse transmission).
+     */
+    val totalGpuAuxiliaryPbrCacheBytes: Long
+        get() = gpuSplitSpecularCacheBytes +
+            gpuSplitTransmissionThicknessCacheBytes +
+            gpuOrmRepackCacheBytes +
+            gpuSplitClearcoatCacheBytes +
+            gpuSplitSheenCacheBytes +
+            gpuClearcoatIridescenceCacheBytes +
+            gpuDiffuseTransmissionCacheBytes
+
     companion object {
         private const val MIB: Long = 1024L * 1024L
         private const val GIB: Long = 1024L * 1024L * 1024L
@@ -237,7 +251,122 @@ data class MemoryBudgetProfile(
         const val DEFAULT_MAP_TILE_CACHE_BYTES: Long = 16L * MIB
         const val CONSTRAINED_HEAP_TARGET_PERCENT: Long = 52L
         const val ESTIMATED_LEGACY_MATERIAL_ENTRY_BYTES: Long = 512L
+        const val MIN_GPU_AUXILIARY_PBR_CACHE_BYTES: Long = 512L * 1024L
+        const val MIN_GPU_AUXILIARY_PBR_CACHE_ENTRIES: Int = 2
+        const val MAX_GPU_AUXILIARY_PBR_PERCENT_OF_TEXTURE_BUDGET: Long = 25L
         private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
+        private const val AUXILIARY_PBR_GPU_CACHE_COUNT: Long = 7L
+
+        private data class AuxiliaryPbrGpuBudget(
+            val splitSpecularBytes: Long,
+            val splitSpecularEntries: Int,
+            val splitTransmissionThicknessBytes: Long,
+            val splitTransmissionThicknessEntries: Int,
+            val ormRepackBytes: Long,
+            val ormRepackEntries: Int,
+            val splitClearcoatBytes: Long,
+            val splitClearcoatEntries: Int,
+            val splitSheenBytes: Long,
+            val splitSheenEntries: Int,
+            val clearcoatIridescenceBytes: Long,
+            val clearcoatIridescenceEntries: Int,
+            val diffuseTransmissionBytes: Long,
+            val diffuseTransmissionEntries: Int,
+        )
+
+        private fun resolveAuxiliaryPbrGpuBudget(
+            deviceScale: Double,
+            effVramMb: Long,
+            gpuTextureBudgetBytes: Long,
+            enforceAggregateCeiling: Boolean,
+        ): AuxiliaryPbrGpuBudget {
+            val vramScale = (effVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
+            val combinedScale = deviceScale * vramScale
+
+            fun scaledBytes(defaultBytes: Long): Long = (defaultBytes * combinedScale)
+                .toLong()
+                .coerceIn(MIN_GPU_AUXILIARY_PBR_CACHE_BYTES, defaultBytes)
+
+            fun scaledEntries(defaultEntries: Int, scale: Double): Int = (defaultEntries * scale)
+                .toInt()
+                .coerceIn(MIN_GPU_AUXILIARY_PBR_CACHE_ENTRIES, defaultEntries)
+
+            val rawSplitSpecular = scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
+            val rawSplitTransmissionThickness =
+                scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES)
+            val rawOrmRepack = scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES)
+            val rawSplitClearcoat = scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES)
+            val rawSplitSheen = scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES)
+            val rawClearcoatIridescence =
+                scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES)
+            val rawDiffuseTransmission =
+                scaledBytes(RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES)
+
+            val rawTotal = rawSplitSpecular +
+                rawSplitTransmissionThickness +
+                rawOrmRepack +
+                rawSplitClearcoat +
+                rawSplitSheen +
+                rawClearcoatIridescence +
+                rawDiffuseTransmission
+            val aggregateCeilingBytes =
+                (gpuTextureBudgetBytes * MAX_GPU_AUXILIARY_PBR_PERCENT_OF_TEXTURE_BUDGET) / 100L
+
+            val needsAggregateClamp = enforceAggregateCeiling && rawTotal > aggregateCeilingBytes
+            val entryScale = if (needsAggregateClamp && rawTotal > 0L) {
+                combinedScale * (aggregateCeilingBytes.toDouble() / rawTotal.toDouble())
+            } else {
+                combinedScale
+            }
+
+            fun applyAggregateCap(rawBytes: Long): Long {
+                if (!needsAggregateClamp) return rawBytes
+                val totalFloor = AUXILIARY_PBR_GPU_CACHE_COUNT * MIN_GPU_AUXILIARY_PBR_CACHE_BYTES
+                val availableExcess = (aggregateCeilingBytes - totalFloor).coerceAtLeast(0L)
+                val rawExcess = (rawTotal - totalFloor).coerceAtLeast(1L)
+                val excessScale = availableExcess.toDouble() / rawExcess.toDouble()
+                val itemExcess = (rawBytes - MIN_GPU_AUXILIARY_PBR_CACHE_BYTES).coerceAtLeast(0L)
+                return MIN_GPU_AUXILIARY_PBR_CACHE_BYTES + (itemExcess.toDouble() * excessScale).toLong()
+            }
+
+            return AuxiliaryPbrGpuBudget(
+                splitSpecularBytes = applyAggregateCap(rawSplitSpecular),
+                splitSpecularEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
+                    entryScale,
+                ),
+                splitTransmissionThicknessBytes = applyAggregateCap(rawSplitTransmissionThickness),
+                splitTransmissionThicknessEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
+                    entryScale,
+                ),
+                ormRepackBytes = applyAggregateCap(rawOrmRepack),
+                ormRepackEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES,
+                    entryScale,
+                ),
+                splitClearcoatBytes = applyAggregateCap(rawSplitClearcoat),
+                splitClearcoatEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
+                    entryScale,
+                ),
+                splitSheenBytes = applyAggregateCap(rawSplitSheen),
+                splitSheenEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
+                    entryScale,
+                ),
+                clearcoatIridescenceBytes = applyAggregateCap(rawClearcoatIridescence),
+                clearcoatIridescenceEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
+                    entryScale,
+                ),
+                diffuseTransmissionBytes = applyAggregateCap(rawDiffuseTransmission),
+                diffuseTransmissionEntries = scaledEntries(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+                    entryScale,
+                ),
+            )
+        }
 
         /**
          * Constrained-tier JVM heap cache share weights across all 27 independent JVM-heap caches.
@@ -350,6 +479,13 @@ data class MemoryBudgetProfile(
                     sharedGeomBytes,
                     ((effVramMb * 24L) / 256L).coerceIn(6L, 48L) * MIB,
                 )
+                val gpuTextureBytes = effVramMb * MIB
+                val auxPbrGpu = resolveAuxiliaryPbrGpuBudget(
+                    deviceScale = 1.0,
+                    effVramMb = effVramMb,
+                    gpuTextureBudgetBytes = gpuTextureBytes,
+                    enforceAggregateCeiling = effVramMb < DEFAULT_VRAM_BUDGET_MB.toLong(),
+                )
                 return MemoryBudgetProfile(
                     maxHeapBytes = safeHeapBytes,
                     totalDeviceRamBytes = safeTotalRamBytes,
@@ -402,27 +538,21 @@ data class MemoryBudgetProfile(
                     textureStagingSlabBytes = RenderMemoryBudget.DEFAULT_TEXTURE_STAGING_SLAB_BYTES,
                     geometryScratchPoolBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
                     geometryScratchSlabBytes = RenderMemoryBudget.DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES,
-                    gpuTextureBudgetBytes = effVramMb * MIB,
-                    gpuSplitSpecularCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES,
-                    gpuSplitSpecularCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES,
-                    gpuSplitTransmissionThicknessCacheBytes =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES,
-                    gpuSplitTransmissionThicknessCacheEntries =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
-                    gpuOrmRepackCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES,
-                    gpuOrmRepackCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES,
-                    gpuSplitClearcoatCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES,
-                    gpuSplitClearcoatCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
-                    gpuSplitSheenCacheBytes = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
-                    gpuSplitSheenCacheEntries = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
-                    gpuClearcoatIridescenceCacheBytes =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES,
-                    gpuClearcoatIridescenceCacheEntries =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES,
-                    gpuDiffuseTransmissionCacheBytes =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES,
-                    gpuDiffuseTransmissionCacheEntries =
-                    RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES,
+                    gpuTextureBudgetBytes = gpuTextureBytes,
+                    gpuSplitSpecularCacheBytes = auxPbrGpu.splitSpecularBytes,
+                    gpuSplitSpecularCacheEntries = auxPbrGpu.splitSpecularEntries,
+                    gpuSplitTransmissionThicknessCacheBytes = auxPbrGpu.splitTransmissionThicknessBytes,
+                    gpuSplitTransmissionThicknessCacheEntries = auxPbrGpu.splitTransmissionThicknessEntries,
+                    gpuOrmRepackCacheBytes = auxPbrGpu.ormRepackBytes,
+                    gpuOrmRepackCacheEntries = auxPbrGpu.ormRepackEntries,
+                    gpuSplitClearcoatCacheBytes = auxPbrGpu.splitClearcoatBytes,
+                    gpuSplitClearcoatCacheEntries = auxPbrGpu.splitClearcoatEntries,
+                    gpuSplitSheenCacheBytes = auxPbrGpu.splitSheenBytes,
+                    gpuSplitSheenCacheEntries = auxPbrGpu.splitSheenEntries,
+                    gpuClearcoatIridescenceCacheBytes = auxPbrGpu.clearcoatIridescenceBytes,
+                    gpuClearcoatIridescenceCacheEntries = auxPbrGpu.clearcoatIridescenceEntries,
+                    gpuDiffuseTransmissionCacheBytes = auxPbrGpu.diffuseTransmissionBytes,
+                    gpuDiffuseTransmissionCacheEntries = auxPbrGpu.diffuseTransmissionEntries,
                     gpuPrimCacheBytes = RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES,
                     gpuPrimCacheEntries = RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES,
                     gpuFoliageCacheBytes = RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES,
@@ -602,54 +732,26 @@ data class MemoryBudgetProfile(
             ).toInt()
 
             val gpuTextureBytes = effVramMb * MIB
-            val gpuSplitSpecularBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES * unifiedScale)
-                .toLong()
-                .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES)
-            val gpuSplitSpecularEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES * unifiedScale)
-                .toInt()
-                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES)
-            val gpuSplitTransmissionThicknessBytes =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES * unifiedScale)
-                    .toLong()
-                    .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES)
-            val gpuSplitTransmissionThicknessEntries =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES * unifiedScale)
-                    .toInt()
-                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES)
-            val gpuOrmRepackBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES * unifiedScale)
-                .toLong()
-                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_BYTES)
-            val gpuOrmRepackEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES * unifiedScale)
-                .toInt()
-                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_ORM_REPACK_ENTRIES)
-            val gpuSplitClearcoatBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES * unifiedScale)
-                .toLong()
-                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES)
-            val gpuSplitClearcoatEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES * unifiedScale)
-                .toInt()
-                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES)
-            val gpuSplitSheenBytes = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES * unifiedScale)
-                .toLong()
-                .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES)
-            val gpuSplitSheenEntries = (RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES * unifiedScale)
-                .toInt()
-                .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES)
-            val gpuClearcoatIridescenceBytes =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES * unifiedScale)
-                    .toLong()
-                    .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_BYTES)
-            val gpuClearcoatIridescenceEntries =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES * unifiedScale)
-                    .toInt()
-                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_CLEARCOAT_IRIDESCENCE_ENTRIES)
-            val gpuDiffuseTransmissionBytes =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES * unifiedScale)
-                    .toLong()
-                    .coerceIn(1L * MIB, RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_BYTES)
-            val gpuDiffuseTransmissionEntries =
-                (RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES * unifiedScale)
-                    .toInt()
-                    .coerceIn(4, RenderMemoryBudget.DEFAULT_MAX_GPU_DIFFUSE_TRANSMISSION_ENTRIES)
+            val auxPbrGpu = resolveAuxiliaryPbrGpuBudget(
+                deviceScale = unifiedScale,
+                effVramMb = effVramMb,
+                gpuTextureBudgetBytes = gpuTextureBytes,
+                enforceAggregateCeiling = true,
+            )
+            val gpuSplitSpecularBytes = auxPbrGpu.splitSpecularBytes
+            val gpuSplitSpecularEntries = auxPbrGpu.splitSpecularEntries
+            val gpuSplitTransmissionThicknessBytes = auxPbrGpu.splitTransmissionThicknessBytes
+            val gpuSplitTransmissionThicknessEntries = auxPbrGpu.splitTransmissionThicknessEntries
+            val gpuOrmRepackBytes = auxPbrGpu.ormRepackBytes
+            val gpuOrmRepackEntries = auxPbrGpu.ormRepackEntries
+            val gpuSplitClearcoatBytes = auxPbrGpu.splitClearcoatBytes
+            val gpuSplitClearcoatEntries = auxPbrGpu.splitClearcoatEntries
+            val gpuSplitSheenBytes = auxPbrGpu.splitSheenBytes
+            val gpuSplitSheenEntries = auxPbrGpu.splitSheenEntries
+            val gpuClearcoatIridescenceBytes = auxPbrGpu.clearcoatIridescenceBytes
+            val gpuClearcoatIridescenceEntries = auxPbrGpu.clearcoatIridescenceEntries
+            val gpuDiffuseTransmissionBytes = auxPbrGpu.diffuseTransmissionBytes
+            val gpuDiffuseTransmissionEntries = auxPbrGpu.diffuseTransmissionEntries
             val gpuPrimBytes = (RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
                 .toLong()
                 .coerceIn(2L * MIB, RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES)

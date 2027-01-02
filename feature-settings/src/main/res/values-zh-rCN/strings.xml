@@ -913,6 +913,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">运行时：%1$s · 已启用（%2$s 毫米 IPD）</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">省电模式开启时已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">在受限设备上已禁用，以避免双眼渲染带来的 GPU 负载</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">帧率调控器处于节能模式期间已暂停，以避免双眼渲染带来的 GPU 负载</string>
     <string name="settings_graphics_openxr_stereo_summary_off">运行时：%1$s · 已关闭</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">温控保护生效期间已暂停，以降低 GPU 发热</string>
     <string name="settings_graphics_pbr_materials_title">PBR 材质与地形</string>

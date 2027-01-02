@@ -1229,6 +1229,7 @@ private fun TerrainSurfaceSwatch(
                 ThemedSurface(
                     onClick = onEditClick,
                     enabled = enabled,
+                    selected = isSelected,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = contentCs.hudOverlaySurface(look),
                     borderColor = if (isSelected) contentCs.primary else null,

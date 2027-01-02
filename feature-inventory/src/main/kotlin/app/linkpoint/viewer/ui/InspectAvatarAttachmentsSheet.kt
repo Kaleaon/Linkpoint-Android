@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +63,8 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -74,7 +75,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -954,86 +954,85 @@ private fun InspectedAttachmentCard(
         formatArcInteger(item.score),
         formatArcInteger(item.triangleEstimate),
     )
+    val compactMetricsLine = stringResource(
+        FeatureInventoryR.string.world_inspect_attachments_compact_metrics,
+        item.attachmentPointLabel,
+        formatArcInteger(item.score),
+        formatArcInteger(item.triangleEstimate),
+        creatorDisplay,
+    )
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier
+    ThemedAccordionSection(
+        title = item.displayName,
+        summary = if (expanded) metricsLine else compactMetricsLine,
+        expanded = expanded,
+        onToggle = onToggleExpand,
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("inspect_attachment_card_${item.localId}"),
+        headerAccessory = {
+            val accessoryCs = MaterialTheme.colorScheme
+            if (item.isMesh) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = accessoryCs.surfaceContainerHigh,
+                    applySurfaceTreatment = false,
+                    modifier = Modifier.testTag("inspect_attachment_mesh_badge_${item.localId}"),
+                ) {
+                    Text(
+                        text = stringResource(FeatureInventoryR.string.world_inspect_attachments_mesh_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accessoryCs.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
+                    )
+                }
+            }
+            if (item.isDerendered) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = accessoryCs.errorContainer,
+                    borderColor = accessoryCs.error,
+                    applySurfaceTreatment = false,
+                    modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
+                ) {
+                    Text(
+                        text = stringResource(FeatureInventoryR.string.world_inspect_attachments_hidden_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accessoryCs.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
+                    )
+                }
+            }
+            if (!expanded) {
+                ThemedIconButton(
+                    onClick = onDerenderTemp,
+                    enabled = item.fullId != null && !item.isDerendered,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inspect_attachment_quick_derender_${item.localId}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.VisibilityOff,
+                        contentDescription = stringResource(FeatureInventoryR.string.world_inspect_attachments_derender_cd, item.displayName),
+                        tint = if (item.isDerendered) accessoryCs.primary else accessoryCs.onSurfaceVariant,
+                    )
+                }
+            }
+        },
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        if (expanded) {
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainer,
+            shape = look.cardShape,
+        ) { bodyPadding ->
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .padding(bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .themedAudioClickable(
-                            drawBorder = false,
-                            role = Role.Button,
-                            onClick = onToggleExpand,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Text(
-                            text = item.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = contentCs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (item.isMesh) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                shape = look.badgeShape,
-                                containerColor = contentCs.surfaceContainerHigh,
-                                modifier = Modifier.testTag("inspect_attachment_mesh_badge_${item.localId}"),
-                            ) {
-                                Text(
-                                    text = stringResource(FeatureInventoryR.string.world_inspect_attachments_mesh_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        if (item.isDerendered) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                shape = look.badgeShape,
-                                containerColor = contentCs.errorContainer,
-                                borderColor = contentCs.error,
-                                modifier = Modifier.testTag("inspect_attachment_hidden_badge_${item.localId}"),
-                            ) {
-                                Text(
-                                    text = stringResource(FeatureInventoryR.string.world_inspect_attachments_hidden_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = metricsLine,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("inspect_attachment_metrics_${item.localId}"),
-                    )
-                }
-
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = stringResource(FeatureInventoryR.string.world_inspect_attachments_creator_label, creatorDisplay),
@@ -1148,83 +1147,6 @@ private fun InspectedAttachmentCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-            }
-        } else {
-            // Compact card row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .themedAudioClickable(
-                            drawBorder = false,
-                            role = Role.Button,
-                            onClick = onToggleExpand,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Text(
-                            text = item.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = contentCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (item.isDerendered) {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.BADGE,
-                                shape = look.badgeShape,
-                                containerColor = contentCs.errorContainer,
-                                borderColor = contentCs.error,
-                            ) {
-                                Text(
-                                    text = stringResource(FeatureInventoryR.string.world_inspect_attachments_hidden_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onErrorContainer,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 1.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = stringResource(
-                            FeatureInventoryR.string.world_inspect_attachments_compact_metrics,
-                            item.attachmentPointLabel,
-                            formatArcInteger(item.score),
-                            formatArcInteger(item.triangleEstimate),
-                            creatorDisplay,
-                        ),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("inspect_attachment_compact_metrics_${item.localId}"),
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onDerenderTemp,
-                    enabled = item.fullId != null && !item.isDerendered,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("inspect_attachment_quick_derender_${item.localId}"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.VisibilityOff,
-                        contentDescription = stringResource(FeatureInventoryR.string.world_inspect_attachments_derender_cd, item.displayName),
-                        tint = if (item.isDerendered) contentCs.primary else contentCs.onSurfaceVariant,
-                    )
                 }
             }
         }

@@ -436,4 +436,74 @@ class BakedTextureLocalPrepTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `LegacyBakeCache trimMemory evicts localPreparedCache and stops re-compression after fetcher trim`() = runBlocking {
+        val cache = LegacyBakeCache()
+        val epoch = cache.captureBakeEpoch(1L)
+        val bakedId = UUID.randomUUID()
+        val bakedHash = UUID.randomUUID()
+
+        val httpGets = AtomicInteger(0)
+        val compressCalls = AtomicInteger(0)
+        val fakeCompressor = TextureBlockCompressor { _, width, height, _, _ ->
+            val _ = compressCalls.incrementAndGet()
+            listOf(ByteArray(((width + 3) / 4) * ((height + 3) / 4) * 16))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(
+                http = countingErrorHttp(httpGets),
+                scope = scope,
+                capability = { "https://sim.example/gettexture" },
+                maxDimension = 512,
+                initialCompressionProfile = TextureCompressionProfile(
+                    opaqueFormat = TexturePixelFormat.ASTC_4X4,
+                    alphaFormat = TexturePixelFormat.ASTC_4X4,
+                ),
+                blockCompressor = fakeCompressor,
+                bakedTextureResolver = { cache.resolveLocalBakedTextureData(it) },
+            )
+            cache.onLocalBakedEvicted = { evictedId ->
+                fetcher.evictLocalPrepared(evictedId)
+            }
+
+            val _ = cache.commitBake(1L, epoch) { bakedTextures, bakeCacheHashes ->
+                bakedTextures[BakedTextureLayer.HEAD.bakeIndex] = bakedId
+                bakeCacheHashes[BakedTextureLayer.HEAD.bakeIndex] = bakedHash
+                cache.putLocalBakedRgbaLocked(bakedId, BakedRgbaBuffer(16, 16, solidRgba(16, 16, r = 90)))
+            }
+
+            val _ = requestAndAwaitBakedPeek(fetcher, bakedId)
+            assertEquals(1, fetcher.localPreparedEntryCount)
+            assertEquals(1, compressCalls.get())
+
+            // Trimming LegacyBakeCache alone drops the raw RGBA buffer and evicts the prepared entry.
+            cache.trimMemory()
+            assertEquals(0, cache.localBakedRgbaCount())
+            assertNull(cache.resolveLocalBakedTextureData(bakedId))
+            assertEquals(0, fetcher.localPreparedEntryCount)
+            assertNull(fetcher.peek(bakedId, TextureUsage.SRGB_COLOR))
+            assertEquals(bakedId, cache.bakedTextures[BakedTextureLayer.HEAD.bakeIndex])
+            assertEquals(bakedHash, cache.bakeCacheHashes[BakedTextureLayer.HEAD.bakeIndex])
+
+            // Re-seed and mirror ViewerHost.trimMemoryImpl order: fetcher.trimMemory() then cache.trimMemory().
+            val _ = cache.commitBake(1L, epoch) { _, _ ->
+                cache.putLocalBakedRgbaLocked(bakedId, BakedRgbaBuffer(16, 16, solidRgba(16, 16, r = 120)))
+            }
+            val _ = requestAndAwaitBakedPeek(fetcher, bakedId)
+            assertEquals(2, compressCalls.get())
+
+            fetcher.trimMemory()
+            cache.trimMemory()
+            assertEquals(0, cache.localBakedRgbaCount())
+            assertEquals(0, fetcher.localPreparedEntryCount)
+            assertNull(cache.resolveLocalBakedTextureData(bakedId))
+            assertNull(fetcher.peek(bakedId, TextureUsage.SRGB_COLOR))
+            assertEquals(2, compressCalls.get())
+            assertEquals(0, httpGets.get())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

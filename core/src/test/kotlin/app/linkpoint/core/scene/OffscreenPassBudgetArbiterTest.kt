@@ -527,4 +527,94 @@ class OffscreenPassBudgetArbiterTest {
         }
         assertEquals("SUN_SHADOW must promote at its 2-frame starvation ceiling", ceiling, sunPromotedFrame)
     }
+
+    @Test
+    fun godRaysPassUsesLowerUrgencyBandDefersUnderBackpressureAndBalancedAndPromotesAtStarvationCeiling() {
+        assertEquals(2, OffscreenPassKind.GOD_RAYS.urgencyBand)
+        assertTrue(OffscreenPassKind.GOD_RAYS.urgencyBand > OffscreenPassKind.SUN_SHADOW.urgencyBand)
+        assertTrue(OffscreenPassKind.GOD_RAYS.urgencyBand > OffscreenPassKind.WATER_REFRACTION.urgencyBand)
+        assertTrue(OffscreenPassKind.GOD_RAYS.urgencyBand > OffscreenPassKind.PROJECTOR_SHADOW.urgencyBand)
+        assertEquals(
+            FilamentRenderPolicy.OFFSCREEN_BACKGROUND_PASS_STARVATION_CEILING_FRAMES,
+            FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(OffscreenPassKind.GOD_RAYS),
+        )
+
+        val arbiter = OffscreenPassBudgetArbiter()
+
+        // Under budgetCap = 0 (gpuBackpressure / CONSERVE), optional GOD_RAYS is deferred.
+        val backpressureCap = FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = OffscreenPassBudgetTier.FULL,
+            gpuBackpressure = true,
+        )
+        assertEquals(0, backpressureCap)
+        val backpressurePlan = arbiter.planFrame(
+            budgetCapUnits = backpressureCap,
+            requests = listOf(
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.GOD_RAYS,
+                    eligible = true,
+                    costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                    missingOrInvalidTarget = false,
+                    isOptional = true,
+                ),
+            ),
+        )
+        assertEquals(0, backpressurePlan.usedCostUnits)
+        assertTrue(backpressurePlan.executedPasses.isEmpty())
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+        assertEquals(1, arbiter.consecutiveDeferredFrames(OffscreenPassKind.GOD_RAYS))
+
+        // Under CONSERVE (budgetCap = 0), optional GOD_RAYS is also deferred.
+        arbiter.reset()
+        val conserveCap = FilamentRenderPolicy.resolveOffscreenPassBudgetCap(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = OffscreenPassBudgetTier.CONSERVE,
+        )
+        assertEquals(0, conserveCap)
+        val conservePlan = arbiter.planFrame(
+            budgetCapUnits = conserveCap,
+            requests = listOf(
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.GOD_RAYS,
+                    eligible = true,
+                    costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                    isOptional = true,
+                ),
+            ),
+        )
+        assertTrue(conservePlan.executedPasses.isEmpty())
+        assertTrue(conservePlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+
+        // Under BALANCED (cap = 1) with higher-urgency passes continuously eligible, GOD_RAYS defers
+        // initially and promotes once it reaches its starvation ceiling while staying within cap.
+        arbiter.reset()
+        val ceiling = arbiter.starvationCeilingFor(OffscreenPassKind.GOD_RAYS)
+        var godRaysPromotedFrame = -1
+        for (frame in 0..(ceiling + 2)) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 1,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.WATER_REFRACTION, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.PROJECTOR_SHADOW, eligible = true, costUnits = 1),
+                    OffscreenPassRequest(OffscreenPassKind.GOD_RAYS, eligible = true, costUnits = 1),
+                ),
+            )
+            assertEquals(1, plan.usedCostUnits)
+            if (frame == 0) {
+                assertEquals(setOf(OffscreenPassKind.WATER_REFRACTION), plan.executedPasses)
+                assertTrue(plan.isDeferred(OffscreenPassKind.GOD_RAYS))
+            }
+            if (plan.shouldExecute(OffscreenPassKind.GOD_RAYS)) {
+                godRaysPromotedFrame = frame
+                assertTrue(OffscreenPassKind.GOD_RAYS in plan.starvedPromotedPasses)
+                break
+            }
+        }
+        assertEquals(
+            "GOD_RAYS must promote at its starvation ceiling ($ceiling)",
+            ceiling,
+            godRaysPromotedFrame,
+        )
+    }
 }

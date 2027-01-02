@@ -255,6 +255,30 @@ fun previewCardTitleStyle(
     typography.labelLarge
 }
 
+private fun resolvePreviewLook(
+    activeLayout: LayoutPack,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+    ambientLook: ResolvedLook,
+    highContrast: Boolean,
+    effectiveGlassEnabled: Boolean,
+    ambientGlassEnabled: Boolean,
+): ResolvedLook = if (
+    ambientLook.layoutKey == activeLayout.key &&
+    ambientLook.highContrast == highContrast &&
+    ambientGlassEnabled == effectiveGlassEnabled
+) {
+    ambientLook
+} else {
+    LookResolver.resolve(
+        layout = activeLayout,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = highContrast,
+        glassEnabled = effectiveGlassEnabled,
+    )
+}
+
 internal val PreviewAeroGlossHostActiveKey: SemanticsPropertyKey<Boolean> =
     SemanticsPropertyKey("PreviewAeroGlossHostActive")
 
@@ -279,12 +303,10 @@ fun LiveDesignPreviewCard(
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
     val chrome = activeLayout.navChrome
-    val previewLook = remember(activeLayout, cs, lp, look, highContrast) {
-        if (look.layoutKey == activeLayout.key && look.highContrast == highContrast) {
-            look
-        } else {
-            LookResolver.resolve(activeLayout, cs, lp, highContrast = highContrast)
-        }
+    val ambientGlassEnabled = LocalGlassEffectsEnabled.current
+    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
+    val previewLook = remember(activeLayout, cs, lp, look, highContrast, effectiveGlassEnabled, ambientGlassEnabled) {
+        resolvePreviewLook(activeLayout, cs, lp, look, highContrast, effectiveGlassEnabled, ambientGlassEnabled)
     }
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
@@ -297,7 +319,6 @@ fun LiveDesignPreviewCard(
         crtPausedByReducedMotion = crtPausedByReducedMotion,
     )
     val effectiveCrtEnabled = crtStatus == CrtStatus.ON
-    val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(

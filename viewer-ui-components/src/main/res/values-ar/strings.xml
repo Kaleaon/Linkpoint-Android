@@ -1204,6 +1204,7 @@
     <string name="core_notice_rlva_flying_restricted">قيود RLVa نشطة: الطيران معطّل</string>
     <string name="core_notice_rlva_gesture_restricted">تشغيل الإيماءات محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">الجلوس على الأرض محظور بقيود RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">قيود RLVa نشطة: إجراءات الموقع محظورة</string>
     <string name="core_notice_rlva_outfit_restricted">تغيير الأزياء محظور بقيود RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">قيود RLVa نشطة: الدردشة العامة محظورة</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">إعادة ترتيب طبقات %1$s محظورة بقيود RLVa.</string>

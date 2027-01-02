@@ -219,26 +219,34 @@ internal fun WinampClassicShell(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             val gripLineColor = if (highContrast) cs.primary else cs.primary.copy(alpha = 0.55f)
-                            WinampGripLines(
-                                color = gripLineColor,
-                                highContrast = highContrast,
-                                modifier = Modifier.weight(1f).height(8.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            WinampGripLines(
-                                color = gripLineColor,
-                                highContrast = highContrast,
-                                modifier = Modifier.weight(1f).height(8.dp),
-                            )
                             Row(
-                                modifier = Modifier.clearAndSetSemantics {},
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                WinampGripLines(
+                                    color = gripLineColor,
+                                    highContrast = highContrast,
+                                    modifier = Modifier.weight(1f).height(8.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.shell_classic_app_linkpoint_winamp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing),
+                                )
+                                WinampGripLines(
+                                    color = gripLineColor,
+                                    highContrast = highContrast,
+                                    modifier = Modifier.weight(1f).height(8.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .testTag("shell_winamp_titlebar_controls")
+                                    .clearAndSetSemantics {},
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 listOf("-", "^", "x").forEach { glyph ->
@@ -412,6 +420,7 @@ private fun WinampGripLines(
 ) {
     val secondaryColor = if (highContrast) color else color.copy(alpha = color.alpha * 0.65f)
     Canvas(modifier = modifier.clearAndSetSemantics {}) {
+        if (size.width <= 0f) return@Canvas
         val y1 = size.height * 0.25f
         val y2 = size.height * 0.75f
         val strokeWidth = if (highContrast) 1.5.dp.toPx() else 1.dp.toPx()

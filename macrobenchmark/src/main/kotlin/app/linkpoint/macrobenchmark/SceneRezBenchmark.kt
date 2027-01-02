@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
+import kotlin.math.floor
 
 /**
  * Perfetto macrobenchmark measuring end-to-end 3D scene rez latency (`timeToFirst3DFrameMs`,
@@ -597,7 +598,10 @@ class SceneRezBenchmark {
         var coldAssetFetchCount = 0
         var activeServer: BenchmarkWorkloadServer? = null
         var lastSnapshot: RegionRezConvergenceSnapshot? = null
-        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
+        val rezMetric = SceneRezMetric(
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+            allowZeroClientAssetSlicesForVramResidency = false,
+        ) { lastSnapshot }
 
         try {
             benchmarkRule.measureRepeated(
@@ -746,10 +750,12 @@ class SceneRezBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.pbrMaterialNotFoundCount == 0,
                 )
+                val maxWarmFetches = maxWarmRepeatFetchCeiling(coldAssetFetchCount)
                 assertTrue(
-                    "Expected strictly fewer repeat HTTP asset fetches on warm login pass " +
-                        "(warm=$warmAssetFetchCount, cold=$coldAssetFetchCount, ${server.diagnosticSummary()})",
-                    warmAssetFetchCount < coldAssetFetchCount,
+                    "Expected warm login repeat HTTP asset fetches <= $maxWarmFetches " +
+                        "(<= ${(MAX_WARM_REPEAT_FETCH_FRACTION * 100).toInt()}% of cold=$coldAssetFetchCount; " +
+                        "observed warm=$warmAssetFetchCount, ${server.diagnosticSummary()})",
+                    warmAssetFetchCount <= maxWarmFetches,
                 )
             }
         } finally {
@@ -778,7 +784,10 @@ class SceneRezBenchmark {
             assetNamespace = UUID.randomUUID(),
         ).start()
         var lastSnapshot: RegionRezConvergenceSnapshot? = null
-        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
+        val rezMetric = SceneRezMetric(
+            convergenceMode = SceneRezMetric.ConvergenceMode.WARM_CLIENT_SLICES,
+            allowZeroClientAssetSlicesForVramResidency = true,
+        ) { lastSnapshot }
         var processResetForTest = false
         var coldHomeAssetFetches = 0
         var awayRegionWarmed = false
@@ -944,10 +953,12 @@ class SceneRezBenchmark {
                         "(${server.diagnosticSummary()})",
                     server.pbrMaterialNotFoundCount == 0,
                 )
+                val maxWarmReturnFetches = maxWarmRepeatFetchCeiling(coldHomeAssetFetches)
                 assertTrue(
-                    "Expected strictly fewer repeat HTTP asset fetches on warm return-teleport pass " +
-                        "(warmDelta=$warmReturnAssetFetches, coldHome=$coldHomeAssetFetches, ${server.diagnosticSummary()})",
-                    warmReturnAssetFetches < coldHomeAssetFetches,
+                    "Expected warm return-teleport repeat HTTP asset fetches <= $maxWarmReturnFetches " +
+                        "(<= ${(MAX_WARM_REPEAT_FETCH_FRACTION * 100).toInt()}% of coldHome=$coldHomeAssetFetches; " +
+                        "observed warmDelta=$warmReturnAssetFetches, ${server.diagnosticSummary()})",
+                    warmReturnAssetFetches <= maxWarmReturnFetches,
                 )
             }
         } finally {
@@ -1004,7 +1015,15 @@ class SceneRezBenchmark {
         private const val TAG = "SceneRezBenchmark"
         private const val MIN_REZ_ITERATIONS = 5
         private const val DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS = 20_000L
-        private const val WARM_REZ_SETTLE_MS = 1_500L
+        private const val WARM_REZ_SETTLE_MS = 3_000L
+        internal const val MAX_WARM_REPEAT_FETCH_FRACTION = 0.20
+
+        internal fun maxWarmRepeatFetchCeiling(coldFetchCount: Int): Int {
+            if (coldFetchCount <= 1) return 0
+            return floor(coldFetchCount * MAX_WARM_REPEAT_FETCH_FRACTION)
+                .toInt()
+                .coerceIn(0, coldFetchCount - 1)
+        }
 
         private fun formatBackendLabel(
             backend: BenchmarkBackend,

@@ -157,6 +157,14 @@ internal class GlesSkyIblWorker(
         bootstrapRequested = false
     }
 
+    /** Resets bootstrap installation state so a later re-enable can re-upload static IBL textures. */
+    fun resetBootstrap() {
+        val _ = bootstrapGeneration.incrementAndGet()
+        pendingBootstrap.set(null)
+        bootstrapRequested = false
+        bootstrapInstalled = false
+    }
+
     /**
      * Requests an asynchronous cubemap build for [fingerprint] unless it is already installed or
      * in flight. Returns `true` if a new background task was submitted.

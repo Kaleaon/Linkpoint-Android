@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -76,8 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -754,13 +754,18 @@ internal fun PaymentTargetSummaryCard(
     onRetryRecipientLookup: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            ),
+            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+        ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             PaymentTargetRecipientHeader(

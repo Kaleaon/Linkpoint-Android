@@ -66,7 +66,7 @@ class OpenSimLiveSessionTest {
     }
 
     private class Live(
-        val http: UrlConnectionHttp,
+        val http: CapabilityTimingHttp,
         val scope: CoroutineScope,
         val s: ViewerSession,
         val notices: MutableList<ViewerNotice>,
@@ -75,14 +75,16 @@ class OpenSimLiveSessionTest {
     )
 
     private suspend fun connected(): Live {
-        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val rawHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val http = CapabilityTimingHttp(rawHttp)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val s = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
         try {
-            val timedLogin = loginPatiently(http)
+            val timedLogin = loginPatiently(rawHttp)
             val result = timedLogin.result
+            http.seedUrl.set(result.seedCapability)
             var loginNanos = 0L
             val regionHandshakeNanos = measureConnectionArrivalNanos(
                 state = s.region,
@@ -324,11 +326,16 @@ class OpenSimLiveSessionTest {
             eventually(what = "the rigged mesh object streamed") { s.scene.snapshot().firstOrNull { it.sculpt?.assetId == app.linkpoint.core.mock.Wire.RIGGED_LIMB_ID } }
         }
         assertEquals(app.linkpoint.core.scene.SculptKind.MESH, obj.sculpt!!.kind)
+        l.http.updateCapabilities(caps)
         val fetcher = app.linkpoint.core.scene.MeshFetcher(l.http, l.scope, { caps["GetMesh2"] ?: caps["GetMesh"] })
         val meshStartNs = System.nanoTime()
         val mesh = fetcher.request(obj.sculpt.assetId)!!.await().getOrThrow()
         val meshElapsedNs = (System.nanoTime() - meshStartNs).coerceAtLeast(1L)
-        recorder.recordOperationNanos("get_mesh2", meshElapsedNs, recorder.budgets.getMesh2Ms)
+        recorder.recordCapabilityLatencyNanos(
+            capability = "GetMesh2",
+            elapsedNanos = meshElapsedNs,
+            samplesMs = l.http.getMesh2SamplesMs.toList(),
+        )
         recorder.recordOperationNanos("asset_fetch", meshElapsedNs, recorder.budgets.assetFetchMs)
         recorder.recordTypedAssetCompletion("get_mesh2", requested = 1, decoded = 1, failed = 0)
         recorder.recordAssetCompletion(requested = 1, decoded = 1, failed = 0)
@@ -581,10 +588,9 @@ class OpenSimLiveSessionTest {
             val recoveryElapsedNs = (recoveredNs - faultInjectedAtNs.get()).coerceAtLeast(1L)
             val recordedPollNs = pollLatenciesNs.firstOrNull() ?: deliveryElapsedNs
             val pollSamplesMs = pollLatenciesNs.map { LiveLatencyRecorder.nanosToSampleMs(it) }
-            recorder.recordOperationNanos(
-                name = "event_queue_get",
+            recorder.recordCapabilityLatencyNanos(
+                capability = "EventQueueGet",
                 elapsedNanos = recordedPollNs,
-                budgetMs = recorder.budgets.eventQueueDeliveryMs,
                 samplesMs = pollSamplesMs,
             )
             recorder.recordOperationNanos(
@@ -626,11 +632,17 @@ class OpenSimLiveSessionTest {
 
         val rootId = s.inventory.value.rootId
         assertNotNull("Inventory root ID must be available for AIS3 test", rootId)
+        l.http.updateCapabilities(caps)
         val ais = AisClient(HttpAisTransport(l.http), aisUrl)
-        val createdFolderId = recorder.measure("ais3_cof", recorder.budgets.aisOutfitMs) {
-            ais.createFolder(parentId = rootId!!.toString(), name = "LinkpointLiveAisProbe")
-        }
+        val aisStartNs = System.nanoTime()
+        val createdFolderId = ais.createFolder(parentId = rootId!!.toString(), name = "LinkpointLiveAisProbe")
+        val aisElapsedNs = (System.nanoTime() - aisStartNs).coerceAtLeast(1L)
         val _ = runCatching { ais.deleteFolder(createdFolderId) }
+        recorder.recordCapabilityLatencyNanos(
+            capability = "AIS3",
+            elapsedNanos = aisElapsedNs,
+            samplesMs = l.http.ais3SamplesMs.toList(),
+        )
         println("LIVE ais3_cof measured via InventoryAPIv3 (folder=$createdFolderId)")
     }
 }

@@ -72,6 +72,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
@@ -677,8 +678,14 @@ fun VisualGameControllerPanel(
 @Composable
 private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val contour = cs.outlineVariant.copy(alpha = 0.25f)
+    val look = LocalLinkpointLook.current
+    val contour = cs.themedBorderTint(
+        color = look.wireframeInactiveBorderColor(cs),
+        alpha = 0.25f,
+    )
     val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
+    val outlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+    val centerGuideWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -696,13 +703,17 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(path = bodyPath, color = bridge)
-        drawPath(path = bodyPath, color = contour, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(
+            path = bodyPath,
+            color = contour,
+            style = Stroke(width = outlineStrokeWidth.toPx(), cap = StrokeCap.Round),
+        )
 
         // Subtle center guide line separating left/right grip zones
         drawRect(
             color = contour,
             topLeft = Offset(w * 0.495f, h * 0.12f),
-            size = Size(width = 1.dp.toPx(), height = h * 0.62f),
+            size = Size(width = centerGuideWidth.toPx(), height = h * 0.62f),
         )
     }
 }

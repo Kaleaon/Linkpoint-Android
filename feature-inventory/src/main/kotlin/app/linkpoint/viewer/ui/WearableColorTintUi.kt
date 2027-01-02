@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -184,7 +185,10 @@ fun WearableColorTintCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = density.screenPadding,
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = density.screenPadding,
+                    ),
                     vertical = density.rowVerticalPadding,
                 ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),

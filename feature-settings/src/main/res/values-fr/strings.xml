@@ -919,6 +919,7 @@
     <string name="settings_graphics_openxr_stereo_summary_active">Moteur : %1$s · Actif (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">En pause pendant l’économie d’énergie pour éviter la double charge GPU</string>
     <string name="settings_graphics_openxr_stereo_summary_constrained">Désactivé sur les appareils limités pour éviter la double charge GPU</string>
+    <string name="settings_graphics_openxr_stereo_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour éviter la double charge GPU</string>
     <string name="settings_graphics_openxr_stereo_summary_off">Moteur : %1$s · Désactivé</string>
     <string name="settings_graphics_openxr_stereo_summary_thermal">En pause lorsque la protection thermique est active pour réduire la chaleur du GPU</string>
     <string name="settings_graphics_pbr_materials_title">Matériaux et terrain PBR</string>

@@ -384,20 +384,102 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
         composeRule.waitForIdle()
         assertFalse("Skeuomorph accordion header must depress bevel while pressed", headerTactileBevel().raised)
 
+        val _ = header.performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertTrue("Skeuomorph accordion header must restore raised bevel on cancel while collapsed", headerTactileBevel().raised)
+        assertFalse("Canceled press must not toggle expanded state", expanded)
+
+        val _ = header.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse("Skeuomorph accordion header must depress bevel while pressed", headerTactileBevel().raised)
+
         val _ = header.performTouchInput { up() }
         composeRule.waitForIdle()
-        assertTrue("Skeuomorph accordion header must restore raised bevel on release", headerTactileBevel().raised)
+        assertFalse(
+            "Skeuomorph accordion header must keep sunken bevel while expanded by default",
+            headerTactileBevel().raised,
+        )
         assertTrue("Release must toggle expanded state", expanded)
         val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
 
         val _ = header.performTouchInput { down(center) }
         composeRule.waitForIdle()
-        assertFalse("Skeuomorph accordion header must depress bevel on subsequent press", headerTactileBevel().raised)
+        assertFalse("Skeuomorph accordion header must remain depressed on press while expanded", headerTactileBevel().raised)
 
+        val _ = header.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Skeuomorph accordion header must restore raised bevel when collapsed", headerTactileBevel().raised)
+        assertFalse("Second release must collapse accordion", expanded)
+        val _ = header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+    }
+
+    @Test
+    fun skeuomorphAccordionRespectsInvertBevelWhenExpandedFalseAndEnabledFalse() {
+        var expanded by mutableStateOf(false)
+        var invertBevelWhenExpanded by mutableStateOf(false)
+        var enabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.SKEUOMORPH,
+            ) {
+                ThemedAccordionSection(
+                    title = "UV Transforms",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    enabled = enabled,
+                    invertBevelWhenExpanded = invertBevelWhenExpanded,
+                    containerModifier = Modifier.testTag("skeuo_opt_accordion_container"),
+                    modifier = Modifier.testTag("skeuo_opt_accordion_header"),
+                ) {
+                    Text("Body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val header = composeRule.onNodeWithTag("skeuo_opt_accordion_header")
+
+        fun headerTactileBevel(): RoundedTactileBevelElement = subtreeModifiersForTag("skeuo_opt_accordion_container")
+            .filterIsInstance<RoundedTactileBevelElement>()
+            .single()
+
+        assertTrue(headerTactileBevel().raised)
+        assertTrue(headerTactileBevel().enabled)
+
+        val _ = header.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertFalse(headerTactileBevel().raised)
+
+        val _ = header.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue("Release must toggle expanded state", expanded)
+        assertTrue(
+            "When invertBevelWhenExpanded = false, expanded accordion must restore raised bevel",
+            headerTactileBevel().raised,
+        )
+
+        composeRule.runOnUiThread {
+            expanded = false
+            invertBevelWhenExpanded = true
+            enabled = false
+        }
+        composeRule.waitForIdle()
+        assertFalse(
+            "Disabled accordion header must forward enabled = false to RoundedTactileBevelElement",
+            headerTactileBevel().enabled,
+        )
+        assertTrue("Collapsed disabled accordion header must stay raised", headerTactileBevel().raised)
+
+        val _ = header.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Disabled accordion header must not depress bevel while pressed",
+            headerTactileBevel().raised,
+        )
         val _ = header.performTouchInput { cancel() }
         composeRule.waitForIdle()
-        assertTrue("Skeuomorph accordion header must restore raised bevel on cancel", headerTactileBevel().raised)
-        assertTrue("Canceled press must not toggle expanded state", expanded)
     }
 
     @Test
@@ -446,19 +528,26 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
             composeRule.waitForIdle()
             assertTrue("${pack.key} accordion header must sink bevel3DFrame while pressed", headerSharpBevel().sunken)
 
+            val _ = header.performTouchInput { cancel() }
+            composeRule.waitForIdle()
+            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame on cancel while collapsed", headerSharpBevel().sunken)
+            assertFalse("${pack.key} canceled press must not toggle expanded state", expanded)
+
+            val _ = header.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertTrue("${pack.key} accordion header must sink bevel3DFrame while pressed", headerSharpBevel().sunken)
+
             val _ = header.performTouchInput { up() }
             composeRule.waitForIdle()
-            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame on release", headerSharpBevel().sunken)
+            assertTrue("${pack.key} accordion header must keep sunken bevel3DFrame while expanded", headerSharpBevel().sunken)
             assertTrue("${pack.key} release must toggle expanded state", expanded)
 
             val _ = header.performTouchInput { down(center) }
             composeRule.waitForIdle()
-            assertTrue("${pack.key} accordion header must sink bevel3DFrame on subsequent press", headerSharpBevel().sunken)
-
-            val _ = header.performTouchInput { cancel() }
+            val _ = header.performTouchInput { up() }
             composeRule.waitForIdle()
-            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame on cancel", headerSharpBevel().sunken)
-            assertTrue("${pack.key} canceled press must not toggle expanded state", expanded)
+            assertFalse("${pack.key} accordion header must restore raised bevel3DFrame when collapsed", headerSharpBevel().sunken)
+            assertFalse("${pack.key} second release must collapse accordion", expanded)
         }
     }
 
@@ -536,6 +625,136 @@ class ThemedAccordionSectionAccessibilityRobolectricTest {
                 countBeforePress,
                 bevelRaisedRecompositionCount,
             )
+        }
+    }
+
+    @Test
+    fun dangerSharpBevelAccordionHeaderPreservesSemanticBorderWithInsetBevelAndPressPolarityTransitions() {
+        val sharpPacks = listOf(
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC },
+            LayoutPacks.ALL.first { it.navChrome == NavChrome.WIN95_CLASSIC },
+        )
+        var activePack by mutableStateOf(sharpPacks.first())
+        var highContrast by mutableStateOf(false)
+        var isDanger by mutableStateOf(true)
+        var expanded by mutableStateOf(false)
+        var expectedBorderWidth by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val (_, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = highContrast,
+                    ),
+                    borderColor = resolveThemedAccordionHeaderBorderColor(
+                        isDanger = isDanger,
+                        colorScheme = cs,
+                    ),
+                )
+                expectedBorderWidth = policy.surfaceBorder?.width ?: 0.dp
+                ThemedAccordionSection(
+                    title = "Danger Moderation",
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    isDanger = isDanger,
+                    containerModifier = Modifier.testTag("danger_bevel_accordion_container"),
+                    modifier = Modifier.testTag("danger_bevel_accordion_header"),
+                ) {
+                    Text("Danger Body")
+                }
+            }
+        }
+
+        fun headerSharpBevel(): Bevel3DFrameElement = subtreeModifiersForTag("danger_bevel_accordion_container")
+            .filterIsInstance<Bevel3DFrameElement>()
+            .single()
+
+        fun headerBorderModifierCount(): Int = subtreeModifiersForTag("danger_bevel_accordion_container")
+            .count { it.javaClass.name.contains("BorderModifier") }
+
+        for (pack in sharpPacks) {
+            for (hc in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activePack = pack
+                    highContrast = hc
+                    isDanger = true
+                    expanded = false
+                }
+                composeRule.waitForIdle()
+
+                val tag = "${pack.key}(hc=$hc)"
+                val header = composeRule.onNodeWithTag("danger_bevel_accordion_header")
+                val _ = header.assertIsDisplayed()
+                val _ = header.assertHeightIsAtLeast(48.dp)
+
+                assertTrue("$tag danger accordion must resolve a positive semantic border width", expectedBorderWidth > 0.dp)
+                assertTrue(
+                    "$tag danger accordion must retain outer semantic BorderModifier alongside bevel3DFrame",
+                    headerBorderModifierCount() >= 1,
+                )
+                val restingBevel = headerSharpBevel()
+                assertFalse("$tag danger accordion must start raised (sunken = false)", restingBevel.sunken)
+                assertEquals(
+                    "$tag danger accordion bevel3DFrame outerInset must match semantic border width to prevent overlap",
+                    expectedBorderWidth,
+                    restingBevel.outerInset,
+                )
+
+                val _ = header.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                val pressedBevel = headerSharpBevel()
+                assertTrue("$tag danger accordion must sink bevel3DFrame while pressed", pressedBevel.sunken)
+                assertEquals(
+                    "$tag pressed danger accordion must preserve outerInset",
+                    expectedBorderWidth,
+                    pressedBevel.outerInset,
+                )
+
+                val _ = header.performTouchInput { up() }
+                composeRule.waitForIdle()
+                val releasedBevel = headerSharpBevel()
+                assertFalse("$tag danger accordion must restore raised bevel3DFrame on release", releasedBevel.sunken)
+                assertEquals(
+                    "$tag released danger accordion must preserve outerInset",
+                    expectedBorderWidth,
+                    releasedBevel.outerInset,
+                )
+                assertTrue("$tag release must toggle expanded state", expanded)
+
+                val _ = header.performTouchInput { down(center) }
+                composeRule.waitForIdle()
+                assertTrue("$tag danger accordion must sink bevel3DFrame on subsequent press", headerSharpBevel().sunken)
+
+                val _ = header.performTouchInput { cancel() }
+                composeRule.waitForIdle()
+                assertFalse("$tag danger accordion must restore raised bevel3DFrame on cancel", headerSharpBevel().sunken)
+
+                // Neutral non-danger accordion stays free of flat outer border and keeps 0.dp bevel inset.
+                composeRule.runOnUiThread {
+                    isDanger = false
+                }
+                composeRule.waitForIdle()
+                assertEquals("$tag neutral accordion must have 0.dp expected border width", 0.dp, expectedBorderWidth)
+                assertEquals("$tag neutral accordion must suppress flat BorderModifier", 0, headerBorderModifierCount())
+                assertEquals(
+                    "$tag neutral accordion bevel3DFrame must keep outerInset == 0.dp",
+                    0.dp,
+                    headerSharpBevel().outerInset,
+                )
+            }
         }
     }
 }

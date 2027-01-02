@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class TeleportLandmarkMetadata(
     val health: MapTiles.RegionHealth,
@@ -248,7 +250,7 @@ internal fun TeleportScreen(
         canTeleportLocation = host.session.rlva.canTeleportLocation(),
     )
     val landmarkTeleportAllowed = !rlvaEnabled || host.session.rlva.canTeleportLandmark()
-    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
 
     LaunchedEffect(isConnected) {
@@ -482,7 +484,7 @@ internal fun TeleportScreen(
                             }
                         ) {
                             statusIsError = !ok
-                            statusMessage = if (ok) homeSetSuccessUiText else homeSetFailedUiText
+                            statusMessage = resolveSetHomeStatusUiText(ok, host, homeSetSuccessUiText, homeSetFailedUiText)
                         }
                     },
                     onOpenKeypad = { showKeypad = true },
@@ -744,6 +746,20 @@ internal fun TeleportScreen(
     }
 }
 
+private fun resolveSetHomeStatusUiText(
+    ok: Boolean,
+    host: ViewerHost,
+    successText: UiText,
+    failedText: UiText,
+): UiText = when {
+    ok -> successText
+
+    host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
+        UiText.StringResource(UiComponentsR.string.core_notice_rlva_location_restricted)
+
+    else -> failedText
+}
+
 @Composable
 private fun TeleportCurrentCoordsText(
     agentPosition: StateFlow<Vec3?>,
@@ -792,8 +808,7 @@ private fun TeleportSlurlResolverCard(
         currentRegionName?.takeIf { it.isNotBlank() } ?: "—"
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -803,8 +818,7 @@ private fun TeleportSlurlResolverCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -943,8 +957,7 @@ internal fun TeleportLandmarkCard(
         else -> null
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -954,8 +967,7 @@ internal fun TeleportLandmarkCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -1081,8 +1093,7 @@ private fun TeleportHistoryCard(
         if (entry.timestampMs > 0L) LocaleFormatters.formatLocalizedShortTime(entry.timestampMs) else "—"
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = Modifier
@@ -1092,8 +1103,7 @@ private fun TeleportHistoryCard(
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(

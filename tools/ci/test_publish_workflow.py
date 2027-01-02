@@ -2174,6 +2174,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.verify.outputs.target_sha }}-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-publish-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",

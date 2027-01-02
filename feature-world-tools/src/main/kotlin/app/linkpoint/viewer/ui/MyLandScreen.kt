@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -701,19 +703,17 @@ private fun OwnedParcelCard(
         else -> cs.onSurfaceVariant
     }
 
-    ThemedSurface(
+    ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_parcel_card_$index"),
-        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+                .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -871,7 +871,13 @@ private fun GroupContributionsSection(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 64.dp)
                         .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = { onOpenGroup(group) })
-                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
+                        .padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.rowVerticalPadding,
+                        )
                         .testTag("my_land_group_row_$index"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

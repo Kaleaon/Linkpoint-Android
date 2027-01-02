@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -192,7 +193,13 @@ fun GroupLandTierContributionCard(
         ) {
             val contentCs = MaterialTheme.colorScheme
             AdaptiveActionButtonGroup(
-                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+                modifier = Modifier.padding(
+                    horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                        look = LocalLinkpointLook.current,
+                        defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                    ),
+                    vertical = LocalLinkpointDensity.current.cardPadding,
+                ),
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalAlignment = Alignment.Top,

@@ -76,6 +76,7 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.hudChipDualRingSeparatorBorder
 import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 fun shouldUseDirectHoldToTalkPill(
@@ -602,7 +603,13 @@ fun IncomingVoiceCallBanner(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                ),
+                vertical = LocalLinkpointLook.current.densityTokens.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -885,7 +892,13 @@ fun VoiceAudioFocusSuspendedBanner(
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.padding(
+                horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                    look = LocalLinkpointLook.current,
+                    defaultHorizontal = LocalLinkpointDensity.current.cardPadding,
+                ),
+                vertical = LocalLinkpointDensity.current.cardPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

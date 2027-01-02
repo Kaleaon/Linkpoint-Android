@@ -72,6 +72,106 @@ class GlesOffscreenPassBudgetCoordinationTest {
     }
 
     @Test
+    fun coordinatorBudgetsGodRaysWithAllOtherFiveGlesPassesAndSkipsDrawWhenDeferred() {
+        val coordinator = GlesOffscreenPassCoordinator()
+
+        // 1. Under gpuBackpressure (cap = 0), GOD_RAYS is deferred and GLES skips drawGodRays
+        // completely instead of falling back to full-resolution raymarching.
+        val backpressurePlan = coordinator.planFrame(
+            GlesOffscreenFramePassCandidates(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                godRaysEligible = true,
+            ),
+        )
+        assertEquals(0, backpressurePlan.budgetCapUnits)
+        assertEquals(0, backpressurePlan.usedCostUnits)
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+        assertEquals(
+            GlesGodRaysFrameAction.DEFER_SKIP_DRAW,
+            resolveGlesGodRaysFrameAction(godRaysEligible = true, offscreenPlan = backpressurePlan),
+        )
+
+        // 2. Under BALANCED contention (cap = 1) with SUN_SHADOW eligible, SUN_SHADOW runs and
+        // GOD_RAYS defers, skipping drawGodRays (no full-resolution fallback).
+        coordinator.reset()
+        val balancedPlan = coordinator.planFrame(
+            GlesOffscreenFramePassCandidates(
+                deviceTier = DeviceTier.STANDARD,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = true,
+                gpuBackpressure = false,
+                sunShadowEligible = true,
+                sunShadowCascadeCount = 1,
+                godRaysEligible = true,
+            ),
+        )
+        assertEquals(1, balancedPlan.budgetCapUnits)
+        assertEquals(1, balancedPlan.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.SUN_SHADOW), balancedPlan.executedPasses)
+        assertTrue(balancedPlan.isDeferred(OffscreenPassKind.GOD_RAYS))
+        assertEquals(
+            GlesGodRaysFrameAction.DEFER_SKIP_DRAW,
+            resolveGlesGodRaysFrameAction(godRaysEligible = true, offscreenPlan = balancedPlan),
+        )
+
+        // 3. Under FULL (cap = 2) with all 6 GLES passes eligible, total cost never exceeds cap
+        // and all 6 passes (including GOD_RAYS) drain across frames.
+        coordinator.reset()
+        val remaining = linkedSetOf(
+            OffscreenPassKind.SUN_SHADOW,
+            OffscreenPassKind.PROJECTOR_SHADOW,
+            OffscreenPassKind.WATER_PLANAR_REFLECTION,
+            OffscreenPassKind.LOCAL_PROBE,
+            OffscreenPassKind.PLANAR_MIRROR,
+            OffscreenPassKind.GOD_RAYS,
+        )
+        var godRaysExecuted = false
+        var frames = 0
+        while (remaining.isNotEmpty() && frames < 12) {
+            val plan = coordinator.planFrame(
+                GlesOffscreenFramePassCandidates(
+                    deviceTier = DeviceTier.HIGH_END,
+                    budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                    powerPolicy = FilamentPowerLoadPolicy(),
+                    moderateLoad = false,
+                    gpuBackpressure = false,
+                    sunShadowEligible = OffscreenPassKind.SUN_SHADOW in remaining,
+                    sunShadowCascadeCount = 2,
+                    projectorShadowEligible = OffscreenPassKind.PROJECTOR_SHADOW in remaining,
+                    projectorShadowSlotCount = 2,
+                    waterPlanarReflectionEligible = OffscreenPassKind.WATER_PLANAR_REFLECTION in remaining,
+                    localProbeEligible = OffscreenPassKind.LOCAL_PROBE in remaining,
+                    localProbePrefiltering = false,
+                    planarMirrorEligible = OffscreenPassKind.PLANAR_MIRROR in remaining,
+                    godRaysEligible = OffscreenPassKind.GOD_RAYS in remaining,
+                ),
+            )
+            assertEquals(2, plan.budgetCapUnits)
+            assertTrue("Frame $frames exceeded 2-unit cap: ${plan.usedCostUnits}", plan.usedCostUnits <= 2)
+            if (OffscreenPassKind.GOD_RAYS in remaining &&
+                resolveGlesGodRaysFrameAction(godRaysEligible = true, offscreenPlan = plan) == GlesGodRaysFrameAction.EXECUTE
+            ) {
+                godRaysExecuted = true
+            }
+            remaining.removeAll(plan.executedPasses)
+            frames++
+        }
+        assertTrue("All 6 GLES offscreen passes must drain across frames", remaining.isEmpty())
+        assertTrue("GOD_RAYS must execute under FULL budget when headroom permits", godRaysExecuted)
+
+        // 4. Disabled god rays release target.
+        assertEquals(
+            GlesGodRaysFrameAction.DISABLE_AND_RELEASE_TARGET,
+            resolveGlesGodRaysFrameAction(godRaysEligible = false, offscreenPlan = backpressurePlan),
+        )
+    }
+
+    @Test
     fun coordinatorResolvesBudgetCapsForFullBalancedConstrainedConserveAndOverload() {
         val coordinator = GlesOffscreenPassCoordinator()
 

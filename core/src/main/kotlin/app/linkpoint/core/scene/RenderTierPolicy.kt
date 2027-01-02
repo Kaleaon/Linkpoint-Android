@@ -254,9 +254,11 @@ data class RenderTierPolicy(
 
     /**
      * Resolve the active minimum fraction of `effectiveMaxDrawnObjects` reserved for tier-2
-     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare]
-     * and lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when
-     * [degradationPriority] is [GovernorDegradationPriority.PROTECT_AVATARS].
+     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare],
+     * lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when [degradationPriority]
+     * is [GovernorDegradationPriority.PROTECT_AVATARS], and raising the active floor to
+     * [PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE] when [degradationPriority] is
+     * [GovernorDegradationPriority.PROTECT_WORLD].
      */
     fun resolveEffectiveMinWorldGeometryShare(
         floorShare: Float = 0f,
@@ -265,10 +267,15 @@ data class RenderTierPolicy(
         val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
         val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
         val baseShare = maxOf(tierShare, safeFloor)
-        return if (degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS && baseShare > 0f) {
-            minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
-        } else {
-            baseShare
+        if (baseShare <= 0f) return 0f
+        return when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS ->
+                minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
+
+            GovernorDegradationPriority.PROTECT_WORLD ->
+                maxOf(baseShare, PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE)
+
+            GovernorDegradationPriority.BALANCED -> baseShare
         }
     }
 
@@ -530,8 +537,10 @@ data class RenderTierPolicy(
         const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
         const val PROTECT_AVATARS_CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 20
         const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
+        const val PROTECT_WORLD_CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 16
         const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
         const val PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE: Float = 0.15f
+        const val PROTECT_WORLD_MIN_WORLD_GEOMETRY_SHARE: Float = 0.55f
 
         const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
         const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2

@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -549,7 +550,13 @@ fun ManualBugReportCard(state: DiagnosticsSectionsState) {
                         .testTag("manual_bug_snapshot_preview"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(density.cardPadding),
+                        modifier = Modifier.padding(
+                            horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = density.cardPadding,
+                            ),
+                            vertical = density.cardPadding,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         val snapshotSourceLabel = stringResource(activeSnapshot.source.labelRes())

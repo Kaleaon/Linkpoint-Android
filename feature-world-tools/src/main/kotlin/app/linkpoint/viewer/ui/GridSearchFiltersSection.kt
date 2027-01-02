@@ -37,6 +37,7 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -44,7 +45,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -166,7 +166,7 @@ fun GridSearchScreenState.FilterControlsSection(
         enter = motion.expandEnterTransition(),
         exit = motion.shrinkExitTransition(),
     ) {
-        ThemedSurface(
+        ThemedCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,8 +174,7 @@ fun GridSearchScreenState.FilterControlsSection(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val density = LocalLinkpointLook.current.densityTokens

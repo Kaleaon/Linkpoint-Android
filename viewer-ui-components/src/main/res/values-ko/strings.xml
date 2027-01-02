@@ -1119,6 +1119,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 제한 활성화됨: 비행이 비활성화되었습니다</string>
     <string name="core_notice_rlva_gesture_restricted">제스처 재생이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">바닥에 앉기가 RLVa 제한으로 차단되었습니다.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 제한 활성화됨: 위치 작업이 차단되었습니다</string>
     <string name="core_notice_rlva_outfit_restricted">의상 변경이 RLVa 제한으로 차단되었습니다.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 제한 활성화됨: 공개 채팅이 차단되었습니다</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">%1$s 레이어 순서 변경이 RLVa 제한으로 차단되었습니다.</string>

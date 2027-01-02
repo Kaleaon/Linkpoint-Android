@@ -23,27 +23,39 @@ internal object GlesBrdfLutGenerator {
     const val LUT_SIZE: Int = 128
     const val SAMPLE_COUNT: Int = 128
 
+    private val cacheLock = Any()
     private val rg16fCacheBuildCounter = AtomicInteger(0)
     private val rgba8CacheBuildCounter = AtomicInteger(0)
 
+    @Volatile
+    private var cachedFloatDataRef: FloatArray? = null
+
+    @Volatile
+    private var cachedRg16fBufferRef: ByteBuffer? = null
+
+    @Volatile
+    private var cachedRgba8BufferRef: ByteBuffer? = null
+
     /** Cached 128x128x2 linear float array (`[scale, bias]` per texel, row-major in roughness). */
-    val cachedFloatData: FloatArray by lazy { generateFloatData(LUT_SIZE, SAMPLE_COUNT) }
+    val cachedFloatData: FloatArray
+        get() = cachedFloatDataRef ?: synchronized(cacheLock) {
+            cachedFloatDataRef ?: generateFloatData(LUT_SIZE, SAMPLE_COUNT).also { cachedFloatDataRef = it }
+        }
 
-    private val cachedRg16fBufferStorage: ByteBuffer by lazy {
-        val _ = rg16fCacheBuildCounter.incrementAndGet()
-        packRg16fBuffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
-    }
+    internal val hasCachedFloatData: Boolean
+        get() = cachedFloatDataRef != null
 
-    private val cachedRgba8BufferStorage: ByteBuffer by lazy {
-        val _ = rgba8CacheBuildCounter.incrementAndGet()
-        packRgba8Buffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
-    }
+    internal val hasCachedRg16fBuffer: Boolean
+        get() = cachedRg16fBufferRef != null
 
-    /** Number of times the process-wide cached `GL_RG16F` direct buffer was packed (at most 1). */
+    internal val hasCachedRgba8Buffer: Boolean
+        get() = cachedRgba8BufferRef != null
+
+    /** Number of times the process-wide cached `GL_RG16F` direct buffer was packed since last trim. */
     internal val rg16fCacheBuildCount: Int
         get() = rg16fCacheBuildCounter.get()
 
-    /** Number of times the process-wide cached `GL_RGBA8` fallback direct buffer was packed (0 or 1). */
+    /** Number of times the process-wide cached `GL_RGBA8` fallback direct buffer was packed since last trim. */
     internal val rgba8CacheBuildCount: Int
         get() = rgba8CacheBuildCounter.get()
 
@@ -51,14 +63,46 @@ internal object GlesBrdfLutGenerator {
      * Returns a read-only native-order duplicate view of the process-cached 64 KiB `GL_RG16F`
      * direct buffer so GL uploads stay position-isolated without reallocating or repacking.
      */
-    fun cachedRg16fBuffer(): ByteBuffer = cachedRg16fBufferStorage.duplicate().order(ByteOrder.nativeOrder())
+    fun cachedRg16fBuffer(): ByteBuffer {
+        val buf = cachedRg16fBufferRef ?: synchronized(cacheLock) {
+            cachedRg16fBufferRef ?: run {
+                val _ = rg16fCacheBuildCounter.incrementAndGet()
+                packRg16fBuffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+                    .also { cachedRg16fBufferRef = it }
+            }
+        }
+        return buf.duplicate().order(ByteOrder.nativeOrder())
+    }
 
     /**
      * Returns a read-only native-order duplicate view of the lazily process-cached 64 KiB
      * `GL_RGBA8` fallback direct buffer so fallback uploads stay position-isolated without
      * reallocating or repacking.
      */
-    fun cachedRgba8Buffer(): ByteBuffer = cachedRgba8BufferStorage.duplicate().order(ByteOrder.nativeOrder())
+    fun cachedRgba8Buffer(): ByteBuffer {
+        val buf = cachedRgba8BufferRef ?: synchronized(cacheLock) {
+            cachedRgba8BufferRef ?: run {
+                val _ = rgba8CacheBuildCounter.incrementAndGet()
+                packRgba8Buffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+                    .also { cachedRgba8BufferRef = it }
+            }
+        }
+        return buf.duplicate().order(ByteOrder.nativeOrder())
+    }
+
+    /**
+     * Releases process-wide cached float LUT and packed direct upload buffers so aggressive memory
+     * trims can reclaim them. Subsequent callers lazily recompute on demand.
+     */
+    fun trimMemory() {
+        synchronized(cacheLock) {
+            cachedFloatDataRef = null
+            cachedRg16fBufferRef = null
+            cachedRgba8BufferRef = null
+            rg16fCacheBuildCounter.set(0)
+            rgba8CacheBuildCounter.set(0)
+        }
+    }
 
     /**
      * Evaluates the split-sum GGX BRDF integral `(scale, bias)` at `(nDotV, roughness)`.

@@ -9,6 +9,7 @@ import app.linkpoint.core.settings.SettingsBackupV2Codec
 import app.linkpoint.core.settings.SettingsBackupV2Envelope
 import app.linkpoint.core.settings.SettingsBackupV2ParseResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -178,5 +179,49 @@ class SettingsBackupV2CrossPlatformTest {
         val parsed = SettingsBackupCodec.decode(injectedJson)
         assertTrue("Expected failure on injected secret, got $parsed", parsed is SettingsBackupParseResult.Failure)
         assertEquals(SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY, (parsed as SettingsBackupParseResult.Failure).error)
+    }
+
+    @Test
+    fun v2BackupHydrationStripsInsecureFlagsForLindenLabHostsAndPreservesOpenSimOptIns() {
+        val envelope = SettingsBackupV2Envelope(
+            exportedAtUtc = "2026-12-31T12:30:00Z",
+            sourcePlatform = "ios",
+            appVersion = "1.9.0",
+            customGrids = listOf(
+                SettingsBackupCustomGrid(
+                    key = "custom:sl-alt",
+                    label = "Second Life Alt",
+                    loginUrl = "https://login.agni.lindenlab.com/cgi-bin/login.cgi",
+                    economyUrl = "http://economy.example.org/helpers/",
+                    allowInsecureHttp = true,
+                    allowInsecureTls = true,
+                ),
+                SettingsBackupCustomGrid(
+                    key = "custom:opensim-http",
+                    label = "OpenSim HTTP",
+                    loginUrl = "http://grid.opensim.example:8002/",
+                    economyUrl = "http://grid.opensim.example:8002/helpers/",
+                    allowInsecureHttp = true,
+                    allowInsecureTls = true,
+                ),
+            ),
+        )
+        val rawJson = SettingsBackupV2Codec.encode(envelope)
+        val parsed = SettingsBackupCodec.decode(rawJson)
+        assertTrue("Expected v2 decode success, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val doc = (parsed as SettingsBackupParseResult.Success).document
+        val gridsRaw = (doc.categories[SettingsCategory.GRIDS_NAVIGATION]?.get("custom_grids") as? TypedPrefValue.StringVal)?.value
+        val decodedGrids = Grid.decodeCustomList(gridsRaw)
+        assertEquals(2, decodedGrids.size)
+
+        val slGrid = decodedGrids.first { it.key == "custom:sl-alt" }
+        assertFalse("allowCleartextCaps must be forced false for Linden Lab hosts", slGrid.allowCleartextCaps)
+        assertFalse("allowInsecureTls must be forced false for Linden Lab hosts", slGrid.allowInsecureTls)
+        assertEquals("Cleartext economyUrl must be stripped for Linden Lab hosts", "", slGrid.helperUri)
+
+        val openSimGrid = decodedGrids.first { it.key == "custom:opensim-http" }
+        assertTrue("allowCleartextCaps must be preserved for OpenSim hosts", openSimGrid.allowCleartextCaps)
+        assertTrue("allowInsecureTls must be preserved for OpenSim hosts", openSimGrid.allowInsecureTls)
+        assertEquals("http://grid.opensim.example:8002/helpers/", openSimGrid.helperUri)
     }
 }

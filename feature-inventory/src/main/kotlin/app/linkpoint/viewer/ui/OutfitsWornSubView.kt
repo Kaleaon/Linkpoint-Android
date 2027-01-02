@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -52,10 +53,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
-import app.linkpoint.viewer.ui.components.ThemedAccordionHeader
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -635,31 +636,37 @@ fun OutfitsWornSubView(
             }
 
             item(key = "sec_appearance_diagnostics", span = { GridItemSpan(maxLineSpan) }) {
-                ThemedAccordionHeader(
+                ThemedAccordionSection(
                     title = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_title),
                     summary = stringResource(FeatureInventoryR.string.outfits_diagnostics_section_subtitle),
-                    icon = LinkpointIcons.Status.HealthSafety,
                     expanded = diagnosticsExpanded,
                     onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
+                    icon = LinkpointIcons.Status.HealthSafety,
+                    onClickLabel = stringResource(
+                        if (diagnosticsExpanded) {
+                            FeatureInventoryR.string.outfits_diagnostics_collapse_cd
+                        } else {
+                            FeatureInventoryR.string.outfits_diagnostics_expand_cd
+                        },
+                    ),
+                    expandedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")),
+                    collapsedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")),
                     modifier = Modifier.testTag("outfits_diagnostics_toggle"),
-                )
-            }
-
-            if (diagnosticsExpanded) {
-                item(key = "bom_status", span = { GridItemSpan(maxLineSpan) }) {
+                ) {
                     BomWearablesStatusCard(
                         host = host,
                         wornItems = wornItems,
                         onRebake = onRebakeAction,
                         showSyncBanner = false,
+                        embeddedInAccordion = true,
                     )
-                }
 
-                item(key = "avatar_health_shortcut", span = { GridItemSpan(maxLineSpan) }) {
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    ThemedAccordionBodyContainer(modifier = Modifier.fillMaxWidth()) { bodyPadding ->
                         val frostedCs = MaterialTheme.colorScheme
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bodyPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {

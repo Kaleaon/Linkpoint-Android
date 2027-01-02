@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.Dispatchers
@@ -360,7 +361,13 @@ fun NotificationHubSummaryBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                    .padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = densityTokens.cardPadding,
+                        ),
+                        vertical = bannerVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
                 ThemedFlowActionRow(

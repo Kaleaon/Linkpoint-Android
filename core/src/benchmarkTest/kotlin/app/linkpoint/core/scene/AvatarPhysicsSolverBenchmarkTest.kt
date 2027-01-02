@@ -200,7 +200,7 @@ class AvatarPhysicsSolverBenchmarkTest {
                         .toLong()
                 }
             }
-            samplesNanos[s] = (System.nanoTime() - start) / stepsPerSample
+            samplesNanos[s] = System.nanoTime() - start
             sink = sink xor localSink
         }
 
@@ -210,12 +210,42 @@ class AvatarPhysicsSolverBenchmarkTest {
         assertTrue(blackhole.consumedCount > 0L)
         assertTrue("Expected workspace.hasPhysicsOffsets after timed loop", workspace.hasPhysicsOffsets)
 
+        BenchmarkReporter.recordAllocations(
+            suite = "AvatarPhysicsSolverBenchmarkTest",
+            metric = "step_6_channels_active_alloc_bytes",
+            sampleCount = sampleCount,
+            warmupPasses = 6,
+            maxAllowedBytes = 0L,
+        ) { pass ->
+            val idx = (frameIndex + pass) % trajectorySteps
+            val active = solver.stepInto(
+                profile = profile,
+                dtSeconds = dtSeconds,
+                effectiveDetail = effectiveDetail,
+                chestPosX = chestPosX[idx],
+                chestPosY = chestPosY[idx],
+                chestPosZ = chestPosZ[idx],
+                chestRotX = chestRotX[idx],
+                chestRotY = chestRotY[idx],
+                chestRotZ = chestRotZ[idx],
+                chestRotW = chestRotW[idx],
+                pelvisPosX = pelvisPosX[idx],
+                pelvisPosY = pelvisPosY[idx],
+                pelvisPosZ = pelvisPosZ[idx],
+                pelvisRotX = pelvisRotX[idx],
+                pelvisRotY = pelvisRotY[idx],
+                pelvisRotZ = pelvisRotZ[idx],
+                pelvisRotW = pelvisRotW[idx],
+                workspace = workspace,
+            )
+            blackhole.consume(if (active) workspace.physicsOffsets[2].toBits() else 0)
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "AvatarPhysicsSolverBenchmarkTest",
             metric = "step_6_channels_active",
             samplesNanos = samplesNanos,
-            unit = "us/pass",
-            scaleDivisor = 1_000.0,
+            unit = "ms",
         )
     }
 }

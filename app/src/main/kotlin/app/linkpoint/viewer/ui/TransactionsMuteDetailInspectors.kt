@@ -78,6 +78,8 @@ internal fun TransactionsDetailInspector(
     val scope = rememberCoroutineScope()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
 
     LaunchedEffect(host.lindenLedger) {
         host.lindenLedger.ensureHydrated()
@@ -110,6 +112,16 @@ internal fun TransactionsDetailInspector(
         }
 
         val receiptLabels = rememberReceiptLabels()
+        val residentId = selected.targetId?.takeIf { selected.isResident }
+        val displayCounterpartyName = if (selected.isResident) {
+            privacy.redactResidentName(
+                rawName = selected.targetName,
+                avatarId = residentId,
+                fallback = redactedResidentLabel,
+            )
+        } else {
+            selected.targetName.ifBlank { "—" }
+        }
         val signedAmount = if (selected.direction == PaymentDirection.INCOMING) {
             LocaleFormatters.formatSignedLinden(selected.amount)
         } else {
@@ -131,7 +143,7 @@ internal fun TransactionsDetailInspector(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
                     Text(
-                        text = selected.targetName.ifBlank { "—" },
+                        text = displayCounterpartyName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -178,7 +190,14 @@ internal fun TransactionsDetailInspector(
             ) {
                 ThemedButton(
                     onClick = {
-                        val summary = "${selected.targetName} | $signedAmount | $detailsText"
+                        val summary = privacy.redactTransactionReceiptSummary(
+                            counterpartyName = selected.targetName,
+                            signedAmount = signedAmount,
+                            detailsText = detailsText,
+                            targetId = residentId,
+                            isResident = selected.isResident,
+                            residentFallback = redactedResidentLabel,
+                        )
                         scope.launch {
                             clipboard.setClipEntry(
                                 ClipData.newPlainText(receiptClipLabel, summary).toClipEntry(),
@@ -192,19 +211,20 @@ internal fun TransactionsDetailInspector(
                 ) {
                     Text(stringResource(R.string.transactions_receipt_copy))
                 }
-                val residentId = selected.targetId?.takeIf { selected.isResident }
                 if (residentId != null) {
-                    ThemedButton(
-                        onClick = { host.openProfile(residentId, selected.targetName) },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("detail_transaction_view_profile"),
-                    ) {
-                        Text(stringResource(R.string.transactions_action_view_profile))
+                    if (privacy.canOpenProfile(residentId)) {
+                        ThemedButton(
+                            onClick = { host.openProfile(residentId, displayCounterpartyName) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("detail_transaction_view_profile"),
+                        ) {
+                            Text(stringResource(R.string.transactions_action_view_profile))
+                        }
                     }
                     ThemedButton(
-                        onClick = { host.openPaymentModal(PaymentTarget.Resident(residentId, selected.targetName)) },
+                        onClick = { host.openPaymentModal(PaymentTarget.Resident(residentId, displayCounterpartyName)) },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -234,6 +254,9 @@ internal fun MuteListDetailInspector(
     val isConnectedState by rememberUpdatedState(isConnected)
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
     val blacklist by host.assetBlacklist.collectAsStateWithLifecycle()
+    val privacy = rememberDetailInspectorPrivacyPolicy(host)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
+    val redactedResidentLabel = stringResource(R.string.social_people_radar_legend_resident)
 
     LaunchedEffect(mutes, blacklist) {
         selectionState.pruneStaleMute(mutes, blacklist)
@@ -280,13 +303,27 @@ internal fun MuteListDetailInspector(
                     val liveEntry = mutes.firstOrNull {
                         it.id == selected.id && it.name == selected.name && it.type == selected.type
                     }
-                    val muteAgentId = selected.id.takeIf {
-                        selected.type == MuteType.AGENT && (liveEntry?.name ?: selected.name).isBlank()
+                    val isResidentMute = selected.type == MuteType.AGENT || selected.type == MuteType.BY_NAME
+                    val residentMuteId = selected.id.takeIf {
+                        selected.type == MuteType.AGENT && it != MuteListCodec.NULL_UUID
+                    }
+                    val muteAgentId = residentMuteId?.takeIf {
+                        (liveEntry?.name ?: selected.name).isBlank() && privacy.canShowNameFor(it)
                     }
                     val knownNames = rememberResolvedAgentNames(host, muteAgentId)
-                    val displayName = (liveEntry?.name ?: selected.name).ifBlank {
+                    val rawDisplayName = (liveEntry?.name ?: selected.name).ifBlank {
                         knownNames.resolveAgentName(selected.id)
                     }
+                    val displayName = if (isResidentMute) {
+                        privacy.redactResidentName(
+                            rawName = rawDisplayName,
+                            avatarId = residentMuteId,
+                            fallback = redactedResidentLabel,
+                        )
+                    } else {
+                        rawDisplayName
+                    }
+                    val showUuid = privacy.canShowMuteUuid(selected.type, selected.id)
                     val entryFlags = liveEntry?.flags ?: MuteFlags.DEFAULT
                     ThemedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -305,7 +342,7 @@ internal fun MuteListDetailInspector(
                                 label = stringResource(R.string.split_detail_label_type),
                                 value = stringResource(selected.type.labelRes()),
                             )
-                            if (selected.id != MuteListCodec.NULL_UUID) {
+                            if (showUuid) {
                                 DetailMetadataRow(
                                     label = stringResource(R.string.inventory_properties_item_uuid),
                                     value = selected.id.toString(),
@@ -397,7 +434,7 @@ internal fun MuteListDetailInspector(
                         ) {
                             Text(stringResource(R.string.shell_more_unblock))
                         }
-                        if (selected.id != MuteListCodec.NULL_UUID) {
+                        if (showUuid) {
                             ThemedButton(
                                 onClick = {
                                     scope.launch {
@@ -446,7 +483,10 @@ internal fun MuteListDetailInspector(
                             )
                             DetailMetadataRow(
                                 label = stringResource(R.string.split_detail_label_region),
-                                value = liveSound?.regionName?.ifBlank { "—" } ?: "—",
+                                value = privacy.redactRegionName(
+                                    rawRegionName = liveSound?.regionName,
+                                    hiddenFallback = hiddenLocationLabel,
+                                ),
                             )
                         }
                     }

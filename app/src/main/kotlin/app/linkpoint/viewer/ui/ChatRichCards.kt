@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleAwareHorizontalPadding
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
@@ -193,7 +194,13 @@ internal fun LandmarkCard(
                         .testTag("landmark_card_divider"),
                 )
                 Column(
-                    modifier = Modifier.padding(look.densityTokens.cardPadding),
+                    modifier = Modifier.padding(
+                        horizontal = resolveThemedCardRuleAwareHorizontalPadding(
+                            look = LocalLinkpointLook.current,
+                            defaultHorizontal = look.densityTokens.cardPadding,
+                        ),
+                        vertical = look.densityTokens.cardPadding,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     Column(

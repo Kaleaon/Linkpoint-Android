@@ -1139,6 +1139,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa restriction active: flying is disabled</string>
     <string name="core_notice_rlva_gesture_restricted">Playing gestures is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sitting on the ground is blocked by RLVa restrictions.</string>
+    <string name="core_notice_rlva_location_restricted">RLVa restriction active: location actions are blocked</string>
     <string name="core_notice_rlva_outfit_restricted">Changing outfits is blocked by RLVa restrictions.</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa restriction active: public chat is blocked</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Reordering %1$s layers is blocked by RLVa restrictions.</string>
