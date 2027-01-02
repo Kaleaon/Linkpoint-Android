@@ -11,7 +11,9 @@ import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
+import app.linkpoint.viewer.world.shared.baseTextureUsageForFace
 import app.linkpoint.viewer.world.shared.canPackTransmissionThicknessTransforms
+import app.linkpoint.viewer.world.shared.isKnownAlphaMaskedFace
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shared.resolveProgressiveTransmissionThickness
 import com.google.android.filament.*
@@ -394,58 +396,23 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     } else {
                         null
                     }
-                    val initialBaseColorSpace = baseColorSpaceForFace(
-                        hud = false,
+                    val resolvedStaticBase = resolveStaticFaceBaseTexture(
+                        effectiveId = effectiveId,
                         fullbright = app?.fullbright == true,
                         glow = app?.glow ?: 0f,
                         allowLitBlend = allowLitBlend,
                         faceAlpha = faceAlpha,
-                        isBom = false,
-                        textureHasAlpha = false,
-                        textureFullyTransparent = false,
                         pbr = pbr,
                         legacyMat = legacyMat,
+                        isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(o.pcode, f.faceIndex),
+                        prioTier = prioTier,
+                        distMeters = distMeters,
+                        targetDim = targetDim,
+                        referencedTextures = referencedTextures,
                     )
-                    var baseColorSpace = initialBaseColorSpace
-                    var tex: GpuTexture? = null
-                    if (effectiveId != null) {
-                        referencedTextures += effectiveId
-                        tex = fetchResolvedBaseFaceTexture(
-                            effectiveId = effectiveId,
-                            isBaseMedia = false,
-                            colorSpace = initialBaseColorSpace,
-                            prioritize = false,
-                            prioTier = prioTier,
-                            distMeters = distMeters,
-                            targetDim = targetDim,
-                        )
-                    }
-                    if (effectiveId != null && tex != null) {
-                        val resolvedBaseColorSpace = baseColorSpaceForFace(
-                            hud = false,
-                            fullbright = app?.fullbright == true,
-                            glow = app?.glow ?: 0f,
-                            allowLitBlend = allowLitBlend,
-                            faceAlpha = faceAlpha,
-                            isBom = false,
-                            textureHasAlpha = tex.hasAlpha,
-                            textureFullyTransparent = tex.isFullyTransparent,
-                            pbr = pbr,
-                            legacyMat = legacyMat,
-                        )
-                        if (resolvedBaseColorSpace != initialBaseColorSpace) {
-                            baseColorSpace = resolvedBaseColorSpace
-                            tex = fetchResolvedBaseFaceTexture(
-                                effectiveId = effectiveId,
-                                isBaseMedia = false,
-                                colorSpace = resolvedBaseColorSpace,
-                                prioritize = false,
-                                prioTier = prioTier,
-                                distMeters = distMeters,
-                                targetDim = targetDim,
-                            )
-                        }
-                    }
+                    val baseColorSpace = resolvedStaticBase.colorSpace
+                    val baseUsage = resolvedStaticBase.usage
+                    val tex = resolvedStaticBase.texture
                     if (normalId != null) {
                         referencedTextures += normalId
                         val _ = fetchLinearSecondaryTexture(
@@ -547,7 +514,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                             targetDim = secondaryTargetMaxDimension,
                         )
                     }
-                    val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace) else null
+                    val liveTex = if (effectiveId != null) gpuTextures.peekResident(effectiveId, baseColorSpace, baseUsage) else null
                     val liveNormalTex = if (normalId != null) gpuTextures.peekResident(normalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL, allowCompactRgb565 = false) else null
                     val liveMrTex = if (mrId != null) gpuTextures.peekResident(mrId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
                     val liveOcclusionTex = if (occlusionId != null) gpuTextures.peekResident(occlusionId, TextureColorSpace.LINEAR, allowCompactRgb565 = false) else null
@@ -1280,4 +1247,88 @@ internal fun WorldRendererSceneSyncDelegate.ensureSharedAvatarMorphTargetBuffer(
             throw t
         }
     }
+}
+
+private data class ResolvedStaticBaseFaceTexture(
+    val colorSpace: TextureColorSpace,
+    val usage: TextureUsage,
+    val texture: GpuTexture?,
+)
+
+private fun WorldRenderer.resolveStaticFaceBaseTexture(
+    effectiveId: UUID?,
+    fullbright: Boolean,
+    glow: Float,
+    allowLitBlend: Boolean,
+    faceAlpha: Float,
+    pbr: ResolvedPbr?,
+    legacyMat: LegacyMaterial?,
+    isFoliageCard: Boolean,
+    prioTier: Int,
+    distMeters: Float,
+    targetDim: Int,
+    referencedTextures: MutableSet<UUID>,
+): ResolvedStaticBaseFaceTexture {
+    val initialBaseColorSpace = baseColorSpaceForFace(
+        hud = false,
+        fullbright = fullbright,
+        glow = glow,
+        allowLitBlend = allowLitBlend,
+        faceAlpha = faceAlpha,
+        isBom = false,
+        textureHasAlpha = false,
+        textureFullyTransparent = false,
+        pbr = pbr,
+        legacyMat = legacyMat,
+    )
+    val isAlphaMasked = isKnownAlphaMaskedFace(
+        pbrAlphaMode = pbr?.alphaMode,
+        legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+        isFoliageCard = isFoliageCard,
+    )
+    var baseColorSpace = initialBaseColorSpace
+    var baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
+    var tex: GpuTexture? = null
+    if (effectiveId != null) {
+        referencedTextures += effectiveId
+        tex = fetchResolvedBaseFaceTexture(
+            effectiveId = effectiveId,
+            isBaseMedia = false,
+            colorSpace = initialBaseColorSpace,
+            prioritize = false,
+            prioTier = prioTier,
+            distMeters = distMeters,
+            targetDim = targetDim,
+            usage = baseUsage,
+        )
+    }
+    if (effectiveId != null && tex != null) {
+        val resolvedBaseColorSpace = baseColorSpaceForFace(
+            hud = false,
+            fullbright = fullbright,
+            glow = glow,
+            allowLitBlend = allowLitBlend,
+            faceAlpha = faceAlpha,
+            isBom = false,
+            textureHasAlpha = tex.hasAlpha,
+            textureFullyTransparent = tex.isFullyTransparent,
+            pbr = pbr,
+            legacyMat = legacyMat,
+        )
+        if (resolvedBaseColorSpace != initialBaseColorSpace) {
+            baseColorSpace = resolvedBaseColorSpace
+            baseUsage = baseTextureUsageForFace(baseColorSpace, isAlphaMasked)
+            tex = fetchResolvedBaseFaceTexture(
+                effectiveId = effectiveId,
+                isBaseMedia = false,
+                colorSpace = resolvedBaseColorSpace,
+                prioritize = false,
+                prioTier = prioTier,
+                distMeters = distMeters,
+                targetDim = targetDim,
+                usage = baseUsage,
+            )
+        }
+    }
+    return ResolvedStaticBaseFaceTexture(baseColorSpace, baseUsage, tex)
 }

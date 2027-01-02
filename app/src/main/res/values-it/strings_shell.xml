@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Catturato</string>
     <string name="evidence_locker_captured_targets_header">Bersagli catturati (%1$d)</string>
     <string name="evidence_locker_clip_action">Salva prova</string>
-    <string name="evidence_locker_clip_to_locker_action">Salva nell\'archivio prove</string>
     <string name="evidence_locker_clipped_chat_header">Chat salvata (%1$d)</string>
     <string name="evidence_locker_delete_cd">Elimina prova</string>
     <string name="evidence_locker_delete_dossier">Elimina fascicolo</string>

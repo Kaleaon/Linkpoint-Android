@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Senhas salvas, hashes de dispositivos MFA, tokens MCP, IDs de dispositivo, sinalizadores de TdS e controles de segurança (biometria, limites de gastos, confiança do RLVa e Lovense, MCP e endpoints de envio de erros) permanecem locais no dispositivo e nunca são exportados, sobrescritos ou redefinidos.</string>
     <string name="settings_backup_select_all">Selecionar tudo</string>
     <string name="settings_backup_select_none">Desmarcar tudo</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">Logs de chat, IMs, rascunhos de grupo</string>
     <string name="settings_backup_store_chat_social_title">Chat e logs sociais</string>
     <string name="settings_backup_store_economy_summary">Livro L$, aluguéis e contratos de inquilinos</string>
@@ -457,16 +460,28 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Não foi possível desbloquear o cofre: frase-senha incorreta ou arquivo modificado.</string>
     <string name="settings_backup_vault_export_desc">Proteja configurações do viewer e dados locais do residente com uma frase-senha antes de salvar.</string>
     <string name="settings_backup_vault_export_title">Exportar cofre criptografado</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d arquivos · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d arquivo · %2$s</item>
+        <item quantity="many">%1$d arquivos · %2$s</item>
+        <item quantity="other">%1$d arquivos · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Mínimo de 8 caracteres. Senhas salvas e chaves do dispositivo nunca são exportadas.</string>
     <string name="settings_backup_vault_passphrase_label">Frase-senha do cofre</string>
     <string name="settings_backup_vault_passphrase_mismatch">As frases-senha não coincidem.</string>
     <string name="settings_backup_vault_restore_desc">Revise os armazenamentos do residente e configurações detectados e escolha o que aplicar.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Backup dos armazenamentos do residente restaurado com sucesso.</string>
-    <string name="settings_backup_vault_restore_success">Restauradas %1$d configurações e %2$d arquivos de armazenamento do residente.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Restaurada %1$d configuração e %2$d arquivos de armazenamento do residente.</item>
+        <item quantity="many">Restauradas %1$d configurações e %2$d arquivos de armazenamento do residente.</item>
+        <item quantity="other">Restauradas %1$d configurações e %2$d arquivos de armazenamento do residente.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restaurar cofre criptografado</string>
     <string name="settings_backup_vault_save_button">Salvar cofre (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Configurações do viewer (%1$d de %2$d categorias selecionadas · %3$d entradas)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Configurações do viewer (%1$d de %2$d categoria selecionada · %3$d entradas)</item>
+        <item quantity="many">Configurações do viewer (%1$d de %2$d categorias selecionadas · %3$d entradas)</item>
+        <item quantity="other">Configurações do viewer (%1$d de %2$d categorias selecionadas · %3$d entradas)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Armazenamentos de dados do residente</string>
     <string name="settings_backup_vault_unlock_button">Desbloquear cofre</string>
     <string name="settings_backup_vault_unlock_desc">Digite a frase-senha do cofre para inspecionar e restaurar seletivamente seu conteúdo.</string>

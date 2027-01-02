@@ -130,7 +130,15 @@ class SkyState(
     val sunAmbient: DoubleArray,
     val moonDiffuse: DoubleArray,
     val moonAmbient: DoubleArray,
-)
+) {
+    /** Continuous twilight blend factor in `[0.0, 1.0]` across the horizon band (`0.0` = night, `1.0` = day). */
+    val twilightFactor: Double
+        get() = Env.horizonTwilightFactor(sunDirection.getOrElse(2) { 0.0 })
+
+    /** Smooth directional light intensity multiplier in `[0.0, 1.0]` that fades through `0.0` at `sunDirection[2] == 0.0`. */
+    val horizonLightIntensityFactor: Double
+        get() = Env.horizonLightHandoffIntensityFactor(sunDirection.getOrElse(2) { 0.0 })
+}
 
 object Env {
     /** Dome clamp for the cloud shader (DOME_OFFSET 0.96 * DOME_RADIUS 15000, llsettingssky.cpp:151-152). */
@@ -679,6 +687,33 @@ object Env {
 
     private const val LIGHT_LIMIT = 1.1920929e-7 * 8
 
+    /** Half-width of the horizon twilight crossfade band in `sunDir[2]` (`[-0.08, +0.08]`). */
+    const val HORIZON_TWILIGHT_BAND = 0.08
+
+    /**
+     * Continuous C1 smoothstep twilight blend factor in `[0.0, 1.0]` derived from [sunDirZ]:
+     * `0.0` at or below `-band` (full night), `1.0` at or above `+band` (full day),
+     * and `0.5` at `sunDirZ == 0.0`.
+     */
+    fun horizonTwilightFactor(sunDirZ: Double, band: Double = HORIZON_TWILIGHT_BAND): Double {
+        if (!sunDirZ.isFinite()) return 0.0
+        if (band <= 0.0) return if (sunDirZ >= 0.0) 1.0 else 0.0
+        val t = ((sunDirZ + band) / (2.0 * band)).coerceIn(0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    /**
+     * Continuous C1 smoothstep directional light intensity attenuation in `[0.0, 1.0]` around `sunDirZ == 0.0`.
+     * Fades smoothly to `0.0` at `sunDirZ == 0.0` and restores `1.0` at `|sunDirZ| >= band`,
+     * allowing the single directional shadow-casting light to swap between sun and moon without a snap.
+     */
+    fun horizonLightHandoffIntensityFactor(sunDirZ: Double, band: Double = HORIZON_TWILIGHT_BAND): Double {
+        if (!sunDirZ.isFinite()) return 1.0
+        if (band <= 0.0) return 1.0
+        val t = (abs(sunDirZ) / band).coerceIn(0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
     fun skyState(sky: Sky, sun: DoubleArray? = null, moon: DoubleArray? = null): SkyState {
         fun unit(v: DoubleArray?): DoubleArray? {
             if (v == null || !v.all { it.isFinite() }) return null
@@ -700,33 +735,55 @@ object Env {
         } else {
             doubleArrayOf(0.0, 0.0, -1.0)
         }
-        val glow = if (sunUp) {
-            1.0
-        } else if (moonUp) {
-            sky.moonBrightness * 0.25
-        } else {
-            0.0
-        }
         val lightAtten = DoubleArray(3) { (sky.blueDensity[it] + sky.hazeDensity * 0.25) * sky.densityMultiplier * sky.maxY }
         val transmittance = DoubleArray(3) { exp(-(sky.blueDensity[it] + sky.hazeDensity) * sky.densityMultiplier * sky.maxY) }
-        var lighty = abs(light[2])
-        if (lighty >= LIGHT_LIMIT) lighty = 1 / lighty
-        lighty = max(LIGHT_LIMIT, lighty)
-        fun attenuate(c: DoubleArray) = DoubleArray(3) { c[it] * exp(-lightAtten[it] * lighty) * transmittance[it] }
-        val sunDiffuse = attenuate(sky.sunlightColor)
         val sunAmbient = DoubleArray(3) { sky.ambient[it] + (1 - sky.ambient[it]) * sky.cloudShadow * 0.5 }
-        val moonBrightness = if (moonUp) sky.moonBrightness else 0.001
-        val moonDiffuse = attenuate(sky.sunlightColor).map { it * moonBrightness }.toDoubleArray()
         val moonAmbient = doubleArrayOf(0.66 * 0.0125, 0.66 * 0.0125, 1.2 * 0.0125)
-        // Black when neither body is up (viewer setupHWLights: Light0 black) — the
-        // pre-E-1 trunk fed the 0.001× moon diffuse here, nearly black but not black.
-        val lightDiffuse = if (sunUp) {
-            sunDiffuse
-        } else if (moonUp) {
-            moonDiffuse
-        } else {
-            doubleArrayOf(0.0, 0.0, 0.0)
+        val twilight = horizonTwilightFactor(sunDir[2])
+        if (twilight <= 0.0 || twilight >= 1.0) {
+            // Outside the horizon twilight band: exact official viewer parity (z = ±0.9, etc.).
+            val glow = if (sunUp) {
+                1.0
+            } else if (moonUp) {
+                sky.moonBrightness * 0.25
+            } else {
+                0.0
+            }
+            var lighty = abs(light[2])
+            if (lighty >= LIGHT_LIMIT) lighty = 1 / lighty
+            lighty = max(LIGHT_LIMIT, lighty)
+            fun attenuate(c: DoubleArray) = DoubleArray(3) { c[it] * exp(-lightAtten[it] * lighty) * transmittance[it] }
+            val sunDiffuse = attenuate(sky.sunlightColor)
+            val moonBrightness = if (moonUp) sky.moonBrightness else 0.001
+            val moonDiffuse = attenuate(sky.sunlightColor).map { it * moonBrightness }.toDoubleArray()
+            // Black when neither body is up (viewer setupHWLights: Light0 black) — the
+            // pre-E-1 trunk fed the 0.001× moon diffuse here, nearly black but not black.
+            val lightDiffuse = if (sunUp) {
+                sunDiffuse
+            } else if (moonUp) {
+                moonDiffuse
+            } else {
+                doubleArrayOf(0.0, 0.0, 0.0)
+            }
+            return SkyState(sunDir, moonDir, sunUp, moonUp, light, lightDiffuse, glow, sunDiffuse, sunAmbient, moonDiffuse, moonAmbient)
         }
+        // Inside the horizon twilight band (-HORIZON_TWILIGHT_BAND..+HORIZON_TWILIGHT_BAND):
+        // attenuate sun and moon independently using each body's elevation (zero at z == 0 to avoid
+        // the 1/lighty singularity) and crossfade continuously via twilightFactor.
+        fun attenuateAtElevation(z: Double, c: DoubleArray): DoubleArray {
+            val az = abs(z)
+            if (az < LIGHT_LIMIT) return DoubleArray(3) { 0.0 }
+            val invZ = 1.0 / az
+            return DoubleArray(3) { c[it] * exp(-lightAtten[it] * invZ) * transmittance[it] }
+        }
+        val sunDiffuse = attenuateAtElevation(sunDir[2], sky.sunlightColor)
+        val moonTwilight = horizonTwilightFactor(moonDir[2])
+        val moonBrightness = 0.001 + (sky.moonBrightness - 0.001) * moonTwilight
+        val moonDiffuse = attenuateAtElevation(moonDir[2], sky.sunlightColor).map { it * moonBrightness }.toDoubleArray()
+        val moonTargetDiffuse = DoubleArray(3) { moonDiffuse[it] * moonTwilight }
+        val lightDiffuse = DoubleArray(3) { moonTargetDiffuse[it] + (sunDiffuse[it] - moonTargetDiffuse[it]) * twilight }
+        val moonTargetGlow = (sky.moonBrightness * 0.25) * moonTwilight
+        val glow = moonTargetGlow + (1.0 - moonTargetGlow) * twilight
         return SkyState(sunDir, moonDir, sunUp, moonUp, light, lightDiffuse, glow, sunDiffuse, sunAmbient, moonDiffuse, moonAmbient)
     }
 

@@ -102,8 +102,15 @@ def _extract_gradlew_invocations(workflow_text: str) -> list[str]:
 
 
 class SyncDesignReleaseTest(unittest.TestCase):
-    def _write_mock_bundle(self, bundle_dir: Path, tag: str = "v1.0.0", commit: str = "a" * 40):
+    def _write_mock_bundle(
+        self,
+        bundle_dir: Path,
+        tag: str = "v1.0.0",
+        commit: str = "a" * 40,
+        overrides: dict[str, dict] | None = None,
+    ):
         bundles = {}
+        overrides = overrides or {}
         for name in (
             "canonical-tokens.json",
             "icon-registry.v1.json",
@@ -113,7 +120,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
-            payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
+            doc = overrides.get(name, {"schemaVersion": 1, "sourceCommit": commit, "name": name})
+            payload = json.dumps(doc) + "\n"
             path = bundle_dir / name
             path.write_text(payload, encoding="utf-8")
             bundles[name] = {
@@ -168,6 +176,122 @@ class SyncDesignReleaseTest(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+
+    def test_verify_and_apply_rejects_dropped_declutter_top_level_keys_unless_overridden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle_dir = root / "bundle"
+            repo_dir = root / "repo"
+            bundle_dir.mkdir()
+            repo_dir.mkdir()
+
+            existing_declutter = {
+                "schemaVersion": 1,
+                "sourceCommit": "a" * 40,
+                "parcelAudioBar": {"defaultVisibleWhenIdle": False},
+                "profileQuickActions": {"maxPrimaryResidentActions": 2},
+                "merchantReplyTemplates": {"maxInlineRowActionButtons": 1},
+            }
+            declutter_dest = (
+                repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json"
+            )
+            declutter_dest.parent.mkdir(parents=True, exist_ok=True)
+            declutter_dest.write_text(json.dumps(existing_declutter) + "\n", encoding="utf-8")
+
+            tokens_dest = repo_dir / "app/src/main/design-tokens/canonical-tokens.json"
+            tokens_dest.parent.mkdir(parents=True, exist_ok=True)
+            tokens_dest.write_text('{"marker": "original"}\n', encoding="utf-8")
+
+            incoming_dropping_keys = {
+                "schemaVersion": 1,
+                "sourceCommit": "b" * 40,
+                "parcelAudioBar": {"defaultVisibleWhenIdle": False},
+            }
+            self._write_mock_bundle(
+                bundle_dir,
+                tag="v1.3.0",
+                commit="b" * 40,
+                overrides={"declutter-contracts.v1.json": incoming_dropping_keys},
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+            err_msg = str(ctx.exception)
+            self.assertIn("merchantReplyTemplates", err_msg)
+            self.assertIn("profileQuickActions", err_msg)
+            self.assertIn("--allow-dropped-declutter-keys", err_msg)
+            # Fail-fast guard must not partially overwrite earlier bundles.
+            self.assertEqual(json.loads(tokens_dest.read_text(encoding="utf-8")), {"marker": "original"})
+            self.assertEqual(json.loads(declutter_dest.read_text(encoding="utf-8")), existing_declutter)
+
+            # CLI apply without override must exit non-zero and report dropped keys on stderr.
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = sync_design_release.main(
+                    ["apply", "--bundle-dir", str(bundle_dir), "--repo-root", str(repo_dir)]
+                )
+            self.assertNotEqual(rc, 0)
+            self.assertIn("merchantReplyTemplates", stderr.getvalue())
+            self.assertIn("profileQuickActions", stderr.getvalue())
+
+            # Explicit override allows the drop and completes apply.
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                rc = sync_design_release.main(
+                    [
+                        "apply",
+                        "--bundle-dir",
+                        str(bundle_dir),
+                        "--repo-root",
+                        str(repo_dir),
+                        "--allow-dropped-declutter-keys",
+                    ]
+                )
+            self.assertEqual(rc, 0, stderr.getvalue())
+            self.assertEqual(
+                json.loads(declutter_dest.read_text(encoding="utf-8")),
+                incoming_dropping_keys,
+            )
+
+    def test_verify_and_apply_allows_additive_declutter_contract_updates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle_dir = root / "bundle"
+            repo_dir = root / "repo"
+            bundle_dir.mkdir()
+            repo_dir.mkdir()
+
+            existing_declutter = {
+                "schemaVersion": 1,
+                "sourceCommit": "a" * 40,
+                "parcelAudioBar": {"defaultVisibleWhenIdle": False},
+            }
+            declutter_dest = (
+                repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json"
+            )
+            declutter_dest.parent.mkdir(parents=True, exist_ok=True)
+            declutter_dest.write_text(json.dumps(existing_declutter) + "\n", encoding="utf-8")
+
+            incoming_additive = {
+                **existing_declutter,
+                "sourceCommit": "c" * 40,
+                "profileQuickActions": {"maxPrimaryResidentActions": 2},
+            }
+            self._write_mock_bundle(
+                bundle_dir,
+                tag="v1.4.0",
+                commit="c" * 40,
+                overrides={"declutter-contracts.v1.json": incoming_additive},
+            )
+
+            manifest = sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+            self.assertEqual(manifest["releaseTag"], "v1.4.0")
+            self.assertEqual(
+                json.loads(declutter_dest.read_text(encoding="utf-8")),
+                incoming_additive,
+            )
 
     def test_evaluate_drift_detects_stale_release_and_in_sync(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -549,7 +673,12 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn(":wear:spotlessCheck", sync_wf)
         self.assertIn(":app:verifyDesignTokensParity", sync_wf)
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
+        self.assertIn("app.linkpoint.viewer.ui.DeclutterContractsParityTest", sync_wf)
         self.assertLess(sync_wf.index("spotlessApply"), sync_wf.index("spotlessCheck"))
+        self.assertLess(
+            sync_wf.index("app.linkpoint.viewer.ui.DeclutterContractsParityTest"),
+            sync_wf.index("git commit"),
+        )
 
         self.assertIn("environment: pr-automation", sync_wf)
         self.assertIn("uses: ./.github/actions/mint-pr-automation-token", sync_wf)

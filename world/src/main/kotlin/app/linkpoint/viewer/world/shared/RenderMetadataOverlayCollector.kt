@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import android.content.Context
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarRig
@@ -9,6 +10,8 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.WorldHostBridge
+import app.linkpoint.viewer.world.WorldStringKey
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -17,6 +20,42 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** Localized label templates for projected 3D render metadata overlays. */
+data class RenderMetadataOverlayStrings(
+    val lodTemplate: String = "LOD %1\$s",
+    val lodHigh: String = "3 (High)",
+    val lodMed: String = "2 (Med)",
+    val lodLow: String = "1 (Low)",
+    val lodMin: String = "0 (Min)",
+    val trianglesTemplate: String = "%1\$d tris",
+    val trianglesThousandsTemplate: String = "%1\$sk tris",
+    val textureDensityTemplate: String = "%1\$d px/m",
+) {
+    companion object {
+        val DEFAULT = RenderMetadataOverlayStrings()
+
+        fun fromContext(context: Context): RenderMetadataOverlayStrings = RenderMetadataOverlayStrings(
+            lodTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD),
+            lodHigh = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_HIGH),
+            lodMed = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_MED),
+            lodLow = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_LOW),
+            lodMin = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_LOD_MIN),
+            trianglesTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TRIS),
+            trianglesThousandsTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TRIS_K),
+            textureDensityTemplate = WorldHostBridge.getString(context, WorldStringKey.WORLD_RENDER_METADATA_TEXTURE_DENSITY),
+        )
+
+        fun resolveForMask(
+            context: Context,
+            renderMetadataMask: Int,
+        ): RenderMetadataOverlayStrings = if ((renderMetadataMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK) != 0) {
+            fromContext(context)
+        } else {
+            DEFAULT
+        }
+    }
+}
 
 /** Linear RGBA color for a 3D Render Metadata line batch. */
 data class RenderMetadataColorRgba(
@@ -424,37 +463,43 @@ object RenderMetadataOverlayCollector {
         lodLabel: String? = null,
         triangleCount: Int? = null,
         texturePixelsPerMeter: Float? = null,
+        strings: RenderMetadataOverlayStrings = RenderMetadataOverlayStrings.DEFAULT,
+        locale: Locale = Locale.getDefault(),
     ): String? {
         val labelMask = effectiveMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK
         if (labelMask == 0) return null
         val parts = ArrayList<String>(3)
         if ((labelMask and RenderMetadataOverlay.LOD_INFO.bit) != 0) {
-            val lod = lodLabel?.takeIf { it.isNotBlank() } ?: estimateLodLevel(obj.scale, distanceMeters)
-            parts.add("LOD $lod")
+            val lod = lodLabel?.takeIf { it.isNotBlank() } ?: estimateLodLevel(obj.scale, distanceMeters, strings)
+            parts.add(String.format(locale, strings.lodTemplate, lod))
         }
         if ((labelMask and RenderMetadataOverlay.TRIANGLE_COUNT.bit) != 0) {
             val tris = (triangleCount ?: estimateTriangleCount(obj)).coerceAtLeast(0)
-            parts.add(formatTriangleCount(tris))
+            parts.add(formatTriangleCount(tris, strings = strings, locale = locale))
         }
         if ((labelMask and RenderMetadataOverlay.TEXTURE_DENSITY.bit) != 0) {
             val density = (texturePixelsPerMeter ?: estimateTextureDensityPxPerMeter(obj))
                 .coerceAtLeast(0f)
-            parts.add("${density.roundToInt()} px/m")
+            parts.add(String.format(locale, strings.textureDensityTemplate, density.roundToInt()))
         }
         return if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
 
-    internal fun estimateLodLevel(scale: Vec3, distanceMeters: Float): String {
+    internal fun estimateLodLevel(
+        scale: Vec3,
+        distanceMeters: Float,
+        strings: RenderMetadataOverlayStrings = RenderMetadataOverlayStrings.DEFAULT,
+    ): String {
         val radius = (
             sqrt(scale.x * scale.x + scale.y * scale.y + scale.z * scale.z) * 0.5f
             ).coerceAtLeast(0.05f)
         val safeDist = distanceMeters.coerceAtLeast(0.1f)
         val ratio = radius / safeDist
         return when {
-            ratio >= 0.12f -> "3 (High)"
-            ratio >= 0.05f -> "2 (Med)"
-            ratio >= 0.02f -> "1 (Low)"
-            else -> "0 (Min)"
+            ratio >= 0.12f -> strings.lodHigh
+            ratio >= 0.05f -> strings.lodMed
+            ratio >= 0.02f -> strings.lodLow
+            else -> strings.lodMin
         }
     }
 
@@ -473,10 +518,18 @@ object RenderMetadataOverlayCollector {
         return (512f * avgRepeat / maxDim).coerceIn(1f, 8192f)
     }
 
-    internal fun formatTriangleCount(tris: Int): String = if (tris >= 1_000) {
-        String.format(Locale.US, "%.1fk tris", tris / 1000f)
-    } else {
-        "$tris tris"
+    internal fun formatTriangleCount(
+        tris: Int,
+        strings: RenderMetadataOverlayStrings = RenderMetadataOverlayStrings.DEFAULT,
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val safeTris = tris.coerceAtLeast(0)
+        return if (safeTris >= 1_000) {
+            val thousands = String.format(locale, "%.1f", safeTris / 1000f)
+            String.format(locale, strings.trianglesThousandsTemplate, thousands)
+        } else {
+            String.format(locale, strings.trianglesTemplate, safeTris)
+        }
     }
 
     private fun collectNearestWorldObjects(

@@ -381,6 +381,13 @@ class OfflineStudioScaffoldingTest {
     }
 
     @Test
+    fun resolveStudioColorGradingSpecEnablesGamutMapping() {
+        val spec = resolveStudioColorGradingSpec()
+        assertTrue(spec.gamutMapping)
+        assertEquals(StudioColorGradingSpec(gamutMapping = true), spec)
+    }
+
+    @Test
     fun resolveStudioBaseRenderProfileSuppressesFxaaAndTemporalDitheringDuringSpatialUpscaling() {
         val dynOff = resolveStudioBaseRenderProfile(
             deviceTier = DeviceTier.STANDARD,
