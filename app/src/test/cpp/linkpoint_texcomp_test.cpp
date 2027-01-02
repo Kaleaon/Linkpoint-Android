@@ -151,7 +151,7 @@ void test_uniform_void_extent_fast_path() {
 }
 
 void test_srgb_checkerboard_downsample() {
-    // 4x4 0/255 sRGB checkerboard with varying alpha (0 and 255 -> linear avg 128).
+    // 4x4 opaque 0/255 sRGB checkerboard (alpha = 255 everywhere) -> linear-light avg ~188.
     uint8_t src[4 * 4 * 4];
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
@@ -160,7 +160,7 @@ void test_srgb_checkerboard_downsample() {
             p[0] = v;
             p[1] = v;
             p[2] = v;
-            p[3] = v;
+            p[3] = 255;
         }
     }
     uint8_t dst[2 * 2 * 4] = {};
@@ -171,10 +171,16 @@ void test_srgb_checkerboard_downsample() {
         CHECK(std::abs(static_cast<int>(p[0]) - 188) <= 1, "sRGB mip 1 R must be 188 (+/- 1)");
         CHECK(std::abs(static_cast<int>(p[1]) - 188) <= 1, "sRGB mip 1 G must be 188 (+/- 1)");
         CHECK(std::abs(static_cast<int>(p[2]) - 188) <= 1, "sRGB mip 1 B must be 188 (+/- 1)");
-        CHECK(std::abs(static_cast<int>(p[3]) - 128) <= 1, "sRGB mip 1 alpha must average linearly to 128");
+        CHECK(p[3] == 255, "opaque sRGB mip 1 alpha must remain 255");
     }
 
-    // Verify linear usage keeps linear box average (128).
+    // Verify linear usage keeps linear box average (128) for RGBA channels.
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            const uint8_t v = ((x + y) & 1) == 0 ? 0 : 255;
+            src[(y * 4 + x) * 4 + 3] = v;
+        }
+    }
     uint8_t lin_dst[2 * 2 * 4] = {};
     linkpoint::texcomp::downsample_rgba_2x2(src, 4, 4, lin_dst, linkpoint::texcomp::Usage::kLinearData);
     for (int i = 0; i < 4; ++i) {
@@ -183,6 +189,113 @@ void test_srgb_checkerboard_downsample() {
         CHECK(std::abs(static_cast<int>(p[1]) - 128) <= 1, "linear mip 1 G must be 128");
         CHECK(std::abs(static_cast<int>(p[2]) - 128) <= 1, "linear mip 1 B must be 128");
         CHECK(std::abs(static_cast<int>(p[3]) - 128) <= 1, "linear mip 1 A must be 128");
+    }
+}
+
+void test_srgb_alpha_weighted_bleed_prevention_and_zero_alpha_fallback() {
+    // 2x2: one opaque green pixel (0, 255, 0, 255) paired with three transparent black pixels (0, 0, 0, 0).
+    // Alpha-weighted sRGB filtering must yield pure green (0, 255, 0) with zero dark bleed.
+    const uint8_t single_opaque[2 * 2 * 4] = {
+        0, 255, 0, 255,
+        0,   0, 0,   0,
+        0,   0, 0,   0,
+        0,   0, 0,   0,
+    };
+    uint8_t single_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        single_opaque, 2, 2, single_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(single_dst[0] == 0 && single_dst[1] == 255 && single_dst[2] == 0,
+          "opaque green + transparent black must downsample to pure green (0, 255, 0)");
+    CHECK(single_dst[3] == 64, "linear alpha average of (255, 0, 0, 0) must be 64");
+
+    // 2x2: two opaque green pixels + two transparent white pixels (255, 255, 255, 0) -> pure green, alpha 128.
+    const uint8_t half_opaque[2 * 2 * 4] = {
+          0, 255,   0, 255,
+        255, 255, 255,   0,
+        255, 255, 255,   0,
+          0, 255,   0, 255,
+    };
+    uint8_t half_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        half_opaque, 2, 2, half_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(half_dst[0] == 0 && half_dst[1] == 255 && half_dst[2] == 0,
+          "opaque green + transparent white must downsample to pure green (0, 255, 0)");
+    CHECK(half_dst[3] == 128, "linear alpha average of (255, 0, 0, 255) must be 128");
+
+    // 2x2: all four pixels have alpha == 0 -> unweighted linear-light fallback (~188) without division by zero.
+    const uint8_t all_zero_alpha[2 * 2 * 4] = {
+          0,   0,   0, 0,
+        255, 255, 255, 0,
+        255, 255, 255, 0,
+          0,   0,   0, 0,
+    };
+    uint8_t zero_dst[4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        all_zero_alpha, 2, 2, zero_dst, linkpoint::texcomp::Usage::kSrgbColor);
+    CHECK(std::abs(static_cast<int>(zero_dst[0]) - 188) <= 1, "all-zero alpha fallback R must be 188 (+/- 1)");
+    CHECK(std::abs(static_cast<int>(zero_dst[1]) - 188) <= 1, "all-zero alpha fallback G must be 188 (+/- 1)");
+    CHECK(std::abs(static_cast<int>(zero_dst[2]) - 188) <= 1, "all-zero alpha fallback B must be 188 (+/- 1)");
+    CHECK(zero_dst[3] == 0, "all-zero alpha output alpha must be 0");
+}
+
+void test_cutout_alpha_coverage_preservation() {
+    // 32x32 anti-aliased radial leaf cutout surrounded by transparent black (0, 0, 0, 0).
+    // Level 0 has partial coverage; scale_alpha_for_coverage preserves level-0 coverage across
+    // mip 1 (16x16) and mip 2 (8x8) within a tight tolerance.
+    uint8_t mip0[32 * 32 * 4] = {};
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            const float dx = (static_cast<float>(x) + 0.5f) - 16.0f;
+            const float dy = (static_cast<float>(y) + 0.5f) - 16.0f;
+            const float dist = std::sqrt(dx * dx + dy * dy);
+            // Smooth alpha falloff around radius 11.0 so edge texels span 0..255.
+            const float t = (14.0f - dist) / 6.0f;
+            const float clamped = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            const uint8_t alpha = static_cast<uint8_t>(std::lround(clamped * 255.0f));
+            uint8_t* p = mip0 + (y * 32 + x) * 4;
+            if (alpha > 0) {
+                p[0] = 0;
+                p[1] = 255;
+                p[2] = 0;
+                p[3] = alpha;
+            } else {
+                p[0] = 0;
+                p[1] = 0;
+                p[2] = 0;
+                p[3] = 0;
+            }
+        }
+    }
+
+    const float target_cov = linkpoint::texcomp::compute_alpha_coverage(mip0, 32, 32);
+    CHECK(target_cov > 0.25f && target_cov < 0.65f, "test fixture must have partial cutout coverage");
+
+    uint8_t mip1[16 * 16 * 4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        mip0, 32, 32, mip1, linkpoint::texcomp::Usage::kSrgbColorAlphaMask);
+    uint8_t mip1_scaled[16 * 16 * 4];
+    std::memcpy(mip1_scaled, mip1, sizeof(mip1));
+    linkpoint::texcomp::scale_alpha_for_coverage(mip1_scaled, 16, 16, target_cov);
+    const float mip1_cov = linkpoint::texcomp::compute_alpha_coverage(mip1_scaled, 16, 16);
+    CHECK(std::fabs(mip1_cov - target_cov) <= 0.05f,
+          "mip 1 scaled coverage must match level-0 target coverage within 0.05");
+
+    uint8_t mip2[8 * 8 * 4] = {};
+    linkpoint::texcomp::downsample_rgba_2x2(
+        mip1, 16, 16, mip2, linkpoint::texcomp::Usage::kSrgbColorAlphaMask);
+    uint8_t mip2_scaled[8 * 8 * 4];
+    std::memcpy(mip2_scaled, mip2, sizeof(mip2));
+    linkpoint::texcomp::scale_alpha_for_coverage(mip2_scaled, 8, 8, target_cov);
+    const float mip2_cov = linkpoint::texcomp::compute_alpha_coverage(mip2_scaled, 8, 8);
+    CHECK(std::fabs(mip2_cov - target_cov) <= 0.06f,
+          "mip 2 scaled coverage must match level-0 target coverage within 0.06");
+
+    // Verify RGB stayed pure green (0, 255, 0) on every non-zero-alpha texel in mip 1.
+    for (int i = 0; i < 16 * 16; ++i) {
+        if (mip1_scaled[i * 4 + 3] > 0) {
+            CHECK(mip1_scaled[i * 4 + 0] == 0 && mip1_scaled[i * 4 + 1] == 255 && mip1_scaled[i * 4 + 2] == 0,
+                  "alpha-weighted cutout mip 1 RGB must stay pure green without dark bleed");
+        }
     }
 }
 
@@ -738,6 +851,8 @@ int main() {
     test_opposing_channel_alpha_block();
     test_uniform_void_extent_fast_path();
     test_srgb_checkerboard_downsample();
+    test_srgb_alpha_weighted_bleed_prevention_and_zero_alpha_fallback();
+    test_cutout_alpha_coverage_preservation();
     test_tangent_normal_downsample_renormalizes_and_preserves_alpha();
     test_rg8_and_rgba8_level_packing();
     test_overflow_and_boundary_dimensions();

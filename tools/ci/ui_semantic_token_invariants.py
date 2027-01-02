@@ -172,6 +172,7 @@ class UiTokenExemptionManifest:
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
     unshaped_modal_exempt_files: frozenset[str] = frozenset()
+    brutalist_wireframe_chrome_identity_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.non_spacing_inline_exemption_allowlists is None:
@@ -459,6 +460,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             }
         ),
         unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
+        brutalist_wireframe_chrome_identity_exempt_files=frozenset(
+            {"components/ThemedDialogChromeTokens.kt"}
+        ),
     )
 
 
@@ -584,6 +588,17 @@ def load_ui_token_exemption_manifest(
     else:
         unshaped_modal_exempt = list(unshaped_modal_exempt_raw)
 
+    brutalist_wireframe_exempt_raw = raw.get("brutalist_wireframe_chrome_identity_exempt_files", [])
+    brutalist_wireframe_exempt: list[str] = []
+    if not isinstance(brutalist_wireframe_exempt_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in brutalist_wireframe_exempt_raw
+    ):
+        errors.append(
+            f"{rel}:1: 'brutalist_wireframe_chrome_identity_exempt_files' must be a list of non-empty strings"
+        )
+    else:
+        brutalist_wireframe_exempt = list(brutalist_wireframe_exempt_raw)
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -629,6 +644,7 @@ def load_ui_token_exemption_manifest(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
         unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
+        brutalist_wireframe_chrome_identity_exempt_files=frozenset(brutalist_wireframe_exempt),
     )
     return manifest, errors
 
@@ -4286,6 +4302,7 @@ def check_ui_semantic_token_invariants(
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
     matched_unshaped_modal: set[str] = set()
+    matched_brutalist_wireframe_exempt: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
@@ -4329,6 +4346,13 @@ def check_ui_semantic_token_invariants(
                 matched_unshaped_modal.add(rel_ui)
         else:
             violations.extend(find_unshaped_modal_violations(source, display))
+
+        # 5b. Raw ChromeProfile.BRUTALIST wireframe gating outside allowlisted chrome-identity files
+        if rel_ui in manifest.brutalist_wireframe_chrome_identity_exempt_files:
+            if find_raw_brutalist_wireframe_gating_violations(source, display):
+                matched_brutalist_wireframe_exempt.add(rel_ui)
+        else:
+            violations.extend(find_raw_brutalist_wireframe_gating_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
         if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
@@ -4901,6 +4925,19 @@ def check_ui_semantic_token_invariants(
             violations.append(
                 f"{stale_display}:1: stale unshaped_modal_exempt_files entry (0 remaining unshaped modal calls; remove exemption)"
             )
+        for rel in sorted(
+            manifest.brutalist_wireframe_chrome_identity_exempt_files
+            - matched_brutalist_wireframe_exempt
+        ):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
+            violations.append(
+                f"{stale_display}:1: stale brutalist_wireframe_chrome_identity_exempt_files entry (0 remaining raw ChromeProfile.BRUTALIST wireframe gating checks; remove exemption)"
+            )
         for rel in sorted(manifest.raw_dropdown_menu_exempt_files - matched_raw_dropdown):
             violations.append(
                 f"{_UI_PREFIX}{rel}:1: stale raw_dropdown_menu_exempt_files entry (0 remaining raw DropdownMenu calls; remove exemption)"
@@ -5413,7 +5450,7 @@ _BRUTALIST_UI_WASH_SKIN_ONLY_FN_RE = re.compile(
 )
 _BRUTALIST_UI_WASH_RESOLVER_RETURN_RE = re.compile(r"(?:->|\breturn\b)")
 _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
-    r"(?:nonBrutalistBorderColor|ChromeProfile\.BRUTALIST|\bbrutalist\b|NavChrome\.PIP_BOY|"
+    r"(?:nonBrutalistBorderColor|ChromeProfile\.BRUTALIST|usesWireframeChromePolicy|\bbrutalist\b|NavChrome\.PIP_BOY|"
     r"isPipBoyInverted|clampOpaque\s*=\s*true|\bscrim\b|overlayScrim|recordIndicatorColor|"
     r"isOpaqueOverlay|opaqueBaseFill|forceOpaqueContainer|useOpaqueHudBorders|"
     r"useNestedFrostedInset|inFrostedHost|PanelLeadingBadge\.WINAMP_BAR|DisabledContainerColor)"
@@ -5560,7 +5597,7 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
             if trailing.startswith(".effectiveBackground"):
                 continue
             call_args = masked[open_paren_idx + 1 : close_paren_idx]
-            if re.search(r"\bbrutalist\s*=", call_args) is None:
+            if re.search(r"\b(?:brutalist|look)\s*=", call_args) is None:
                 line_idx = masked.count("\n", 0, match.start())
                 raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
                 violations.append(
@@ -6045,6 +6082,37 @@ def find_direct_control_state_tokens_resolve_in_composable_violations(
                     f"(use rememberThemedControlStateTokens(...))"
                 )
 
+    return violations
+
+
+_RAW_BRUTALIST_WIREFRAME_GATING_RE = re.compile(
+    r"\b(?:brutalist|forceOpaqueContainer|isBrutalist)\s*=\s*(?:\n\s*)?[^\n;)]*?\bChromeProfile\.BRUTALIST\b"
+    r"|!=\s*ChromeProfile\.BRUTALIST\b"
+    r"|\bChromeProfile\.BRUTALIST\s*!="
+)
+
+
+def find_raw_brutalist_wireframe_gating_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag raw ChromeProfile.BRUTALIST wireframe gating outside allowlisted chrome-identity files.
+
+    UI surfaces must use ResolvedLook-aware resolver overloads, look.usesWireframeChromePolicy,
+    and look.wireframeInactiveBorderColor(colorScheme) so TERMINAL_CRT packs (BOTTOM_TERMINAL,
+    PIP_BOY) receive identical opaque wireframe fills, solid borders, and suppressed halos.
+    """
+    if "ChromeProfile.BRUTALIST" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _RAW_BRUTALIST_WIREFRAME_GATING_RE.finditer(masked):
+        line_no = masked.count("\n", 0, match.start()) + 1
+        snippet = " ".join(match.group(0).split())
+        violations.append(
+            f"{display_path}:{line_no}: raw ChromeProfile.BRUTALIST wireframe gating ({snippet}); "
+            f"use look.usesWireframeChromePolicy or a ResolvedLook-aware resolver overload"
+        )
     return violations
 
 

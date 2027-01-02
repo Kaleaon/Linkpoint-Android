@@ -1002,8 +1002,14 @@ class ThermalStabilityInstrumentationTest {
                                 // Filament after settling in the target region so SwiftShader never
                                 // retains two regions' worth of native allocations simultaneously.
                                 val departedRegion = localGrid.regions[departedRegionIndex]
-                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
-                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                                filamentRenderer?.let { renderer ->
+                                    val framesBeforeEvict = renderer.renderedFrameCount
+                                    renderer.evictTextures(departedRegion.primTextureIds)
+                                    renderer.evictMeshes(departedRegion.meshAssetIds)
+                                    val _ = awaitCondition(timeoutMs = 2_000L) {
+                                        renderer.renderedFrameCount > framesBeforeEvict
+                                    }
+                                }
                             }
                             activeRegionIndex = targetIndex
                         }
@@ -1349,7 +1355,8 @@ class ThermalStabilityInstrumentationTest {
                     Log.e(LOG_TAG, "thermal-failure[$backendName] stage=${currentStage.get()}: $t")
                     throw t
                 } finally {
-                    markStage("teardown")
+                    val teardownStartMs = System.currentTimeMillis()
+                    markStage("teardown-stop-renderers")
                     val teardownHandler = Handler(Looper.getMainLooper())
                     val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
@@ -1357,18 +1364,23 @@ class ThermalStabilityInstrumentationTest {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
                             }
+                            filamentRenderer?.let { renderer ->
+                                surfaceViewRef?.holder?.removeCallback(renderer)
+                            }
                             stopActiveRenderersOnMainThread()
                         } finally {
                             stopLatch.countDown()
                         }
                     }
-                    val _ = stopLatch.await(5, TimeUnit.SECONDS)
+                    val stopped = stopLatch.await(5, TimeUnit.SECONDS)
+                    markStage("teardown-logout")
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 3_000L) {
                             host.session.state.value == ConnectionState.DISCONNECTED
                         }
                     }
+                    markStage("teardown-destroy-renderers")
                     val teardownLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
@@ -1377,11 +1389,28 @@ class ThermalStabilityInstrumentationTest {
                             teardownLatch.countDown()
                         }
                     }
-                    val _ = teardownLatch.await(20, TimeUnit.SECONDS)
+                    var destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
+                    if (!destroyed) {
+                        filamentTeardownAbandoned.set(true)
+                        val mainThread = Looper.getMainLooper().thread
+                        Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
+                        for (frame in mainThread.stackTrace.take(24)) {
+                            Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
+                        }
+                        destroyed = teardownLatch.await(5, TimeUnit.SECONDS)
+                    }
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
+                    )
+                    markStage(if (destroyed) "teardown-complete" else "teardown-destroy-timeout")
                     markStage("scenario-close")
                 }
             } finally {
-                val _ = runBoundedCloseAction(
+                val abandoned = filamentTeardownAbandoned.get()
+                val closeStartMs = System.currentTimeMillis()
+                val closed = runBoundedCloseAction(
                     timeoutMs = SCENARIO_CLOSE_TIMEOUT_MS,
                     threadName = "thermal-scenario-close-$backendName",
                     action = { scenario.close() },
@@ -1389,9 +1418,23 @@ class ThermalStabilityInstrumentationTest {
                         Log.w(LOG_TAG, "scenario-close[$backendName]: error closing ActivityScenario", err)
                     },
                     onTimeout = {
-                        Log.e(LOG_TAG, "scenario-close[$backendName]: ActivityScenario.close() timed out")
+                        val mainThread = Looper.getMainLooper().thread
+                        val state = runCatching { scenario.state }.getOrNull()
+                        Log.e(
+                            LOG_TAG,
+                            "scenario-close[$backendName]: ActivityScenario.close() timed out after ${SCENARIO_CLOSE_TIMEOUT_MS}ms " +
+                                "(state=$state abandoned=$abandoned mainState=${mainThread.state})",
+                        )
+                        for (frame in mainThread.stackTrace.take(24)) {
+                            Log.e(LOG_TAG, "scenario-close[$backendName]:   at $frame")
+                        }
                     },
                 )
+                Log.i(
+                    LOG_TAG,
+                    "scenario-close[$backendName]: closed=$closed abandoned=$abandoned elapsedMs=${System.currentTimeMillis() - closeStartMs}",
+                )
+                markStage(if (closed) "scenario-closed" else "scenario-close-timeout")
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {
@@ -2201,9 +2244,15 @@ class ThermalStabilityInstrumentationTest {
             !optInDisabledRuntime.parcelAudioGated &&
             optInDisabledRuntime.maxVoiceBitrateBps == null
 
+        // Isolate the thermal hysteresis soak from SwiftShader software-GL frame-time
+        // gpuOverloaded contamination so nominal/recovery samples verify the < 15,000 ms
+        // brief-spike rejection and 45,000 ms cooldown hold accurately.
+        val baselineTelemetry = nominalTelemetry.copy(gpuOverloaded = false)
+        val coolRecoveryTelemetry = recoveryTelemetry.copy(gpuOverloaded = false)
+
         // 2. Nominal baseline on Wi-Fi (userSaverActive = false, saved BALANCED preset).
         val baseline = coordinator.evaluate(
-            telemetry = nominalTelemetry,
+            telemetry = baselineTelemetry,
             nowMs = 100_000L,
             thermalCoordinationEnabled = true,
             userSaverActive = false,
@@ -2284,7 +2333,7 @@ class ThermalStabilityInstrumentationTest {
 
         // 6. Cooldown recovery: hold STRICT for 44,999 ms without oscillation, restore at 45,000 ms.
         val coolStart = coordinator.evaluate(
-            telemetry = recoveryTelemetry,
+            telemetry = coolRecoveryTelemetry,
             nowMs = 130_000L,
             thermalCoordinationEnabled = true,
             userSaverActive = false,
@@ -2293,7 +2342,7 @@ class ThermalStabilityInstrumentationTest {
         observedPresets += coolStart.effectivePreset.name
 
         val coolMid = coordinator.evaluate(
-            telemetry = recoveryTelemetry,
+            telemetry = coolRecoveryTelemetry,
             nowMs = 155_000L,
             thermalCoordinationEnabled = true,
             userSaverActive = false,
@@ -2302,7 +2351,7 @@ class ThermalStabilityInstrumentationTest {
         observedPresets += coolMid.effectivePreset.name
 
         val coolBeforeCooldown = coordinator.evaluate(
-            telemetry = recoveryTelemetry,
+            telemetry = coolRecoveryTelemetry,
             nowMs = 174_999L,
             thermalCoordinationEnabled = true,
             userSaverActive = false,
@@ -2311,7 +2360,7 @@ class ThermalStabilityInstrumentationTest {
         observedPresets += coolBeforeCooldown.effectivePreset.name
 
         val recovered = coordinator.evaluate(
-            telemetry = recoveryTelemetry,
+            telemetry = coolRecoveryTelemetry,
             nowMs = 175_000L,
             thermalCoordinationEnabled = true,
             userSaverActive = false,

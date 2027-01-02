@@ -38,7 +38,6 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
@@ -590,7 +589,7 @@ internal fun ConferenceConversationView(
                                 isOutgoing = line.outgoing,
                                 isCommandPromptChrome = true,
                                 highContrast = look.highContrast,
-                                brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
+                                brutalist = look.usesWireframeChromePolicy,
                             )
                             PipBoyTerminalLogRow(
                                 formattedTime = ts,

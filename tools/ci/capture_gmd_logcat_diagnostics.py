@@ -116,13 +116,34 @@ def _capture_tombstones(
     output_dir: Path,
     timeout_seconds: float = 10.0,
 ) -> bool:
-    """Best-effort snapshot of Android native tombstones while the emulator is still online."""
+    """Best-effort snapshot of Android native tombstones and crash dropbox entries while the emulator is online."""
     sections: list[str] = []
     queries = (
         ("ls /data/tombstones", [adb_bin, "-s", serial, "shell", "ls", "-la", "/data/tombstones"]),
         (
             "dumpsys dropbox SYSTEM_TOMBSTONE",
             [adb_bin, "-s", serial, "shell", "dumpsys", "dropbox", "--print", "SYSTEM_TOMBSTONE"],
+        ),
+        (
+            "dumpsys dropbox data_app_native_crash",
+            [adb_bin, "-s", serial, "shell", "dumpsys", "dropbox", "--print", "data_app_native_crash"],
+        ),
+        (
+            "dumpsys dropbox data_app_crash",
+            [adb_bin, "-s", serial, "shell", "dumpsys", "dropbox", "--print", "data_app_crash"],
+        ),
+        (
+            "head /data/tombstones/tombstone_*",
+            [
+                adb_bin,
+                "-s",
+                serial,
+                "shell",
+                "sh",
+                "-c",
+                "for f in $(ls -1t /data/tombstones/tombstone_* 2>/dev/null | head -n 3); do "
+                "echo \"--- $f ---\"; head -n 120 \"$f\" 2>/dev/null; done",
+            ],
         ),
     )
     for label, cmd in queries:
