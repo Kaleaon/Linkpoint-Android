@@ -170,13 +170,13 @@ internal fun PspXmbShell(
                                             modifier = Modifier
                                                 .size(if (isCompressed) 24.dp else 32.dp)
                                                 .clip(activeHaloShape)
-                                                .background(cs.primary.copy(alpha = 0.24f)),
+                                                .background(chromeColors.activeHaloColor),
                                         )
                                     }
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
+                                        tint = if (active) chromeColors.activeIconForeground else chromeColors.secondaryForeground,
                                         modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                         iconSize = if (isCompressed) {
                                             if (active) 18.dp else 16.dp
@@ -442,13 +442,13 @@ internal fun PspXmbShell(
                                                 modifier = Modifier
                                                     .size(32.dp)
                                                     .clip(activeHaloShape)
-                                                    .background(cs.primary.copy(alpha = 0.24f)),
+                                                    .background(chromeColors.activeHaloColor),
                                             )
                                         }
                                         ShellBadgedTabIcon(
                                             destination = dest,
                                             badgeCount = state.badgeCount(dest),
-                                            tint = if (active) chromeColors.accentForeground else chromeColors.secondaryForeground,
+                                            tint = if (active) chromeColors.activeIconForeground else chromeColors.secondaryForeground,
                                             iconSize = if (active) 22.dp else 18.dp,
                                             active = active,
                                         )

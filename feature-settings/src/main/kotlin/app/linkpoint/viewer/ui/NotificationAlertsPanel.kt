@@ -1046,89 +1046,19 @@ fun NotificationAlertsAndTonesPanel(
     ) {
         NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
         if (dndOverrideLostChannels.isNotEmpty()) {
-            val channelTitleByKey = buildMap {
-                for (spec in categories) {
-                    put(spec.channel.channelId, stringResource(spec.titleRes))
-                }
-                put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
-                put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
-                put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
-                put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
-                put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
-            }
-            ThemedInlineStatusBanner(
-                title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
-                message = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_body),
-                tone = StatusBadgeTone.WARNING,
-                liveRegionMode = LiveRegionMode.Assertive,
-                markTitleAsHeading = true,
-                modifier = Modifier.testTag("sound_notif_dnd_reenable_notice"),
-                bottomAction = {
-                    ThemedFlowActionRow {
-                        for (channelKey in dndOverrideLostChannels) {
-                            val parsedAccountKey = BackgroundNotificationChannel.parseAccountScopedLogicalKey(channelKey)
-                            val resolvedAccount = parsedAccountKey?.let { parsed ->
-                                host.resolveSavedAccountByScopeToken(parsed.sanitizedScopeToken)
-                            }
-                            val label = if (parsedAccountKey != null) {
-                                val baseTitle = channelTitleByKey[parsedAccountKey.channel.channelId]
-                                    ?: parsedAccountKey.channel.displayName
-                                val accountLabel = resolvedAccount?.first?.let { profile ->
-                                    val badge = profile.sanitizedRoleBadge()
-                                    if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
-                                } ?: parsedAccountKey.sanitizedScopeToken
-                                "$baseTitle ($accountLabel)"
-                            } else {
-                                channelTitleByKey[channelKey] ?: channelKey
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    if (parsedAccountKey != null) {
-                                        val targetScope = resolvedAccount?.second ?: parsedAccountKey.sanitizedScopeToken
-                                        openChannelSettings(
-                                            channel = parsedAccountKey.channel,
-                                            accountScopeOverride = targetScope,
-                                        )
-                                    } else {
-                                        when (channelKey) {
-                                            Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
-
-                                            Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
-                                                isVipCaller = true,
-                                            )
-
-                                            Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
-
-                                            Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
-                                                isVipCaller = true,
-                                            )
-
-                                            Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
-
-                                            else ->
-                                                BackgroundNotificationChannel.entries
-                                                    .firstOrNull { it.channelId == channelKey }
-                                                    ?.let { openChannelSettings(it) }
-                                        }
-                                    }
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                                modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
-                            ) {
-                                Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, label))
-                            }
-                        }
-                        ThemedButton(
-                            onClick = host::dismissDndOverrideLostNotice,
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                            modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
-                        ) {
-                            Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
-                        }
-                    }
-                },
+            DndOverrideLostNoticeBanner(
+                host = host,
+                dndOverrideLostChannels = dndOverrideLostChannels,
+                categories = categories,
+                incomingVoiceTitle = incomingVoiceTitle,
+                vipIncomingVoiceTitle = vipIncomingVoiceTitle,
+                missedVoiceTitle = missedVoiceTitle,
+                vipMissedVoiceTitle = vipMissedVoiceTitle,
+                appUpdatesTitle = appUpdatesTitle,
+                openChannelSettings = ::openChannelSettings,
+                openIncomingVoiceCallChannelSettings = ::openIncomingVoiceCallChannelSettings,
+                openMissedVoiceCallChannelSettings = ::openMissedVoiceCallChannelSettings,
+                openAppUpdatesChannelSettings = ::openAppUpdatesChannelSettings,
             )
             ThemedHorizontalDivider()
         }
@@ -1304,6 +1234,103 @@ fun NotificationAlertsAndTonesPanel(
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
+}
+
+@Composable
+private fun DndOverrideLostNoticeBanner(
+    host: ViewerHost,
+    dndOverrideLostChannels: Set<String>,
+    categories: List<NotificationCategoryRowSpec>,
+    incomingVoiceTitle: String,
+    vipIncomingVoiceTitle: String,
+    missedVoiceTitle: String,
+    vipMissedVoiceTitle: String,
+    appUpdatesTitle: String,
+    openChannelSettings: (BackgroundNotificationChannel, String?) -> Unit,
+    openIncomingVoiceCallChannelSettings: (Boolean) -> Unit,
+    openMissedVoiceCallChannelSettings: (Boolean) -> Unit,
+    openAppUpdatesChannelSettings: () -> Unit,
+) {
+    val channelTitleByKey = buildMap {
+        for (spec in categories) {
+            put(spec.channel.channelId, stringResource(spec.titleRes))
+        }
+        put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
+        put(Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID, vipIncomingVoiceTitle)
+        put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
+        put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
+        put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
+    }
+    ThemedInlineStatusBanner(
+        title = viewerStringResource("sound_notif_dnd_reenable_title", "Re-enable Do Not Disturb override"),
+        message = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_body),
+        tone = StatusBadgeTone.WARNING,
+        liveRegionMode = LiveRegionMode.Assertive,
+        markTitleAsHeading = true,
+        modifier = Modifier.testTag("sound_notif_dnd_reenable_notice"),
+        bottomAction = {
+            ThemedFlowActionRow {
+                for (channelKey in dndOverrideLostChannels) {
+                    val parsedAccountKey = BackgroundNotificationChannel.parseAccountScopedLogicalKey(channelKey)
+                    val resolvedAccount = parsedAccountKey?.let { parsed ->
+                        host.resolveSavedAccountByScopeToken(parsed.sanitizedScopeToken)
+                    }
+                    val label = if (parsedAccountKey != null) {
+                        val baseTitle = channelTitleByKey[parsedAccountKey.channel.channelId]
+                            ?: parsedAccountKey.channel.displayName
+                        val accountLabel = resolvedAccount?.first?.let { profile ->
+                            val badge = profile.sanitizedRoleBadge()
+                            if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+                        } ?: parsedAccountKey.sanitizedScopeToken
+                        "$baseTitle ($accountLabel)"
+                    } else {
+                        channelTitleByKey[channelKey] ?: channelKey
+                    }
+                    ThemedButton(
+                        onClick = {
+                            if (parsedAccountKey != null) {
+                                val targetScope = resolvedAccount?.second ?: parsedAccountKey.sanitizedScopeToken
+                                openChannelSettings(
+                                    parsedAccountKey.channel,
+                                    targetScope,
+                                )
+                            } else {
+                                when (channelKey) {
+                                    Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(false)
+
+                                    Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(true)
+
+                                    Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(false)
+
+                                    Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(true)
+
+                                    Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
+
+                                    else ->
+                                        BackgroundNotificationChannel.entries
+                                            .firstOrNull { it.channelId == channelKey }
+                                            ?.let { openChannelSettings(it, null) }
+                                }
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
+                    ) {
+                        Text(text = stringResource(FeatureSettingsR.string.sound_notif_dnd_reenable_open_channel, label))
+                    }
+                }
+                ThemedButton(
+                    onClick = host::dismissDndOverrideLostNotice,
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
+                ) {
+                    Text(text = viewerStringResource("sound_notif_dnd_reenable_dismiss", "Dismiss"))
+                }
+            }
+        },
+    )
 }
 
 @Composable

@@ -37,8 +37,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.app.ActivityOptionsCompat
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
@@ -67,6 +69,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -557,6 +560,129 @@ class FloorplanEditorComposeRobolectricTest {
             "Dismissed floorplan canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    private fun assertSideBySidePanes(leading: DpRect, trailing: DpRect, label: String) {
+        assertTrue(
+            "Expected $label panes side-by-side (leading=$leading, trailing=$trailing)",
+            leading.right <= trailing.left + 1.dp &&
+                leading.top < trailing.bottom &&
+                trailing.top < leading.bottom,
+        )
+    }
+
+    private fun assertStackedPanes(leading: DpRect, trailing: DpRect, label: String) {
+        assertTrue(
+            "Expected $label panes stacked vertically (leading=$leading, trailing=$trailing)",
+            leading.bottom <= trailing.top + 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun floorplanEditorDialogUsesWideTwoPaneLayoutOn840dpTablet() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }, layout = LayoutPacks.PRESS) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("floorplan_dialog_root", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected CREATIVE_STUDIO dialog body width (${rootBounds.width}) to exceed 520.dp on 840x1200 tablet",
+            rootBounds.width > 520.dp,
+        )
+        val canvasPane = composeRule.onNodeWithTag("floorplan_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectorPane = composeRule.onNodeWithTag("floorplan_inspector_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(canvasPane, inspectorPane, "FloorplanEditorDialog (840x1200)")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun floorplanEditorDialogUsesWideTwoPaneLayoutOn1280dpTablet() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }, layout = LayoutPacks.PRESS) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("floorplan_dialog_root", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected CREATIVE_STUDIO dialog body width (${rootBounds.width}) to exceed 560.dp on 1280x800 tablet",
+            rootBounds.width > 560.dp,
+        )
+        val canvasPane = composeRule.onNodeWithTag("floorplan_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectorPane = composeRule.onNodeWithTag("floorplan_inspector_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(canvasPane, inspectorPane, "FloorplanEditorDialog (1280x800)")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun floorplanEditorDialogStacksSingleColumnOnPhone() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasPane = composeRule.onNodeWithTag("floorplan_canvas_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectorPane = composeRule.onNodeWithTag("floorplan_inspector_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(canvasPane, inspectorPane, "FloorplanEditorDialog (412x915)")
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun floorplanEditorDialogFallsBackToSingleColumnOnCompactHeight() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasPane = composeRule.onNodeWithTag("floorplan_canvas_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val inspectorPane = composeRule.onNodeWithTag("floorplan_inspector_pane", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(canvasPane, inspectorPane, "FloorplanEditorDialog (640x360 compact height)")
     }
 
     private class FakeFloorplanSafProvider : ContentProvider() {

@@ -2458,6 +2458,45 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
+    fun `publishLayoutPackUpdate and SessionPresenceDataMapCodec serialize layoutPackKey to connected watch`() {
+        val dispatched = mutableListOf<Pair<String, DataMap>>()
+
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.latestSnapshotProvider = {
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 3,
+            )
+        }
+        WearPresencePublisher.paletteKeyProvider = { "deco" }
+        WearPresencePublisher.layoutPackKeyProvider = { "rule_rail" }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
+            dispatched += path to dataMap
+        }
+        WearPresencePublisher.markWatchConnected()
+
+        assertTrue(WearPresencePublisher.publishLayoutPackUpdate(context))
+        assertEquals(1, dispatched.size)
+        val (path, dataMap) = dispatched.single()
+        assertEquals(WearDataLayerPaths.PRESENCE_DATA_PATH, path)
+        assertEquals("deco", dataMap.getString(WearPresenceKeys.KEY_PALETTE_KEY))
+        assertEquals("rule_rail", dataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+
+        val codecDataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = SessionPresenceSnapshot(connected = true, regionName = "Ahern"),
+            paletteKey = "deco",
+            layoutPackKey = "  rule_rail  ",
+        )
+        assertEquals("rule_rail", codecDataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+
+        val defaultDataMap = SessionPresenceDataMapCodec.toDataMap(
+            snapshot = SessionPresenceSnapshot(connected = true, regionName = "Ahern"),
+        )
+        assertEquals("", defaultDataMap.getString(WearPresenceKeys.KEY_LAYOUT_PACK_KEY))
+    }
+
+    @Test
     fun `privacy policy and outfit mapper redact saved outfits when canOpenInventory is false`() {
         val unrestrictedPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = false)
         assertFalse(unrestrictedPolicy.hideInventory)
@@ -2806,6 +2845,129 @@ class WearDataLayerBridgeTest {
         )
         assertTrue(gestureResult.executed)
         assertEquals(listOf(gestureId), triggeredGestures)
+    }
+
+    @Test
+    fun `command coordinator dispatches OfferTeleport, CycleCameraPreset, and MarkThreadRead with privacy and preset guards`() = runTest {
+        assertTrue(
+            canOfferWearTeleport(
+                privacyShieldActive = false,
+                hideNames = false,
+                hideNearby = false,
+            ),
+        )
+        assertFalse(
+            canOfferWearTeleport(
+                privacyShieldActive = true,
+                hideNames = false,
+                hideNearby = false,
+            ),
+        )
+        assertFalse(
+            canOfferWearTeleport(
+                privacyShieldActive = false,
+                hideNames = true,
+                hideNearby = false,
+            ),
+        )
+        assertFalse(
+            canOfferWearTeleport(
+                privacyShieldActive = false,
+                hideNames = false,
+                hideNearby = true,
+            ),
+        )
+
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 2)
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        val peerUuid = "11111111-2222-3333-4444-555555555555"
+        val offeredPeers = mutableListOf<Pair<String, String?>>()
+        var presetCycles = 0
+        val markedReadPeers = mutableListOf<String>()
+        var wearSyncCount = 0
+        var companionSyncCount = 0
+
+        val offerResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.OfferTeleport(peerId = peerUuid, peerName = "Alice Resident"),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
+            onOfferTeleport = { id, name ->
+                offeredPeers += id to name
+                true
+            },
+            onForceWearSync = { _, _ -> wearSyncCount++ },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(offerResult.executed)
+        assertEquals(listOf(peerUuid to "Alice Resident"), offeredPeers)
+
+        val presetResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.CycleCameraPreset,
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
+            onCycleCameraPreset = {
+                presetCycles++
+                true
+            },
+            onForceWearSync = { _, _ -> wearSyncCount++ },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(presetResult.executed)
+        assertEquals(1, presetCycles)
+
+        val markReadResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.MarkThreadRead(peerId = peerUuid),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
+            onMarkThreadRead = { id ->
+                markedReadPeers += id
+                true
+            },
+            onForceWearSync = { _, _ -> wearSyncCount++ },
+            onForceCompanionSync = { companionSyncCount++ },
+        )
+        assertTrue(markReadResult.executed)
+        assertEquals(listOf(peerUuid), markedReadPeers)
+        assertEquals(1, wearSyncCount)
+        assertEquals(1, companionSyncCount)
+
+        // executeRemoteSnapshotCapture preserves activePreset across CAPTURING and SAVED states.
+        val publishedStatuses = mutableListOf<WearCameraStatusSnapshot>()
+        executeRemoteSnapshotCapture(
+            countdownSeconds = 0,
+            viewportInactiveError = "Viewport inactive",
+            snapshotSaveFailedError = "Save failed",
+            hasActiveWorldViewport = { true },
+            captureJpegBytes = { byteArrayOf(1, 2, 3) },
+            onPlayUiSound = { _, _ -> },
+            saveJpegBytes = { "shot_01.jpg" },
+            publishCameraStatus = { publishedStatuses += it },
+            activePreset = "front",
+        )
+        assertEquals(2, publishedStatuses.size)
+        assertEquals("front", publishedStatuses[0].activePreset)
+        assertEquals(WearCameraCaptureState.SAVED, publishedStatuses[1].state)
+        assertEquals("front", publishedStatuses[1].activePreset)
     }
 
     @Test

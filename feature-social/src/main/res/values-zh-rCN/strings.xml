@@ -869,6 +869,20 @@
     <string name="uri_group_inspector_title">组信息</string>
     <string name="venue_profile_auto_revert_summary">离开时恢复您之前的设置</string>
     <string name="venue_profile_auto_revert_title">离开地块时自动还原</string>
+    <plurals name="venue_profile_avatar_budgets_attachments_cap">
+        <item quantity="other">%1$d 附加物</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">附加物不限</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU蒙皮</string>
+    <string name="venue_profile_avatar_budgets_default">自动 · 与世界一致</string>
+    <string name="venue_profile_avatar_budgets_draw">距离 %1$d 米</string>
+    <string name="venue_profile_avatar_budgets_lod">细节 %1$sx</string>
+    <plurals name="venue_profile_avatar_budgets_non_impostor_cap">
+        <item quantity="other">最多 %1$d</item>
+    </plurals>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">化身不限</string>
+    <string name="venue_profile_avatar_budgets_pbr">材质 PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">物理 %1$d%%</string>
     <string name="venue_profile_close_cd">关闭场地配置</string>
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
@@ -889,7 +903,10 @@
     <string name="venue_profile_quick_prefs_unsaved">未保存</string>
     <string name="venue_profile_reset_button">恢复默认</string>
     <string name="venue_profile_resume_button">继续</string>
+    <string name="venue_profile_row_avatar_budgets">化身预算</string>
     <string name="venue_profile_row_complexity">化身复杂度</string>
+    <string name="venue_profile_row_friends_only">仅限好友</string>
+    <string name="venue_profile_row_governor_priority">调控优先级</string>
     <string name="venue_profile_row_graphics">图形</string>
     <string name="venue_profile_row_media">地块媒体</string>
     <string name="venue_profile_row_minimap">小地图</string>
@@ -952,6 +969,11 @@
     <string name="world_minimap_menu_cd">小地图选项</string>
     <string name="world_minimap_nearest_avatar_fallback">最近的化身</string>
     <string name="world_minimap_north_up">正北朝上</string>
+    <string name="world_minimap_parcel_callout_dismiss_cd">关闭地块详情</string>
+    <string name="world_minimap_parcel_for_sale_price">出售中 · L$ %1$s</string>
+    <string name="world_minimap_parcel_group_owned">群组所有</string>
+    <string name="world_minimap_parcel_loading">正在加载地块…</string>
+    <string name="world_minimap_parcel_unnamed">地块</string>
     <string name="world_minimap_recenter">重新居中</string>
     <string name="world_minimap_relationship_blocked">已屏蔽</string>
     <string name="world_minimap_relationship_friend">好友</string>

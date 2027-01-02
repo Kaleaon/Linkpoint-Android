@@ -266,7 +266,10 @@
     <string name="inventory_marketplace_check_invalid_stock_detail">Platziere einen einzelnen Bestandsordner ohne Unterordner direkt im Versionsordner.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ungültige Platzierung des Bestandsordners</string>
     <string name="inventory_marketplace_check_loading">Angebotsordner wird geprüft…</string>
-    <string name="inventory_marketplace_check_max_depth_detail">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</string>
+    <plurals name="inventory_marketplace_check_max_depth_detail">
+        <item quantity="one">Prüfung nach %1$d Ordnerebene beendet; tief verschachtelte Ordner abflachen.</item>
+        <item quantity="other">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</item>
+    </plurals>
     <string name="inventory_marketplace_check_max_depth_title">Maximale Ordnertiefe erreicht</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_detail">Nicht kopierbare Objekte außerhalb des Ordners Stock: %1$d (%2$s); für begrenzten Bestand in Stock legen.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">No-Copy-Bestandsprüfung</string>

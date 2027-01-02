@@ -569,6 +569,8 @@ internal fun DesktopTaskbar(
                             overflowRuleWidth = overflowRuleWidth,
                             overflowChevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,
+                            taskbarLabelTextTransform = taskbarLabelTextTransform,
+                            taskbarLabelLetterSpacing = taskbarLabelLetterSpacing,
                             taskbarChrome = taskbarChrome,
                             look = look,
                         )
@@ -656,6 +658,8 @@ private fun DesktopTaskbarDockButtonsStrip(
     overflowRuleWidth: Dp,
     overflowChevronTint: Color,
     barContainerColor: Color,
+    taskbarLabelTextTransform: DesktopTextTransform,
+    taskbarLabelLetterSpacing: TextUnit,
     taskbarChrome: ResolvedDesktopTaskbarChrome,
     look: ResolvedLook,
 ) {
@@ -694,7 +698,7 @@ private fun DesktopTaskbarDockButtonsStrip(
                 Text(
                     text = LookResolver.applyDesktopTextTransform(
                         stringResource(btn.id.labelRes),
-                        taskbarChrome.labelTextTransform,
+                        taskbarLabelTextTransform,
                     ),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = if (taskbarChrome.useMonospaceDockLabels) {
@@ -705,6 +709,7 @@ private fun DesktopTaskbarDockButtonsStrip(
                         fontSize = metadataFontSize(10.sp),
                         lineHeight = metadataLineHeight(10.sp, 14.sp),
                     ),
+                    letterSpacing = taskbarLabelLetterSpacing,
                     fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
                         if (btn.active) FontWeight.Bold else FontWeight.Medium
                     } else if (btn.active) {
