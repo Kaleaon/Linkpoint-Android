@@ -281,18 +281,17 @@ fun WearAudioTitleCard(
     val performClickAudio = rememberWearUiAudioFeedback()
     val chrome = LocalWearChromeStyle.current
     val palette = LocalWearStatusColors.current
-    val cardShape = if (chrome.isRuleRail) {
-        RoundedCornerShape(chrome.containerCornerRadius)
-    } else {
-        CardDefaults.shape
+    val cardShape = when (chrome.mode) {
+        WearLayoutPackMode.RULE_RAIL -> RoundedCornerShape(chrome.containerCornerRadius)
+        WearLayoutPackMode.LCARS, WearLayoutPackMode.DEFAULT -> CardDefaults.shape
     }
-    val cardBorder = if (chrome.isRuleRail) {
-        CardDefaults.outlinedCardBorder(
+    val cardBorder = when (chrome.mode) {
+        WearLayoutPackMode.RULE_RAIL -> CardDefaults.outlinedCardBorder(
             outlineColor = palette.outline,
             borderWidth = chrome.hairlineWidth,
         )
-    } else {
-        null
+
+        WearLayoutPackMode.LCARS, WearLayoutPackMode.DEFAULT -> null
     }
     // ui-audio-primitive: WearAudioTitleCard wraps interactive Wear Material3 TitleCard with click audio
     TitleCard(

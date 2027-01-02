@@ -681,6 +681,19 @@ internal fun ViewerSession.handleIncomingConferenceInvitation(
     messageText: String,
 ) {
     val cleanSender = senderName.ifBlank { "—" }
+    val isSelf = senderId != null && senderId == agentIdBacking
+    if (
+        !isSelf &&
+        !RlvaImGate.canReceiveGroupOrConferenceIm(
+            rlva = rlva,
+            sessionId = confSessionId,
+            senderId = senderId,
+            senderName = cleanSender,
+            isGroup = false,
+        )
+    ) {
+        return
+    }
     val resolvedTitle = sessionName?.takeIf { it.isNotBlank() } ?: "$cleanSender's Conference"
     if (senderId != null && senderId != Messages.NULL_UUID && cleanSender != "—" && names[senderId].isNullOrBlank()) {
         names[senderId] = cleanSender

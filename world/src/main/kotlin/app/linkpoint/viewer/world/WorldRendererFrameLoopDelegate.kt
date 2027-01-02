@@ -13,6 +13,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SOFTWARE_GL_MAX_SURFACE_DIMENSION
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import com.google.android.filament.*
@@ -752,152 +753,193 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     }
                 }
-                val primarySwapPhaseNs = frameSwapPhaseNs
-                val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
-                drainDeferredTrimReclaimSkipFrameIfNeeded()
-                val submitEndNs = System.nanoTime()
-                val drainedGpuCount = if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = submitEndNs,
-                        outDurationsNanos = drainedGpuDurationsScratch,
-                    )
-                } else {
-                    0
-                }
-                if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
-                    val _ = mainHandler.post(firstFrameCompletedRunnable)
-                }
-                if (cubemapRenderedThisFrame) {
-                    cubemapCapture.markFrameRendered(frameCubemapToken)
-                }
-                val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
-                if (cubemapPoseOverride == null &&
-                    activeTouchController?.isPointerGestureActive != true &&
-                    !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                ) {
-                    val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                }
-                var secondaryMirrorSwapPhaseNs = 0L
-                if (!externalDisplayOnlyMode &&
-                    extSc != null &&
-                    isExternalSurfaceReady() &&
-                    cubemapPoseOverride == null &&
-                    !stereoPreviewEnabled
-                ) {
-                    val powerState = displayPowerMonitor.telemetry.value.powerState
-                    val mirrorGpuOverloaded = framePacing.isGpuOverloaded ||
-                        beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
-                    val mirrorMode = resolveExternalDisplayMirrorMode(
-                        deviceTier = deviceTier,
-                        budget = currentBudget,
-                        powerState = powerState,
-                        batterySaverEnabled = effectiveBatterySaver,
-                        appliedThermalTier = appliedThermalTier,
-                        gpuOverloaded = mirrorGpuOverloaded,
-                    )
-                    if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
-                        secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
-                        // Account secondary endFrame wall time in swap wait, never in native samples.
-                        frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
-                    }
-                }
-                val gpuFallenBehindNow = gpuFallenBehindBeforeMirror ||
-                    (secondaryMirrorSwapPhaseNs > 0L && renderer.hasGpuFallenBehind())
-                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
-                    useNativeCompletionCallback = useNativeCompletionCallback,
-                    drainedGpuCount = drainedGpuCount,
-                    drainedGpuDurationsScratch = drainedGpuDurationsScratch,
-                    swapPhaseNanos = frameSwapPhaseNs,
-                )
-                val pacingGpuDurationNanos = resolveFilamentPacingGpuDurationNanos(
-                    useNativeCompletionCallback = useNativeCompletionCallback,
-                    drainedGpuCount = drainedGpuCount,
-                    freshGpuDurationNanos = freshTelemetryGpuDurationNanos,
-                    latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs) },
-                )
-                dispatchPostFrameVideoRecorder(
-                    displayWidth = viewportWidth,
-                    displayHeight = viewportHeight,
-                    displayAspect = aspect,
+                finishRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
-                )
-                val aspectSnapshotReq = deferredAspectSnapshotRequest
-                val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
-                if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
-                    executeIsolatedAspectOffscreenHiResSnapshotPass(
-                        request = aspectSnapshotReq,
-                        liveWidth = viewportWidth,
-                        liveHeight = viewportHeight,
-                        liveAspect = aspect,
-                        prepared = aspectSnapshotPrepared,
-                        frameTimeNanos = frameTimeNanos,
-                    )
-                }
-                completePostFrameDeferredDestruction()
-                val frameResult = framePacing.recordRenderedFrame(
-                    frameTimeNanos = frameTimeNanos,
-                    workNanos = cpuWorkNanos,
-                    batterySaverEnabled = batterySaverEnabled,
-                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                    workStartNs = workStartNs,
+                    useNativeCompletionCallback = useNativeCompletionCallback,
+                    cubemapRenderedThisFrame = cubemapRenderedThisFrame,
+                    frameCubemapToken = frameCubemapToken,
+                    extSc = extSc,
+                    deferredAspectSnapshotRequest = deferredAspectSnapshotRequest,
+                    deferredAspectSnapshotPrepared = deferredAspectSnapshotPrepared,
                     capturingCubemap = capturingCubemap,
-                    explicitGpuFallenBehind = gpuFallenBehindNow,
-                    targetFps = decision.targetFps,
-                    displayRefreshHz = decision.displayRefreshHz,
-                    swapInterval = decision.vsyncInterval.coerceAtLeast(1),
-                    gpuExecutionNanos = pacingGpuDurationNanos,
-                    swapWaitNanos = primarySwapPhaseNs,
-                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
-                    isSoftwareGlRenderer = isSoftwareGlRenderer,
-                    gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
+                    decision = decision,
                 )
-                recordRenderedFrameTelemetry(
-                    frameResult = frameResult,
-                    drainedGpuDurationsNanos = drainedGpuDurationsScratch,
-                    drainedGpuDurationCount = drainedGpuCount,
-                )
-                performanceHintController.reportActualWorkDuration(
-                    totalDurationNanos = frameResult.adpfTotalDurationNanos,
-                    cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-                    gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-                    workPeriodStartTimestampNanos = workStartNs,
-                    targetFps = decision.targetFps,
-                )
-                applyPostFrameGovernorResult(frameResult)
-                frames++
             } else {
-                // Filament skipped this frame because the GPU/backend thread is still busy.
-                // Do not enqueue more update() uploads onto the backed-up command stream,
-                // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
-                skippedBeginFrameCount++
-                beginFrameBackoff.onBeginFrameSkipped()
-                consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
-                val skippedWorkNanos = System.nanoTime() - workStartNs
-                val frameResult = framePacing.recordSkippedFrame(
-                    batterySaverEnabled = batterySaverEnabled,
-                    thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                handleSkippedBeginFrame(
+                    workStartNs = workStartNs,
                     capturingCubemap = capturingCubemap,
-                    targetFps = decision.targetFps,
-                    workNanos = skippedWorkNanos,
-                    isSoftwareGlRenderer = isSoftwareGlRenderer,
+                    decision = decision,
                 )
-                recordSkippedFrameTelemetry(
-                    targetFps = decision.targetFps,
-                    skippedWorkNanos = skippedWorkNanos,
-                )
-                performanceHintController.reportActualWorkDuration(
-                    totalDurationNanos = frameResult.adpfTotalDurationNanos,
-                    cpuDurationNanos = frameResult.adpfCpuDurationNanos,
-                    gpuDurationNanos = frameResult.adpfGpuDurationNanos,
-                    workPeriodStartTimestampNanos = workStartNs,
-                    targetFps = decision.targetFps,
-                )
-                applyPostFrameGovernorResult(frameResult)
             }
             updateFpsStatsWindow(frameTimeNanos)
         }
     }
 
+    private fun finishRenderedFrame(
+        frameTimeNanos: Long,
+        workStartNs: Long,
+        useNativeCompletionCallback: Boolean,
+        cubemapRenderedThisFrame: Boolean,
+        frameCubemapToken: CubemapCaptureCoordinator.FrameToken,
+        extSc: SwapChain?,
+        deferredAspectSnapshotRequest: PendingHiResSnapshotRequest?,
+        deferredAspectSnapshotPrepared: PreparedOffscreenFrame?,
+        capturingCubemap: Boolean,
+        decision: VSyncDecision,
+    ) {
+        with(host) {
+            val primarySwapPhaseNs = frameSwapPhaseNs
+            val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
+            drainDeferredTrimReclaimSkipFrameIfNeeded()
+            val submitEndNs = System.nanoTime()
+            val drainedGpuCount = if (useNativeCompletionCallback) {
+                gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
+                    nowNanos = submitEndNs,
+                    outDurationsNanos = drainedGpuDurationsScratch,
+                )
+            } else {
+                0
+            }
+            if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
+                val _ = mainHandler.post(firstFrameCompletedRunnable)
+            }
+            if (cubemapRenderedThisFrame) {
+                cubemapCapture.markFrameRendered(frameCubemapToken)
+            }
+            val gpuFallenBehindBeforeMirror = renderer.hasGpuFallenBehind()
+            if (cubemapPoseOverride == null &&
+                activeTouchController?.isPointerGestureActive != true &&
+                !beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+            ) {
+                val _ = drainSecondaryMaterialWarmupsOnIdleFrame(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+            }
+            var secondaryMirrorSwapPhaseNs = 0L
+            if (!externalDisplayOnlyMode &&
+                extSc != null &&
+                isExternalSurfaceReady() &&
+                cubemapPoseOverride == null &&
+                !stereoPreviewEnabled
+            ) {
+                val powerState = displayPowerMonitor.telemetry.value.powerState
+                val mirrorGpuOverloaded = framePacing.isGpuOverloaded ||
+                    beginFrameBackoff.shouldDeferOptionalWork(gpuFallenBehind = gpuFallenBehindBeforeMirror)
+                val mirrorMode = resolveExternalDisplayMirrorMode(
+                    deviceTier = deviceTier,
+                    budget = currentBudget,
+                    powerState = powerState,
+                    batterySaverEnabled = effectiveBatterySaver,
+                    appliedThermalTier = appliedThermalTier,
+                    gpuOverloaded = mirrorGpuOverloaded,
+                )
+                if (externalDisplayMirrorPacer.shouldRenderFrame(mirrorMode)) {
+                    secondaryMirrorSwapPhaseNs = renderSecondaryExternalFrame(extSc, frameTimeNanos)
+                    // Account secondary endFrame wall time in swap wait, never in native samples.
+                    frameSwapPhaseNs += secondaryMirrorSwapPhaseNs
+                }
+            }
+            val gpuFallenBehindNow = gpuFallenBehindBeforeMirror ||
+                (secondaryMirrorSwapPhaseNs > 0L && renderer.hasGpuFallenBehind())
+            val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                useNativeCompletionCallback = useNativeCompletionCallback,
+                drainedGpuCount = drainedGpuCount,
+                drainedGpuDurationsScratch = drainedGpuDurationsScratch,
+                swapPhaseNanos = frameSwapPhaseNs,
+            )
+            val pacingGpuDurationNanos = resolveFilamentPacingGpuDurationNanos(
+                useNativeCompletionCallback = useNativeCompletionCallback,
+                drainedGpuCount = drainedGpuCount,
+                freshGpuDurationNanos = freshTelemetryGpuDurationNanos,
+                latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs) },
+            )
+            dispatchPostFrameVideoRecorder(
+                displayWidth = viewportWidth,
+                displayHeight = viewportHeight,
+                displayAspect = aspect,
+                frameTimeNanos = frameTimeNanos,
+            )
+            val aspectSnapshotReq = deferredAspectSnapshotRequest
+            val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
+            if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
+                executeIsolatedAspectOffscreenHiResSnapshotPass(
+                    request = aspectSnapshotReq,
+                    liveWidth = viewportWidth,
+                    liveHeight = viewportHeight,
+                    liveAspect = aspect,
+                    prepared = aspectSnapshotPrepared,
+                    frameTimeNanos = frameTimeNanos,
+                )
+            }
+            completePostFrameDeferredDestruction()
+            val frameResult = framePacing.recordRenderedFrame(
+                frameTimeNanos = frameTimeNanos,
+                workNanos = cpuWorkNanos,
+                batterySaverEnabled = batterySaverEnabled,
+                thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                capturingCubemap = capturingCubemap,
+                explicitGpuFallenBehind = gpuFallenBehindNow,
+                targetFps = decision.targetFps,
+                displayRefreshHz = decision.displayRefreshHz,
+                swapInterval = decision.vsyncInterval.coerceAtLeast(1),
+                gpuExecutionNanos = pacingGpuDurationNanos,
+                swapWaitNanos = primarySwapPhaseNs,
+                telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                isSoftwareGlRenderer = isSoftwareGlRenderer,
+                gpuTimingMode = resolveFilamentGpuTimingMode(useNativeCompletionCallback, isSoftwareGlRenderer),
+            )
+            recordRenderedFrameTelemetry(
+                frameResult = frameResult,
+                drainedGpuDurationsNanos = drainedGpuDurationsScratch,
+                drainedGpuDurationCount = drainedGpuCount,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = decision.targetFps,
+            )
+            applyPostFrameGovernorResult(frameResult)
+            frames++
+        }
+    }
+
+    private fun handleSkippedBeginFrame(
+        workStartNs: Long,
+        capturingCubemap: Boolean,
+        decision: VSyncDecision,
+    ) {
+        with(host) {
+            // Filament skipped this frame because the GPU/backend thread is still busy.
+            // Do not enqueue more update() uploads onto the backed-up command stream,
+            // and notify the frame-health tracker, governor, and ADPF across all VSync modes.
+            skippedBeginFrameCount++
+            beginFrameBackoff.onBeginFrameSkipped()
+            consecutiveSkippedBeginFrames = beginFrameBackoff.consecutiveSkippedFrames
+            val skippedWorkNanos = System.nanoTime() - workStartNs
+            val frameResult = framePacing.recordSkippedFrame(
+                batterySaverEnabled = batterySaverEnabled,
+                thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+                capturingCubemap = capturingCubemap,
+                targetFps = decision.targetFps,
+                workNanos = skippedWorkNanos,
+                isSoftwareGlRenderer = isSoftwareGlRenderer,
+            )
+            recordSkippedFrameTelemetry(
+                targetFps = decision.targetFps,
+                skippedWorkNanos = skippedWorkNanos,
+            )
+            performanceHintController.reportActualWorkDuration(
+                totalDurationNanos = frameResult.adpfTotalDurationNanos,
+                cpuDurationNanos = frameResult.adpfCpuDurationNanos,
+                gpuDurationNanos = frameResult.adpfGpuDurationNanos,
+                workPeriodStartTimestampNanos = workStartNs,
+                targetFps = decision.targetFps,
+            )
+            applyPostFrameGovernorResult(frameResult)
+        }
+    }
     internal fun recordRenderedFrameTelemetry(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
         drainedGpuDurationsNanos: LongArray? = null,
