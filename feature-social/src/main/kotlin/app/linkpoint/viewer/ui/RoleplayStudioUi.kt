@@ -23,8 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UnsavedDraftDiscardDialog
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
@@ -96,8 +98,10 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.rememberGuardedThemedBottomSheetState
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.rememberUnsavedDraftDismissGuard
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -482,7 +486,6 @@ fun PersonaStudioSheet(
     val density = LocalLinkpointDensity.current
     val layout = LocalLinkpointLayout.current
     val performHaptic = rememberHapticPerformer()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val personas by host.roleplayPersonas.collectAsStateWithLifecycle()
     val activePersonaId by host.activeRoleplayPersonaId.collectAsStateWithLifecycle()
@@ -505,7 +508,20 @@ fun PersonaStudioSheet(
 
     var editingPersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
     var isCreatingNew by remember(personaScope) { mutableStateOf(false) }
+    var editorHasUnsavedChanges by remember(personaScope) { mutableStateOf(false) }
     var pendingDeletePersona by remember(personaScope) { mutableStateOf<RoleplayPersona?>(null) }
+
+    val hasUnsavedEditorDraft = (isCreatingNew || editingPersona != null) && editorHasUnsavedChanges
+    val dismissGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedEditorDraft,
+        onConfirmDiscard = onDismiss,
+        key = personaScope,
+    )
+    val sheetState = rememberGuardedThemedBottomSheetState(
+        canDismiss = dismissGuard.canDismiss,
+        onDismissBlocked = dismissGuard::onDismissBlocked,
+        skipPartiallyExpanded = true,
+    )
 
     val activatePersona: (RoleplayPersona) -> Unit = { persona ->
         performHaptic(HapticEffect.CONFIRM)
@@ -520,7 +536,9 @@ fun PersonaStudioSheet(
     }
 
     ThemedBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissGuard::requestDismiss,
+        canDismiss = dismissGuard.canDismiss,
+        onDismissBlocked = dismissGuard::onDismissBlocked,
         title = stringResource(ViewerResourceBridge.stringResByName("roleplay_persona_studio_title")),
         sheetState = sheetState,
         leadingHeaderContent = {
@@ -600,12 +618,15 @@ fun PersonaStudioSheet(
                             outfitFolders = outfitFolders.map { it.id to it.name },
                             inventoryLockedByRlva = rlvaInventoryLocked,
                             aoSets = aoProfile.sets.map { it.id to it.name },
+                            onDirtyChange = { editorHasUnsavedChanges = it },
                             onCancel = {
+                                editorHasUnsavedChanges = false
                                 isCreatingNew = false
                                 editingPersona = null
                             },
                             onSave = { saved ->
                                 host.saveRoleplayPersona(saved, personaScope)
+                                editorHasUnsavedChanges = false
                                 isCreatingNew = false
                                 editingPersona = null
                                 performHaptic(HapticEffect.CONFIRM)
@@ -726,6 +747,7 @@ fun PersonaStudioSheet(
             dismissTestTag = "persona_delete_dismiss",
         )
     }
+    UnsavedDraftDiscardDialog(state = dismissGuard)
 }
 
 @Composable
@@ -910,6 +932,7 @@ private fun PersonaEditorForm(
     initial: RoleplayPersona?,
     outfitFolders: List<Pair<UUID, String>>,
     aoSets: List<Pair<String, String>>,
+    onDirtyChange: (Boolean) -> Unit,
     onCancel: () -> Unit,
     onSave: (RoleplayPersona) -> Unit,
     modifier: Modifier = Modifier,
@@ -919,21 +942,51 @@ private fun PersonaEditorForm(
     val look = LocalLinkpointLook.current
 
     val initialPersonaId = initial?.id
-    var displayName by remember(initialPersonaId) { mutableStateOf(initial?.displayName.orEmpty()) }
-    var selectedOutfitId by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderId) }
-    var selectedOutfitName by remember(initialPersonaId) { mutableStateOf(initial?.outfitFolderName) }
-    var selectedAoId by remember(initialPersonaId) { mutableStateOf(initial?.aoSetId) }
-    var selectedAoName by remember(initialPersonaId) { mutableStateOf(initial?.aoSetName) }
-    var titlerChannelText by remember(initialPersonaId) { mutableStateOf(initial?.titlerChannel?.toString().orEmpty()) }
-    var titlerCommand by remember(initialPersonaId) { mutableStateOf(initial?.titlerCommand.orEmpty()) }
-    var chatRange by remember(initialPersonaId) { mutableStateOf(initial?.defaultChatRange ?: PersonaChatRange.SAY) }
-    var oocStyle by remember(initialPersonaId) { mutableStateOf(initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN) }
+    val initialDisplayName = initial?.displayName.orEmpty()
+    val initialOutfitId = initial?.outfitFolderId
+    val initialOutfitName = initial?.outfitFolderName
+    val initialAoId = initial?.aoSetId
+    val initialAoName = initial?.aoSetName
+    val initialTitlerChannel = initial?.titlerChannel?.toString().orEmpty()
+    val initialTitlerCommand = initial?.titlerCommand.orEmpty()
+    val initialChatRange = initial?.defaultChatRange ?: PersonaChatRange.SAY
+    val initialOocStyle = initial?.oocBracketStyle ?: OocBracketStyle.DOUBLE_PAREN
+    var displayName by remember(initialPersonaId) { mutableStateOf(initialDisplayName) }
+    var selectedOutfitId by remember(initialPersonaId) { mutableStateOf(initialOutfitId) }
+    var selectedOutfitName by remember(initialPersonaId) { mutableStateOf(initialOutfitName) }
+    var selectedAoId by remember(initialPersonaId) { mutableStateOf(initialAoId) }
+    var selectedAoName by remember(initialPersonaId) { mutableStateOf(initialAoName) }
+    var titlerChannelText by remember(initialPersonaId) { mutableStateOf(initialTitlerChannel) }
+    var titlerCommand by remember(initialPersonaId) { mutableStateOf(initialTitlerCommand) }
+    var chatRange by remember(initialPersonaId) { mutableStateOf(initialChatRange) }
+    var oocStyle by remember(initialPersonaId) { mutableStateOf(initialOocStyle) }
     var nameError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
     var titlerChannelError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
     var validationError by remember(initialPersonaId) { mutableStateOf<String?>(null) }
     var showOutfitPicker by remember { mutableStateOf(false) }
     var showAoPicker by remember { mutableStateOf(false) }
     val isUltraCompact = rememberIsUltraCompactWidth()
+    val hasUnsavedChanges =
+        displayName != initialDisplayName ||
+            selectedOutfitId != initialOutfitId ||
+            selectedOutfitName != initialOutfitName ||
+            selectedAoId != initialAoId ||
+            selectedAoName != initialAoName ||
+            titlerChannelText != initialTitlerChannel ||
+            titlerCommand != initialTitlerCommand ||
+            chatRange != initialChatRange ||
+            oocStyle != initialOocStyle
+    val cancelGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        onConfirmDiscard = onCancel,
+        key = initialPersonaId,
+    )
+    LaunchedEffect(hasUnsavedChanges) {
+        onDirtyChange(hasUnsavedChanges)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDirtyChange(false) }
+    }
 
     val selectedOutfitLabel = remember(selectedOutfitId, selectedOutfitName, outfitFolders) {
         selectedOutfitId?.let { id ->
@@ -1137,7 +1190,7 @@ private fun PersonaEditorForm(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing, Alignment.End),
         ) {
             ThemedButton(
-                onClick = onCancel,
+                onClick = cancelGuard::requestDismiss,
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier.testTag("persona_editor_cancel"),
             ) {
@@ -1190,6 +1243,8 @@ private fun PersonaEditorForm(
             }
         }
     }
+
+    UnsavedDraftDiscardDialog(state = cancelGuard)
 
     if (showOutfitPicker) {
         if (inventoryLockedByRlva) {

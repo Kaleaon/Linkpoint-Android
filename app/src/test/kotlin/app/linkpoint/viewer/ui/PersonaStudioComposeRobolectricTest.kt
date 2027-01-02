@@ -1,8 +1,14 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.ComponentDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
@@ -22,11 +29,15 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -301,5 +312,78 @@ class PersonaStudioComposeRobolectricTest {
         assertNull(cleared.outfitFolderId)
         assertNull(cleared.outfitFolderName)
         assertEquals(ao16.first, cleared.aoSetId)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cleanEditorDismissesImmediatelyAndDirtyEditorPromptsOnScrimAndBack() {
+        val host = prepareConnectedHost()
+        var open by mutableStateOf(true)
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (open) {
+                    PersonaStudioSheet(
+                        host = host,
+                        onDismiss = {
+                            dismissCount++
+                            open = false
+                        },
+                        onOpenIcLogExport = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open new persona editor without typing -> clean draft dismisses immediately on scrim tap.
+        val _ = composeRule.onNodeWithTag("persona_studio_new_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("persona_editor_form").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertFalse(open)
+        assertEquals(1, dismissCount)
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+
+        // Re-open, enter persona name -> dirty draft blocks scrim tap and prompts before discarding.
+        composeRule.runOnUiThread { open = true }
+        composeRule.waitForIdle()
+        val sheetDialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        val _ = composeRule.onNodeWithTag("persona_studio_new_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("persona_editor_name").performTextInput("Captain Solis")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertTrue(open)
+        assertEquals(1, dismissCount)
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+
+        // Keep Editing keeps the sheet and draft intact.
+        val _ = composeRule.onNodeWithTag("form_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+        assertTrue(open)
+        composeRule.onNodeWithTag("form_discard_confirm").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("persona_editor_name").assertTextContains("Captain Solis")
+
+        // Back press while dirty opens confirmation, and Confirm discards cleanly.
+        composeRule.runOnUiThread {
+            sheetDialog.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("form_discard_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(open)
+        assertEquals(2, dismissCount)
     }
 }

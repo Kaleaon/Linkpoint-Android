@@ -39,6 +39,8 @@ import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UnsavedDraftDiscardDialog
+import app.linkpoint.viewer.ui.components.rememberUnsavedDraftDismissGuard
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import java.time.Instant
 import java.time.ZoneId
@@ -55,27 +57,45 @@ fun RentLeaseEditorDialog(
     onDismiss: () -> Unit,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ) {
-    val defaultExpiryMs = initial?.expiryTimeUtcMs
-        ?: (System.currentTimeMillis() + RentLeaseRecord.DEFAULT_CYCLE_DAYS * RentLeaseRecord.MS_PER_DAY)
-    var nameInput by remember(initial) { mutableStateOf(initial?.rentBoxName.orEmpty()) }
-    var parcelInput by remember(initial) { mutableStateOf(initial?.parcelName ?: defaultParcelName) }
-    var slurlInput by remember(initial) { mutableStateOf(initial?.slurl ?: defaultSlurl) }
-    var cycleInput by remember(initial) {
-        mutableStateOf((initial?.cycleDurationDays ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS).toString())
+    val initialName = initial?.rentBoxName.orEmpty()
+    val initialParcel = initial?.parcelName ?: defaultParcelName
+    val initialSlurl = initial?.slurl ?: defaultSlurl
+    val initialCycle = (initial?.cycleDurationDays ?: RentLeaseRecord.DEFAULT_CYCLE_DAYS).toString()
+    val initialExpiryDateTime = remember(initial, zoneId) {
+        val defaultExpiryMs = initial?.expiryTimeUtcMs
+            ?: (System.currentTimeMillis() + RentLeaseRecord.DEFAULT_CYCLE_DAYS * RentLeaseRecord.MS_PER_DAY)
+        Instant.ofEpochMilli(defaultExpiryMs)
+            .atZone(zoneId)
+            .toLocalDateTime()
+            .truncatedTo(ChronoUnit.MINUTES)
     }
-    var expiryDateTime by remember(initial, zoneId) {
-        mutableStateOf(
-            Instant.ofEpochMilli(defaultExpiryMs)
-                .atZone(zoneId)
-                .toLocalDateTime()
-                .truncatedTo(ChronoUnit.MINUTES),
-        )
-    }
+    var nameInput by remember(initial) { mutableStateOf(initialName) }
+    var parcelInput by remember(initial) { mutableStateOf(initialParcel) }
+    var slurlInput by remember(initial) { mutableStateOf(initialSlurl) }
+    var cycleInput by remember(initial) { mutableStateOf(initialCycle) }
+    var expiryDateTime by remember(initialExpiryDateTime) { mutableStateOf(initialExpiryDateTime) }
     val initialLeads = initial?.normalizedLeadTimesMinutes() ?: RentLeaseRecord.DEFAULT_LEAD_TIMES_MINUTES
-    var stage48h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_48.minutes in initialLeads) }
-    var stage24h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_24.minutes in initialLeads) }
-    var stage2h by remember(initial) { mutableStateOf(ReminderLeadTime.HOURS_2.minutes in initialLeads) }
+    val initialStage48h = ReminderLeadTime.HOURS_48.minutes in initialLeads
+    val initialStage24h = ReminderLeadTime.HOURS_24.minutes in initialLeads
+    val initialStage2h = ReminderLeadTime.HOURS_2.minutes in initialLeads
+    var stage48h by remember(initial) { mutableStateOf(initialStage48h) }
+    var stage24h by remember(initial) { mutableStateOf(initialStage24h) }
+    var stage2h by remember(initial) { mutableStateOf(initialStage2h) }
     var validationError by remember(initial) { mutableStateOf<String?>(null) }
+    val hasUnsavedChanges =
+        nameInput != initialName ||
+            parcelInput != initialParcel ||
+            slurlInput != initialSlurl ||
+            cycleInput != initialCycle ||
+            expiryDateTime != initialExpiryDateTime ||
+            stage48h != initialStage48h ||
+            stage24h != initialStage24h ||
+            stage2h != initialStage2h
+    val dismissGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        onConfirmDiscard = onDismiss,
+        key = initial,
+    )
     val nameRequiredMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_name_required)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -121,15 +141,19 @@ fun RentLeaseEditorDialog(
         } else {
             stringResource(FeatureWorldToolsR.string.land_watchdog_edit_lease_title)
         },
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissGuard::requestDismiss,
+        canDismiss = dismissGuard.canDismiss,
+        onDismissBlocked = dismissGuard::onDismissBlocked,
         maxWidth = 480.dp,
         scrollableBody = true,
         modifier = Modifier.testTag("rent_lease_editor_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = dismissGuard::requestDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rent_lease_editor_cancel"),
             ) {
                 Text(stringResource(ViewerResourceBridge.stringResByName("event_reminder_cancel_short")))
             }
@@ -268,6 +292,7 @@ fun RentLeaseEditorDialog(
             }
         }
     }
+    UnsavedDraftDiscardDialog(state = dismissGuard)
 }
 
 @Composable
@@ -284,29 +309,47 @@ fun TenantLeaseEditorDialog(
     defaultSlurl: String = "",
     zoneId: ZoneId = ZoneId.systemDefault(),
 ) {
-    val defaultPaidThroughMs = initial?.paidThroughUtcMs
-        ?: (System.currentTimeMillis() + TenantLeaseRecord.DEFAULT_CYCLE_DAYS * RentLeaseRecord.MS_PER_DAY)
-    var tenantNameInput by remember(initial) { mutableStateOf(initial?.tenantName.orEmpty()) }
-    var tenantUuidInput by remember(initial) { mutableStateOf(initial?.tenantId?.toString().orEmpty()) }
-    var parcelInput by remember(initial, defaultParcelName) { mutableStateOf(initial?.parcelName ?: defaultParcelName) }
-    var slurlInput by remember(initial, defaultSlurl) { mutableStateOf(initial?.slurl ?: defaultSlurl) }
-    var rentAmountInput by remember(initial) { mutableStateOf(initial?.rentAmountLinden?.toString().orEmpty()) }
-    var cycleInput by remember(initial) {
-        mutableStateOf((initial?.billingCycleDays ?: TenantLeaseRecord.DEFAULT_CYCLE_DAYS).toString())
+    val initialTenantName = initial?.tenantName.orEmpty()
+    val initialTenantUuid = initial?.tenantId?.toString().orEmpty()
+    val initialParcel = initial?.parcelName ?: defaultParcelName
+    val initialSlurl = initial?.slurl ?: defaultSlurl
+    val initialRentAmount = initial?.rentAmountLinden?.toString().orEmpty()
+    val initialCycle = (initial?.billingCycleDays ?: TenantLeaseRecord.DEFAULT_CYCLE_DAYS).toString()
+    val initialGrace = (initial?.gracePeriodDays ?: TenantLeaseRecord.DEFAULT_GRACE_PERIOD_DAYS).toString()
+    val initialPrimCap = initial?.primCap?.toString().orEmpty()
+    val initialPaidThroughDateTime = remember(initial, zoneId) {
+        val defaultPaidThroughMs = initial?.paidThroughUtcMs
+            ?: (System.currentTimeMillis() + TenantLeaseRecord.DEFAULT_CYCLE_DAYS * RentLeaseRecord.MS_PER_DAY)
+        Instant.ofEpochMilli(defaultPaidThroughMs)
+            .atZone(zoneId)
+            .toLocalDateTime()
+            .truncatedTo(ChronoUnit.MINUTES)
     }
-    var graceInput by remember(initial) {
-        mutableStateOf((initial?.gracePeriodDays ?: TenantLeaseRecord.DEFAULT_GRACE_PERIOD_DAYS).toString())
-    }
-    var primCapInput by remember(initial) { mutableStateOf(initial?.primCap?.toString().orEmpty()) }
-    var paidThroughDateTime by remember(initial, zoneId) {
-        mutableStateOf(
-            Instant.ofEpochMilli(defaultPaidThroughMs)
-                .atZone(zoneId)
-                .toLocalDateTime()
-                .truncatedTo(ChronoUnit.MINUTES),
-        )
-    }
+    var tenantNameInput by remember(initial) { mutableStateOf(initialTenantName) }
+    var tenantUuidInput by remember(initial) { mutableStateOf(initialTenantUuid) }
+    var parcelInput by remember(initial, defaultParcelName) { mutableStateOf(initialParcel) }
+    var slurlInput by remember(initial, defaultSlurl) { mutableStateOf(initialSlurl) }
+    var rentAmountInput by remember(initial) { mutableStateOf(initialRentAmount) }
+    var cycleInput by remember(initial) { mutableStateOf(initialCycle) }
+    var graceInput by remember(initial) { mutableStateOf(initialGrace) }
+    var primCapInput by remember(initial) { mutableStateOf(initialPrimCap) }
+    var paidThroughDateTime by remember(initialPaidThroughDateTime) { mutableStateOf(initialPaidThroughDateTime) }
     var validationError by remember(initial) { mutableStateOf<String?>(null) }
+    val hasUnsavedChanges =
+        tenantNameInput != initialTenantName ||
+            tenantUuidInput != initialTenantUuid ||
+            parcelInput != initialParcel ||
+            slurlInput != initialSlurl ||
+            rentAmountInput != initialRentAmount ||
+            cycleInput != initialCycle ||
+            graceInput != initialGrace ||
+            primCapInput != initialPrimCap ||
+            paidThroughDateTime != initialPaidThroughDateTime
+    val dismissGuard = rememberUnsavedDraftDismissGuard(
+        hasUnsavedChanges = hasUnsavedChanges,
+        onConfirmDiscard = onDismiss,
+        key = initial,
+    )
     val tenantNameRequiredMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_tenant_name_required)
     val tenantUuidInvalidMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_tenant_uuid_invalid)
     val rentAmountRequiredMsg = stringResource(FeatureWorldToolsR.string.land_watchdog_error_rent_amount_required)
@@ -382,15 +425,19 @@ fun TenantLeaseEditorDialog(
         } else {
             stringResource(FeatureWorldToolsR.string.land_watchdog_edit_tenant_title)
         },
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissGuard::requestDismiss,
+        canDismiss = dismissGuard.canDismiss,
+        onDismissBlocked = dismissGuard::onDismissBlocked,
         maxWidth = 480.dp,
         scrollableBody = true,
         modifier = Modifier.testTag("tenant_lease_editor_dialog"),
         dismissButton = {
             ThemedButton(
-                onClick = onDismiss,
+                onClick = dismissGuard::requestDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("tenant_lease_editor_cancel"),
             ) {
                 Text(stringResource(ViewerResourceBridge.stringResByName("event_reminder_cancel_short")))
             }
@@ -542,6 +589,7 @@ fun TenantLeaseEditorDialog(
             }
         }
     }
+    UnsavedDraftDiscardDialog(state = dismissGuard)
 }
 
 fun parseLeaseDateTime(
