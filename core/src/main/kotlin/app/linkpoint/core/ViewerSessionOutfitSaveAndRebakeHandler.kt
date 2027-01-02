@@ -201,7 +201,7 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         cofUpdated = cofCoordinator.syncAddItems(
             itemsToLink = emptyList(),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(savedFolder),
-        )
+        ).succeeded
     }
     val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
     if (skippedBrokenNote != null) {

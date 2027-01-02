@@ -80,6 +80,27 @@ object SoundStudioDsp {
     ): ShortArray {
         require(sampleRateHz > 0) { "sampleRateHz must be positive ($sampleRateHz)" }
         if (pcm.isEmpty()) return ShortArray(0)
+        val (inSamples, outSamples) = resolveFadeSampleCounts(
+            sampleCount = pcm.size,
+            sampleRateHz = sampleRateHz,
+            fadeInSec = fadeInSec,
+            fadeOutSec = fadeOutSec,
+        )
+        val out = pcm.copyOf()
+        if (inSamples > 0 || outSamples > 0) {
+            applyFadesInPlace(out, inSamples, outSamples, curve)
+        }
+        return out
+    }
+
+    private fun resolveFadeSampleCounts(
+        sampleCount: Int,
+        sampleRateHz: Int,
+        fadeInSec: Float,
+        fadeOutSec: Float,
+    ): Pair<Int, Int> {
+        require(sampleRateHz > 0) { "sampleRateHz must be positive ($sampleRateHz)" }
+        if (sampleCount <= 0) return 0 to 0
         var inSamples = if (fadeInSec > 0f && fadeInSec.isFinite()) {
             (fadeInSec.toDouble() * sampleRateHz.toDouble()).roundToInt().coerceAtLeast(0)
         } else {
@@ -90,18 +111,13 @@ object SoundStudioDsp {
         } else {
             0
         }
-        if (inSamples == 0 && outSamples == 0) {
-            return pcm.copyOf()
-        }
         val totalRequested = inSamples.toLong() + outSamples.toLong()
-        if (totalRequested > pcm.size.toLong()) {
-            val scale = pcm.size.toDouble() / totalRequested.toDouble()
-            inSamples = (inSamples * scale).toInt().coerceIn(0, pcm.size)
-            outSamples = (pcm.size - inSamples).coerceIn(0, pcm.size)
+        if (totalRequested > sampleCount.toLong()) {
+            val scale = sampleCount.toDouble() / totalRequested.toDouble()
+            inSamples = (inSamples * scale).toInt().coerceIn(0, sampleCount)
+            outSamples = (sampleCount - inSamples).coerceIn(0, sampleCount)
         }
-        val out = pcm.copyOf()
-        applyFadesInPlace(out, inSamples, outSamples, curve)
-        return out
+        return inSamples to outSamples
     }
 
     internal fun applyFadesInPlace(
@@ -149,7 +165,23 @@ object SoundStudioDsp {
         targetPeakDbfs: Float = DEFAULT_TARGET_PEAK_DBFS,
         targetRmsDbfs: Float = DEFAULT_TARGET_RMS_DBFS,
     ): ShortArray {
-        if (pcm.isEmpty() || mode == NormalizationMode.NONE) return pcm.copyOf()
+        val out = pcm.copyOf()
+        normalizeInPlace(
+            pcm = out,
+            mode = mode,
+            targetPeakDbfs = targetPeakDbfs,
+            targetRmsDbfs = targetRmsDbfs,
+        )
+        return out
+    }
+
+    internal fun normalizeInPlace(
+        pcm: ShortArray,
+        mode: NormalizationMode,
+        targetPeakDbfs: Float = DEFAULT_TARGET_PEAK_DBFS,
+        targetRmsDbfs: Float = DEFAULT_TARGET_RMS_DBFS,
+    ) {
+        if (pcm.isEmpty() || mode == NormalizationMode.NONE) return
         var peakAbs = 0.0
         var sumSq = 0.0
         for (sample in pcm) {
@@ -159,7 +191,7 @@ object SoundStudioDsp {
             sumSq += v * v
         }
         if (peakAbs < SILENCE_THRESHOLD) {
-            return pcm.copyOf()
+            return
         }
         val peakCeiling = dbfsToLinear(targetPeakDbfs.coerceAtMost(-0.1f))
         val gain = when (mode) {
@@ -177,7 +209,6 @@ object SoundStudioDsp {
                 }
             }
         }
-        val out = ShortArray(pcm.size)
         val softKneeStart = peakCeiling * 0.85
         val softKneeHeadroom = (peakCeiling - softKneeStart).coerceAtLeast(1e-4)
         for (i in pcm.indices) {
@@ -189,34 +220,45 @@ object SoundStudioDsp {
             } else {
                 scaled.coerceIn(-peakCeiling, peakCeiling)
             }
-            out[i] = (limited * 32767.0).roundToInt().coerceIn(-32768, 32767).toShort()
+            pcm[i] = (limited * 32767.0).roundToInt().coerceIn(-32768, 32767).toShort()
         }
-        return out
     }
 
     /**
      * Run the full non-destructive Sound Studio DSP chain: trim -> fade-in/fade-out -> normalize.
+     * Allocates at most one trimmed [ShortArray] and applies fade and normalization passes in place.
      */
     fun process(
         pcm: ShortArray,
         spec: SoundStudioEditSpec,
         sampleRateHz: Int = WavPcmParser.SL_SAMPLE_RATE_HZ,
     ): ShortArray {
-        val trimmed = trim(pcm, spec.startSample, spec.endSample)
-        if (trimmed.isEmpty()) return trimmed
-        val faded = applyFades(
-            pcm = trimmed,
+        require(sampleRateHz > 0) { "sampleRateHz must be positive ($sampleRateHz)" }
+        val working = trim(pcm, spec.startSample, spec.endSample)
+        if (working.isEmpty()) return working
+        val (fadeInSamples, fadeOutSamples) = resolveFadeSampleCounts(
+            sampleCount = working.size,
             sampleRateHz = sampleRateHz,
             fadeInSec = spec.fadeInSec,
             fadeOutSec = spec.fadeOutSec,
-            curve = spec.fadeCurve,
         )
-        return normalize(
-            pcm = faded,
-            mode = spec.normalizationMode,
-            targetPeakDbfs = spec.targetPeakDbfs,
-            targetRmsDbfs = spec.targetRmsDbfs,
-        )
+        if (fadeInSamples > 0 || fadeOutSamples > 0) {
+            applyFadesInPlace(
+                pcm = working,
+                fadeInSamples = fadeInSamples,
+                fadeOutSamples = fadeOutSamples,
+                curve = spec.fadeCurve,
+            )
+        }
+        if (spec.normalizationMode != NormalizationMode.NONE) {
+            normalizeInPlace(
+                pcm = working,
+                mode = spec.normalizationMode,
+                targetPeakDbfs = spec.targetPeakDbfs,
+                targetRmsDbfs = spec.targetRmsDbfs,
+            )
+        }
+        return working
     }
 
     /**

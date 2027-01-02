@@ -7,11 +7,13 @@ import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -24,6 +26,8 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -65,6 +69,7 @@ class LibraryAutoCopyBeforeWearTest {
         val rezzedAttachmentsSignal = TestSignal()
         val activatedGestures = CopyOnWriteArrayList<UUID>()
         val activatedGesturesSignal = TestSignal()
+        val receivedMessageIds = CopyOnWriteArrayList<Int>()
 
         @Volatile var running = true
         private var seq = 0
@@ -84,6 +89,7 @@ class LibraryAutoCopyBeforeWearTest {
                 }
                 client = dp.socketAddress
                 val p = PacketCodec.decode(buf, dp.length)
+                val _ = receivedMessageIds.add(p.messageId)
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
                     Msg.CompleteAgentMovement -> {
@@ -325,6 +331,7 @@ class LibraryAutoCopyBeforeWearTest {
         libOutfitId: UUID,
         http: Http = stubHttp(),
         extraInventoryFolders: List<InventoryFolder> = emptyList(),
+        activeGestures: List<Pair<UUID, UUID>> = emptyList(),
     ): ViewerSession {
         val session = createTestViewerSession(http, scope)
         val login = LoginResult(
@@ -346,6 +353,7 @@ class LibraryAutoCopyBeforeWearTest {
             libraryOwnerId = libOwnerId.toString(),
             mfaHash = null,
             raw = emptyMap(),
+            activeGestures = activeGestures,
             inventorySkeleton = listOf(
                 InventoryFolder(rootId, null, "My Inventory", 8, 1),
                 InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 1),
@@ -478,7 +486,7 @@ class LibraryAutoCopyBeforeWearTest {
         val ok = coordinator.syncAddItems(
             itemsToLink = listOf(personalShirt, libraryJacket, personalLinkToLibrary),
             baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(libFolder),
-        )
+        ).succeeded
         assertTrue(ok)
         assertEquals(1, ais.createdLinks.size)
         assertEquals(personalShirt.id.toString(), ais.createdLinks.single().targetId)
@@ -929,6 +937,198 @@ class LibraryAutoCopyBeforeWearTest {
                 }
                 assertEquals(2, ais.copiedItems.size)
                 assertEquals(listOf(copiedObjId), sim.rezzedAttachments.toList())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun wearOutfitFolderResultAbortsBeforeLiveMutationWhenCofBecomesUnloadedDuringLibraryCopy(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libOutfitId = UUID.randomUUID()
+        val createdFolderId = UUID.randomUUID()
+
+        val existingShapeId = UUID.randomUUID()
+        val existingShapeAssetId = UUID.randomUUID()
+        val existingShirtId = UUID.randomUUID()
+        val existingShirtAssetId = UUID.randomUUID()
+        val existingAttachmentId = UUID.randomUUID()
+        val existingGestureId = UUID.randomUUID()
+        val existingGestureAssetId = UUID.randomUUID()
+
+        val libShirtId = UUID.randomUUID()
+        val libHatId = UUID.randomUUID()
+        val libWaveId = UUID.randomUUID()
+        val copiedIdsBySource = mapOf(
+            libShirtId.toString() to UUID.randomUUID(),
+            libHatId.toString() to UUID.randomUUID(),
+            libWaveId.toString() to UUID.randomUUID(),
+        )
+
+        val failCofHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                        ),
+                    ).toByteArray(),
+                )
+
+                "https://sim.test/inv" -> HttpResponse(500, "COF unavailable".toByteArray())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = connectSession(
+                sim = sim,
+                scope = scope,
+                rootId = rootId,
+                cofId = cofId,
+                clothingId = clothingId,
+                objectsId = objectsId,
+                myOutfitsId = myOutfitsId,
+                libRootId = libRootId,
+                libOutfitId = libOutfitId,
+                http = failCofHttp,
+                activeGestures = listOf(existingGestureId to existingGestureAssetId),
+            )
+            try {
+                val notices = session.notices.recordIn(scope)
+                val ais = RecordingAis(
+                    onCreateFolder = { _, _, _ -> createdFolderId.toString() },
+                    onCopyItem = { itemId, _, _ ->
+                        // Simulate COF becoming unloaded while outfitMutationMutex is released during library copying.
+                        val currentInv = session.inventory.value
+                        if (cofId in currentInv.loaded) {
+                            setInventory(session, currentInv.copy(loaded = currentInv.loaded - cofId))
+                        }
+                        copiedIdsBySource.getValue(itemId).toString()
+                    },
+                )
+                injectRepository(session, ais)
+                markWearablesSynced(
+                    session,
+                    mapOf(
+                        WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, existingShapeId, existingShapeAssetId)),
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, existingShirtId, existingShirtAssetId)),
+                    ),
+                )
+                val _ = session.activeGestures.awaitState(what = "initial active gesture") { list ->
+                    list.any { it.itemId == existingGestureId }
+                }
+                val selfLocalId = 9101L
+                session.scene.putForTest(
+                    SimObject(
+                        localId = selfLocalId,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 9102L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 1,
+                        attachItemId = existingAttachmentId,
+                    ),
+                )
+
+                val libShirt = InventoryItem(
+                    id = libShirtId,
+                    parentId = libOutfitId,
+                    name = "Starter Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                    ownerId = libOwnerId,
+                )
+                val libHat = InventoryItem(
+                    id = libHatId,
+                    parentId = libOutfitId,
+                    name = "Starter Hat",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerId = libOwnerId,
+                )
+                val libWave = InventoryItem(
+                    id = libWaveId,
+                    parentId = libOutfitId,
+                    name = "Starter Wave",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerId = libOwnerId,
+                )
+                setInventory(
+                    session,
+                    session.inventory.value.copy(
+                        items = mapOf(
+                            cofId to emptyList(),
+                            libOutfitId to listOf(libShirt, libHat, libWave),
+                        ),
+                        loaded = setOf(rootId, cofId, clothingId, objectsId, myOutfitsId, libOutfitId),
+                    ),
+                )
+
+                val wearablesBefore = session.wornWearables.value
+                val gesturesBefore = session.activeGestures.value.map { it.itemId }
+                val packetsBefore = sim.receivedMessageIds.size
+
+                val result = session.wearOutfitFolderResult(libOutfitId, replace = true)
+                assertTrue("Expected Failed result when COF reload fails after library copy, got $result", result is OutfitActionResult.Failed)
+                assertTrue(result.noticeAlreadyEmitted)
+                val reason = (result as OutfitActionResult.Failed).reason
+                assertTrue("Expected failure reason to mention Starter Outfit, got: $reason", reason.contains("Starter Outfit"))
+                val errNotice = notices.awaitStateValue(what = "COF load failure notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.CofSyncFailed(CofSyncFailureKind.LOAD_BEFORE_UPDATE)
+                    }
+                }
+                assertEquals(reason, errNotice.text)
+                assertEquals("Worn wearables must remain unchanged", wearablesBefore, session.wornWearables.value)
+                assertEquals("Active gestures must remain unchanged", gesturesBefore, session.activeGestures.value.map { it.itemId })
+                assertEquals(
+                    "Live scene attachments must remain unchanged",
+                    listOf(existingAttachmentId),
+                    session.scene.bodyAttachmentsOf(selfLocalId).mapNotNull { it.attachItemId },
+                )
+                val newPackets = sim.receivedMessageIds.drop(packetsBefore)
+                assertTrue("Must not send AgentSetAppearance", Msg.AgentSetAppearance !in newPackets)
+                assertTrue("Must not send AgentIsNowWearing", Msg.AgentIsNowWearing !in newPackets)
+                assertTrue("Must not send ObjectDetach", Msg.ObjectDetach !in newPackets)
+                assertTrue("Must not send RezMultipleAttachmentsFromInv", Msg.RezMultipleAttachmentsFromInv !in newPackets)
+                assertTrue("Must not send RemoveInventoryItem", Msg.RemoveInventoryItem !in newPackets)
+                assertTrue("Must not send ActivateGestures", Msg.ActivateGestures !in newPackets)
+                assertTrue("Must not send DeactivateGestures", Msg.DeactivateGestures !in newPackets)
+                assertTrue("Must not create COF links on abort", ais.createdLinks.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
