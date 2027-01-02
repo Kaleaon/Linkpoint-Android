@@ -237,7 +237,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (core)
         id: restore-build-cache
@@ -489,7 +492,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (android-spotless)
         id: restore-build-cache
@@ -1289,6 +1295,11 @@ jobs:
             --dependency-verification=strict \
             --no-daemon \
             --stacktrace
+
+      - name: Prune stale Gradle transforms cache (app-checks)
+        id: prune-gradle-transforms-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: python3 tools/ci/prune_gradle_transforms_cache.py --max-age-days 3 --max-size-mb 640
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -4377,7 +4388,10 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
-          gradle-home-cache-excludes: caches/build-cache-1
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/*/transforms
+            caches/transforms-*
 
       - name: Restore shared Gradle build cache (benchmarks)
         id: restore-build-cache

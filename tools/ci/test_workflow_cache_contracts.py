@@ -1049,12 +1049,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                                     f"{wf_name}:{job_id} config-cache restore path must include build-logic/build",
                                 )
                     elif uses.startswith("gradle/actions/setup-gradle@"):
+                        raw_excludes = str(with_cfg.get("gradle-home-cache-excludes") or "")
+                        exclude_entries = [
+                            line.strip() for line in raw_excludes.splitlines() if line.strip()
+                        ]
                         with self.subTest(workflow=wf_name, job=job_id, check="gradle-home-cache-excludes"):
-                            self.assertEqual(
-                                with_cfg.get("gradle-home-cache-excludes"),
+                            self.assertIn(
                                 "caches/build-cache-1",
+                                exclude_entries,
                                 f"{wf_name}:{job_id} setup-gradle must exclude caches/build-cache-1",
                             )
+                            if wf_name == "reusable-verify.yml" and job_id in {
+                                "core-and-mockgrid",
+                                "android-spotless",
+                                "benchmarks",
+                            }:
+                                self.assertIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/*/transforms",
+                                )
+                                self.assertIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} non-Android job must exclude caches/transforms-*",
+                                )
+                            elif wf_name == "reusable-verify.yml" and job_id == "app-checks":
+                                self.assertNotIn(
+                                    "caches/*/transforms",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/*/transforms",
+                                )
+                                self.assertNotIn(
+                                    "caches/transforms-*",
+                                    exclude_entries,
+                                    f"{wf_name}:{job_id} canonical writer must not exclude caches/transforms-*",
+                                )
                         if with_cfg.get("cache-read-only") is not True:
                             non_readonly_setup_gradle.append((wf_name, job_id, with_cfg))
 
@@ -1073,6 +1103,34 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                     "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
                 )
                 self.assertEqual(writer_with.get("cache-cleanup"), "never")
+
+        app_checks_steps = workflows["reusable-verify.yml"]["jobs"]["app-checks"]["steps"]
+        warmup_idx = next(
+            idx
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "warmup-verification-dependencies"
+        )
+        prune_steps = [
+            (idx, s)
+            for idx, s in enumerate(app_checks_steps)
+            if isinstance(s, dict) and s.get("id") == "prune-gradle-transforms-cache"
+        ]
+        self.assertEqual(
+            len(prune_steps),
+            1,
+            "reusable-verify.yml:app-checks must define a prune-gradle-transforms-cache step",
+        )
+        prune_idx, prune_step = prune_steps[0]
+        self.assertGreater(
+            prune_idx,
+            warmup_idx,
+            "reusable-verify.yml:app-checks must prune transforms after warmup-verification-dependencies",
+        )
+        prune_if = str(prune_step.get("if") or "")
+        self.assertIn("github.event_name != 'pull_request'", prune_if)
+        self.assertIn("github.ref == 'refs/heads/main'", prune_if)
+        prune_run = str(prune_step.get("run") or "")
+        self.assertIn("tools/ci/prune_gradle_transforms_cache.py", prune_run)
 
     def test_physical_device_lab_isolates_debug_and_benchmark_arm64_ccache_keys(self) -> None:
         wf = _load_workflows([WORKFLOWS_DIR / "physical-device-lab.yml"])["physical-device-lab.yml"]
