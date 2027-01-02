@@ -14,11 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -26,12 +29,14 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -413,5 +418,119 @@ class PromotedFloaterChromeComposeRobolectricTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertEquals(48f, shadedOuter.height.value, 0.5f)
+    }
+
+    @Test
+    fun ruleRailFloaterRendersDecorativeDiamondEmblemAnd018EmTitleTracking() {
+        var activeLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var isFocused by mutableStateOf(true)
+        var shaded by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = activeLayout,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = shaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "art_deco_diamond_test",
+                            title = "Inventory",
+                            rect = LpRect(40, 40, 380, 260),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = shaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Art Deco body", modifier = Modifier.testTag("art_deco_diamond_body"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chrome = requireNotNull(capturedChrome)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+        assertTrue(chrome.isGeometricStepped)
+        assertEquals(RectangleShape, chrome.shape)
+        assertEquals(0.18f, chrome.titleLetterSpacingEm, 0.0001f)
+
+        // LTR: diamond emblem sits to the left of the title and clears screen-reader semantics.
+        val diamondNode = composeRule.onNodeWithTag("floater_art_deco_diamond_art_deco_diamond_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertFalse(
+            "Decorative Art Deco diamond must clear Text semantics",
+            SemanticsProperties.Text in diamondNode.config,
+        )
+        assertFalse(
+            "Decorative Art Deco diamond must clear ContentDescription semantics",
+            SemanticsProperties.ContentDescription in diamondNode.config,
+        )
+        val ltrTitleBounds = composeRule.onNodeWithTag("floater_title_art_deco_diamond_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, Art Deco diamond must sit to the left of the title (${diamondNode.boundsInRoot.right} <= ${ltrTitleBounds.left})",
+            diamondNode.boundsInRoot.right <= ltrTitleBounds.left + 1f,
+        )
+
+        // Inactive and shaded states keep the diamond emblem visible and 0.18em tracking intact.
+        for ((focusedState, shadedState) in listOf(false to false, true to true, false to true)) {
+            composeRule.runOnIdle {
+                isFocused = focusedState
+                shaded = shadedState
+            }
+            composeRule.waitForIdle()
+            val stateChrome = requireNotNull(capturedChrome)
+            assertEquals(0.18f, stateChrome.titleLetterSpacingEm, 0.0001f)
+            val _ = composeRule.onNodeWithTag("floater_art_deco_diamond_art_deco_diamond_test", useUnmergedTree = true)
+                .assertIsDisplayed()
+        }
+
+        // RTL: diamond emblem mirrors to the right of the title.
+        composeRule.runOnIdle {
+            isFocused = true
+            shaded = false
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val rtlDiamondBounds = composeRule.onNodeWithTag("floater_art_deco_diamond_art_deco_diamond_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlTitleBounds = composeRule.onNodeWithTag("floater_title_art_deco_diamond_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, Art Deco diamond must mirror to the right of the title (${rtlDiamondBounds.left} >= ${rtlTitleBounds.right})",
+            rtlDiamondBounds.left >= rtlTitleBounds.right - 1f,
+        )
+
+        // Non-Art-Deco packs must not render the Art Deco diamond emblem.
+        for (nonArtDecoPack in listOf(LayoutPacks.POLISHED, LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE, LayoutPacks.ORBITAL)) {
+            composeRule.runOnIdle {
+                layoutDirection = LayoutDirection.Ltr
+                activeLayout = nonArtDecoPack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_art_deco_diamond_art_deco_diamond_test", useUnmergedTree = true)
+                .assertDoesNotExist()
+        }
     }
 }
