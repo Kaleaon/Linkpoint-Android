@@ -50,15 +50,16 @@ import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -358,39 +359,47 @@ fun WorldGesturesSheetContent(
             verticalSpacing = density.compactSpacing,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedChip(
-                onClick = { viewMode = WorldGesturesViewMode.SOUNDBOARD },
-                selected = viewMode == WorldGesturesViewMode.SOUNDBOARD,
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.TilesGrid,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_gestures_mode_soundboard", "Soundboard"))) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_gestures_mode_soundboard"),
-            )
-            ThemedChip(
-                onClick = { viewMode = WorldGesturesViewMode.LIST },
-                selected = viewMode == WorldGesturesViewMode.LIST,
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Layout.ListRows,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_gestures_mode_list", "List"))) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("world_gestures_mode_list"),
-            )
-            ThemedChip(
+            ThemedRadioChipGroup(
+                horizontalSpacing = density.compactSpacing,
+                verticalSpacing = density.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
+                modifier = Modifier.testTag("world_gestures_mode_group"),
+            ) {
+                RadioChip(
+                    onClick = { viewMode = WorldGesturesViewMode.SOUNDBOARD },
+                    selected = viewMode == WorldGesturesViewMode.SOUNDBOARD,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.TilesGrid,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_gestures_mode_soundboard", "Soundboard"))) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_gestures_mode_soundboard"),
+                )
+                RadioChip(
+                    onClick = { viewMode = WorldGesturesViewMode.LIST },
+                    selected = viewMode == WorldGesturesViewMode.LIST,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Layout.ListRows,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text(stringResource(ViewerResourceBridge.stringResByName("world_gestures_mode_list", "List"))) },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("world_gestures_mode_list"),
+                )
+            }
+            ThemedToggleChip(
                 onClick = onToggleQuickStrip,
-                selected = soundboardState.quickStripVisible,
+                checked = soundboardState.quickStripVisible,
                 leadingIcon = {
                     Icon(
                         imageVector = LinkpointIcons.Action.Pin,

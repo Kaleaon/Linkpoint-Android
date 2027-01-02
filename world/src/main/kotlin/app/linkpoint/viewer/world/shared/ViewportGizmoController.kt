@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SoundRadiusPreviewOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldAabb
 import app.linkpoint.core.scene.WorldPicker
@@ -69,6 +70,8 @@ data class ViewportGizmoConfig(
     val subObjectLocalId: Long? = null,
     val subObjectPivotWorld: Vec3? = null,
     val showLightRadius: Boolean = false,
+    val showSoundRadius: Boolean = false,
+    val soundRadiusPreviewOverride: SoundRadiusPreviewOverride? = null,
     val showHiddenSelection: Boolean = false,
     val referenceObjectLocalId: Long? = null,
     val editAxisAtRoot: Boolean = false,
@@ -1307,13 +1310,22 @@ class ViewportGizmoController(
                 } else {
                     null
                 }
-                val overlayPrims = if (cfg.showLightRadius || cfg.showHiddenSelection) {
+                val overlayPrims = if (cfg.showLightRadius || cfg.showSoundRadius || cfg.showHiddenSelection) {
                     resolveBuildOverlayPrimsLocked(targets, cfg)
                 } else {
                     emptyList()
                 }
                 val lightSpheres = if (cfg.showLightRadius && overlayPrims.isNotEmpty()) {
                     projectSelectedLightSpheresLocked(overlayPrims, cam)
+                } else {
+                    emptyList()
+                }
+                val soundBounds = if ((cfg.showSoundRadius && overlayPrims.isNotEmpty()) || cfg.soundRadiusPreviewOverride != null) {
+                    projectSelectedSoundRadiusBoundsLocked(
+                        prims = if (cfg.showSoundRadius) overlayPrims else emptyList(),
+                        previewOverride = cfg.soundRadiusPreviewOverride,
+                        cam = cam,
+                    )
                 } else {
                     emptyList()
                 }
@@ -1449,12 +1461,13 @@ class ViewportGizmoController(
                         referenceRotation = referenceRot,
                     )
                 }
-                if (lightSpheres.isEmpty() && hiddenOutlines.isEmpty()) {
+                if (lightSpheres.isEmpty() && soundBounds.isEmpty() && hiddenOutlines.isEmpty()) {
                     baseState
                 } else {
                     baseState.copy(
                         active = true,
                         lightRadiusSpheres = lightSpheres,
+                        soundRadiusBounds = soundBounds,
                         hiddenSelectionOutlines = hiddenOutlines,
                     )
                 }
@@ -1553,6 +1566,62 @@ class ViewportGizmoController(
                 viewportWidth = cam.activeViewportWidth,
             ) ?: continue
             result += sphere
+        }
+        return result
+    }
+
+    private fun projectSelectedSoundRadiusBoundsLocked(
+        prims: List<SimObject>,
+        previewOverride: SoundRadiusPreviewOverride?,
+        cam: CameraSnapshot,
+    ): List<ProjectedSoundRadiusBounds> {
+        val result = ArrayList<ProjectedSoundRadiusBounds>()
+        val projectedIds = HashSet<Long>()
+        if (previewOverride != null && previewOverride.radiusMeters >= ViewportGizmoProjector.MIN_SOUND_RADIUS_METERS) {
+            val previewPrim = scene.get(previewOverride.localId)
+            if (previewPrim != null) {
+                val wt = scene.interpolatedWorldTransform(previewPrim, cam.nowNanos) ?: scene.worldTransform(previewPrim)
+                val worldPos = wt?.first ?: previewPrim.position
+                val bounds = ViewportGizmoProjector.projectSoundRadiusBounds(
+                    localId = previewPrim.localId,
+                    centerWorld = worldPos,
+                    radiusMeters = previewOverride.radiusMeters,
+                    pose = cam.pose,
+                    fovDegrees = cam.fovDegrees,
+                    nearPlane = cam.nearPlane,
+                    farPlane = cam.farPlane,
+                    width = cam.viewportWidth,
+                    height = cam.viewportHeight,
+                    viewportOffsetX = cam.viewportOffsetX,
+                    viewportWidth = cam.activeViewportWidth,
+                )
+                if (bounds != null) {
+                    result += bounds
+                    val _ = projectedIds.add(previewPrim.localId)
+                }
+            }
+        }
+        for (prim in prims) {
+            if (result.size >= ViewportGizmoProjector.MAX_PROJECTED_SOUND_BOUNDS) break
+            if (prim.localId in projectedIds) continue
+            val sound = prim.sound?.takeIf { !it.stopped } ?: continue
+            if (sound.radius < ViewportGizmoProjector.MIN_SOUND_RADIUS_METERS) continue
+            val wt = scene.interpolatedWorldTransform(prim, cam.nowNanos) ?: scene.worldTransform(prim)
+            val worldPos = wt?.first ?: prim.position
+            val bounds = ViewportGizmoProjector.projectSoundRadiusBounds(
+                localId = prim.localId,
+                centerWorld = worldPos,
+                radiusMeters = sound.radius,
+                pose = cam.pose,
+                fovDegrees = cam.fovDegrees,
+                nearPlane = cam.nearPlane,
+                farPlane = cam.farPlane,
+                width = cam.viewportWidth,
+                height = cam.viewportHeight,
+                viewportOffsetX = cam.viewportOffsetX,
+                viewportWidth = cam.activeViewportWidth,
+            ) ?: continue
+            result += bounds
         }
         return result
     }

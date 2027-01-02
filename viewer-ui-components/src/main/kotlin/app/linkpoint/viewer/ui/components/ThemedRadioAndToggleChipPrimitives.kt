@@ -1,11 +1,22 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.LayoutScopeMarker
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -18,16 +29,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
- * Scope for [ThemedRadioChipGroup] extending [FlowRowScope] so callers can mix standard
- * [RadioChip] options with custom selectable children (such as color swatches using
- * `Modifier.audioSelectable(..., role = Role.RadioButton)`) inside the same `SelectableGroup`
- * container.
+ * Shared radio-chip DSL exposing both composable-label and string-label [RadioChip] overloads
+ * wired to `Role.RadioButton` and [AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT].
  */
 @LayoutScopeMarker
 @Immutable
-interface ThemedRadioChipGroupScope : FlowRowScope {
+interface ThemedRadioChipScope {
     @Composable
     fun RadioChip(
         selected: Boolean,
@@ -72,11 +82,65 @@ interface ThemedRadioChipGroupScope : FlowRowScope {
     )
 }
 
-private class ThemedRadioChipGroupScopeImpl(
-    private val flowRowScope: FlowRowScope,
-) : ThemedRadioChipGroupScope,
-    FlowRowScope by flowRowScope {
+/**
+ * Scope for [ThemedRadioChipGroup] extending [FlowRowScope] so callers can mix standard
+ * [RadioChip] options with custom selectable children (such as color swatches using
+ * `Modifier.audioSelectable(..., role = Role.RadioButton)`) inside the same `SelectableGroup`
+ * container.
+ */
+@LayoutScopeMarker
+@Immutable
+interface ThemedRadioChipGroupScope :
+    FlowRowScope,
+    ThemedRadioChipScope
 
+/**
+ * Scope for [ThemedRadioChipStrip] and [ThemedRadioChipRow] extending [RowScope] so callers
+ * can apply row modifiers such as `Modifier.weight(1f)` on [RadioChip] options.
+ */
+@LayoutScopeMarker
+@Immutable
+interface ThemedRadioChipRowScope :
+    RowScope,
+    ThemedRadioChipScope
+
+/**
+ * Scope for item content inside [ThemedRadioChipLazyRow] extending [LazyItemScope].
+ */
+@LayoutScopeMarker
+@Immutable
+interface ThemedRadioChipLazyItemScope :
+    LazyItemScope,
+    ThemedRadioChipScope
+
+/**
+ * DSL scope for [ThemedRadioChipLazyRow] exposing lazy item helpers whose item lambdas receive
+ * [ThemedRadioChipLazyItemScope].
+ */
+@LayoutScopeMarker
+interface ThemedRadioChipLazyListScope {
+    fun item(
+        key: Any? = null,
+        contentType: Any? = null,
+        content: @Composable ThemedRadioChipLazyItemScope.() -> Unit,
+    )
+
+    fun <T> items(
+        items: List<T>,
+        key: ((item: T) -> Any)? = null,
+        contentType: (item: T) -> Any? = { null },
+        itemContent: @Composable ThemedRadioChipLazyItemScope.(item: T) -> Unit,
+    )
+
+    fun <T> itemsIndexed(
+        items: List<T>,
+        key: ((index: Int, item: T) -> Any)? = null,
+        contentType: (index: Int, item: T) -> Any? = { _, _ -> null },
+        itemContent: @Composable ThemedRadioChipLazyItemScope.(index: Int, item: T) -> Unit,
+    )
+}
+
+private object ThemedRadioChipScopeDelegate : ThemedRadioChipScope {
     @Composable
     override fun RadioChip(
         selected: Boolean,
@@ -168,6 +232,63 @@ private class ThemedRadioChipGroupScopeImpl(
     }
 }
 
+private class ThemedRadioChipGroupScopeImpl(
+    private val flowRowScope: FlowRowScope,
+) : ThemedRadioChipGroupScope,
+    FlowRowScope by flowRowScope,
+    ThemedRadioChipScope by ThemedRadioChipScopeDelegate
+
+private class ThemedRadioChipRowScopeImpl(
+    private val rowScope: RowScope,
+) : ThemedRadioChipRowScope,
+    RowScope by rowScope,
+    ThemedRadioChipScope by ThemedRadioChipScopeDelegate
+
+private class ThemedRadioChipLazyItemScopeImpl(
+    private val lazyItemScope: LazyItemScope,
+) : ThemedRadioChipLazyItemScope,
+    LazyItemScope by lazyItemScope,
+    ThemedRadioChipScope by ThemedRadioChipScopeDelegate
+
+private class ThemedRadioChipLazyListScopeImpl(
+    private val lazyListScope: LazyListScope,
+) : ThemedRadioChipLazyListScope {
+    override fun item(
+        key: Any?,
+        contentType: Any?,
+        content: @Composable ThemedRadioChipLazyItemScope.() -> Unit,
+    ) {
+        lazyListScope.item(key = key, contentType = contentType) {
+            val scope = remember(this) { ThemedRadioChipLazyItemScopeImpl(this) }
+            scope.content()
+        }
+    }
+
+    override fun <T> items(
+        items: List<T>,
+        key: ((item: T) -> Any)?,
+        contentType: (item: T) -> Any?,
+        itemContent: @Composable ThemedRadioChipLazyItemScope.(item: T) -> Unit,
+    ) {
+        lazyListScope.items(items = items, key = key, contentType = contentType) { item ->
+            val scope = remember(this) { ThemedRadioChipLazyItemScopeImpl(this) }
+            scope.itemContent(item)
+        }
+    }
+
+    override fun <T> itemsIndexed(
+        items: List<T>,
+        key: ((index: Int, item: T) -> Any)?,
+        contentType: (index: Int, item: T) -> Any?,
+        itemContent: @Composable ThemedRadioChipLazyItemScope.(index: Int, item: T) -> Unit,
+    ) {
+        lazyListScope.itemsIndexed(items = items, key = key, contentType = contentType) { index, item ->
+            val scope = remember(this) { ThemedRadioChipLazyItemScopeImpl(this) }
+            scope.itemContent(index, item)
+        }
+    }
+}
+
 /**
  * Shared single-choice radio chip group built on [ThemedFlowActionRow].
  *
@@ -211,6 +332,85 @@ fun ThemedRadioChipGroup(
             val scope = remember(this) { ThemedRadioChipGroupScopeImpl(this) }
             scope.content()
         }
+    }
+}
+
+/**
+ * Shared single-choice horizontal scroll strip built on [LinkpointHorizontalScrollStrip].
+ *
+ * Attaches [Modifier.selectableGroup] to the scroll container so TalkBack and Switch Access
+ * announce horizontally scrolled mutually exclusive options as a grouped radio set
+ * (WCAG 2.2 SC 1.3.1 & SC 4.1.2).
+ */
+@Composable
+fun ThemedRadioChipStrip(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: @Composable ThemedRadioChipRowScope.() -> Unit,
+) {
+    LinkpointHorizontalScrollStrip(
+        modifier = modifier.selectableGroup(),
+        scrollState = scrollState,
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        val scope = remember(this) { ThemedRadioChipRowScopeImpl(this) }
+        scope.content()
+    }
+}
+
+/**
+ * Shared single-choice equal-width or inline row built on [Row] with [Modifier.selectableGroup].
+ *
+ * Exposes [ThemedRadioChipRowScope] (extending [RowScope]) so callers can apply `Modifier.weight(1f)`
+ * on [ThemedRadioChipRowScope.RadioChip] options while preserving radio-group semantics
+ * (WCAG 2.2 SC 1.3.1 & SC 4.1.2).
+ */
+@Composable
+fun ThemedRadioChipRow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: @Composable ThemedRadioChipRowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.selectableGroup(),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        val scope = remember(this) { ThemedRadioChipRowScopeImpl(this) }
+        scope.content()
+    }
+}
+
+/**
+ * Shared single-choice lazy horizontal strip built on [LazyRow] with [Modifier.selectableGroup].
+ *
+ * Exposes [ThemedRadioChipLazyListScope] so lazily composed mutually exclusive filter chips always
+ * sit inside a `SelectableGroup` container and use `Role.RadioButton` (WCAG 2.2 SC 1.3.1 & SC 4.1.2).
+ */
+@Composable
+fun ThemedRadioChipLazyRow(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(horizontalSpacing),
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: ThemedRadioChipLazyListScope.() -> Unit,
+) {
+    LazyRow(
+        modifier = modifier.selectableGroup(),
+        state = state,
+        contentPadding = contentPadding,
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = verticalAlignment,
+    ) {
+        ThemedRadioChipLazyListScopeImpl(this).content()
     }
 }
 

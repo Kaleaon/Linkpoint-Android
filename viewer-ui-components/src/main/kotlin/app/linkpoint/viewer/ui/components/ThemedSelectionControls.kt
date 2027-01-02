@@ -1704,6 +1704,8 @@ fun ThemedTab(
         modifier = modifier,
         enabled = enabled,
         text = {
+            val effectiveFontScale = currentEffectiveFontScale()
+            val labelMaxLines = AccessibleControlsDefaults.scaledControlLabelMaxLines(effectiveFontScale)
             if (displayCompactLabel != null && displayCompactLabel != displayLabel) {
                 val textStyle = LocalTextStyle.current
                 var useCompactLabel by remember(
@@ -1711,20 +1713,24 @@ fun ThemedTab(
                     displayCompactLabel,
                     textStyle,
                     windowWidthDp,
-                    currentEffectiveFontScale(),
+                    effectiveFontScale,
                 ) {
                     mutableStateOf(false)
                 }
                 Text(
                     text = if (useCompactLabel) displayCompactLabel else displayLabel,
-                    maxLines = 1,
+                    maxLines = labelMaxLines,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { layoutResult ->
                         if (!useCompactLabel) {
                             val ellipsized = (0 until layoutResult.lineCount).any { line ->
                                 layoutResult.isLineEllipsized(line)
                             }
-                            if (layoutResult.didOverflowWidth || ellipsized) {
+                            val lineOverflowsWidth = (0 until layoutResult.lineCount).any { line ->
+                                layoutResult.getLineRight(line) > layoutResult.size.width.toFloat() + 0.5f
+                            }
+                            if (ellipsized || layoutResult.didOverflowHeight || lineOverflowsWidth) {
                                 useCompactLabel = true
                             }
                         }
@@ -1733,7 +1739,8 @@ fun ThemedTab(
             } else {
                 Text(
                     text = displayLabel,
-                    maxLines = 1,
+                    maxLines = labelMaxLines,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -356,6 +356,8 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             )
             customTheme.value = normalized
             ViewerHostBridge.pushPresenceWidgetUpdate(app)
+            ViewerHostBridge.pushQuickActionsWidgetUpdate(app)
+            ViewerHostBridge.pushEconomyWidgetUpdate(app)
         }
     }
 
@@ -365,6 +367,8 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             prefs.customThemeJson = ""
             customTheme.value = null
             ViewerHostBridge.pushPresenceWidgetUpdate(app)
+            ViewerHostBridge.pushQuickActionsWidgetUpdate(app)
+            ViewerHostBridge.pushEconomyWidgetUpdate(app)
         }
     }
 
@@ -379,6 +383,8 @@ internal class ViewerHostHudQuickPrefsDomainImpl(
             if (changed) {
                 uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, ViewerHostBridge.resolveLayoutPackNavChrome(resolvedKey))
                 ViewerHostBridge.pushPresenceWidgetUpdate(app)
+                ViewerHostBridge.pushQuickActionsWidgetUpdate(app)
+                ViewerHostBridge.pushEconomyWidgetUpdate(app)
                 val _ = WearPresencePublisher.publishLayoutPackUpdate(app)
             }
         }

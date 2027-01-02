@@ -55,8 +55,9 @@ FIXTURE_FILES = (
     "app/src/main/cpp/linkpoint_texcomp.h",
     "app/src/test/cpp/linkpoint_texcomp_benchmark.cpp",
     # Mirrored design contracts: check_contract_provenance.py (run by the
-    # guardrails) requires all mirrored contracts in the fixture, or every fixture test
-    # fails on missing-contract errors masking the guardrail under test.
+    # guardrails) requires all mirrored contracts and release-manifest.json in the
+    # fixture, or every fixture test fails on missing-contract errors masking the
+    # guardrail under test.
     "app/src/main/design-tokens/canonical-tokens.json",
     "app/src/main/design-tokens/icon-registry.v1.json",
     "app/src/main/design-tokens/release-manifest.json",

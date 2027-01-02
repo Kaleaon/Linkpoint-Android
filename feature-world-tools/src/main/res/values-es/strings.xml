@@ -1736,6 +1736,14 @@
     <string name="settings_parcel_bounds_subdivide_confirmed">Parcela subdividida (confirmado por el simulador).</string>
     <string name="settings_parcel_bounds_subdividing">Enviando solicitud de subdivisión…</string>
     <string name="settings_parcel_bounds_subtitle">Arrastra en el mapa de región de 256 m para seleccionar un rectángulo alineado a 4 m para subdividir o unir.</string>
+    <string name="settings_parcel_bounds_terrain_applied">Se aplicó %1$s al área seleccionada de %2$s m².</string>
+    <string name="settings_parcel_bounds_terrain_apply">Aplicar %1$s a la selección</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_message">¿Aplicar %1$s en el área seleccionada de %2$s m² (O %3$dm, S %4$dm, E %5$dm, N %6$dm)?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_apply_title">¿Aplicar %1$s a la selección?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_message">¿Revertir el terreno en el área seleccionada de %1$s m² (O %2$dm, S %3$dm, E %4$dm, N %5$dm) al mapa de altura guardado de la región?</string>
+    <string name="settings_parcel_bounds_terrain_confirm_revert_title">¿Revertir el terreno seleccionado?</string>
+    <string name="settings_parcel_bounds_terrain_strength">Intensidad</string>
+    <string name="settings_parcel_bounds_terrain_title">Terreno en la selección</string>
     <string name="settings_parcel_bounds_timeout">Solicitud de límites enviada, pero aún no llegó respuesta del simulador.</string>
     <string name="settings_parcel_bounds_title">Selector de límites de parcela (cuadrícula de 4 m)</string>
     <string name="settings_parcel_bounds_unauthorized">Solo el propietario de la parcela, el propietario del estate o un oficial del grupo con permiso para dividir o unir terrenos puede subdividir o unir parcelas.</string>

@@ -4,13 +4,17 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,20 +24,26 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.AvatarMarkColorPickerStrip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -353,5 +363,181 @@ class ThemedRadioAndToggleChipPrimitivesRobolectricTest {
             assertEquals(beforeHud + 2, hudClicks)
             assertEquals(0, hudLongClicks)
         }
+    }
+
+    @Test
+    fun radioChipStripRowAndLazyRowExposeSelectableGroupAndRadioSemanticsInChipAndHairlinePacks() {
+        val packs = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.METRO)
+        var activePack by mutableStateOf(packs.first())
+        var stripSelected by mutableStateOf("fire")
+        var rowSelected by mutableStateOf("arc")
+        var lazySelected by mutableStateOf("all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column {
+                    ThemedRadioChipStrip(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radio_strip_container"),
+                    ) {
+                        for (opt in listOf("fire", "snow", "spark")) {
+                            RadioChip(
+                                label = opt,
+                                selected = stripSelected == opt,
+                                onClick = { stripSelected = opt },
+                                modifier = Modifier.testTag("radio_strip_$opt"),
+                            )
+                        }
+                    }
+                    ThemedRadioChipRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radio_row_container"),
+                    ) {
+                        for (opt in listOf("arc", "scripts")) {
+                            RadioChip(
+                                selected = rowSelected == opt,
+                                onClick = { rowSelected = opt },
+                                label = { Text(opt) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("radio_row_$opt"),
+                            )
+                        }
+                    }
+                    ThemedRadioChipLazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("radio_lazy_container"),
+                    ) {
+                        items(listOf("all", "bom", "clothing"), key = { it }) { opt ->
+                            RadioChip(
+                                label = opt,
+                                selected = lazySelected == opt,
+                                onClick = { lazySelected = opt },
+                                modifier = Modifier.testTag("radio_lazy_$opt"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in packs) {
+            composeRule.runOnUiThread {
+                activePack = pack
+                stripSelected = "fire"
+                rowSelected = "arc"
+                lazySelected = "all"
+            }
+            composeRule.waitForIdle()
+
+            for (container in listOf("radio_strip_container", "radio_row_container", "radio_lazy_container")) {
+                val _ = composeRule.onNodeWithTag(container)
+                    .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+            }
+
+            val _ = composeRule.onNodeWithTag("radio_strip_fire")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("radio_strip_snow").performClick()
+            composeRule.waitForIdle()
+            assertEquals("snow", stripSelected)
+            val _ = composeRule.onNodeWithTag("radio_strip_snow").assertIsSelected()
+            val _ = composeRule.onNodeWithTag("radio_strip_fire").assertIsNotSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_row_arc")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("radio_row_scripts").performClick()
+            composeRule.waitForIdle()
+            assertEquals("scripts", rowSelected)
+            val _ = composeRule.onNodeWithTag("radio_row_scripts").assertIsSelected()
+
+            val _ = composeRule.onNodeWithTag("radio_lazy_all")
+                .assertHeightIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+                .assertIsSelected()
+            val _ = composeRule.onNodeWithTag("radio_lazy_bom").performClick()
+            composeRule.waitForIdle()
+            assertEquals("bom", lazySelected)
+            val _ = composeRule.onNodeWithTag("radio_lazy_bom").assertIsSelected()
+        }
+    }
+
+    @Test
+    fun avatarMarkColorPickerStripGroupsSwatchesAsRadioButtonsAndKeepsClearOutsideGroupAt200PercentFontScale() {
+        var selectedColor by mutableStateOf<MiniMapMarkColor?>(MiniMapMarkColor.RED)
+        var clearedCount = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        AvatarMarkColorPickerStrip(
+                            selectedColor = selectedColor,
+                            onSelectColor = { selectedColor = it },
+                            onClearColor = {
+                                clearedCount++
+                                selectedColor = null
+                            },
+                            testTagPrefix = "test_mark",
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_group")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_red")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+            .assert(hasAnyAncestor(hasTestTag("test_mark_swatch_group")))
+            .assertIsSelected()
+
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_blue")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(hasAnyAncestor(hasTestTag("test_mark_swatch_group")))
+            .assertIsNotSelected()
+
+        val _ = composeRule.onNodeWithTag("test_mark_clear_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+            .assert(!hasAnyAncestor(hasTestTag("test_mark_swatch_group")))
+
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_blue").performClick()
+        composeRule.waitForIdle()
+        assertEquals(MiniMapMarkColor.BLUE, selectedColor)
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_blue").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("test_mark_swatch_red").assertIsNotSelected()
+
+        val _ = composeRule.onNodeWithTag("test_mark_clear_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clearedCount)
+        assertEquals(null, selectedColor)
     }
 }

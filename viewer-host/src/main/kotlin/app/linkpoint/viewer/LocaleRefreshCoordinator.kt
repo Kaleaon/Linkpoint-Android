@@ -145,6 +145,8 @@ object LocaleRefreshCoordinator {
             },
             refreshPresenceWidget = {
                 ViewerHostBridge.pushPresenceWidgetUpdate(localizedContext)
+                ViewerHostBridge.pushQuickActionsWidgetUpdate(localizedContext)
+                ViewerHostBridge.pushEconomyWidgetUpdate(localizedContext)
             },
             refreshQuickSettingsTiles = {
                 requestQuickSettingsTilesRefresh(localizedContext)

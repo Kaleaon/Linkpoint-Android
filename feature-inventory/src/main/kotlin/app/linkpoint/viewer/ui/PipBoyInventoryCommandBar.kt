@@ -67,9 +67,11 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToggleChip
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
@@ -87,6 +89,32 @@ fun shouldUseTwoRowPipBoyCommandBar(
     maxWidth: Dp,
     fontScale: Float,
 ): Boolean = maxWidth < PIPBOY_COMMAND_BAR_WIDE_MIN_WIDTH || fontScale >= PIPBOY_COMMAND_BAR_LARGE_FONT_SCALE
+
+@Composable
+private fun PipBoyRecentTimeWindowRadioGroup(
+    recentWindow: RecentTimeWindow,
+    enabled: Boolean,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRecentWindowChange: (RecentTimeWindow) -> Unit,
+) {
+    ThemedRadioChipGroup(
+        fillMaxWidth = false,
+        modifier = Modifier.testTag("inventory_recent_window_group"),
+    ) {
+        for (window in RecentTimeWindow.entries) {
+            RadioChip(
+                selected = recentWindow == window,
+                enabled = enabled,
+                onClick = { onRecentWindowChange(window) },
+                label = { Text(stringResource(window.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                shape = shape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_recent_window_${window.name.lowercase()}"),
+            )
+        }
+    }
+}
 
 @Composable
 fun PipBoyInventoryCommandBar(
@@ -472,22 +500,16 @@ fun PipBoyInventoryCommandBar(
                     .testTag("inventory_utility_row"),
             ) {
                 if (visible.isRecentView) {
-                    for (window in RecentTimeWindow.entries) {
-                        ThemedChip(
-                            selected = recentWindow == window,
-                            enabled = !mutationBusy,
-                            onClick = { onRecentWindowChange(window) },
-                            label = { Text(stringResource(window.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            shape = look.badgeShape,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("inventory_recent_window_${window.name.lowercase()}"),
-                        )
-                    }
+                    PipBoyRecentTimeWindowRadioGroup(
+                        recentWindow = recentWindow,
+                        enabled = !mutationBusy,
+                        shape = look.badgeShape,
+                        onRecentWindowChange = onRecentWindowChange,
+                    )
                 }
                 if (filterState.tab != InventoryTab.LIBRARY) {
-                    ThemedChip(
-                        selected = filterState.demosOnly,
+                    ThemedToggleChip(
+                        checked = filterState.demosOnly,
                         enabled = !mutationBusy,
                         onClick = onToggleDemosOnly,
                         label = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_demo_filter_chip", "Demos")), maxLines = 1, overflow = TextOverflow.Ellipsis) },
