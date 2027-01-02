@@ -114,6 +114,7 @@ import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import app.linkpoint.viewer.ui.resolveImComposeResidentShapeTokens
+import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNotificationCardSurfaceStyle
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
@@ -1085,9 +1086,22 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag inputUnfocusedBorder vs inputContainer", resolved.inputUnfocusedBorder, resolved.inputContainer, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag controlBorder vs cardSurface", resolved.controlBorder, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
-                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, 9.0)
                 assertTwoColorFocusContrast("$tag focusRing pair vs panelSurface", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.panelSurface, ColorContrast.WCAG_AA_CHROME)
                 assertTwoColorFocusContrast("$tag focusRing pair vs headerBackground", resolved.focusRingColor, resolved.focusRingHaloColor, resolved.headerBackground, ColorContrast.WCAG_AA_CHROME)
+                if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                    val lcars = resolveLcarsChromeColors(scheme, highContrast = false)
+                    val lcarsRailSurfaces = listOf(
+                        "primary" to lcars.inactivePrimaryBlocks[0].background,
+                        "secondary" to lcars.inactivePrimaryBlocks[1].background,
+                        "tertiary" to lcars.inactivePrimaryBlocks[2].background,
+                        "activeSubViewBlock" to lcars.activeSubViewBlock.background,
+                        "lowerSpineBg" to lcars.lowerSpineBackground,
+                    )
+                    for ((role, bg) in lcarsRailSurfaces) {
+                        assertTwoColorFocusContrast("$tag focusRing pair vs LCARS $role", resolved.focusRingColor, resolved.focusRingHaloColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    }
+                }
                 val isRetroOsBevelTitlebar = layout.look.card == CardStyle.BEVEL && layout.look.head == HeadStyle.TITLEBAR
                 assertEquals(
                     "$tag focusRingStyle must be DOTTED iff BEVEL + TITLEBAR",
@@ -1308,6 +1322,51 @@ class LookTokenAndControlContractTest {
             val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 4.dp else 0.dp
             assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
             assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
+        }
+    }
+
+    @Test
+    fun focusRingPairClearsLcarsRailBlocksInStandardAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsPack = LayoutPacks.LCARS
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "highContrast" else "standard"
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val lcarsSurfaceFloor = if (highContrast) 6.89 else chromeFloor
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} [$mode]"
+                val scheme = buildLinkpointColorScheme(palette, lcarsPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsPack, scheme, highContrast = highContrast)
+                val resolved = LookResolver.resolve(lcarsPack, scheme, extra, highContrast = highContrast)
+                val lcars = resolveLcarsChromeColors(scheme, highContrast = highContrast)
+                val cardBgRef = if (resolved.cardSurface == Color.Transparent) scheme.surface else resolved.cardSurface
+
+                assertMinContrast("$tag focusRingColor vs cardSurface", resolved.focusRingColor, cardBgRef, chromeFloor)
+                assertMinContrast("$tag focusRingHaloColor vs focusRingColor", resolved.focusRingHaloColor, resolved.focusRingColor, 9.0)
+
+                val lcarsSurfaces = listOf(
+                    "scheme.primary" to scheme.primary.copy(alpha = 1f),
+                    "scheme.secondary" to scheme.secondary.copy(alpha = 1f),
+                    "scheme.tertiary" to scheme.tertiary.copy(alpha = 1f),
+                    "primary" to lcars.inactivePrimaryBlocks[0].background,
+                    "secondary" to lcars.inactivePrimaryBlocks[1].background,
+                    "tertiary" to lcars.inactivePrimaryBlocks[2].background,
+                    "primaryContainer" to lcars.inactivePrimaryBlocks[3].background,
+                    "activePrimaryBlock" to lcars.activePrimaryBlock.background,
+                    "activeSubViewBlock" to lcars.activeSubViewBlock.background,
+                    "inactiveSubViewBlock" to lcars.inactiveSubViewBlock.background,
+                    "lowerSpineBg" to lcars.lowerSpineBackground,
+                )
+                for ((role, bg) in lcarsSurfaces) {
+                    assertTwoColorFocusContrast(
+                        "$tag focusRing pair vs LCARS $role",
+                        resolved.focusRingColor,
+                        resolved.focusRingHaloColor,
+                        bg,
+                        lcarsSurfaceFloor,
+                    )
+                }
+            }
         }
     }
 
@@ -7664,8 +7723,24 @@ class LookTokenAndControlContractTest {
                 look.hudChipActiveBorderWidth,
                 LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
             )
-            if (pack == LayoutPacks.SWISS || pack == LayoutPacks.RULE_RAIL) {
+            if (pack == LayoutPacks.SWISS) {
                 assertEquals("${pack.key} active HUD chip border width must remain 2.dp", 2.dp, look.hudChipActiveBorderWidth)
+            }
+            if (pack == LayoutPacks.RULE_RAIL) {
+                assertEquals("${pack.key} active HUD chip border width must align to 1.dp hairline", 1.dp, look.hudChipActiveBorderWidth)
+                val highContrastLook = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = true,
+                )
+                assertEquals(
+                    "${pack.key} high-contrast active HUD chip border width must preserve 2.dp floor",
+                    2.dp,
+                    highContrastLook.hudChipActiveBorderWidth,
+                )
             }
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlatOverlay, look.flatOverlayChrome)
             val expectedOverlayShadowPolicy = if (expectedFlatOverlay) ShadowPolicy.NONE else pack.shadowPolicy

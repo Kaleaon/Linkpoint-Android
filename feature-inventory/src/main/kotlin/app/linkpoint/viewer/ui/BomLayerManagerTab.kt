@@ -572,7 +572,7 @@ fun BomLayerManagerTab(
                         ) {
                             Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentCs.primary)
                             Column {
-                                Text(stringResource(FeatureInventoryR.string.bom_layer_channels_title), style = MaterialTheme.typography.titleSmall)
+                                ThemedSectionTitle(stringResource(FeatureInventoryR.string.bom_layer_channels_title))
                                 Text(
                                     stringResource(FeatureInventoryR.string.bom_layer_channels_subtitle),
                                     style = MaterialTheme.typography.labelSmall,

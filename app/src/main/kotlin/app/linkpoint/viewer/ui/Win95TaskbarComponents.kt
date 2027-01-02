@@ -43,9 +43,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -206,13 +206,13 @@ private fun Win95StartMenuPopup(
     onDismissRequest: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val configuration = LocalConfiguration.current
+    val windowSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val posture = LocalWindowPosture.current
     val compactAvailableWidthDp = LocalCompactNavBarAvailableWidth.current
-    val viewportWidthDp = state.viewportWidthDp ?: configuration.screenWidthDp.dp
-    val viewportHeightDp = configuration.screenHeightDp.dp
+    val viewportWidthDp = state.viewportWidthDp ?: with(density) { windowSize.width.toDp() }
+    val viewportHeightDp = with(density) { windowSize.height.toDp() }
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
         viewportWidthDp = viewportWidthDp,
         posture = posture,
@@ -503,8 +503,8 @@ private fun Win95StartMenuItem(
 internal fun Win95TaskbarClockTray(
     clockText: String,
     unreadCount: Int,
-    look: ResolvedLook = LocalLinkpointLook.current,
     modifier: Modifier = Modifier,
+    look: ResolvedLook = LocalLinkpointLook.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current

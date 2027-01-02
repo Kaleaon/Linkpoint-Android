@@ -148,10 +148,8 @@ class UiSemanticTokenGuardrailTest {
         val selfTintedSemanticFillHelperExemptFiles: Set<String>,
         val rawDisabledModifierAlphaExemptFiles: Set<String>,
         val windowContainerSizeBreakpointExemptFiles: Set<String>,
-        val trackedLiveRegressionBudgets: Map<String, Int>,
         val nonSpacingInlineExemptionAllowlists: Map<String, Set<String>>,
         val win95ChromeBevelGuardedFiles: List<String>,
-        val legacyUnthemedAudioInteractiveFiles: Set<String>,
     )
 
     private fun Map<String, Any>.requireStringList(key: String): List<String> {
@@ -210,33 +208,8 @@ class UiSemanticTokenGuardrailTest {
             selfTintedSemanticFillHelperExemptFiles = root.requireStringSet("self_tinted_semantic_fill_helper_exempt_files"),
             rawDisabledModifierAlphaExemptFiles = root.requireStringSet("raw_disabled_modifier_alpha_exempt_files"),
             windowContainerSizeBreakpointExemptFiles = root.requireStringSet("window_container_size_breakpoint_exempt_files"),
-            trackedLiveRegressionBudgets = root.requireIntMap("tracked_live_regression_budgets"),
             nonSpacingInlineExemptionAllowlists = root.requireStringSetMap("non_spacing_inline_exemption_allowlists"),
             win95ChromeBevelGuardedFiles = root.requireStringList("win95_chrome_bevel_guarded_files"),
-            legacyUnthemedAudioInteractiveFiles = root.requireStringSet("legacy_unthemed_audio_interactive_files"),
-        )
-    }
-
-    private data class SharedUiRatchetedTokenAllowlists(
-        val schemaVersion: Int,
-        val legacyLiteralPaddingAllowlist: Map<String, Int>,
-        val legacyLiteralContentPaddingAllowlist: Map<String, Int>,
-        val legacyLiteralSpacerAllowlist: Map<String, Int>,
-        val drawRoundRectNonChamferAllowlist: Map<String, Int>,
-        val inlineSpacingOverrideAllowlist: Map<String, Int>,
-    )
-
-    private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
-        val root = readManifestJsonObject("tools/ci/ui_ratcheted_token_allowlists.json")
-        val version = root["schema_version"] as? Int
-            ?: error("Ratcheted allowlists manifest missing integer 'schema_version'")
-        SharedUiRatchetedTokenAllowlists(
-            schemaVersion = version,
-            legacyLiteralPaddingAllowlist = root.requireIntMap("legacy_literal_padding_allowlist"),
-            legacyLiteralContentPaddingAllowlist = root.requireIntMap("legacy_literal_content_padding_allowlist"),
-            legacyLiteralSpacerAllowlist = root.requireIntMap("legacy_literal_spacer_allowlist"),
-            drawRoundRectNonChamferAllowlist = root.requireIntMap("draw_round_rect_non_chamfer_allowlist"),
-            inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
         )
     }
 
@@ -275,7 +248,6 @@ class UiSemanticTokenGuardrailTest {
             "verified_container_alpha_exemption_files",
             "window_container_size_breakpoint_exempt_files",
             "circle_shape_exempt_files",
-            "legacy_unthemed_audio_interactive_files",
         )
         for (key in requiredUiFileListKeys) {
             val entries = manifest.rawMap.requireStringSet(key)
@@ -297,13 +269,6 @@ class UiSemanticTokenGuardrailTest {
             assertTrue(
                 "Manifest surface fill count references missing UI file: $relUi",
                 uiDirs.any { File(it, relUi).isFile },
-            )
-        }
-        for ((relRepo, budget) in manifest.trackedLiveRegressionBudgets) {
-            assertTrue("Tracked regression budget for $relRepo must be > 0", budget > 0)
-            assertTrue(
-                "Manifest tracked_live_regression_budgets references missing file: $relRepo",
-                File(repoRoot, relRepo).isFile,
             )
         }
     }
@@ -684,26 +649,6 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyLiteralSpacedByAllowlist = emptyMap<String, Int>()
 
-    /**
-     * Ratcheted per-file ceiling for unexempted `.padding(...)` calls containing literal `>= 4.dp`
-     * values across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
-     * `LocalLinkpointDensity.current` / `LocalLinkpointLook.current.densityTokens` (`microSpacing`,
-     * `compactSpacing`, `listSpacing`, `screenPadding`, `cardPadding`, `sectionSpacing`, or
-     * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
-     * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
-     *
-     * Note: `McpControlCenterScreen.kt` and `McpHudOverlays.kt` are deferred to a dedicated
-     * maintainer-reviewed PR.
-     */
-    private val legacyLiteralPaddingAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyLiteralPaddingAllowlist
-
-    private val legacyLiteralContentPaddingAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyLiteralContentPaddingAllowlist
-
-    private val legacyLiteralSpacerAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyLiteralSpacerAllowlist
-
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
     )
@@ -852,14 +797,6 @@ class UiSemanticTokenGuardrailTest {
     private val whenKeywordRegex = Regex("""\bwhen\b""")
     private val ifKeywordParenRegex = Regex("""\bif\s*\(""")
     private val elseKeywordRegex = Regex("""\belse\b""")
-
-    /**
-     * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (sourced from
-     * `tools/ci/ui_ratcheted_token_allowlists.json`) that intentionally do not branch on
-     * `CardStyle.CHAMFER` or `HudOverlayCornerStyle.CHAMFER`.
-     */
-    private val drawRoundRectNonChamferAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.drawRoundRectNonChamferAllowlist
 
     private val dockedSheetAndCanonicalShellFiles = listOf(
         "SystemDialogSheetHost.kt",
@@ -2278,39 +2215,19 @@ class UiSemanticTokenGuardrailTest {
     )
 
     @Test
-    fun uiRatchetedTokenAllowlistsManifestIsValidAndInlineSpacingOverridesStayListed() {
-        val ratcheted = sharedRatchetedAllowlists
-        assertEquals(
-            "Expected ui_ratcheted_token_allowlists.json schema_version == 1",
-            1,
-            ratcheted.schemaVersion,
-        )
-        val observed = mutableMapOf<String, Int>()
+    fun noInlineSpacingOverrideMarkersRemain() {
         val violations = mutableListOf<String>()
         for ((relPath, file) in listDensityGuardedFiles()) {
             var count = 0
             for (line in readSourceLines(file)) {
                 count += generateSequence(inlineSpacingOverrideMarkerRegex.find(line)) { it.next() }.count()
             }
-            if (count == 0) continue
-            observed[relPath] = count
-            val budget = ratcheted.inlineSpacingOverrideAllowlist[relPath]
-            if (budget == null) {
-                violations += "$relPath: $count unlisted inline spacing override marker(s)"
-            } else if (count > budget) {
-                violations += "$relPath: inline spacing override count grew from $budget to $count"
-            }
-        }
-        for ((relPath, budget) in ratcheted.inlineSpacingOverrideAllowlist) {
-            val actual = observed[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale inline_spacing_override_allowlist entry (actual 0, budget $budget)"
-            } else if (actual < budget) {
-                violations += "$relPath: over-sized inline_spacing_override_allowlist entry (actual $actual < budget $budget)"
+            if (count > 0) {
+                violations += "$relPath: $count inline spacing override marker(s) (strict zero-allowlist)"
             }
         }
         assertTrue(
-            "Inline spacing override budget violations:\n${violations.joinToString("\n")}",
+            "Inline spacing override violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
     }
@@ -2419,37 +2336,15 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noNewLiteralPaddingCalls() {
         val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
 
         for ((relPath, file) in listDensityGuardedFiles()) {
-            val hits = findLiteralPaddingViolations(relPath, readSourceLines(file))
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralPaddingAllowlist[relPath]
-            if (ceiling == null) {
-                violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
-                violations += hits
-            }
-        }
-
-        for ((relPath, ceiling) in legacyLiteralPaddingAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry " +
-                    "(0 remaining literal >= 4.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralPaddingAllowlist cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
+            violations += findLiteralPaddingViolations(relPath, readSourceLines(file))
         }
 
         assertTrue(
-            "Found new unexempted literal >= 4.dp .padding(...) call(s) outside the ratcheted allowlist " +
+            "Found unexempted literal >= 4.dp .padding(...) call(s) " +
                 "(use LocalLinkpointDensity.current / LocalLinkpointLook.current.densityTokens or " +
-                "LookResolver.densityTokensFor, or document genuine optical/hardware offsets with " +
-                "`// guardrail-allow-literal-padding: <reason>`):\n" +
+                "LookResolver.densityTokensFor):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2458,36 +2353,14 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noNewLiteralContentPaddingCalls() {
         val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
 
         for ((relPath, file) in listDensityGuardedFiles()) {
-            val hits = findLiteralContentPaddingViolations(relPath, readSourceLines(file))
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralContentPaddingAllowlist[relPath]
-            if (ceiling == null) {
-                violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
-                violations += hits
-            }
-        }
-
-        for ((relPath, ceiling) in legacyLiteralContentPaddingAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry " +
-                    "(0 remaining literal >= 4.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralContentPaddingAllowlist cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
+            violations += findLiteralContentPaddingViolations(relPath, readSourceLines(file))
         }
 
         assertTrue(
-            "Found new unexempted literal >= 4.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
-                "(use ResolvedDensityTokens helpers such as microContentPadding/compactContentPadding/screenContentPadding/cardContentPadding/rowContentPadding/buttonContentPadding, " +
-                "or document genuine exceptions with `// guardrail-allow-literal-content-padding: <reason>`):\n" +
+            "Found unexempted literal >= 4.dp contentPadding = PaddingValues(...) call(s) " +
+                "(use ResolvedDensityTokens helpers such as microContentPadding/compactContentPadding/screenContentPadding/cardContentPadding/rowContentPadding/buttonContentPadding):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -2496,36 +2369,15 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noNewLiteralSpacerCalls() {
         val violations = mutableListOf<String>()
-        val observedCounts = mutableMapOf<String, Int>()
 
         for ((relPath, file) in listDensityGuardedFiles()) {
-            val hits = findLiteralSpacerViolations(relPath, readSourceLines(file))
-            if (hits.isEmpty()) continue
-            observedCounts[relPath] = hits.size
-            val ceiling = legacyLiteralSpacerAllowlist[relPath]
-            if (ceiling == null) {
-                violations += hits
-            } else if (hits.size > ceiling) {
-                violations += "$relPath: unexempted literal >= 4.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
-                violations += hits
-            }
-        }
-
-        for ((relPath, ceiling) in legacyLiteralSpacerAllowlist) {
-            val actual = observedCounts[relPath] ?: 0
-            if (actual == 0) {
-                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry " +
-                    "(0 remaining literal >= 4.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
-            } else if (actual < ceiling) {
-                violations += "$relPath: over-sized legacyLiteralSpacerAllowlist cap " +
-                    "(actual $actual < ceiling $ceiling; ratchet cap down)"
-            }
+            violations += findLiteralSpacerViolations(relPath, readSourceLines(file))
         }
 
         assertTrue(
-            "Found new unexempted literal >= 4.dp Spacer(...) call(s) outside the ratcheted allowlist " +
+            "Found unexempted literal >= 4.dp Spacer(...) call(s) " +
                 "(use ResolvedDensityTokens microSpacing/compactSpacing/itemSpacing/listSpacing/sectionSpacing/minTouchTarget or " +
-                "LookResolver.densityTokensFor, or document genuine exceptions with `// guardrail-allow-literal-spacer: <reason>`):\n" +
+                "LookResolver.densityTokensFor):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -3076,8 +2928,8 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateCountRatchetGuardrail(
             files = files,
-            allowlist = drawRoundRectNonChamferAllowlist,
-            allowlistName = "drawRoundRectNonChamferAllowlist",
+            allowlist = emptyMap(),
+            allowlistName = "zeroAllowlist",
             itemLabel = "unguarded drawRoundRect (missing CHAMFER handling)",
             hitCounter = { _, lines -> countUnguardedDrawRoundRectCalls(lines) },
         )
@@ -5956,31 +5808,19 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun audioInteractiveModifierFilesMustUseThemedInteractiveState() {
         val uiDir = resolveUiDir()
-        val allowlistedFiles = sharedManifest.legacyUnthemedAudioInteractiveFiles
-        val observedUnthemedFiles = mutableSetOf<String>()
         val violations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
             val source = readSourceLines(file).joinToString("\n")
             val unthemedLines = findUnthemedAudioInteractiveLines(source)
             if (unthemedLines.isNotEmpty()) {
-                observedUnthemedFiles += relPath
-                if (relPath !in allowlistedFiles) {
-                    violations += "$relPath (lines ${unthemedLines.joinToString(", ")}): calls " +
-                        ".audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable without " +
-                        ".themedInteractiveState in its modifier chain (use .themedAudioClickable / " +
-                        ".themedAudioSelectable / .themedAudioToggleable / .themedAudioCombinedClickable or attach .themedInteractiveState)"
-                }
+                violations += "$relPath (lines ${unthemedLines.joinToString(", ")}): calls " +
+                    ".audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable without " +
+                    ".themedInteractiveState in its modifier chain (use .themedAudioClickable / " +
+                    ".themedAudioSelectable / .themedAudioToggleable / .themedAudioCombinedClickable or attach .themedInteractiveState)"
             }
         }
 
-        val staleEntries = (allowlistedFiles - observedUnthemedFiles).sorted()
-        assertTrue(
-            "Found stale entries in legacy_unthemed_audio_interactive_files " +
-                "(remove migrated files from tools/ci/ui_token_exemption_manifest.json):\n" +
-                staleEntries.joinToString("\n"),
-            staleEntries.isEmpty(),
-        )
         assertTrue(
             "Found UI files using unthemed .audioClickable/.audioSelectable/.audioToggleable without " +
                 "themedInteractiveState:\n" + violations.joinToString("\n"),

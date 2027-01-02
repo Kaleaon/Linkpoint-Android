@@ -153,7 +153,7 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
                     val estimatedTabHeight = maxOf(
                         SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-                        LCARS_WORLD_BOTTOM_BAR_ICON_HEIGHT_DP.dp +
+                        lcars.compactNavTabIconSize +
                             lcars.activeTabIndicatorHeight +
                             ceil(labelSmallLineHeightSp * effectiveFontScale).dp +
                             (tabVerticalPadding * 2),
@@ -508,7 +508,7 @@ internal fun LcarsStartRailSpine(
             val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
                 .takeIf { it.isSp }
                 ?.value
-                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP
+                ?: LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_SP
             val density = LocalLinkpointDensity.current
             val railBadgeVerticalPadding = (lcars.worldBadgeVerticalPadding * 0.5f)
                 .coerceAtMost(lcars.railMergedBadgeVerticalPadding)
@@ -694,6 +694,8 @@ private fun LcarsRailDestinationItem(
                 itemHeight = resolvedPrimaryHeight,
                 fontScale = fontScale,
                 baseLineHeightSp = labelSmallLineHeightSp,
+                minTwoRowBaseHeight = lcars.railTwoRowMinHeight,
+                minVerticalPadding = lcars.railTwoRowMinVerticalPadding,
             )
             val density = LocalLinkpointDensity.current
             val itemVerticalPadding = when {
