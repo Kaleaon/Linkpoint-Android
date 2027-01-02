@@ -122,7 +122,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
      @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
      at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
-     ceilings; stale allowlist entries emit informational notices only).
+     ceilings; stale allowlist entries fail CI).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
@@ -2601,6 +2601,7 @@ def check_repo(
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
+        violations.extend(find_world_raw_stereo_preview_violations(source, rel_repo))
 
     effective_native_graphics_allowlist: frozenset[str]
     if robolectric_native_graphics_allowlist is not None:
@@ -2641,14 +2642,15 @@ def check_repo(
                 legacy_allowlist=effective_native_graphics_allowlist,
             )
         )
-    if stale_notices is not None and effective_native_graphics_allowlist:
-        stale_notices.extend(
-            find_stale_robolectric_native_graphics_allowlist_notices(
-                repo_root,
-                test_sources,
-                effective_native_graphics_allowlist,
-            )
+    if effective_native_graphics_allowlist:
+        stale_allowlist_violations = find_stale_robolectric_native_graphics_allowlist_notices(
+            repo_root,
+            test_sources,
+            effective_native_graphics_allowlist,
         )
+        violations.extend(stale_allowlist_violations)
+        if stale_notices is not None:
+            stale_notices.extend(stale_allowlist_violations)
 
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
@@ -2693,11 +2695,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    stale_notices: list[str] = []
-    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
-    if stale_notices:
-        for notice in stale_notices:
-            print(f"[check_kotlin_source_invariants] info: {notice}")
+    violations, ui_count, main_count = check_repo(repo_root)
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2711,7 +2709,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 31 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2953,7 +2951,7 @@ def find_stale_robolectric_native_graphics_allowlist_notices(
     test_sources: Mapping[str, str],
     allowlist: Collection[str],
 ) -> list[str]:
-    """Return informational notices for allowlisted files that were migrated or deleted."""
+    """Return violations for allowlisted files that were migrated or deleted."""
     notices: list[str] = []
     allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path in sorted(set(allowlist)):
@@ -3562,6 +3560,81 @@ def find_wear_non_voice_live_token_violations(
             f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
             "(use semantic `positive`/`confirm`/`active` palette roles instead)"
         )
+    return violations
+
+
+WORLD_STEREO_PREFERENCE_OWNER_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/BaseWorldRenderEngine.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt",
+    }
+)
+
+WORLD_STEREO_PURE_POLICY_PARAM_FILES: frozenset[str] = frozenset(
+    {
+        "world/src/main/kotlin/app/linkpoint/viewer/world/CameraPassthroughPolicy.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/OffscreenHiResSnapshotCapture.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldLookCompareDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererViewQualityHelpers.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesLocalProbeCapturePass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanarMirrorPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/CubemapCaptureCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/shared/ViewportGizmoController.kt",
+    }
+)
+
+_RAW_STEREO_VALUE_READ_RE = re.compile(r"(?<![\w.])stereoPreviewEnabled(?!\s*[:=])")
+_QUALIFIED_STEREO_READ_RE = re.compile(r"\.\s*stereoPreviewEnabled\b")
+_SELF_ASSIGN_STEREO_NAMED_ARG_RE = re.compile(r"stereoPreviewEnabled\s*=\s*stereoPreviewEnabled\b")
+
+
+def find_world_raw_stereo_preview_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid raw stereoPreviewEnabled reads in internal world renderer code outside BaseWorldRenderEngine."""
+    prefix = "world/src/main/kotlin/app/linkpoint/viewer/world/"
+    if not rel_repo.startswith(prefix):
+        return []
+    if rel_repo in WORLD_STEREO_PREFERENCE_OWNER_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "stereoPreviewEnabled" not in masked:
+        return []
+    violations: list[str] = []
+    is_pure_policy = rel_repo in WORLD_STEREO_PURE_POLICY_PARAM_FILES
+    lines = masked.splitlines()
+    for idx, line in enumerate(lines, start=1):
+        if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(line):
+            if not is_pure_policy:
+                violations.append(
+                    f"{rel_repo}:{idx}: internal renderer code must not pass raw `stereoPreviewEnabled` "
+                    "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+                )
+            continue
+        if _QUALIFIED_STEREO_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read `.stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+            continue
+        if not is_pure_policy and _RAW_STEREO_VALUE_READ_RE.search(line):
+            violations.append(
+                f"{rel_repo}:{idx}: internal renderer code must not read raw `stereoPreviewEnabled` "
+                "(use frame-scoped `activeFrameEffectiveStereoActive` or `isEffectiveStereoPreviewActive()`)"
+            )
+    if rel_repo == "world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWaterPlanarReflectionPass.kt":
+        marker = "internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass("
+        if marker in masked:
+            ext_body = masked.split(marker, 1)[1]
+            if _SELF_ASSIGN_STEREO_NAMED_ARG_RE.search(ext_body):
+                violations.append(
+                    f"{rel_repo}: GlesWorldRenderer.renderWaterPlanarReflectionPass must pass "
+                    "`activeFrameEffectiveStereoActive` rather than raw `stereoPreviewEnabled`"
+                )
     return violations
 
 

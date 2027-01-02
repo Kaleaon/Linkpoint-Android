@@ -42,7 +42,7 @@ internal class WorldRendererHudDelegate(
             destroyed = destroyed,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = isEffectiveStereoPreviewActive(),
             cubemapCaptureActive = cubemapPoseOverride != null,
             externalDisplayOnlyMode = externalDisplayOnlyMode,
             externalViewportWidth = externalViewportWidth,
@@ -271,7 +271,7 @@ internal class WorldRendererHudDelegate(
             teardownAbandoned = teardownAbandoned,
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            stereoPreviewEnabled = isEffectiveStereoPreviewActive(),
             cubemapCaptureActive = cubemapPoseOverride != null,
             externalDisplayOnlyMode = externalDisplayOnlyMode,
             externalViewportWidth = externalViewportWidth,
@@ -838,10 +838,8 @@ internal class WorldRendererHudDelegate(
     }
 
     fun isEffectiveStereoPreviewActive(width: Int = host.viewportWidth): Boolean = with(host) {
-        shouldAllowStereoPreviewForRenderer(
-            stereoPreviewEnabled = stereoPreviewEnabled,
+        evaluateEffectiveStereoPreviewActive(
             viewportWidth = width,
-            deviceTier = deviceTier,
             effectiveBatterySaver = effectiveBatterySaver,
             appliedThermalTier = appliedThermalTier,
             powerStateThermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
@@ -853,11 +851,14 @@ internal class WorldRendererHudDelegate(
         with(host) {
             val powerState = displayPowerMonitor.telemetry.value.powerState
             val thermalThrottling = powerState.thermalThrottling ||
-                appliedThermalTier != ThermalHeadroomTier.NORMAL
+                appliedThermalTier == ThermalHeadroomTier.THROTTLED
+            val thermalPreThrottle = !thermalThrottling &&
+                appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE
             return currentBudget.toFilamentPowerLoadPolicy(
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = thermalThrottling,
                 gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalPreThrottle = thermalPreThrottle,
             )
         }
     }
