@@ -3201,6 +3201,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             app_build_restore_keys,
             [
                 "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-release-",
                 "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-lib-debug-",
                 "gradle-build-cache-v2-${{ runner.os }}-core-",
@@ -3433,19 +3434,24 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             f"(needs.{job_id}.result == 'success' || needs.{job_id}.result == 'skipped')"
             for job_id in fast_wave_needs
         )
+        self.assertIn("app-compile-release", jobs, "Expected dedicated 'app-compile-release' warm-up job in reusable-verify.yml")
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
         self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
-            jobs["app-lint-release"].get("needs"),
+            jobs["app-compile-release"].get("needs"),
             ["detect-changes"],
+        )
+        self.assertEqual(
+            jobs["app-lint-release"].get("needs"),
+            ["detect-changes", "app-compile-release"],
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            ["detect-changes"],
+            ["detect-changes", "app-compile-release"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.app-compile-release.result == 'success' && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),

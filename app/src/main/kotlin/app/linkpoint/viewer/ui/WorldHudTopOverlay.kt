@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -405,6 +406,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 collapsedToPill = effectiveMinimapBudget.collapsedToPill,
                                 maxHeightDp = effectiveMinimapBudget.totalHeightDp,
                                 showHintLine = effectiveMinimapBudget.showHintLine,
+                                minimapScale = hudOverlayLayout.minimapScale,
                             )
                         } else {
                             Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.MINIMAP)
@@ -413,84 +415,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             }
             if (activeTopBanner != null) {
-                val topBannerBoundsDp = resolveEditTopBannerBoundsDp(
+                WorldHudTopCenterBannerHost(
+                    boxScope = boxScope,
+                    metrics = metrics,
                     activeTopBanner = activeTopBanner,
-                    isOneHandedActive = isOneHandedActive,
-                    viewportWidthDp = maxWidth.value,
-                    viewportHeightDp = maxHeight.value,
-                    hudTopClearanceDp = bannerTopClearance.value,
-                    topBannerLayout = topBannerLayout,
-                    measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
-                    edgeMarginDp = topBannerStartPadding.value,
-                    isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
-                )
-                WorldTopCenterBannerSlot(
-                    activeTopBanner = activeTopBanner,
-                    zenMode = zenMode,
-                    hudTopClearance = bannerTopClearance,
-                    topBannerMaxWidth = topBannerLayout.maxWidthDp,
-                    topBannerStartPadding = topBannerStartPadding,
-                    topBannerEndPadding = topBannerLayout.endPaddingDp,
-                    topBannerMaxHeight = topBannerMaxHeight,
-                    anchorAboveThumbDock = isOneHandedActive,
-                    thumbDockBottomPadding = thumbDockBottomPadding,
-                    active2dDragGuide = active2dDragGuide,
-                    topBannerBoundsDp = topBannerBoundsDp,
-                    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
-                    onHeightChanged = { topBannerHeightPx = it },
-                    host = host,
-                    renderer = renderer,
-                    wornHuds = wornHuds,
-                    displayedHud = displayedHud,
-                    hudScalePercent = hudScalePercent,
-                    onHudScalePercentChange = { hudScalePercent = it },
-                    onExitHudEditLayoutMode = { hudEditLayoutMode = false },
-                    hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
-                    active2dOrientation = active2dOrientation,
-                    onReset2dHudLayout = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        resetHud2dClusterPositionsWithUndo(
-                            host = host,
-                            ctx = ctx,
-                            scope = scope,
-                            snackbarHost = worldSnackbarHost,
-                            orientation = active2dOrientation,
-                        )
-                    },
-                    onExitHud2dEditLayoutMode = {
-                        performHaptic(HapticEffect.CONFIRM)
-                        exitHud2dEditLayoutMode()
-                    },
-                    onCancelDiagnosticPick = { diagnosticPickMode = false },
-                    mcpStatus = mcpStatus,
-                    mcpKillSwitchEngaged = mcpKillSwitchEngaged,
-                    mcpPendingApprovals = mcpPendingApprovals,
-                    mcpKillChipFocusRequester = mcpKillChipFocusRequester,
-                    renderBackendStatus = renderBackendStatus,
-                    onOpenGraphicsSettings = onOpenGraphicsSettings,
-                    miniMapState = miniMapState,
-                    autoPilotState = autoPilotState,
-                    captureStatus = captureStatus,
-                    captureInProgress = capturingPhoto || capturing360,
-                    onDismissCaptureStatus = { captureStatus = null },
-                    onResumeFreezeFrame = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        setFreezeFrameEnabled(false)
-                    },
-                    camMode = camMode,
-                    camFocusTarget = camFocusTarget,
-                    regionBorderGuard = regionBorderGuard,
-                    vehicleAutoSlowEnabled = vehicleCockpitState.autoSlowEnabled,
-                    vehicleAutoSlowTriggered = vehicleCockpitState.autoSlowTriggered,
-                    onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
-                    griefPanicShield = griefPanicShield,
-                    safeArrivalOverride = safeArrivalOverride,
-                    griefGuardState = griefGuardState,
                     activeQuotaAlert = activeQuotaAlert,
-                    onOpenGriefGuardTray = {
-                        selectedPick = null
-                        activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
-                    },
+                    bannerTopClearance = bannerTopClearance,
+                    topBannerStartPadding = topBannerStartPadding,
+                    topBannerMaxHeight = topBannerMaxHeight,
+                    thumbDockBottomPadding = thumbDockBottomPadding,
                 )
             }
             if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
@@ -506,7 +439,7 @@ private fun WorldScreenState.WorldHudPerfLagClusterSlot(
     metrics: WorldHudLayoutMetrics,
     perfLagActive: Boolean,
     topEssentialsInDefaultSlot: Boolean,
-    effectiveDefaultTopEssentialsHeightDp: androidx.compose.ui.unit.Dp,
+    effectiveDefaultTopEssentialsHeightDp: Dp,
 ) {
     with(metrics) {
         val startPad = perfLagLayout.startPaddingDp
@@ -879,6 +812,7 @@ private fun WorldScreenState.WorldHudOneHandedUtilityRail(
                         },
                         modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                         minSize = railButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 if (railSpec.showZenControls) {
@@ -910,6 +844,7 @@ private fun WorldScreenState.WorldHudOneHandedUtilityRail(
                             host.showAllHudClusters()
                         },
                         minSize = railButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 if (railSpec.showZenToggle) {
@@ -997,6 +932,7 @@ private fun WorldScreenState.WorldHudTopEndControlsSlot(
                         },
                         modifier = Modifier.focusRequester(mcpKillChipFocusRequester),
                         minSize = topEndButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 if (zenMode) {
@@ -1028,6 +964,7 @@ private fun WorldScreenState.WorldHudTopEndControlsSlot(
                             host.showAllHudClusters()
                         },
                         minSize = topEndButtonSize,
+                        scale = hudOverlayLayout.topEssentialsScale,
                     )
                 }
                 WorldZenToggleButton(
@@ -1062,6 +999,104 @@ private fun WorldScreenState.WorldHudTopEndControlsSlot(
                     topEndControlsContent()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WorldScreenState.WorldHudTopCenterBannerHost(
+    boxScope: BoxScope,
+    metrics: WorldHudLayoutMetrics,
+    activeTopBanner: TopCenterBannerKind,
+    activeQuotaAlert: LandQuotaAlert?,
+    bannerTopClearance: Dp,
+    topBannerStartPadding: Dp,
+    topBannerMaxHeight: Dp,
+    thumbDockBottomPadding: Dp,
+) {
+    with(boxScope) {
+        with(metrics) {
+            val topBannerLayout = minimapClearance.topBannerLayout
+            val topBannerBoundsDp = resolveEditTopBannerBoundsDp(
+                activeTopBanner = activeTopBanner,
+                isOneHandedActive = isOneHandedActive,
+                viewportWidthDp = maxWidth.value,
+                viewportHeightDp = maxHeight.value,
+                hudTopClearanceDp = bannerTopClearance.value,
+                topBannerLayout = topBannerLayout,
+                measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                edgeMarginDp = topBannerStartPadding.value,
+                isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
+            )
+            WorldTopCenterBannerSlot(
+                activeTopBanner = activeTopBanner,
+                zenMode = zenMode,
+                hudTopClearance = bannerTopClearance,
+                topBannerMaxWidth = topBannerLayout.maxWidthDp,
+                topBannerStartPadding = topBannerStartPadding,
+                topBannerEndPadding = topBannerLayout.endPaddingDp,
+                topBannerMaxHeight = topBannerMaxHeight,
+                anchorAboveThumbDock = isOneHandedActive,
+                thumbDockBottomPadding = thumbDockBottomPadding,
+                active2dDragGuide = active2dDragGuide,
+                topBannerBoundsDp = topBannerBoundsDp,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+                hudScale = hudOverlayLayout.topEssentialsScale,
+                onHeightChanged = { topBannerHeightPx = it },
+                host = host,
+                renderer = renderer,
+                wornHuds = wornHuds,
+                displayedHud = displayedHud,
+                hudScalePercent = hudScalePercent,
+                onHudScalePercentChange = { hudScalePercent = it },
+                onExitHudEditLayoutMode = { hudEditLayoutMode = false },
+                hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
+                active2dOrientation = active2dOrientation,
+                onReset2dHudLayout = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    resetHud2dClusterPositionsWithUndo(
+                        host = host,
+                        ctx = ctx,
+                        scope = scope,
+                        snackbarHost = worldSnackbarHost,
+                        orientation = active2dOrientation,
+                    )
+                },
+                onExitHud2dEditLayoutMode = {
+                    performHaptic(HapticEffect.CONFIRM)
+                    exitHud2dEditLayoutMode()
+                },
+                onCancelDiagnosticPick = { diagnosticPickMode = false },
+                mcpStatus = mcpStatus,
+                mcpKillSwitchEngaged = mcpKillSwitchEngaged,
+                mcpPendingApprovals = mcpPendingApprovals,
+                mcpKillChipFocusRequester = mcpKillChipFocusRequester,
+                renderBackendStatus = renderBackendStatus,
+                onOpenGraphicsSettings = onOpenGraphicsSettings,
+                miniMapState = miniMapState,
+                autoPilotState = autoPilotState,
+                captureStatus = captureStatus,
+                captureInProgress = capturingPhoto || capturing360,
+                onDismissCaptureStatus = { captureStatus = null },
+                onResumeFreezeFrame = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    setFreezeFrameEnabled(false)
+                },
+                camMode = camMode,
+                camFocusTarget = camFocusTarget,
+                regionBorderGuard = regionBorderGuard,
+                vehicleAutoSlowEnabled = vehicleCockpitState.autoSlowEnabled,
+                vehicleAutoSlowTriggered = vehicleCockpitState.autoSlowTriggered,
+                onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
+                griefPanicShield = griefPanicShield,
+                safeArrivalOverride = safeArrivalOverride,
+                griefGuardState = griefGuardState,
+                activeQuotaAlert = activeQuotaAlert,
+                onOpenGriefGuardTray = {
+                    selectedPick = null
+                    activeTool = ActiveWorldTool.GRIEF_GUARD_TRAY
+                },
+            )
         }
     }
 }
