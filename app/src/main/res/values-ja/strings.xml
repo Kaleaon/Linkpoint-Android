@@ -1154,6 +1154,7 @@
     <string name="phototools_backend_filament_full">Filament・フルパシティー</string>
     <string name="phototools_backend_gles2_direct">%1$s・ダイレクトモード</string>
     <string name="phototools_backend_gles_full">%1$s・フルパシティー</string>
+    <string name="phototools_backend_governor_conserve">%1$s · 節約モード</string>
     <string name="phototools_backend_thermal_limit">%1$s · 熱制限</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · 温度上昇の事前制限</string>
     <string name="phototools_camera_rail_clear">クリア</string>
@@ -1209,6 +1210,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">バッテリーセーバーが有効になっている間、カラーのグラデーションとボケがパワフルされます。スタジオのバックドロップ、アバターアイソレーション、およびダイナミックな天気がアクティブに残ります。</string>
     <string name="phototools_offscreen_disabled_constrained">制限付きデバイスではカラーグレーディング、被写界深度、ビネットは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_offscreen_disabled_es2">色のグラデーションとボケはOpenGL ES 3.0 +が必要です。スタジオの背景幕、アバター隔離、ダイナミックな天気がアクティブに残ります。</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">フレームガバナーが節約モードの間、被写界深度とビネットは一時停止します。カラーグレーディング、スタジオ背景、アバター分離、動的天候は有効のままです。</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">フレームガバナーが節約モードの間、カラーグレーディング、被写界深度、ビネットは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_offscreen_disabled_thermal">熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">温度上昇の事前制限中はカラーグレーディング、被写界深度、ビネットは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。</string>
     <string name="phototools_show_hud_label">HUDを表示</string>
@@ -1815,6 +1818,7 @@
     <string name="voice_error_missing_voice_capability">このリージョンでは音声機能がサポートされていません。音声対応リージョンへ移動してもう一度お試しください。</string>
     <string name="voice_error_no_active_call">利用可能な進行中の音声通話がありません。通話を開始または応答してからもう一度お試しください。</string>
     <string name="voice_error_no_active_session">接続中の音声チャンネルがありません。先に音声チャンネルへ参加してからもう一度お試しください。</string>
+    <string name="voice_error_rlva_restricted">有効な RLVa 制限により音声通話がブロックされています。</string>
     <string name="voice_error_signaling_http">音声シグナリングに失敗しました（HTTP %1$d）。しばらく待ってからもう一度お試しください。</string>
     <string name="voice_error_signaling_network">音声シグナリングに失敗しました。接続を確認してもう一度お試しください。</string>
     <string name="voice_incoming_call_title">ボイスコールの着信</string>

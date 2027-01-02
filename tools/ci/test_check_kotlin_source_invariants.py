@@ -8129,6 +8129,108 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             [],
         )
 
+    def test_raw_modal_surface_container_high_rule_blocks_modal_subtrees_and_enforces_allowlist(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_raw_modal_surface_container_high_violations,
+        )
+
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticModalSheet.kt"
+        bad_sheet = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadSheet() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        Box(Modifier.clip(look.cardShape).background(cs.surfaceContainerHigh)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        bad_dialog = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadDialog() {\n"
+            "    ThemedDialog(title = \"Save\", onDismissRequest = {}) {\n"
+            "        Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        bad_helper = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun SheetWithHelper() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        RowItem()\n"
+            "    }\n"
+            "}\n"
+            "@Composable private fun RowItem() {\n"
+            "    Box(Modifier.size(36.dp).background(cs.surfaceContainerHigh)) {}\n"
+            "}\n"
+        )
+        good_migrated = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodSheet() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.badgeShape) {\n"
+            "            Box(Modifier.fillMaxSize()) {}\n"
+            "        }\n"
+            "        Box(Modifier.background(cs.surfaceContainerHighest)) {}\n"
+            "        Box(Modifier.background(cs.themedSurfaceTint(cs.primary, 0.2f, ColorContrast.blend(cs.surfaceContainerHigh, cs.primary, 0.2f)))) {}\n"
+            "    }\n"
+            "}\n"
+            "@Composable fun NonModalBox() {\n"
+            "    Box(Modifier.background(cs.surfaceContainerHigh)) {}\n"
+            "}\n"
+        )
+
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_sheet, rel)), 1)
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_dialog, rel)), 1)
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_helper, rel)), 1)
+        self.assertEqual(find_raw_modal_surface_container_high_violations(good_migrated, rel), [])
+        self.assertEqual(
+            find_raw_modal_surface_container_high_violations(
+                bad_sheet,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+                rel_ui="components/ThemedBottomSheet.kt",
+            ),
+            [],
+        )
+
+        base_manifest = default_ui_token_exemption_manifest()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowlisted_manifest = UiTokenExemptionManifest(
+                **{
+                    **base_manifest.__dict__,
+                    "raw_modal_surface_container_high_allowlist": {
+                        "SyntheticModalSheet.kt": "Documented legacy exception.",
+                    },
+                }
+            )
+            allowed_hits = [
+                v
+                for v in check_ui_semantic_token_invariants(
+                    root,
+                    {"SyntheticModalSheet.kt": bad_sheet},
+                    allowlisted_manifest,
+                    strict_manifest_checks=False,
+                )
+                if "raw .background(...surfaceContainerHigh)" in v
+            ]
+            self.assertEqual(allowed_hits, [])
+
+            stale_hits = [
+                v
+                for v in check_ui_semantic_token_invariants(
+                    root,
+                    {"SyntheticModalSheet.kt": good_migrated},
+                    allowlisted_manifest,
+                    strict_manifest_checks=True,
+                )
+                if "stale raw_modal_surface_container_high_allowlist entry" in v
+            ]
+            self.assertEqual(len(stale_hits), 1, msg=f"Expected stale allowlist violation, got: {stale_hits}")
+
     def test_raw_brutalist_wireframe_gating_guardrail(self) -> None:
         from ui_semantic_token_invariants import (
             find_raw_brutalist_wireframe_gating_violations,

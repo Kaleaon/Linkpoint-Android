@@ -1298,6 +1298,7 @@
     <string name="phototools_backend_filament_full">Filament · Полная поддержка</string>
     <string name="phototools_backend_gles2_direct">%1$s · Прямой режим</string>
     <string name="phototools_backend_gles_full">%1$s · Полная поддержка</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Экономный режим</string>
     <string name="phototools_backend_thermal_limit">%1$s · Тепловой предел</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Предварительное термоограничение</string>
     <string name="phototools_camera_rail_clear">Очистить</string>
@@ -1353,6 +1354,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_constrained">Цветокоррекция, глубина резкости и виньетирование приостановлены на ограниченных устройствах. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Глубина резкости и виньетирование приостановлены в экономном режиме регулятора кадров. Цветокоррекция, студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Цветокоррекция, глубина резкости и виньетирование приостановлены в экономном режиме регулятора кадров. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Цветокоррекция, глубина резкости и виньетирование приостановлены во время предварительного термоограничения. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_show_hud_label">Показывать HUD</string>
@@ -1998,6 +2001,7 @@
     <string name="voice_error_missing_voice_capability">Голос не поддерживается в этом регионе. Перейдите в регион с поддержкой голоса и попробуйте снова.</string>
     <string name="voice_error_no_active_call">Нет активного голосового вызова. Начните или примите вызов и попробуйте снова.</string>
     <string name="voice_error_no_active_session">Нет подключённого голосового канала. Сначала присоединитесь к голосовому каналу и попробуйте снова.</string>
+    <string name="voice_error_rlva_restricted">Голосовые вызовы заблокированы активным ограничением RLVa.</string>
     <string name="voice_error_signaling_http">Ошибка сигнализации голоса (HTTP %1$d). Подождите немного и попробуйте снова.</string>
     <string name="voice_error_signaling_network">Ошибка сигнализации голоса. Проверьте подключение и попробуйте снова.</string>
     <string name="voice_incoming_call_title">Входящий голосовой вызов</string>

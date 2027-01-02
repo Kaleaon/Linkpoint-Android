@@ -146,55 +146,13 @@ internal fun GroupDetailView(
             showMemberSnackbar(message)
         },
     )
-    fun requestGroupParcelsSafe() {
-        val _ = runConnectedSessionAction(
-            session = host.session,
-            disconnectedMessage = landOfflineMsg,
-            onDisconnected = { msg -> host.session.recordGroupParcelsError(current.id, msg) },
-        ) {
-            val _ = host.session.requestGroupParcels(current.id)
-        }
-    }
-    fun requestGroupAccountingSafe(
-        subView: GroupAccountingSubView,
-        interval: Int,
-    ) {
-        if (!canViewAccounting) return
-        val _ = runConnectedSessionAction(
-            session = host.session,
-            disconnectedMessage = landOfflineMsg,
-            onDisconnected = { msg ->
-                host.session.recordGroupAccountingError(
-                    groupId = current.id,
-                    subView = subView,
-                    message = msg,
-                    currentInterval = interval,
-                )
-            },
-        ) {
-            when (subView) {
-                GroupAccountingSubView.PLANNING -> {
-                    val _ = host.session.requestGroupAccountSummary(
-                        groupId = current.id,
-                        currentInterval = interval,
-                    )
-                }
-
-                GroupAccountingSubView.DETAILS -> {
-                    val _ = host.session.requestGroupAccountDetails(
-                        groupId = current.id,
-                        currentInterval = interval,
-                    )
-                }
-
-                GroupAccountingSubView.SALES -> {
-                    val _ = host.session.requestGroupAccountTransactions(
-                        groupId = current.id,
-                        currentInterval = interval,
-                    )
-                }
-            }
-        }
+    val sessionActions = remember(host, current.id, canViewAccounting, landOfflineMsg) {
+        GroupDetailSessionActions(
+            host = host,
+            groupId = current.id,
+            canViewAccounting = canViewAccounting,
+            landOfflineMsg = landOfflineMsg,
+        )
     }
     val unbanFailedMsg = stringResource(R.string.group_unban_failed)
     val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
@@ -219,29 +177,23 @@ internal fun GroupDetailView(
     val accountScope = remember(host, current.id, activeGridCacheKey, isConnected) {
         ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
     }
-    val composerStore = remember(host) { host.groupNoticeComposerStore }
-    val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
-    val scheduledNotices by produceState(
-        initialValue = emptyList<ScheduledGroupNotice>(),
-        key1 = accountScope,
-        key2 = current.id,
-        key3 = composerRevision,
-    ) {
-        value = withContext(GroupNoticeComposerIo.dispatcher) {
-            composerStore.loadScheduledNotices(accountScope, current.id)
-        }
-    }
-    LaunchedEffect(activeTab) {
-        if (activeTab != GroupDetailTab.MEMBERS) {
+    val scheduledNotices = rememberGroupDetailScheduledNotices(
+        host = host,
+        groupId = current.id,
+        accountScope = accountScope,
+    )
+    GroupDetailTabSelectionResetEffect(
+        activeTab = activeTab,
+        onClearMemberSelection = {
             selectionMode = false
             selectedMemberIds = emptySet()
             skippedProtectedCount = 0
-        }
-        if (activeTab != GroupDetailTab.BANS) {
+        },
+        onClearBanSelection = {
             banSelectionMode = false
             selectedBanIds = emptySet()
-        }
-    }
+        },
+    )
     var noticeSearch by remember(current.id) { mutableStateOf("") }
     var noticeAttachmentsOnly by remember(current.id) { mutableStateOf(false) }
     var noticeSortMode by remember(current.id) { mutableStateOf(GroupNoticeSortMode.DATE_DESC) }
@@ -258,49 +210,29 @@ internal fun GroupDetailView(
         noticeLoadError = null
         loadingNoticeId = noticeId
         noticeLoadAttempt++
-        var errorMsg: String? = null
-        val dispatched = try {
-            runConnectedSessionAction(
-                session = host.session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { errorMsg = it },
-            ) {
-                host.session.requestGroupNoticeBody(noticeId)
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            errorMsg = e.toUserFacingError(ctx, fallbackMessage = noticeLoadFailedMsg)
-            false
-        }
-        if (!dispatched) {
+        val error = sessionActions.requestNoticeBody(
+            noticeId = noticeId,
+            disconnectedMsg = disconnectedMsg,
+            ctx = ctx,
+            noticeLoadFailedMsg = noticeLoadFailedMsg,
+        )
+        if (error != null) {
             loadingNoticeId = null
-            noticeLoadError = noticeId to (errorMsg ?: noticeLoadFailedMsg)
+            noticeLoadError = noticeId to error
         }
     }
-    val groupTitlesLoader = rememberGroupInlineLoader(
+    val (groupTitlesLoader, groupRolesLoader) = rememberGroupDetailInlineLoaders(
+        host = host,
         groupId = current.id,
-        hasData = groupTitles.isNotEmpty(),
+        hasTitles = groupTitles.isNotEmpty(),
+        hasRoles = groupRoles.isNotEmpty(),
+        isRolesTabActive = activeTab == GroupDetailTab.ROLES,
         isConnected = isConnected,
-        session = host.session,
-        disconnectedMessage = disconnectedMsg,
-        timeoutMessage = roleTitleLoadTimeoutMsg,
-        failureMessage = roleTitleLoadFailedMsg,
-        request = { targetId -> host.session.requestGroupTitles(targetId) },
-    )
-    val groupRolesLoader = rememberGroupInlineLoader(
-        groupId = current.id,
-        hasData = groupRoles.isNotEmpty(),
-        isConnected = isConnected,
-        session = host.session,
-        disconnectedMessage = disconnectedMsg,
-        timeoutMessage = rolesLoadTimeoutMsg,
-        failureMessage = rolesLoadFailedMsg,
-        enabled = activeTab == GroupDetailTab.ROLES,
-        request = { targetId ->
-            host.session.requestGroupRoles(targetId)
-            host.session.requestGroupRoleMembers(targetId)
-        },
+        disconnectedMsg = disconnectedMsg,
+        roleTitleLoadTimeoutMsg = roleTitleLoadTimeoutMsg,
+        roleTitleLoadFailedMsg = roleTitleLoadFailedMsg,
+        rolesLoadTimeoutMsg = rolesLoadTimeoutMsg,
+        rolesLoadFailedMsg = rolesLoadFailedMsg,
     )
     val liveNoticesById = remember(groupLiveNotices) { groupLiveNotices.associateBy { it.id } }
     val topLiveNotices = remember(groupLiveNotices, expandedNoticeId) {
@@ -325,148 +257,52 @@ internal fun GroupDetailView(
             locale = defaultLocale,
         )
     }
-    val filteredMembers = remember(
-        membersState.members,
-        knownNames,
-        memberSearch,
-        selectedRoleFilter,
-        inactivityFilter,
-        memberSortMode,
-    ) {
-        GroupMemberInactivity.filterAndSort(
-            members = membersState.members,
-            knownNames = knownNames,
-            query = memberSearch,
-            selectedRoleFilter = selectedRoleFilter,
-            inactivityFilter = inactivityFilter,
-            sortMode = memberSortMode,
-        )
-    }
     val canBulkTriage = canManageMemberRoles || canEject || (canBanAccess && banListState.capAvailable)
-    val selfAgentId = host.session.selfId
-    val eligibleFilteredIds = remember(filteredMembers, selfAgentId) {
-        filteredMembers
-            .asSequence()
-            .filter { !it.isOwner && it.agentId != selfAgentId }
-            .map { it.agentId }
-            .toSet()
-    }
-    val protectedFilteredCount = remember(filteredMembers, selfAgentId) {
-        filteredMembers.count { it.isOwner || it.agentId == selfAgentId }
-    }
-    val allEligibleSelected = eligibleFilteredIds.isNotEmpty() && eligibleFilteredIds.all { it in selectedMemberIds }
+    val memberProjection = rememberGroupDetailMemberProjection(
+        activeTab = activeTab,
+        members = membersState.members,
+        knownNames = knownNames,
+        memberSearch = memberSearch,
+        selectedRoleFilter = selectedRoleFilter,
+        inactivityFilter = inactivityFilter,
+        memberSortMode = memberSortMode,
+        selfAgentId = host.session.selfId,
+        selectedMemberIds = selectedMemberIds,
+        visibleMemberLimit = visibleMemberLimit,
+    )
+    val filteredMembers = memberProjection.filteredMembers
+    val eligibleFilteredIds = memberProjection.eligibleFilteredIds
+    val protectedFilteredCount = memberProjection.protectedFilteredCount
+    val allEligibleSelected = memberProjection.allEligibleSelected
+    val displayedMembers = memberProjection.displayedMembers
+    val missingDisplayedMemberIds = memberProjection.missingDisplayedMemberIds
 
-    val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
-        filteredMembers.take(visibleMemberLimit)
-    }
-    val missingDisplayedMemberIds = remember(activeTab, displayedMembers, knownNames) {
-        if (activeTab != GroupDetailTab.MEMBERS) {
-            emptyList()
-        } else {
-            displayedMembers
-                .asSequence()
-                .map { it.agentId }
-                .filter { it != Messages.NULL_UUID && !knownNames.containsKey(it) }
-                .toList()
-        }
-    }
-
-    LaunchedEffect(missingDisplayedMemberIds, isConnected) {
-        if (isConnected && missingDisplayedMemberIds.isNotEmpty()) {
-            host.session.requestNames(missingDisplayedMemberIds)
-        }
-    }
-
-    LaunchedEffect(current.id) {
-        host.session.markGroupNoticesRead(current.id)
-        val _ = runCatching {
-            host.session.requestGroupProfile(current.id)
-            host.session.requestGroupNotices(current.id)
-        }
-    }
-
-    LaunchedEffect(loadingNoticeId, noticeLoadError, liveNoticesById) {
-        val target = loadingNoticeId
-        if (target != null && liveNoticesById.containsKey(target)) {
-            loadingNoticeId = null
-        }
-        val failedTarget = noticeLoadError?.first
-        if (failedTarget != null && liveNoticesById.containsKey(failedTarget)) {
-            noticeLoadError = null
-        }
-    }
-
-    LaunchedEffect(loadingNoticeId, noticeLoadAttempt) {
-        val target = loadingNoticeId ?: return@LaunchedEffect
-        delay(GROUP_INLINE_LOAD_TIMEOUT_MS)
-        if (loadingNoticeId == target && !liveNoticesById.containsKey(target)) {
-            loadingNoticeId = null
-            noticeLoadError = target to noticeLoadTimeoutMsg
-        }
-    }
-
-    LaunchedEffect(current.id, noticeRefreshNonce) {
-        if (noticeRefreshNonce > 0) {
-            noticesRefreshing = true
-            try {
-                host.session.requestGroupNotices(current.id)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                // Disconnected or failed request; clear refresh indicator after brief feedback.
-            }
-            delay(600L)
-            noticesRefreshing = false
-        }
-    }
-
-    LaunchedEffect(current.id, activeTab) {
-        when (activeTab) {
-            GroupDetailTab.MEMBERS -> {
-                val _ = runCatching {
-                    if (membersState.members.isEmpty() && !membersState.loading) {
-                        host.session.requestGroupMembers(current.id)
-                    }
-                    if (groupRoles.isEmpty()) {
-                        host.session.requestGroupRoles(current.id)
-                    }
-                    if (canManageMemberRoles) {
-                        host.session.requestGroupRoleMembers(current.id)
-                    }
-                }
-            }
-
-            GroupDetailTab.ROLES -> Unit
-
-            GroupDetailTab.BANS -> {
-                if (canBanAccess) {
-                    modals.banActionError = null
-                    val _ = host.session.fetchGroupBanList(current.id)
-                }
-            }
-
-            GroupDetailTab.LAND_AND_MONEY -> {
-                landTeleportError = null
-                requestGroupParcelsSafe()
-                if (membersState.members.isEmpty() && !membersState.loading) {
-                    val _ = runConnectedSessionAction(host.session) {
-                        host.session.requestGroupMembers(current.id)
-                    }
-                }
-                requestGroupAccountingSafe(accountingSubView, accountingInterval)
-            }
-
-            GroupDetailTab.EXPERIENCES -> Unit
-
-            else -> Unit
-        }
-    }
-
-    LaunchedEffect(current.id, activeTab, isConnected) {
-        if (activeTab == GroupDetailTab.EXPERIENCES && isConnected) {
-            val _ = host.session.refreshGroupExperiences(current.id, force = false)
-        }
-    }
+    GroupDetailDataEffects(
+        host = host,
+        groupId = current.id,
+        activeTab = activeTab,
+        isConnected = isConnected,
+        membersState = membersState,
+        groupRoles = groupRoles,
+        canManageMemberRoles = canManageMemberRoles,
+        canBanAccess = canBanAccess,
+        missingDisplayedMemberIds = missingDisplayedMemberIds,
+        liveNoticesById = liveNoticesById,
+        loadingNoticeId = loadingNoticeId,
+        onLoadingNoticeIdChange = { loadingNoticeId = it },
+        noticeLoadError = noticeLoadError,
+        onNoticeLoadErrorChange = { noticeLoadError = it },
+        noticeLoadAttempt = noticeLoadAttempt,
+        noticeLoadTimeoutMsg = noticeLoadTimeoutMsg,
+        noticeRefreshNonce = noticeRefreshNonce,
+        onNoticesRefreshingChange = { noticesRefreshing = it },
+        accountingSubView = accountingSubView,
+        accountingInterval = accountingInterval,
+        onClearLandTeleportError = { landTeleportError = null },
+        requestGroupParcelsSafe = sessionActions::requestGroupParcelsSafe,
+        requestGroupAccountingSafe = sessionActions::requestGroupAccountingSafe,
+        modals = modals,
+    )
 
     PredictiveBackContentHost(
         enabled = true,
@@ -488,158 +324,40 @@ internal fun GroupDetailView(
                         effectiveFontScale = currentEffectiveFontScale(),
                     )
                 val bottomActionsBar: @Composable () -> Unit = {
-                    ThemedHorizontalDivider()
-                    AdaptiveCompactActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(cs.surfaceContainer)
-                            .then(if (foldBottomActionsIntoList) Modifier else Modifier.shellOverlayBottomPadding())
-                            .padding(
-                                horizontal = LocalLinkpointDensity.current.screenPadding,
-                                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                            ),
-                        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        primaryAction = { actionModifier ->
-                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                                ThemedButton(
-                                    onClick = { host.groupTarget.value = current.id to current.name },
-                                    variant = ThemedButtonVariant.TONAL,
-                                    modifier = actionModifier.testTag("group_open_chat_${current.id}"),
-                                ) {
-                                    Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                    Text(stringResource(R.string.group_action_group_chat))
-                                }
-                            }
-                        },
-                        secondaryAction = { actionModifier ->
-                            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
-                                ThemedButton(
-                                    enabled = canSetGroup,
-                                    onClick = { val _ = host.session.activateGroup(if (isActive) null else current.id) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = actionModifier.testTag("group_activate_tag"),
-                                ) {
-                                    Icon(
-                                        when {
-                                            !canSetGroup -> LinkpointIcons.System.Locked
-                                            isActive -> LinkpointIcons.Inventory.LabelOff
-                                            else -> LinkpointIcons.Avatar.Badge
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                    Text(
-                                        stringResource(
-                                            if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
+                    GroupDetailBottomActionsBar(
+                        host = host,
+                        current = current,
+                        isActive = isActive,
+                        canSetGroup = canSetGroup,
+                        foldBottomActionsIntoList = foldBottomActionsIntoList,
                     )
                 }
                 val shellHeaderController = LocalShellSubscreenHeaderController.current
                 val groupHeaderTitle = current.name.ifBlank { "—" }
-                val groupHeaderSubtitle = if (profile != null) {
-                    stringResource(
-                        R.string.group_meta_summary,
-                        pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
-                        pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
-                        stringResource(
-                            if (profile.openEnrollment) {
-                                R.string.group_enrollment_open
-                            } else {
-                                R.string.group_enrollment_invite_only
-                            },
-                        ),
-                    )
-                } else {
-                    stringResource(R.string.group_fetching_profile)
-                }
+                val groupHeaderSubtitle = rememberGroupHeaderSubtitle(profile)
                 val groupBackCd = stringResource(R.string.group_back_cd)
                 val groupScanPassCd = stringResource(R.string.qr_action_scan_pass)
-                val currentOnBack by rememberUpdatedState(onBack)
-                val currentLaunchScanner by rememberUpdatedState(launchGroupQrScanner)
-                DisposableEffect(shellHeaderController, groupHeaderTitle, groupHeaderSubtitle, groupBackCd, sharePassLabel, groupScanPassCd) {
-                    shellHeaderController?.set(
-                        "group_detail",
-                        ShellSubscreenHeader(
-                            title = groupHeaderTitle,
-                            subtitle = groupHeaderSubtitle,
-                            onBack = { currentOnBack() },
-                            backContentDescription = groupBackCd,
-                            backButtonTestTag = "more_back_button",
-                            extraActions = {
-                                ThemedIconButton(
-                                    onClick = { showGroupPassSheet = true },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("group_share_pass_btn"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.QrCode,
-                                        contentDescription = sharePassLabel,
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = { currentLaunchScanner() },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("group_scan_pass_btn"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.QrScan,
-                                        contentDescription = groupScanPassCd,
-                                    )
-                                }
-                            },
-                        ),
-                    )
-                    onDispose {
-                        shellHeaderController?.set("group_detail", null)
-                    }
-                }
+                GroupDetailShellHeaderEffect(
+                    shellHeaderController = shellHeaderController,
+                    groupHeaderTitle = groupHeaderTitle,
+                    groupHeaderSubtitle = groupHeaderSubtitle,
+                    groupBackCd = groupBackCd,
+                    sharePassLabel = sharePassLabel,
+                    groupScanPassCd = groupScanPassCd,
+                    onBack = onBack,
+                    onShowGroupPassSheet = { showGroupPassSheet = true },
+                    onLaunchQrScanner = launchGroupQrScanner,
+                )
                 val inlineHeaderContent: @Composable () -> Unit = {
-                    ThemedScreenHeader(
-                        title = groupHeaderTitle,
-                        subtitle = groupHeaderSubtitle,
+                    GroupDetailInlineHeader(
+                        groupHeaderTitle = groupHeaderTitle,
+                        groupHeaderSubtitle = groupHeaderSubtitle,
+                        groupBackCd = groupBackCd,
+                        sharePassLabel = sharePassLabel,
+                        groupScanPassCd = groupScanPassCd,
                         onBack = onBack,
-                        backContentDescription = groupBackCd,
-                        contentPadding = PaddingValues(
-                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = LocalLinkpointDensity.current.compactSpacing,
-                        ),
-                        applyDefaultContentPadding = false,
-                        minHeight = 48.dp,
-                        compactOnNarrowOrLargeFont = false,
-                        trailingActions = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ThemedIconButton(
-                                    onClick = { showGroupPassSheet = true },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("group_share_pass_btn"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.QrCode,
-                                        contentDescription = sharePassLabel,
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = launchGroupQrScanner,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("group_scan_pass_btn"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.QrScan,
-                                        contentDescription = groupScanPassCd,
-                                    )
-                                }
-                            }
-                        },
+                        onShowGroupPassSheet = { showGroupPassSheet = true },
+                        onLaunchQrScanner = launchGroupQrScanner,
                     )
                 }
                 Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
@@ -647,308 +365,173 @@ internal fun GroupDetailView(
                         inlineHeaderContent()
                     }
 
-                    val groupDetailTabs = listOf(
-                        SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
-                        SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
-                        SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
-                        SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
-                        SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
-                        SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
-                        SubViewEntry("experiences", stringResource(R.string.social_group_tab_experiences)),
-                    )
-                    ThemedSegmentedSubViewBar(
-                        entries = groupDetailTabs,
-                        selectedId = activeTab.name.lowercase(),
-                        onSelect = { selectedId ->
-                            GroupDetailTab.entries
-                                .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
-                                ?.let { activeTab = it }
-                        },
-                        hideOnLcars = false,
-                        scrollable = true,
-                        labelProvider = { entry ->
-                            when (entry.id) {
-                                "overview" -> stringResource(R.string.group_tab_overview)
-                                "notices" -> stringResource(R.string.group_tab_notices)
-                                "members" -> stringResource(R.string.group_tab_members)
-                                "roles" -> stringResource(R.string.group_tab_roles)
-                                "bans" -> stringResource(R.string.group_tab_bans)
-                                "land_and_money" -> stringResource(R.string.group_tab_land_and_money)
-                                else -> stringResource(R.string.group_tab_experiences)
-                            }
-                        },
-                        testTagProvider = { entry ->
-                            when (entry.id) {
-                                "overview" -> "group_tab_overview"
-                                "notices" -> "group_tab_notices"
-                                "members" -> "group_tab_members"
-                                "roles" -> "group_tab_roles"
-                                "bans" -> "group_tab_bans"
-                                "land_and_money" -> "group_tab_land_and_money"
-                                else -> "group_tab_experiences"
-                            }
-                        },
+                    GroupDetailTabBar(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
                     )
 
-                    val detailLook = LocalLinkpointLook.current
-                    val inlineHeaderExtraBottomSpace = (detailLook.densityTokens.listSpacing - detailLook.cardStackSpacing).coerceAtLeast(0.dp)
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("group_detail_list"),
-                        contentPadding = if (foldBottomActionsIntoList) {
-                            detailLook.densityTokens.screenContentPadding.withShellOverlayBottom()
-                        } else {
-                            detailLook.densityTokens.screenContentPadding
+                    GroupDetailTabList(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        host = host,
+                        current = current,
+                        profile = profile,
+                        groupTitles = groupTitles,
+                        groupRoles = groupRoles,
+                        roleMembersMap = roleMembersMap,
+                        membersState = membersState,
+                        banListState = banListState,
+                        parcelsState = parcelsState,
+                        accountingState = accountingState,
+                        groupExperiencesState = groupExperiencesState,
+                        knownNames = knownNames,
+                        friendIds = friendIds,
+                        archivedNotices = archivedNotices,
+                        filteredArchivedNotices = filteredArchivedNotices,
+                        liveNoticesById = liveNoticesById,
+                        topLiveNotices = topLiveNotices,
+                        scheduledNotices = scheduledNotices,
+                        accountScope = accountScope,
+                        groupTitlesLoader = groupTitlesLoader,
+                        groupRolesLoader = groupRolesLoader,
+                        activeRoleTitle = activeRoleTitle,
+                        totalMembersCount = totalMembersCount,
+                        totalRolesCount = totalRolesCount,
+                        totalContributedTier = totalContributedTier,
+                        effectivePowers = effectivePowers,
+                        ownerRoleId = ownerRoleId,
+                        isActive = isActive,
+                        isConnected = isConnected,
+                        canSetGroup = canSetGroup,
+                        canChangeIdentity = canChangeIdentity,
+                        canSendNotices = canSendNotices,
+                        canInvite = canInvite,
+                        canEject = canEject,
+                        canBanAccess = canBanAccess,
+                        canManageMemberRoles = canManageMemberRoles,
+                        canViewAccounting = canViewAccounting,
+                        canBulkTriage = canBulkTriage,
+                        titleUpdateFailedMsg = titleUpdateFailedMsg,
+                        prefUpdateFailedMsg = prefUpdateFailedMsg,
+                        disconnectedMsg = disconnectedMsg,
+                        unbanFailedMsg = unbanFailedMsg,
+                        teleportFailedMsg = teleportFailedMsg,
+                        landOfflineMsg = landOfflineMsg,
+                        runGroupInlineSessionAction = runGroupInlineSessionAction,
+                        showMemberSnackbar = showMemberSnackbar,
+                        requestNoticeBodySafe = ::requestNoticeBodySafe,
+                        requestGroupParcelsSafe = sessionActions::requestGroupParcelsSafe,
+                        requestGroupAccountingSafe = sessionActions::requestGroupAccountingSafe,
+                        noticeSearch = noticeSearch,
+                        onNoticeSearchChange = { noticeSearch = it },
+                        noticeAttachmentsOnly = noticeAttachmentsOnly,
+                        onNoticeAttachmentsOnlyChange = { noticeAttachmentsOnly = it },
+                        noticeSortMode = noticeSortMode,
+                        onNoticeSortModeChange = { noticeSortMode = it },
+                        noticeSortMenuExpanded = noticeSortMenuExpanded,
+                        onNoticeSortMenuExpandedChange = { noticeSortMenuExpanded = it },
+                        noticesRefreshing = noticesRefreshing,
+                        onRefreshNotices = { noticeRefreshNonce += 1 },
+                        expandedNoticeId = expandedNoticeId,
+                        onExpandedNoticeIdChange = { expandedNoticeId = it },
+                        loadingNoticeId = loadingNoticeId,
+                        onLoadingNoticeIdChange = { loadingNoticeId = it },
+                        noticeLoadError = noticeLoadError,
+                        onNoticeLoadErrorChange = { noticeLoadError = it },
+                        memberSearch = memberSearch,
+                        onMemberSearchChange = { memberSearch = it },
+                        selectedRoleFilter = selectedRoleFilter,
+                        onSelectedRoleFilterChange = { selectedRoleFilter = it },
+                        roleFilterExpanded = roleFilterExpanded,
+                        onRoleFilterExpandedChange = { roleFilterExpanded = it },
+                        inactivityFilter = inactivityFilter,
+                        onInactivityFilterChange = { next ->
+                            inactivityFilter = next
+                            skippedProtectedCount = 0
                         },
-                        verticalArrangement = Arrangement.spacedBy(detailLook.cardStackSpacing),
-                    ) {
-                        if (shellHeaderController == null && foldBottomActionsIntoList) {
-                            item(key = "group_detail_inline_header") {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = inlineHeaderExtraBottomSpace),
-                                ) {
-                                    inlineHeaderContent()
-                                }
+                        memberSortMode = memberSortMode,
+                        onMemberSortModeChange = { memberSortMode = it },
+                        selectionMode = selectionMode,
+                        onToggleSelectionMode = {
+                            selectionMode = !selectionMode
+                            if (!selectionMode) {
+                                selectedMemberIds = emptySet()
+                                skippedProtectedCount = 0
                             }
-                        }
-                        when (activeTab) {
-                            GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
-                                host = host, current = current, profile = profile,
-                                groupTitles = groupTitles, groupRoles = groupRoles,
-                                groupTitlesLoader = groupTitlesLoader,
-                                activeRoleTitle = activeRoleTitle,
-                                totalMembersCount = totalMembersCount,
-                                totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
-                                isActive = isActive, canSetGroup = canSetGroup,
-                                canChangeIdentity = canChangeIdentity,
-                                canSendNotices = canSendNotices, canInvite = canInvite,
-                                titleUpdateFailedMsg = titleUpdateFailedMsg,
-                                prefUpdateFailedMsg = prefUpdateFailedMsg,
-                                runGroupInlineSessionAction = runGroupInlineSessionAction,
-                                modals = modals, cs = cs,
-                            )
-
-                            GroupDetailTab.NOTICES -> groupDetailNoticesItems(
-                                host = host, current = current, canSendNotices = canSendNotices,
-                                isConnected = isConnected,
-                                scheduledNotices = scheduledNotices,
-                                onSendScheduledNoticeNow = { notice ->
-                                    uiScope.launch {
-                                        val result = withContext(GroupNoticeComposerIo.dispatcher) {
-                                            ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
-                                                context = ctx,
-                                                notice = notice,
-                                                session = ViewerHostScheduledNoticeAdapter(host),
-                                            )
-                                        }
-                                        val err = result.exceptionOrNull()?.toUserFacingError(
-                                            ctx,
-                                            fallbackResId = R.string.group_scheduled_notice_status_failed,
-                                        )
-                                        if (result.isFailure) {
-                                            showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
-                                        } else {
-                                            showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
-                                        }
-                                    }
-                                },
-                                onCancelScheduledNotice = { notice ->
-                                    host.scope.launch(GroupNoticeComposerIo.dispatcher) {
-                                        val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
-                                            context = ctx,
-                                            accountScope = accountScope,
-                                            noticeId = notice.id,
-                                        )
-                                    }
-                                },
-                                noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
-                                noticeAttachmentsOnly = noticeAttachmentsOnly,
-                                onNoticeAttachmentsOnlyChange = { noticeAttachmentsOnly = it },
-                                noticeSortMode = noticeSortMode, onNoticeSortModeChange = { noticeSortMode = it },
-                                noticeSortMenuExpanded = noticeSortMenuExpanded,
-                                onNoticeSortMenuExpandedChange = { noticeSortMenuExpanded = it },
-                                noticesRefreshing = noticesRefreshing,
-                                onRefreshNotices = { noticeRefreshNonce += 1 },
-                                topLiveNotices = topLiveNotices,
-                                archivedNotices = archivedNotices,
-                                filteredArchivedNotices = filteredArchivedNotices,
-                                liveNoticesById = liveNoticesById,
-                                expandedNoticeId = expandedNoticeId,
-                                onExpandedNoticeIdChange = { expandedNoticeId = it },
-                                loadingNoticeId = loadingNoticeId,
-                                onLoadingNoticeIdChange = { loadingNoticeId = it },
-                                noticeLoadError = noticeLoadError,
-                                onNoticeLoadErrorChange = { noticeLoadError = it },
-                                requestNoticeBodySafe = ::requestNoticeBodySafe,
-                                modals = modals, uiScope = uiScope, cs = cs,
-                            )
-
-                            GroupDetailTab.MEMBERS -> groupDetailMembersItems(
-                                host = host, current = current, membersState = membersState,
-                                groupRoles = groupRoles, knownNames = knownNames, friendIds = friendIds,
-                                activeRoleTitle = activeRoleTitle, totalRolesCount = totalRolesCount,
-                                totalMembersCount = totalMembersCount, canSendNotices = canSendNotices,
-                                banListState = banListState,
-                                isConnected = isConnected, canInvite = canInvite, canEject = canEject,
-                                canBanAccess = canBanAccess, canManageMemberRoles = canManageMemberRoles,
-                                scheduledNotices = scheduledNotices,
-                                onManageScheduledNotices = { activeTab = GroupDetailTab.NOTICES },
-                                memberSearch = memberSearch, onMemberSearchChange = { memberSearch = it },
-                                selectedRoleFilter = selectedRoleFilter,
-                                onSelectedRoleFilterChange = { selectedRoleFilter = it },
-                                roleFilterExpanded = roleFilterExpanded,
-                                onRoleFilterExpandedChange = { roleFilterExpanded = it },
-                                inactivityFilter = inactivityFilter,
-                                onInactivityFilterChange = { next ->
-                                    inactivityFilter = next
-                                    skippedProtectedCount = 0
-                                },
-                                memberSortMode = memberSortMode,
-                                onMemberSortModeChange = { memberSortMode = it },
-                                canBulkTriage = canBulkTriage,
-                                selectionMode = selectionMode,
-                                onToggleSelectionMode = {
-                                    selectionMode = !selectionMode
-                                    if (!selectionMode) {
-                                        selectedMemberIds = emptySet()
-                                        skippedProtectedCount = 0
-                                    }
-                                },
-                                selectedMemberIds = selectedMemberIds,
-                                onToggleMemberSelected = { agentId ->
-                                    selectedMemberIds = if (agentId in selectedMemberIds) {
-                                        selectedMemberIds - agentId
-                                    } else {
-                                        selectedMemberIds + agentId
-                                    }
-                                },
-                                eligibleVisibleCount = eligibleFilteredIds.size,
-                                allEligibleSelected = allEligibleSelected,
-                                onToggleSelectAllVisible = {
-                                    if (allEligibleSelected) {
-                                        selectedMemberIds = selectedMemberIds - eligibleFilteredIds
-                                        skippedProtectedCount = 0
-                                    } else {
-                                        selectedMemberIds = selectedMemberIds + eligibleFilteredIds
-                                        skippedProtectedCount = protectedFilteredCount
-                                    }
-                                },
-                                skippedProtectedCount = skippedProtectedCount,
-                                visibleMemberLimit = visibleMemberLimit,
-                                onVisibleMemberLimitChange = { visibleMemberLimit = it },
-                                filteredMembers = filteredMembers, displayedMembers = displayedMembers,
-                                disconnectedMsg = disconnectedMsg, showMemberSnackbar = showMemberSnackbar,
-                                modals = modals, ctx = ctx, cs = cs,
-                            )
-
-                            GroupDetailTab.ROLES, GroupDetailTab.BANS, GroupDetailTab.LAND_AND_MONEY ->
-                                groupDetailAdminTabItems(
-                                    activeTab = activeTab, host = host, current = current,
-                                    groupRoles = groupRoles, roleMembersMap = roleMembersMap,
-                                    effectivePowers = effectivePowers, ownerRoleId = ownerRoleId,
-                                    banListState = banListState, canBanAccess = canBanAccess,
-                                    knownNames = knownNames, unbanFailedMsg = unbanFailedMsg,
-                                    banSelectionMode = banSelectionMode,
-                                    onToggleBanSelectionMode = {
-                                        banSelectionMode = !banSelectionMode
-                                        if (!banSelectionMode) selectedBanIds = emptySet()
-                                    },
-                                    selectedBanIds = selectedBanIds,
-                                    onToggleBanSelected = { agentId ->
-                                        selectedBanIds = if (agentId in selectedBanIds) {
-                                            selectedBanIds - agentId
-                                        } else {
-                                            selectedBanIds + agentId
-                                        }
-                                    },
-                                    onClearBanSelection = {
-                                        banSelectionMode = false
-                                        selectedBanIds = emptySet()
-                                    },
-                                    parcelsState = parcelsState, accountingState = accountingState,
-                                    totalContributedTier = totalContributedTier,
-                                    canViewAccounting = canViewAccounting,
-                                    accountingSubView = accountingSubView,
-                                    onAccountingSubViewChange = { accountingSubView = it },
-                                    accountingInterval = accountingInterval,
-                                    onAccountingIntervalChange = { accountingInterval = it },
-                                    landTeleportError = landTeleportError,
-                                    onLandTeleportErrorChange = { landTeleportError = it },
-                                    teleportFailedMsg = teleportFailedMsg,
-                                    landOfflineMsg = landOfflineMsg,
-                                    isConnected = isConnected, uiScope = uiScope, modals = modals,
-                                    requestGroupParcelsSafe = ::requestGroupParcelsSafe,
-                                    requestGroupAccountingSafe = ::requestGroupAccountingSafe,
-                                    rolesLoadState = groupRolesLoader.state,
-                                    onRetryRoles = groupRolesLoader.retry,
-                                )
-
-                            GroupDetailTab.EXPERIENCES -> groupDetailExperiencesItems(
-                                state = groupExperiencesState,
-                                isConnected = isConnected,
-                                onRefresh = {
-                                    val _ = uiScope.launch {
-                                        val _ = host.session.refreshGroupExperiences(current.id, force = true)
-                                    }
-                                },
-                                onOpenExperience = { experienceId ->
-                                    host.openExperienceInspector(experienceId)
-                                },
-                            )
-                        }
-                        if (foldBottomActionsIntoList) {
-                            item(key = "group_detail_actions_footer") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    bottomActionsBar()
-                                }
+                        },
+                        selectedMemberIds = selectedMemberIds,
+                        onToggleMemberSelected = { agentId ->
+                            selectedMemberIds = if (agentId in selectedMemberIds) {
+                                selectedMemberIds - agentId
+                            } else {
+                                selectedMemberIds + agentId
                             }
-                        }
-                    }
+                        },
+                        eligibleFilteredIds = eligibleFilteredIds,
+                        allEligibleSelected = allEligibleSelected,
+                        onToggleSelectAllVisible = {
+                            if (allEligibleSelected) {
+                                selectedMemberIds = selectedMemberIds - eligibleFilteredIds
+                                skippedProtectedCount = 0
+                            } else {
+                                selectedMemberIds = selectedMemberIds + eligibleFilteredIds
+                                skippedProtectedCount = protectedFilteredCount
+                            }
+                        },
+                        skippedProtectedCount = skippedProtectedCount,
+                        visibleMemberLimit = visibleMemberLimit,
+                        onVisibleMemberLimitChange = { visibleMemberLimit = it },
+                        filteredMembers = filteredMembers,
+                        displayedMembers = displayedMembers,
+                        banSelectionMode = banSelectionMode,
+                        onToggleBanSelectionMode = {
+                            banSelectionMode = !banSelectionMode
+                            if (!banSelectionMode) selectedBanIds = emptySet()
+                        },
+                        selectedBanIds = selectedBanIds,
+                        onToggleBanSelected = { agentId ->
+                            selectedBanIds = if (agentId in selectedBanIds) {
+                                selectedBanIds - agentId
+                            } else {
+                                selectedBanIds + agentId
+                            }
+                        },
+                        onClearBanSelection = {
+                            banSelectionMode = false
+                            selectedBanIds = emptySet()
+                        },
+                        accountingSubView = accountingSubView,
+                        onAccountingSubViewChange = { accountingSubView = it },
+                        accountingInterval = accountingInterval,
+                        onAccountingIntervalChange = { accountingInterval = it },
+                        landTeleportError = landTeleportError,
+                        onLandTeleportErrorChange = { landTeleportError = it },
+                        shellHeaderController = shellHeaderController,
+                        foldBottomActionsIntoList = foldBottomActionsIntoList,
+                        inlineHeaderContent = inlineHeaderContent,
+                        bottomActionsBar = bottomActionsBar,
+                        modals = modals,
+                        uiScope = uiScope,
+                        ctx = ctx,
+                        cs = cs,
+                    )
 
                     if (showBulkMembersBar) {
-                        val clearSelection = {
-                            selectedMemberIds = emptySet()
-                            skippedProtectedCount = 0
-                            selectionMode = false
-                        }
-                        GroupMembersBulkActionBar(
-                            selectedCount = selectedMemberIds.size,
-                            canManageRoles = canManageMemberRoles,
+                        GroupDetailBulkMembersBar(
+                            host = host,
+                            current = current,
+                            groupRoles = groupRoles,
+                            selectedMemberIds = selectedMemberIds,
+                            skippedProtectedCount = skippedProtectedCount,
+                            canManageMemberRoles = canManageMemberRoles,
                             canEject = canEject,
                             canBan = canBanAccess && banListState.capAvailable,
                             isConnected = isConnected,
-                            applyOverlayBottomPadding = true,
-                            onBulkRoles = {
-                                val _ = runCatching {
-                                    if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
-                                    host.session.requestGroupRoleMembers(current.id)
-                                }
-                                modals.bulkAssignRolesTarget = BulkMemberActionRequest(
-                                    group = current,
-                                    memberIds = selectedMemberIds.toList(),
-                                    skippedProtectedCount = skippedProtectedCount,
-                                    onCompleted = clearSelection,
-                                )
-                            },
-                            onBulkEject = {
-                                modals.confirmBulkEject = BulkMemberActionRequest(
-                                    group = current,
-                                    memberIds = selectedMemberIds.toList(),
-                                    skippedProtectedCount = skippedProtectedCount,
-                                    onCompleted = clearSelection,
-                                )
-                            },
-                            onBulkBan = {
-                                modals.confirmBulkBan = BulkMemberActionRequest(
-                                    group = current,
-                                    memberIds = selectedMemberIds.toList(),
-                                    skippedProtectedCount = skippedProtectedCount,
-                                    onCompleted = clearSelection,
-                                )
+                            modals = modals,
+                            onClearSelection = {
+                                selectedMemberIds = emptySet()
+                                skippedProtectedCount = 0
+                                selectionMode = false
                             },
                         )
                     } else if (!foldBottomActionsIntoList) {
@@ -959,21 +542,990 @@ internal fun GroupDetailView(
         }
     }
 
-    if (showGroupPassSheet && current.id != Messages.NULL_UUID) {
+    GroupDetailPassSheetHost(
+        show = showGroupPassSheet,
+        groupId = current.id,
+        groupName = current.name,
+        ctx = ctx,
+        sharePassLabel = sharePassLabel,
+        copiedLinkMsg = copiedLinkMsg,
+        showMemberSnackbar = showMemberSnackbar,
+        onDismiss = { showGroupPassSheet = false },
+        onScanQrClick = {
+            showGroupPassSheet = false
+            launchGroupQrScanner()
+        },
+    )
+}
+
+@Composable
+private fun rememberGroupDetailScheduledNotices(
+    host: ViewerHost,
+    groupId: UUID,
+    accountScope: String,
+): List<ScheduledGroupNotice> {
+    val composerStore = remember(host) { host.groupNoticeComposerStore }
+    val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
+    val scheduledNotices by produceState(
+        initialValue = emptyList<ScheduledGroupNotice>(),
+        key1 = accountScope,
+        key2 = groupId,
+        key3 = composerRevision,
+    ) {
+        value = withContext(GroupNoticeComposerIo.dispatcher) {
+            composerStore.loadScheduledNotices(accountScope, groupId)
+        }
+    }
+    return scheduledNotices
+}
+
+@Composable
+private fun rememberGroupHeaderSubtitle(profile: GroupProfile?): String = if (profile != null) {
+    stringResource(
+        R.string.group_meta_summary,
+        pluralStringResource(R.plurals.group_member_count, profile.memberCount, profile.memberCount),
+        pluralStringResource(R.plurals.group_role_count_badge, profile.roleCount, profile.roleCount),
+        stringResource(
+            if (profile.openEnrollment) {
+                R.string.group_enrollment_open
+            } else {
+                R.string.group_enrollment_invite_only
+            },
+        ),
+    )
+} else {
+    stringResource(R.string.group_fetching_profile)
+}
+
+@Composable
+private fun GroupDetailPassSheetHost(
+    show: Boolean,
+    groupId: UUID,
+    groupName: String,
+    ctx: android.content.Context,
+    sharePassLabel: String,
+    copiedLinkMsg: String,
+    showMemberSnackbar: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onScanQrClick: () -> Unit,
+) {
+    if (show && groupId != Messages.NULL_UUID) {
         GroupPassSheet(
-            groupId = current.id,
-            groupName = current.name,
+            groupId = groupId,
+            groupName = groupName,
             onCopyPayload = { payload ->
                 val copied = copyTextToClipboard(ctx, sharePassLabel, payload)
                 if (copied) {
                     showMemberSnackbar(copiedLinkMsg)
                 }
             },
-            onDismiss = { showGroupPassSheet = false },
-            onScanQrClick = {
-                showGroupPassSheet = false
-                launchGroupQrScanner()
-            },
+            onDismiss = onDismiss,
+            onScanQrClick = onScanQrClick,
         )
     }
+}
+
+private class GroupDetailSessionActions(
+    private val host: ViewerHost,
+    private val groupId: UUID,
+    private val canViewAccounting: Boolean,
+    private val landOfflineMsg: String,
+) {
+    fun requestGroupParcelsSafe() {
+        val _ = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = landOfflineMsg,
+            onDisconnected = { msg -> host.session.recordGroupParcelsError(groupId, msg) },
+        ) {
+            val _ = host.session.requestGroupParcels(groupId)
+        }
+    }
+
+    fun requestGroupAccountingSafe(
+        subView: GroupAccountingSubView,
+        interval: Int,
+    ) {
+        if (!canViewAccounting) return
+        val _ = runConnectedSessionAction(
+            session = host.session,
+            disconnectedMessage = landOfflineMsg,
+            onDisconnected = { msg ->
+                host.session.recordGroupAccountingError(
+                    groupId = groupId,
+                    subView = subView,
+                    message = msg,
+                    currentInterval = interval,
+                )
+            },
+        ) {
+            when (subView) {
+                GroupAccountingSubView.PLANNING -> {
+                    val _ = host.session.requestGroupAccountSummary(
+                        groupId = groupId,
+                        currentInterval = interval,
+                    )
+                }
+
+                GroupAccountingSubView.DETAILS -> {
+                    val _ = host.session.requestGroupAccountDetails(
+                        groupId = groupId,
+                        currentInterval = interval,
+                    )
+                }
+
+                GroupAccountingSubView.SALES -> {
+                    val _ = host.session.requestGroupAccountTransactions(
+                        groupId = groupId,
+                        currentInterval = interval,
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestNoticeBody(
+        noticeId: UUID,
+        disconnectedMsg: String,
+        ctx: android.content.Context,
+        noticeLoadFailedMsg: String,
+    ): String? {
+        var errorMsg: String? = null
+        val dispatched = try {
+            runConnectedSessionAction(
+                session = host.session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { errorMsg = it },
+            ) {
+                host.session.requestGroupNoticeBody(noticeId)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            errorMsg = e.toUserFacingError(ctx, fallbackMessage = noticeLoadFailedMsg)
+            false
+        }
+        return if (dispatched) null else (errorMsg ?: noticeLoadFailedMsg)
+    }
+}
+
+private data class GroupDetailMemberProjection(
+    val filteredMembers: List<app.linkpoint.core.model.GroupMember>,
+    val eligibleFilteredIds: Set<UUID>,
+    val protectedFilteredCount: Int,
+    val allEligibleSelected: Boolean,
+    val displayedMembers: List<app.linkpoint.core.model.GroupMember>,
+    val missingDisplayedMemberIds: List<UUID>,
+)
+
+@Composable
+private fun rememberGroupDetailMemberProjection(
+    activeTab: GroupDetailTab,
+    members: List<app.linkpoint.core.model.GroupMember>,
+    knownNames: Map<UUID, String>,
+    memberSearch: String,
+    selectedRoleFilter: String?,
+    inactivityFilter: GroupMemberInactivityFilter,
+    memberSortMode: GroupMemberSortMode,
+    selfAgentId: UUID?,
+    selectedMemberIds: Set<UUID>,
+    visibleMemberLimit: Int,
+): GroupDetailMemberProjection {
+    val filteredMembers = remember(
+        members,
+        knownNames,
+        memberSearch,
+        selectedRoleFilter,
+        inactivityFilter,
+        memberSortMode,
+    ) {
+        GroupMemberInactivity.filterAndSort(
+            members = members,
+            knownNames = knownNames,
+            query = memberSearch,
+            selectedRoleFilter = selectedRoleFilter,
+            inactivityFilter = inactivityFilter,
+            sortMode = memberSortMode,
+        )
+    }
+    val eligibleFilteredIds = remember(filteredMembers, selfAgentId) {
+        filteredMembers
+            .asSequence()
+            .filter { !it.isOwner && it.agentId != selfAgentId }
+            .map { it.agentId }
+            .toSet()
+    }
+    val protectedFilteredCount = remember(filteredMembers, selfAgentId) {
+        filteredMembers.count { it.isOwner || it.agentId == selfAgentId }
+    }
+    val allEligibleSelected = eligibleFilteredIds.isNotEmpty() && eligibleFilteredIds.all { it in selectedMemberIds }
+    val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
+        filteredMembers.take(visibleMemberLimit)
+    }
+    val missingDisplayedMemberIds = remember(activeTab, displayedMembers, knownNames) {
+        if (activeTab != GroupDetailTab.MEMBERS) {
+            emptyList()
+        } else {
+            displayedMembers
+                .asSequence()
+                .map { it.agentId }
+                .filter { it != Messages.NULL_UUID && !knownNames.containsKey(it) }
+                .toList()
+        }
+    }
+    return GroupDetailMemberProjection(
+        filteredMembers = filteredMembers,
+        eligibleFilteredIds = eligibleFilteredIds,
+        protectedFilteredCount = protectedFilteredCount,
+        allEligibleSelected = allEligibleSelected,
+        displayedMembers = displayedMembers,
+        missingDisplayedMemberIds = missingDisplayedMemberIds,
+    )
+}
+
+@Composable
+private fun GroupDetailBottomActionsBar(
+    host: ViewerHost,
+    current: GroupInfo,
+    isActive: Boolean,
+    canSetGroup: Boolean,
+    foldBottomActionsIntoList: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedHorizontalDivider()
+    AdaptiveCompactActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainer)
+            .then(if (foldBottomActionsIntoList) Modifier else Modifier.shellOverlayBottomPadding())
+            .padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
+        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        primaryAction = { actionModifier ->
+            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                ThemedButton(
+                    onClick = { host.groupTarget.value = current.id to current.name },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = actionModifier.testTag("group_open_chat_${current.id}"),
+                ) {
+                    Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(stringResource(R.string.group_action_group_chat))
+                }
+            }
+        },
+        secondaryAction = { actionModifier ->
+            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                ThemedButton(
+                    enabled = canSetGroup,
+                    onClick = { val _ = host.session.activateGroup(if (isActive) null else current.id) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = actionModifier.testTag("group_activate_tag"),
+                ) {
+                    Icon(
+                        when {
+                            !canSetGroup -> LinkpointIcons.System.Locked
+                            isActive -> LinkpointIcons.Inventory.LabelOff
+                            else -> LinkpointIcons.Avatar.Badge
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(
+                        stringResource(
+                            if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
+                        ),
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun GroupDetailShellHeaderEffect(
+    shellHeaderController: ShellSubscreenHeaderController?,
+    groupHeaderTitle: String,
+    groupHeaderSubtitle: String,
+    groupBackCd: String,
+    sharePassLabel: String,
+    groupScanPassCd: String,
+    onBack: () -> Unit,
+    onShowGroupPassSheet: () -> Unit,
+    onLaunchQrScanner: () -> Unit,
+) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    val currentLaunchScanner by rememberUpdatedState(onLaunchQrScanner)
+    DisposableEffect(shellHeaderController, groupHeaderTitle, groupHeaderSubtitle, groupBackCd, sharePassLabel, groupScanPassCd) {
+        shellHeaderController?.set(
+            "group_detail",
+            ShellSubscreenHeader(
+                title = groupHeaderTitle,
+                subtitle = groupHeaderSubtitle,
+                onBack = { currentOnBack() },
+                backContentDescription = groupBackCd,
+                backButtonTestTag = "more_back_button",
+                extraActions = {
+                    ThemedIconButton(
+                        onClick = onShowGroupPassSheet,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_share_pass_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.QrCode,
+                            contentDescription = sharePassLabel,
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = { currentLaunchScanner() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_scan_pass_btn"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.QrScan,
+                            contentDescription = groupScanPassCd,
+                        )
+                    }
+                },
+            ),
+        )
+        onDispose {
+            shellHeaderController?.set("group_detail", null)
+        }
+    }
+}
+
+@Composable
+private fun GroupDetailInlineHeader(
+    groupHeaderTitle: String,
+    groupHeaderSubtitle: String,
+    groupBackCd: String,
+    sharePassLabel: String,
+    groupScanPassCd: String,
+    onBack: () -> Unit,
+    onShowGroupPassSheet: () -> Unit,
+    onLaunchQrScanner: () -> Unit,
+) {
+    ThemedScreenHeader(
+        title = groupHeaderTitle,
+        subtitle = groupHeaderSubtitle,
+        onBack = onBack,
+        backContentDescription = groupBackCd,
+        contentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
+        ),
+        applyDefaultContentPadding = false,
+        minHeight = 48.dp,
+        compactOnNarrowOrLargeFont = false,
+        trailingActions = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ThemedIconButton(
+                    onClick = onShowGroupPassSheet,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_share_pass_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.QrCode,
+                        contentDescription = sharePassLabel,
+                    )
+                }
+                ThemedIconButton(
+                    onClick = onLaunchQrScanner,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_scan_pass_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.QrScan,
+                        contentDescription = groupScanPassCd,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun GroupDetailTabBar(
+    activeTab: GroupDetailTab,
+    onSelectTab: (GroupDetailTab) -> Unit,
+) {
+    val groupDetailTabs = listOf(
+        SubViewEntry("overview", stringResource(R.string.social_group_tab_overview)),
+        SubViewEntry("notices", stringResource(R.string.social_group_tab_notices)),
+        SubViewEntry("members", stringResource(R.string.social_group_tab_members)),
+        SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
+        SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
+        SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+        SubViewEntry("experiences", stringResource(R.string.social_group_tab_experiences)),
+    )
+    ThemedSegmentedSubViewBar(
+        entries = groupDetailTabs,
+        selectedId = activeTab.name.lowercase(),
+        onSelect = { selectedId ->
+            GroupDetailTab.entries
+                .firstOrNull { it.name.equals(selectedId, ignoreCase = true) }
+                ?.let(onSelectTab)
+        },
+        hideOnLcars = false,
+        scrollable = true,
+        labelProvider = { entry ->
+            when (entry.id) {
+                "overview" -> stringResource(R.string.group_tab_overview)
+                "notices" -> stringResource(R.string.group_tab_notices)
+                "members" -> stringResource(R.string.group_tab_members)
+                "roles" -> stringResource(R.string.group_tab_roles)
+                "bans" -> stringResource(R.string.group_tab_bans)
+                "land_and_money" -> stringResource(R.string.group_tab_land_and_money)
+                else -> stringResource(R.string.group_tab_experiences)
+            }
+        },
+        testTagProvider = { entry ->
+            when (entry.id) {
+                "overview" -> "group_tab_overview"
+                "notices" -> "group_tab_notices"
+                "members" -> "group_tab_members"
+                "roles" -> "group_tab_roles"
+                "bans" -> "group_tab_bans"
+                "land_and_money" -> "group_tab_land_and_money"
+                else -> "group_tab_experiences"
+            }
+        },
+    )
+}
+
+@Composable
+private fun ColumnScope.GroupDetailTabList(
+    activeTab: GroupDetailTab,
+    onSelectTab: (GroupDetailTab) -> Unit,
+    host: ViewerHost,
+    current: GroupInfo,
+    profile: GroupProfile?,
+    groupTitles: List<GroupTitle>,
+    groupRoles: List<GroupRoleData>,
+    roleMembersMap: Map<UUID, Map<UUID, Set<UUID>>>,
+    membersState: GroupMembersState,
+    banListState: GroupBanListState,
+    parcelsState: GroupParcelsState,
+    accountingState: GroupAccountingState,
+    groupExperiencesState: GroupExperiencesState,
+    knownNames: Map<UUID, String>,
+    friendIds: Set<UUID>,
+    archivedNotices: List<GroupNoticeSummary>,
+    filteredArchivedNotices: List<GroupNoticeSummary>,
+    liveNoticesById: Map<UUID, GroupNotice>,
+    topLiveNotices: List<GroupNotice>,
+    scheduledNotices: List<ScheduledGroupNotice>,
+    accountScope: String,
+    groupTitlesLoader: GroupInlineLoaderController,
+    groupRolesLoader: GroupInlineLoaderController,
+    activeRoleTitle: String,
+    totalMembersCount: Int,
+    totalRolesCount: Int,
+    totalContributedTier: Int?,
+    effectivePowers: Long,
+    ownerRoleId: UUID,
+    isActive: Boolean,
+    isConnected: Boolean,
+    canSetGroup: Boolean,
+    canChangeIdentity: Boolean,
+    canSendNotices: Boolean,
+    canInvite: Boolean,
+    canEject: Boolean,
+    canBanAccess: Boolean,
+    canManageMemberRoles: Boolean,
+    canViewAccounting: Boolean,
+    canBulkTriage: Boolean,
+    titleUpdateFailedMsg: String,
+    prefUpdateFailedMsg: String,
+    disconnectedMsg: String,
+    unbanFailedMsg: String,
+    teleportFailedMsg: String,
+    landOfflineMsg: String,
+    runGroupInlineSessionAction: (String, () -> Unit) -> Unit,
+    showMemberSnackbar: (String) -> Unit,
+    requestNoticeBodySafe: (UUID) -> Unit,
+    requestGroupParcelsSafe: () -> Unit,
+    requestGroupAccountingSafe: (GroupAccountingSubView, Int) -> Unit,
+    noticeSearch: String,
+    onNoticeSearchChange: (String) -> Unit,
+    noticeAttachmentsOnly: Boolean,
+    onNoticeAttachmentsOnlyChange: (Boolean) -> Unit,
+    noticeSortMode: GroupNoticeSortMode,
+    onNoticeSortModeChange: (GroupNoticeSortMode) -> Unit,
+    noticeSortMenuExpanded: Boolean,
+    onNoticeSortMenuExpandedChange: (Boolean) -> Unit,
+    noticesRefreshing: Boolean,
+    onRefreshNotices: () -> Unit,
+    expandedNoticeId: UUID?,
+    onExpandedNoticeIdChange: (UUID?) -> Unit,
+    loadingNoticeId: UUID?,
+    onLoadingNoticeIdChange: (UUID?) -> Unit,
+    noticeLoadError: Pair<UUID, String>?,
+    onNoticeLoadErrorChange: (Pair<UUID, String>?) -> Unit,
+    memberSearch: String,
+    onMemberSearchChange: (String) -> Unit,
+    selectedRoleFilter: String?,
+    onSelectedRoleFilterChange: (String?) -> Unit,
+    roleFilterExpanded: Boolean,
+    onRoleFilterExpandedChange: (Boolean) -> Unit,
+    inactivityFilter: GroupMemberInactivityFilter,
+    onInactivityFilterChange: (GroupMemberInactivityFilter) -> Unit,
+    memberSortMode: GroupMemberSortMode,
+    onMemberSortModeChange: (GroupMemberSortMode) -> Unit,
+    selectionMode: Boolean,
+    onToggleSelectionMode: () -> Unit,
+    selectedMemberIds: Set<UUID>,
+    onToggleMemberSelected: (UUID) -> Unit,
+    eligibleFilteredIds: Set<UUID>,
+    allEligibleSelected: Boolean,
+    onToggleSelectAllVisible: () -> Unit,
+    skippedProtectedCount: Int,
+    visibleMemberLimit: Int,
+    onVisibleMemberLimitChange: (Int) -> Unit,
+    filteredMembers: List<app.linkpoint.core.model.GroupMember>,
+    displayedMembers: List<app.linkpoint.core.model.GroupMember>,
+    banSelectionMode: Boolean,
+    onToggleBanSelectionMode: () -> Unit,
+    selectedBanIds: Set<UUID>,
+    onToggleBanSelected: (UUID) -> Unit,
+    onClearBanSelection: () -> Unit,
+    accountingSubView: GroupAccountingSubView,
+    onAccountingSubViewChange: (GroupAccountingSubView) -> Unit,
+    accountingInterval: Int,
+    onAccountingIntervalChange: (Int) -> Unit,
+    landTeleportError: String?,
+    onLandTeleportErrorChange: (String?) -> Unit,
+    shellHeaderController: ShellSubscreenHeaderController?,
+    foldBottomActionsIntoList: Boolean,
+    inlineHeaderContent: @Composable () -> Unit,
+    bottomActionsBar: @Composable () -> Unit,
+    modals: GroupsModalState,
+    uiScope: CoroutineScope,
+    ctx: android.content.Context,
+    cs: androidx.compose.material3.ColorScheme,
+) {
+    val detailLook = LocalLinkpointLook.current
+    val inlineHeaderExtraBottomSpace = (detailLook.densityTokens.listSpacing - detailLook.cardStackSpacing).coerceAtLeast(0.dp)
+    LazyColumn(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .testTag("group_detail_list"),
+        contentPadding = if (foldBottomActionsIntoList) {
+            detailLook.densityTokens.screenContentPadding.withShellOverlayBottom()
+        } else {
+            detailLook.densityTokens.screenContentPadding
+        },
+        verticalArrangement = Arrangement.spacedBy(detailLook.cardStackSpacing),
+    ) {
+        if (shellHeaderController == null && foldBottomActionsIntoList) {
+            item(key = "group_detail_inline_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = inlineHeaderExtraBottomSpace),
+                ) {
+                    inlineHeaderContent()
+                }
+            }
+        }
+        when (activeTab) {
+            GroupDetailTab.OVERVIEW -> groupDetailOverviewItems(
+                host = host, current = current, profile = profile,
+                groupTitles = groupTitles, groupRoles = groupRoles,
+                groupTitlesLoader = groupTitlesLoader,
+                activeRoleTitle = activeRoleTitle,
+                totalMembersCount = totalMembersCount,
+                totalRolesCount = totalRolesCount, totalContributedTier = totalContributedTier,
+                isActive = isActive, canSetGroup = canSetGroup,
+                canChangeIdentity = canChangeIdentity,
+                canSendNotices = canSendNotices, canInvite = canInvite,
+                titleUpdateFailedMsg = titleUpdateFailedMsg,
+                prefUpdateFailedMsg = prefUpdateFailedMsg,
+                runGroupInlineSessionAction = runGroupInlineSessionAction,
+                modals = modals, cs = cs,
+            )
+
+            GroupDetailTab.NOTICES -> groupDetailNoticesItems(
+                host = host, current = current, canSendNotices = canSendNotices,
+                isConnected = isConnected,
+                scheduledNotices = scheduledNotices,
+                onSendScheduledNoticeNow = { notice ->
+                    uiScope.launch {
+                        val result = withContext(GroupNoticeComposerIo.dispatcher) {
+                            ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
+                                context = ctx,
+                                notice = notice,
+                                session = ViewerHostScheduledNoticeAdapter(host),
+                            )
+                        }
+                        val err = result.exceptionOrNull()?.toUserFacingError(
+                            ctx,
+                            fallbackResId = R.string.group_scheduled_notice_status_failed,
+                        )
+                        if (result.isFailure) {
+                            showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
+                        } else {
+                            showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                        }
+                    }
+                },
+                onCancelScheduledNotice = { notice ->
+                    host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                        val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
+                            context = ctx,
+                            accountScope = accountScope,
+                            noticeId = notice.id,
+                        )
+                    }
+                },
+                noticeSearch = noticeSearch, onNoticeSearchChange = onNoticeSearchChange,
+                noticeAttachmentsOnly = noticeAttachmentsOnly,
+                onNoticeAttachmentsOnlyChange = onNoticeAttachmentsOnlyChange,
+                noticeSortMode = noticeSortMode, onNoticeSortModeChange = onNoticeSortModeChange,
+                noticeSortMenuExpanded = noticeSortMenuExpanded,
+                onNoticeSortMenuExpandedChange = onNoticeSortMenuExpandedChange,
+                noticesRefreshing = noticesRefreshing,
+                onRefreshNotices = onRefreshNotices,
+                topLiveNotices = topLiveNotices,
+                archivedNotices = archivedNotices,
+                filteredArchivedNotices = filteredArchivedNotices,
+                liveNoticesById = liveNoticesById,
+                expandedNoticeId = expandedNoticeId,
+                onExpandedNoticeIdChange = onExpandedNoticeIdChange,
+                loadingNoticeId = loadingNoticeId,
+                onLoadingNoticeIdChange = onLoadingNoticeIdChange,
+                noticeLoadError = noticeLoadError,
+                onNoticeLoadErrorChange = onNoticeLoadErrorChange,
+                requestNoticeBodySafe = requestNoticeBodySafe,
+                modals = modals, uiScope = uiScope, cs = cs,
+            )
+
+            GroupDetailTab.MEMBERS -> groupDetailMembersItems(
+                host = host, current = current, membersState = membersState,
+                groupRoles = groupRoles, knownNames = knownNames, friendIds = friendIds,
+                activeRoleTitle = activeRoleTitle, totalRolesCount = totalRolesCount,
+                totalMembersCount = totalMembersCount, canSendNotices = canSendNotices,
+                banListState = banListState,
+                isConnected = isConnected, canInvite = canInvite, canEject = canEject,
+                canBanAccess = canBanAccess, canManageMemberRoles = canManageMemberRoles,
+                scheduledNotices = scheduledNotices,
+                onManageScheduledNotices = { onSelectTab(GroupDetailTab.NOTICES) },
+                memberSearch = memberSearch, onMemberSearchChange = onMemberSearchChange,
+                selectedRoleFilter = selectedRoleFilter,
+                onSelectedRoleFilterChange = onSelectedRoleFilterChange,
+                roleFilterExpanded = roleFilterExpanded,
+                onRoleFilterExpandedChange = onRoleFilterExpandedChange,
+                inactivityFilter = inactivityFilter,
+                onInactivityFilterChange = onInactivityFilterChange,
+                memberSortMode = memberSortMode,
+                onMemberSortModeChange = onMemberSortModeChange,
+                canBulkTriage = canBulkTriage,
+                selectionMode = selectionMode,
+                onToggleSelectionMode = onToggleSelectionMode,
+                selectedMemberIds = selectedMemberIds,
+                onToggleMemberSelected = onToggleMemberSelected,
+                eligibleVisibleCount = eligibleFilteredIds.size,
+                allEligibleSelected = allEligibleSelected,
+                onToggleSelectAllVisible = onToggleSelectAllVisible,
+                skippedProtectedCount = skippedProtectedCount,
+                visibleMemberLimit = visibleMemberLimit,
+                onVisibleMemberLimitChange = onVisibleMemberLimitChange,
+                filteredMembers = filteredMembers, displayedMembers = displayedMembers,
+                disconnectedMsg = disconnectedMsg, showMemberSnackbar = showMemberSnackbar,
+                modals = modals, ctx = ctx, cs = cs,
+            )
+
+            GroupDetailTab.ROLES, GroupDetailTab.BANS, GroupDetailTab.LAND_AND_MONEY ->
+                groupDetailAdminTabItems(
+                    activeTab = activeTab, host = host, current = current,
+                    groupRoles = groupRoles, roleMembersMap = roleMembersMap,
+                    effectivePowers = effectivePowers, ownerRoleId = ownerRoleId,
+                    banListState = banListState, canBanAccess = canBanAccess,
+                    knownNames = knownNames, unbanFailedMsg = unbanFailedMsg,
+                    banSelectionMode = banSelectionMode,
+                    onToggleBanSelectionMode = onToggleBanSelectionMode,
+                    selectedBanIds = selectedBanIds,
+                    onToggleBanSelected = onToggleBanSelected,
+                    onClearBanSelection = onClearBanSelection,
+                    parcelsState = parcelsState, accountingState = accountingState,
+                    totalContributedTier = totalContributedTier,
+                    canViewAccounting = canViewAccounting,
+                    accountingSubView = accountingSubView,
+                    onAccountingSubViewChange = onAccountingSubViewChange,
+                    accountingInterval = accountingInterval,
+                    onAccountingIntervalChange = onAccountingIntervalChange,
+                    landTeleportError = landTeleportError,
+                    onLandTeleportErrorChange = onLandTeleportErrorChange,
+                    teleportFailedMsg = teleportFailedMsg,
+                    landOfflineMsg = landOfflineMsg,
+                    isConnected = isConnected, uiScope = uiScope, modals = modals,
+                    requestGroupParcelsSafe = requestGroupParcelsSafe,
+                    requestGroupAccountingSafe = requestGroupAccountingSafe,
+                    rolesLoadState = groupRolesLoader.state,
+                    onRetryRoles = groupRolesLoader.retry,
+                )
+
+            GroupDetailTab.EXPERIENCES -> groupDetailExperiencesItems(
+                state = groupExperiencesState,
+                isConnected = isConnected,
+                onRefresh = {
+                    val _ = uiScope.launch {
+                        val _ = host.session.refreshGroupExperiences(current.id, force = true)
+                    }
+                },
+                onOpenExperience = { experienceId ->
+                    host.openExperienceInspector(experienceId)
+                },
+            )
+        }
+        if (foldBottomActionsIntoList) {
+            item(key = "group_detail_actions_footer") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    bottomActionsBar()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupDetailDataEffects(
+    host: ViewerHost,
+    groupId: UUID,
+    activeTab: GroupDetailTab,
+    isConnected: Boolean,
+    membersState: GroupMembersState,
+    groupRoles: List<GroupRoleData>,
+    canManageMemberRoles: Boolean,
+    canBanAccess: Boolean,
+    missingDisplayedMemberIds: List<UUID>,
+    liveNoticesById: Map<UUID, GroupNotice>,
+    loadingNoticeId: UUID?,
+    onLoadingNoticeIdChange: (UUID?) -> Unit,
+    noticeLoadError: Pair<UUID, String>?,
+    onNoticeLoadErrorChange: (Pair<UUID, String>?) -> Unit,
+    noticeLoadAttempt: Int,
+    noticeLoadTimeoutMsg: String,
+    noticeRefreshNonce: Int,
+    onNoticesRefreshingChange: (Boolean) -> Unit,
+    accountingSubView: GroupAccountingSubView,
+    accountingInterval: Int,
+    onClearLandTeleportError: () -> Unit,
+    requestGroupParcelsSafe: () -> Unit,
+    requestGroupAccountingSafe: (GroupAccountingSubView, Int) -> Unit,
+    modals: GroupsModalState,
+) {
+    LaunchedEffect(missingDisplayedMemberIds, isConnected) {
+        if (isConnected && missingDisplayedMemberIds.isNotEmpty()) {
+            host.session.requestNames(missingDisplayedMemberIds)
+        }
+    }
+
+    LaunchedEffect(groupId) {
+        host.session.markGroupNoticesRead(groupId)
+        val _ = runCatching {
+            host.session.requestGroupProfile(groupId)
+            host.session.requestGroupNotices(groupId)
+        }
+    }
+
+    LaunchedEffect(loadingNoticeId, noticeLoadError, liveNoticesById) {
+        val target = loadingNoticeId
+        if (target != null && liveNoticesById.containsKey(target)) {
+            onLoadingNoticeIdChange(null)
+        }
+        val failedTarget = noticeLoadError?.first
+        if (failedTarget != null && liveNoticesById.containsKey(failedTarget)) {
+            onNoticeLoadErrorChange(null)
+        }
+    }
+
+    LaunchedEffect(loadingNoticeId, noticeLoadAttempt) {
+        val target = loadingNoticeId ?: return@LaunchedEffect
+        delay(GROUP_INLINE_LOAD_TIMEOUT_MS)
+        if (loadingNoticeId == target && !liveNoticesById.containsKey(target)) {
+            onLoadingNoticeIdChange(null)
+            onNoticeLoadErrorChange(target to noticeLoadTimeoutMsg)
+        }
+    }
+
+    LaunchedEffect(groupId, noticeRefreshNonce) {
+        if (noticeRefreshNonce > 0) {
+            onNoticesRefreshingChange(true)
+            try {
+                host.session.requestGroupNotices(groupId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Disconnected or failed request; clear refresh indicator after brief feedback.
+            }
+            delay(600L)
+            onNoticesRefreshingChange(false)
+        }
+    }
+
+    LaunchedEffect(groupId, activeTab) {
+        when (activeTab) {
+            GroupDetailTab.MEMBERS -> {
+                val _ = runCatching {
+                    if (membersState.members.isEmpty() && !membersState.loading) {
+                        host.session.requestGroupMembers(groupId)
+                    }
+                    if (groupRoles.isEmpty()) {
+                        host.session.requestGroupRoles(groupId)
+                    }
+                    if (canManageMemberRoles) {
+                        host.session.requestGroupRoleMembers(groupId)
+                    }
+                }
+            }
+
+            GroupDetailTab.ROLES -> Unit
+
+            GroupDetailTab.BANS -> {
+                if (canBanAccess) {
+                    modals.banActionError = null
+                    val _ = host.session.fetchGroupBanList(groupId)
+                }
+            }
+
+            GroupDetailTab.LAND_AND_MONEY -> {
+                onClearLandTeleportError()
+                requestGroupParcelsSafe()
+                if (membersState.members.isEmpty() && !membersState.loading) {
+                    val _ = runConnectedSessionAction(host.session) {
+                        host.session.requestGroupMembers(groupId)
+                    }
+                }
+                requestGroupAccountingSafe(accountingSubView, accountingInterval)
+            }
+
+            GroupDetailTab.EXPERIENCES -> Unit
+
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(groupId, activeTab, isConnected) {
+        if (activeTab == GroupDetailTab.EXPERIENCES && isConnected) {
+            val _ = host.session.refreshGroupExperiences(groupId, force = false)
+        }
+    }
+}
+
+@Composable
+private fun GroupDetailBulkMembersBar(
+    host: ViewerHost,
+    current: GroupInfo,
+    groupRoles: List<GroupRoleData>,
+    selectedMemberIds: Set<UUID>,
+    skippedProtectedCount: Int,
+    canManageMemberRoles: Boolean,
+    canEject: Boolean,
+    canBan: Boolean,
+    isConnected: Boolean,
+    modals: GroupsModalState,
+    onClearSelection: () -> Unit,
+) {
+    GroupMembersBulkActionBar(
+        selectedCount = selectedMemberIds.size,
+        canManageRoles = canManageMemberRoles,
+        canEject = canEject,
+        canBan = canBan,
+        isConnected = isConnected,
+        applyOverlayBottomPadding = true,
+        onBulkRoles = {
+            val _ = runCatching {
+                if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                host.session.requestGroupRoleMembers(current.id)
+            }
+            modals.bulkAssignRolesTarget = BulkMemberActionRequest(
+                group = current,
+                memberIds = selectedMemberIds.toList(),
+                skippedProtectedCount = skippedProtectedCount,
+                onCompleted = onClearSelection,
+            )
+        },
+        onBulkEject = {
+            modals.confirmBulkEject = BulkMemberActionRequest(
+                group = current,
+                memberIds = selectedMemberIds.toList(),
+                skippedProtectedCount = skippedProtectedCount,
+                onCompleted = onClearSelection,
+            )
+        },
+        onBulkBan = {
+            modals.confirmBulkBan = BulkMemberActionRequest(
+                group = current,
+                memberIds = selectedMemberIds.toList(),
+                skippedProtectedCount = skippedProtectedCount,
+                onCompleted = onClearSelection,
+            )
+        },
+    )
+}
+
+@Composable
+private fun GroupDetailTabSelectionResetEffect(
+    activeTab: GroupDetailTab,
+    onClearMemberSelection: () -> Unit,
+    onClearBanSelection: () -> Unit,
+) {
+    LaunchedEffect(activeTab) {
+        if (activeTab != GroupDetailTab.MEMBERS) {
+            onClearMemberSelection()
+        }
+        if (activeTab != GroupDetailTab.BANS) {
+            onClearBanSelection()
+        }
+    }
+}
+
+@Composable
+private fun rememberGroupDetailInlineLoaders(
+    host: ViewerHost,
+    groupId: UUID,
+    hasTitles: Boolean,
+    hasRoles: Boolean,
+    isRolesTabActive: Boolean,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    roleTitleLoadTimeoutMsg: String,
+    roleTitleLoadFailedMsg: String,
+    rolesLoadTimeoutMsg: String,
+    rolesLoadFailedMsg: String,
+): Pair<GroupInlineLoaderController, GroupInlineLoaderController> {
+    val groupTitlesLoader = rememberGroupInlineLoader(
+        groupId = groupId,
+        hasData = hasTitles,
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = roleTitleLoadTimeoutMsg,
+        failureMessage = roleTitleLoadFailedMsg,
+        request = { targetId -> host.session.requestGroupTitles(targetId) },
+    )
+    val groupRolesLoader = rememberGroupInlineLoader(
+        groupId = groupId,
+        hasData = hasRoles,
+        isConnected = isConnected,
+        session = host.session,
+        disconnectedMessage = disconnectedMsg,
+        timeoutMessage = rolesLoadTimeoutMsg,
+        failureMessage = rolesLoadFailedMsg,
+        enabled = isRolesTabActive,
+        request = { targetId ->
+            host.session.requestGroupRoles(targetId)
+            host.session.requestGroupRoleMembers(targetId)
+        },
+    )
+    return groupTitlesLoader to groupRolesLoader
 }

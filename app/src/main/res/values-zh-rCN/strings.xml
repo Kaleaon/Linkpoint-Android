@@ -1154,6 +1154,7 @@
     <string name="phototools_backend_filament_full">Filament —— 完全均等</string>
     <string name="phototools_backend_gles2_direct">%1$s 直接模式</string>
     <string name="phototools_backend_gles_full">%1$s —— 完全均等</string>
+    <string name="phototools_backend_governor_conserve">%1$s · 节能模式</string>
     <string name="phototools_backend_thermal_limit">%1$s · 温度限制</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · 温控预限制</string>
     <string name="phototools_camera_rail_clear">清空</string>
@@ -1209,6 +1210,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">彩色分级和bokeh在启用电池保护器时被暂停。 Studio背景、avatar隔离和动态天气仍然活跃 。</string>
     <string name="phototools_offscreen_disabled_constrained">受限设备上已暂停色彩分级、景深与暗角效果。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_es2">彩色分级和bokeh需要OpenGL ES 3.0+. 工作室背景,相声隔离,动态天气仍然活跃.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">帧率调控器处于节能模式时，景深与暗角效果将暂停。色彩分级、影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">帧率调控器处于节能模式时，色彩分级、景深与暗角效果将暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_thermal">温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">温控预限制期间已暂停色彩分级、景深与暗角效果。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_show_hud_label">显示 HUD</string>
@@ -1815,6 +1818,7 @@
     <string name="voice_error_missing_voice_capability">当前区域不支持语音功能。请前往支持语音的区域后重试。</string>
     <string name="voice_error_no_active_call">当前没有可用的进行中语音通话。请先发起或接听通话后重试。</string>
     <string name="voice_error_no_active_session">当前未连接任何语音频道。请先加入语音频道后重试。</string>
+    <string name="voice_error_rlva_restricted">当前生效的 RLVa 限制已阻止语音通话。</string>
     <string name="voice_error_signaling_http">语音信令失败（HTTP %1$d）。请稍候再试。</string>
     <string name="voice_error_signaling_network">语音信令失败。请检查网络连接后重试。</string>
     <string name="voice_incoming_call_title">来电了</string>
