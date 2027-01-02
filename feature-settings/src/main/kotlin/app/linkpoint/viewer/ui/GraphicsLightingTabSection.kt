@@ -59,6 +59,7 @@ internal fun GraphicsLightingTabSection(
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
 
     val controlCap = runtimePolicy.capabilities
@@ -205,10 +206,17 @@ internal fun GraphicsLightingTabSection(
         )
     }
 
+    val depthPostFxActive = controlCap.isGles3DepthPostFxActive(
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        dynamicSkyIbl = skyIbl,
+        dofEnabled = cinematicLook.dofEnabled,
+    )
     val spatialUpscalingActive = controlCap.isFilamentSpatialUpscalingActive(dynamicResolution)
     val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
         rawMode = antiAliasingMode,
         spatialUpscalingActive = spatialUpscalingActive,
+        depthPostFxActive = depthPostFxActive,
     )
     val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
     val effectiveSsr = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl)
@@ -242,6 +250,7 @@ internal fun GraphicsLightingTabSection(
                         enabled = controlCap.isAntiAliasingModeEnabled(
                             mode = mode,
                             spatialUpscalingActive = spatialUpscalingActive,
+                            depthPostFxActive = depthPostFxActive,
                         ),
                         testTag = "settings_aa_${mode.key}",
                     )
@@ -252,7 +261,7 @@ internal fun GraphicsLightingTabSection(
                 compact = true,
             )
             Text(
-                text = stringResource(antiAliasingSummaryRes(controlCap.antiAliasingSummaryKey)),
+                text = stringResource(antiAliasingSummaryRes(controlCap.antiAliasingSummaryKey(depthPostFxActive))),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )

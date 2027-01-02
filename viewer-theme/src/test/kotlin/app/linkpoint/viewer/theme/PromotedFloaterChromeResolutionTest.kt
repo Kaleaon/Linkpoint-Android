@@ -109,7 +109,7 @@ class PromotedFloaterChromeResolutionTest {
     }
 
     @Test
-    fun winampClassicDecouplesFromWin95BevelFrameWhilePreservingNonFloaterIsSharpBevel() {
+    fun winampClassicResolvesCrispSingleBevelFrameAndTokenDrivenCaptionRadii() {
         assertTrue(
             "Non-floater LookResolver.isSharpBevel must remain true for WINAMP",
             LookResolver.isSharpBevel(LayoutPacks.WINAMP),
@@ -126,12 +126,14 @@ class PromotedFloaterChromeResolutionTest {
                 assertTrue(chrome.isWinampClassicChrome)
                 assertFalse(chrome.isPspXmbChrome)
                 assertFalse(chrome.isCompactDockChrome)
-                assertFalse("WINAMP floater must not enter Win95 isBevelFrame path", chrome.isBevelFrame)
+                assertTrue("WINAMP floater must enable crisp single-bevel framing", chrome.isBevelFrame)
                 assertEquals(2.dp, chrome.panelRadius)
                 assertEquals(2.dp, chrome.controlRadius)
                 assertEquals(RoundedCornerShape(2.dp), chrome.shape)
                 assertEquals(1.5.dp, chrome.borderWidth)
                 assertNotNull("WINAMP floater must render explicit 1.5dp frame border", chrome.border)
+                assertEquals(0.dp, chrome.elevation)
+                assertEquals(DesktopShadowSpec.NONE, chrome.shadow)
                 assertEquals(FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                 assertEquals(24.dp, chrome.actionButtonSize)
                 assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
@@ -143,6 +145,33 @@ class PromotedFloaterChromeResolutionTest {
                 )
             }
         }
+
+        // Caption button shape reads effectiveControlRadius directly from tokens without a 2.dp floor.
+        val zeroRadiusAdaptation = LayoutPacks.WINAMP.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.WINAMP.desktopAdaptation.windowChrome.copy(controlRadius = 0.dp),
+        )
+        val zeroRadiusChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = zeroRadiusAdaptation,
+        )
+        assertEquals(0.dp, zeroRadiusChrome.controlRadius)
+        assertEquals(RectangleShape, zeroRadiusChrome.actionButtonShape)
+
+        val oneDpRadiusAdaptation = LayoutPacks.WINAMP.desktopAdaptation.copy(
+            windowChrome = LayoutPacks.WINAMP.desktopAdaptation.windowChrome.copy(controlRadius = 1.dp),
+        )
+        val oneDpRadiusChrome = resolveFloaterChromeInternal(
+            layout = LayoutPacks.WINAMP,
+            colorScheme = scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = oneDpRadiusAdaptation,
+        )
+        assertEquals(1.dp, oneDpRadiusChrome.controlRadius)
+        assertEquals(RoundedCornerShape(1.dp), oneDpRadiusChrome.actionButtonShape)
     }
 
     @Test
@@ -269,6 +298,22 @@ class PromotedFloaterChromeResolutionTest {
                                     btnSrgbContrast >= textFloor,
                                 )
                             }
+                        }
+
+                        if (chrome.isWinampClassicChrome) {
+                            assertTrue("$tag Winamp must enable single-bevel framing", chrome.isBevelFrame)
+                            assertEquals("$tag Winamp elevation must be 0.dp", 0.dp, chrome.elevation)
+                            assertEquals("$tag Winamp shadow must be NONE", DesktopShadowSpec.NONE, chrome.shadow)
+                            assertEquals(
+                                "$tag Winamp borderWidth",
+                                if (highContrast) 2.dp else 1.5.dp,
+                                chrome.borderWidth,
+                            )
+                            assertEquals(
+                                "$tag Winamp caption button shape",
+                                RoundedCornerShape(2.dp),
+                                chrome.actionButtonShape,
+                            )
                         }
 
                         if (chrome.isWinampClassicChrome && !highContrast) {
