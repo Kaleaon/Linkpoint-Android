@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.ImInboxTriageSnapshot
 import app.linkpoint.viewer.data.ImInboxTriageStore
 import app.linkpoint.viewer.data.ImMessageBookmark
@@ -30,6 +31,8 @@ class ImInboxTriageController(
     private val cancelAlarm: (Context, String, UUID, Long) -> Unit = { ctx, scope, peerId, nowMs ->
         ImSnoozeReminderScheduler.cancel(ctx, scope, peerId, nowMs = nowMs)
     },
+    private val cancelAccountAlarms: ((Context, String, Long, ImInboxTriageStore) -> Int)? = null,
+    private val cancelGridAlarms: ((Context, String, Long, ImInboxTriageStore) -> Int)? = null,
 ) {
     private val lock = Any()
     private var boundAccountScope: String? = null
@@ -84,6 +87,21 @@ class ImInboxTriageController(
         }
     }
 
+    /**
+     * Immediately resets in-memory triage state when [accountScope] matches the currently bound
+     * account without performing disk I/O.
+     */
+    fun evictAccountInMemory(accountScope: String) {
+        if (accountScope.isBlank()) return
+        val normalized = ImInboxTriageStore.sanitizeScope(accountScope)
+        synchronized(lock) {
+            if (boundAccountScope == normalized) {
+                bookmarksDehydrated = false
+                _state.value = ImInboxTriageSnapshot.EMPTY
+            }
+        }
+    }
+
     /** Updates the underlying store's bookmark and global byte caps in place. */
     fun updateLimits(
         maxBookmarksPerAccount: Int = store.maxBookmarksPerAccount,
@@ -96,59 +114,81 @@ class ImInboxTriageController(
     }
 
     /**
-     * Cancels all pending snooze alarms for [accountScope], clears in-memory state if bound to
-     * [accountScope], and deletes persisted triage storage for that account.
+     * Cancels all pending snooze alarms for [accountScope], deletes persisted triage files on disk,
+     * and resets in-memory state when [accountScope] matches the currently bound account.
      */
     fun clearAccount(accountScope: String): Boolean {
         if (accountScope.isBlank()) return false
         val normalized = ImInboxTriageStore.sanitizeScope(accountScope)
         val nowMs = clock()
         val snoozedPeerIds = LinkedHashSet<UUID>()
+        if (cancelAccountAlarms != null) {
+            val _ = cancelAccountAlarms.invoke(appContext, normalized, nowMs, store)
+        } else {
+            synchronized(lock) {
+                store.load(normalized).snoozedThreads.keys.forEach { val _ = snoozedPeerIds.add(it) }
+                if (boundAccountScope == normalized) {
+                    _state.value.snoozedThreads.keys.forEach { val _ = snoozedPeerIds.add(it) }
+                }
+            }
+            for (peerId in snoozedPeerIds) {
+                cancelAlarm(appContext, normalized, peerId, nowMs)
+            }
+        }
         val deleted = synchronized(lock) {
-            val persisted = store.load(normalized)
-            persisted.snoozedThreads.keys.forEach { val _ = snoozedPeerIds.add(it) }
             if (boundAccountScope == normalized) {
-                _state.value.snoozedThreads.keys.forEach { val _ = snoozedPeerIds.add(it) }
                 bookmarksDehydrated = false
                 _state.value = ImInboxTriageSnapshot.EMPTY
             }
             store.clearAccount(normalized)
         }
-        for (peerId in snoozedPeerIds) {
-            cancelAlarm(appContext, normalized, peerId, nowMs)
+        if (deleted) {
+            val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
         }
         return deleted || snoozedPeerIds.isNotEmpty()
     }
 
     /**
-     * Cancels all pending snooze alarms for accounts belonging to [gridScope], clears in-memory
-     * state if the bound account belongs to [gridScope], and deletes persisted grid triage files.
+     * Cancels all pending snooze alarms for [gridScope], deletes matching persisted triage
+     * directories on disk, and resets in-memory state when the bound account belongs to [gridScope].
      */
     fun clearGrid(gridScope: String): Int {
         if (gridScope.isBlank()) return 0
         val nowMs = clock()
-        val snoozesToCancel = ArrayList<Pair<String, UUID>>()
-        val deleted = synchronized(lock) {
-            for (snooze in store.loadAllPendingSnoozes()) {
-                if (ImInboxTriageStore.matchesGrid(snooze.accountScope, gridScope)) {
-                    snoozesToCancel += snooze.accountScope to snooze.peerId
-                }
-            }
-            val currentScope = boundAccountScope
-            if (currentScope != null && ImInboxTriageStore.matchesGrid(currentScope, gridScope)) {
-                _state.value.snoozedThreads.keys.forEach { peerId ->
-                    val entry = currentScope to peerId
-                    if (entry !in snoozesToCancel) {
-                        snoozesToCancel += entry
+        if (cancelGridAlarms != null) {
+            val _ = cancelGridAlarms.invoke(appContext, gridScope, nowMs, store)
+        } else {
+            val snoozesToCancel = ArrayList<Pair<String, UUID>>()
+            synchronized(lock) {
+                for (snooze in store.loadAllPendingSnoozes()) {
+                    if (ImInboxTriageStore.matchesGrid(snooze.accountScope, gridScope)) {
+                        snoozesToCancel += snooze.accountScope to snooze.peerId
                     }
                 }
+                val currentScope = boundAccountScope
+                if (currentScope != null && ImInboxTriageStore.matchesGrid(currentScope, gridScope)) {
+                    _state.value.snoozedThreads.keys.forEach { peerId ->
+                        val entry = currentScope to peerId
+                        if (entry !in snoozesToCancel) {
+                            snoozesToCancel += entry
+                        }
+                    }
+                }
+            }
+            for ((scope, peerId) in snoozesToCancel) {
+                cancelAlarm(appContext, scope, peerId, nowMs)
+            }
+        }
+        val deleted = synchronized(lock) {
+            val current = boundAccountScope
+            if (current != null && ImInboxTriageStore.matchesGrid(current, gridScope)) {
                 bookmarksDehydrated = false
                 _state.value = ImInboxTriageSnapshot.EMPTY
             }
             store.clearGrid(gridScope)
         }
-        for ((scope, peerId) in snoozesToCancel) {
-            cancelAlarm(appContext, scope, peerId, nowMs)
+        if (deleted > 0) {
+            val _ = EventReminderScheduler.syncBootReceiverState(appContext, nowMs = nowMs)
         }
         return deleted
     }

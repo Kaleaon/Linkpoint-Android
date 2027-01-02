@@ -405,6 +405,13 @@
     <string name="inventory_settings_use_shared">استخدام البيئة المشتركة</string>
     <string name="inventory_settings_use_shared_desc">مسح التجاوز المحلي واستعادة إضاءة المنطقة/القطعة</string>
     <string name="inventory_sheet_edit_material">تعديل المادة</string>
+    <string name="inventory_sheet_quick_actions_cd">إجراءات سريعة</string>
+    <string name="inventory_sheet_quick_move">نقل</string>
+    <string name="inventory_sheet_quick_share">مشاركة</string>
+    <string name="inventory_sheet_section_create">إنشاء</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">الشبكة واللوحة المزدوجة</string>
+    <string name="inventory_sheet_section_organize">تنظيم</string>
+    <string name="inventory_sheet_section_share_and_links">المشاركة والروابط</string>
     <string name="inventory_sheet_view_material">عرض المادة</string>
     <string name="inventory_unprotect_folder">إلغاء حماية المجلد</string>
     <string name="link_manager_affected_folders">الأزياء والمجلدات المتأثرة (%1$d)</string>

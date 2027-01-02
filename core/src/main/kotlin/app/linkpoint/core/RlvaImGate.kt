@@ -155,6 +155,105 @@ object RlvaImGate {
         return (fromId != null && canSendIm(rlva, fromId, fromName)) || canSendIm(rlva, confId)
     }
 
+    /**
+     * True if an incoming voice call invite in [sessionId] from [callerId] / [callerName]
+     * may be delivered under `@recvim*`. Always exempts Linden Lab staff.
+     */
+    fun canReceiveVoiceCallInvite(
+        rlva: RlvaEngine,
+        sessionId: UUID?,
+        callerId: UUID?,
+        callerName: String? = null,
+        isGroupCall: Boolean = false,
+        groupName: String? = null,
+    ): Boolean {
+        if (!callerName.isNullOrBlank() && MuteListCodec.isLinden(callerName)) return true
+        if (isGroupCall) {
+            return canReceiveGroupOrConferenceIm(
+                rlva = rlva,
+                sessionId = sessionId,
+                senderId = callerId,
+                senderName = callerName,
+                isGroup = true,
+                groupName = groupName,
+            )
+        }
+        val effectiveCaller = callerId?.takeIf { it != Messages.NULL_UUID }
+        val effectiveSession = sessionId?.takeIf { it != Messages.NULL_UUID }
+        if (effectiveCaller != null && rlva.canReceiveIm(null) && !rlva.canReceiveIm(effectiveCaller)) return false
+        if (effectiveSession != null && rlva.canReceiveIm(null) && !rlva.canReceiveIm(effectiveSession)) return false
+        return (effectiveCaller != null && rlva.canReceiveIm(effectiveCaller)) ||
+            rlva.canReceiveIm(effectiveSession)
+    }
+
+    /**
+     * True if initiating an outgoing multiagent voice call for [sessionId] / [targetAgentId]
+     * is allowed under `@startim*` and `@sendim*`. Always exempts Linden Lab staff for direct calls.
+     */
+    fun canStartVoiceCall(
+        rlva: RlvaEngine,
+        sessionId: UUID?,
+        isGroupCall: Boolean = false,
+        targetAgentId: UUID? = null,
+        targetName: String? = null,
+        groupName: String? = null,
+    ): Boolean {
+        if (isGroupCall) {
+            val effectiveGroup = sessionId?.takeIf { it != Messages.NULL_UUID }
+            return canStartIm(rlva, effectiveGroup, isGroup = true, groupName = groupName) &&
+                canSendIm(rlva, effectiveGroup, isGroup = true, groupName = groupName)
+        }
+        if (!targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
+        val effectiveTarget = targetAgentId?.takeIf { it != Messages.NULL_UUID }
+        val effectiveSession = sessionId?.takeIf { it != Messages.NULL_UUID }
+        if (effectiveTarget != null && rlva.canStartIm(null) && !rlva.canStartIm(effectiveTarget)) return false
+        if (effectiveSession != null && rlva.canStartIm(null) && !rlva.canStartIm(effectiveSession)) return false
+        val startAllowed = (effectiveTarget != null && rlva.canStartIm(effectiveTarget)) ||
+            rlva.canStartIm(effectiveSession)
+        if (!startAllowed) return false
+        if (effectiveTarget != null && rlva.canSendIm(null) && !rlva.canSendIm(effectiveTarget)) return false
+        if (effectiveSession != null && rlva.canSendIm(null) && !rlva.canSendIm(effectiveSession)) return false
+        return (effectiveTarget != null && rlva.canSendIm(effectiveTarget)) ||
+            rlva.canSendIm(effectiveSession)
+    }
+
+    /**
+     * True if accepting an incoming voice call for [sessionId] from [callerId] / [callerName]
+     * is allowed under `@recvim*` and `@sendim*`. Always exempts Linden Lab staff.
+     */
+    fun canAcceptVoiceCall(
+        rlva: RlvaEngine,
+        sessionId: UUID?,
+        callerId: UUID? = null,
+        callerName: String? = null,
+        isGroupCall: Boolean = false,
+        groupName: String? = null,
+    ): Boolean {
+        if (!callerName.isNullOrBlank() && MuteListCodec.isLinden(callerName)) return true
+        if (
+            !canReceiveVoiceCallInvite(
+                rlva = rlva,
+                sessionId = sessionId,
+                callerId = callerId,
+                callerName = callerName,
+                isGroupCall = isGroupCall,
+                groupName = groupName,
+            )
+        ) {
+            return false
+        }
+        if (isGroupCall) {
+            val effectiveGroup = sessionId?.takeIf { it != Messages.NULL_UUID }
+            return canSendIm(rlva, effectiveGroup, isGroup = true, groupName = groupName)
+        }
+        val effectiveCaller = callerId?.takeIf { it != Messages.NULL_UUID }
+        val effectiveSession = sessionId?.takeIf { it != Messages.NULL_UUID }
+        if (effectiveCaller != null && rlva.canSendIm(null) && !rlva.canSendIm(effectiveCaller)) return false
+        if (effectiveSession != null && rlva.canSendIm(null) && !rlva.canSendIm(effectiveSession)) return false
+        return (effectiveCaller != null && rlva.canSendIm(effectiveCaller)) ||
+            rlva.canSendIm(effectiveSession)
+    }
+
     internal fun resolveGroupName(
         session: ViewerSession,
         groupId: UUID?,
@@ -163,6 +262,68 @@ object RlvaImGate {
         ?: groupId?.takeIf { it != Messages.NULL_UUID }?.let { id ->
             session._groups.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
         }
+
+    private fun resolveResidentName(
+        session: ViewerSession,
+        residentId: UUID?,
+        fallbackName: String? = null,
+    ): String? = fallbackName?.takeIf { it.isNotBlank() && it != "—" }
+        ?: residentId?.takeIf { it != Messages.NULL_UUID }?.let { id ->
+            session.names[id]?.takeIf { it.isNotBlank() }
+                ?: session._friends.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+                ?: session._nearby.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+        }
+
+    internal fun checkStartVoiceCallOrNotice(
+        session: ViewerSession,
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean = true,
+        targetAgentId: UUID? = null,
+    ): Boolean {
+        val cleanLabel = label.trim().takeIf { it.isNotBlank() }
+        val resolvedGroupName = if (isGroupCall) resolveGroupName(session, sessionId, cleanLabel) else null
+        val fallbackResidentName = if (!isGroupCall && sessionId !in session._conferenceSessions.value) cleanLabel else null
+        val resolvedTargetName = if (!isGroupCall) {
+            resolveResidentName(session, targetAgentId, fallbackResidentName)
+        } else {
+            null
+        }
+        val allowed = canStartVoiceCall(
+            rlva = session.rlva,
+            sessionId = sessionId,
+            isGroupCall = isGroupCall,
+            targetAgentId = targetAgentId,
+            targetName = resolvedTargetName,
+            groupName = resolvedGroupName,
+        )
+        if (allowed) return true
+        emitImRestrictedNotice(session)
+        return false
+    }
+
+    internal fun checkAcceptVoiceCallOrNotice(
+        session: ViewerSession,
+        call: app.linkpoint.core.voice.IncomingVoiceCall,
+    ): Boolean {
+        val resolvedGroupName = if (call.isGroupCall) {
+            resolveGroupName(session, call.sessionId, call.sessionName)
+        } else {
+            null
+        }
+        val resolvedCallerName = resolveResidentName(session, call.callerId, call.callerName)
+        val allowed = canAcceptVoiceCall(
+            rlva = session.rlva,
+            sessionId = call.sessionId,
+            callerId = call.callerId,
+            callerName = resolvedCallerName,
+            isGroupCall = call.isGroupCall,
+            groupName = resolvedGroupName,
+        )
+        if (allowed) return true
+        emitImRestrictedNotice(session)
+        return false
+    }
 
     internal fun checkStartImOrNotice(
         session: ViewerSession,

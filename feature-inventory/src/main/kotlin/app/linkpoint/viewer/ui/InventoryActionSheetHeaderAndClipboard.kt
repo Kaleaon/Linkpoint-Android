@@ -366,7 +366,7 @@ private fun InventoryActionSheetHeaderThumbnail(
 }
 
 @Composable
-fun InventoryChangeThumbnailActionRow(
+internal fun rememberCanEditInventoryThumbnail(
     host: ViewerHost,
     inv: InventoryState,
     target: InventoryTarget,
@@ -374,7 +374,7 @@ fun InventoryChangeThumbnailActionRow(
     aisThumbnailSupportedOverride: Boolean?,
     rlvaEnabled: Boolean = host.rlvaEnabled.value,
     rlvaRestrictions: List<RlvaRestriction> = host.session.rlvaRestrictions.value,
-) {
+): Boolean {
     val rlvaAllowsThumbnail = remember(host, inv, target, rlvaEnabled, rlvaRestrictions) {
         if (!rlvaEnabled) {
             true
@@ -396,7 +396,7 @@ fun InventoryChangeThumbnailActionRow(
             }
         }
     }
-    val canEditThumbnail = onChangeThumbnail != null &&
+    return onChangeThumbnail != null &&
         (aisThumbnailSupportedOverride ?: host.session.isAisThumbnailSupported) &&
         rlvaAllowsThumbnail &&
         when (target) {
@@ -414,6 +414,27 @@ fun InventoryChangeThumbnailActionRow(
                 !inv.isItemInTrash(target.item) &&
                 !inv.isItemInCurrentOutfit(target.item)
         }
+}
+
+@Composable
+fun InventoryChangeThumbnailActionRow(
+    host: ViewerHost,
+    inv: InventoryState,
+    target: InventoryTarget,
+    onChangeThumbnail: ((InventoryTarget) -> Unit)?,
+    aisThumbnailSupportedOverride: Boolean?,
+    rlvaEnabled: Boolean = host.rlvaEnabled.value,
+    rlvaRestrictions: List<RlvaRestriction> = host.session.rlvaRestrictions.value,
+) {
+    val canEditThumbnail = rememberCanEditInventoryThumbnail(
+        host = host,
+        inv = inv,
+        target = target,
+        onChangeThumbnail = onChangeThumbnail,
+        aisThumbnailSupportedOverride = aisThumbnailSupportedOverride,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+    )
     if (canEditThumbnail) {
         SafeListItem(
             headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_action_change_thumbnail)) },
@@ -422,7 +443,7 @@ fun InventoryChangeThumbnailActionRow(
             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_sheet_change_thumbnail"),
             role = Role.Button,
-            onClick = { onChangeThumbnail.invoke(target) },
+            onClick = { onChangeThumbnail?.invoke(target) },
         )
     }
 }

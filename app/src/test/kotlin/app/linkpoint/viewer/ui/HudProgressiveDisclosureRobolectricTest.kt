@@ -1255,4 +1255,269 @@ class HudProgressiveDisclosureRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_hud_meta_911").assertTextContains("200×100 px", substring = true)
         val _ = composeRule.onNodeWithTag("world_hud_meta_912").assertTextContains("500×250 px", substring = true)
     }
+
+    @Test
+    fun worldWornHudSheetDetachTemporaryHudSkipsDetachedTrackingAndDisablesDrop() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111114")
+        val selfLocalId = 950L
+        val flagTempFullId = UUID.fromString("44444444-4444-4444-8444-444444444421")
+        val flagTempItemId = UUID.fromString("55555555-5555-4555-8555-555555555521")
+        val sceneTempFullId = UUID.fromString("44444444-4444-4444-8444-444444444422")
+        val sceneTempItemId = UUID.fromString("55555555-5555-4555-8555-555555555522")
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 951L,
+                fullId = flagTempFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 35,
+                attachItemId = flagTempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                position = Vec3.ZERO,
+            ),
+        )
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 952L,
+                fullId = sceneTempFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 34,
+                attachItemId = sceneTempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                position = Vec3.ZERO,
+            ),
+        )
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+
+        val flagTempOption = HudOption(
+            localId = 951L,
+            fullId = flagTempFullId,
+            pointId = 35,
+            pointName = "HUD Center",
+            label = "Flag Temp HUD",
+            attachItemId = flagTempItemId,
+            isTemporaryOnRez = true,
+        )
+        // Simulate a HudOption whose isTemporaryOnRez flag was not yet set; scene lookup before detach must still catch it.
+        val sceneTempOption = HudOption(
+            localId = 952L,
+            fullId = sceneTempFullId,
+            pointId = 34,
+            pointName = "HUD Top Left",
+            label = "Scene Temp HUD",
+            attachItemId = sceneTempItemId,
+            isTemporaryOnRez = false,
+        )
+
+        val detachedUpdates = mutableListOf<List<HudOption>>()
+        val haptics = mutableListOf<HapticEffect>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = FakeWorldRenderEngine(),
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = listOf(flagTempOption, sceneTempOption),
+                    visibleHudIds = listOf(951L, 952L),
+                    detachedSessionHuds = emptyList(),
+                    hudScalePercent = 100,
+                    performHaptic = { haptics += it },
+                    onDetachedSessionHudsChanged = { detachedUpdates += it },
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("world_hud_drop_951").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_hud_drop_952").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("world_hud_detach_951").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_952").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Temporary HUD detaches must not pollute detachedSessionHuds", detachedUpdates.isEmpty())
+        assertEquals(2, haptics.count { it == HapticEffect.CONFIRM })
+        composeRule.onNodeWithTag("world_hud_detached_section").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldWornHudSheetDetachAllExcludesTemporaryHudsAndKeepsStatusMessage() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111115")
+        val selfLocalId = 960L
+        val normalFullId = UUID.fromString("44444444-4444-4444-8444-444444444431")
+        val normalItemId = UUID.fromString("55555555-5555-4555-8555-555555555531")
+        val tempFullId = UUID.fromString("44444444-4444-4444-8444-444444444432")
+        val tempItemId = UUID.fromString("55555555-5555-4555-8555-555555555532")
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 961L,
+                fullId = normalFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 35,
+                attachItemId = normalItemId,
+                position = Vec3.ZERO,
+            ),
+        )
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 962L,
+                fullId = tempFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 34,
+                attachItemId = tempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                position = Vec3.ZERO,
+            ),
+        )
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+
+        val normalOption = HudOption(
+            localId = 961L,
+            fullId = normalFullId,
+            pointId = 35,
+            pointName = "HUD Center",
+            label = "Normal HUD",
+            attachItemId = normalItemId,
+        )
+        val tempOption = HudOption(
+            localId = 962L,
+            fullId = tempFullId,
+            pointId = 34,
+            pointName = "HUD Top Left",
+            label = "Temp HUD",
+            attachItemId = tempItemId,
+            isTemporaryOnRez = false,
+        )
+
+        val detachedUpdates = mutableListOf<List<HudOption>>()
+        var detachedState by mutableStateOf<List<HudOption>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = FakeWorldRenderEngine(),
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = listOf(normalOption, tempOption),
+                    visibleHudIds = listOf(961L, 962L),
+                    detachedSessionHuds = detachedState,
+                    hudScalePercent = 100,
+                    performHaptic = {},
+                    onDetachedSessionHudsChanged = {
+                        detachedUpdates += it
+                        detachedState = it
+                    },
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(listOf(normalOption)), detachedUpdates)
+        val _ = composeRule.onNodeWithTag("world_hud_panel_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_detached_row_962").assertDoesNotExist()
+    }
+
+    @Test
+    fun worldWornHudSheetDetachAllTempOnlyStillShowsStatusWithoutRecordingDetachedHuds() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111116")
+        val selfLocalId = 970L
+        val tempFullId = UUID.fromString("44444444-4444-4444-8444-444444444441")
+        val tempItemId = UUID.fromString("55555555-5555-4555-8555-555555555541")
+
+        app.host.session.scene.clear()
+        app.host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        app.host.session.scene.putForTest(
+            SimObject(
+                localId = 971L,
+                fullId = tempFullId,
+                parentId = selfLocalId,
+                ownerId = selfId,
+                pcode = PCode.PRIM,
+                attachmentPoint = 34,
+                attachItemId = tempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                position = Vec3.ZERO,
+            ),
+        )
+        configureConnectedSession(session = app.host.session, selfId = selfId)
+
+        val tempOption = HudOption(
+            localId = 971L,
+            fullId = tempFullId,
+            pointId = 34,
+            pointName = "HUD Top Left",
+            label = "Temp Only HUD",
+            attachItemId = tempItemId,
+            isTemporaryOnRez = true,
+        )
+
+        val detachedUpdates = mutableListOf<List<HudOption>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldWornHudSheet(
+                    host = app.host,
+                    renderer = FakeWorldRenderEngine(),
+                    ctx = app,
+                    connectionState = ConnectionState.CONNECTED,
+                    surfaceViewHeightPx = 1000,
+                    wornHuds = listOf(tempOption),
+                    visibleHudIds = listOf(971L),
+                    detachedSessionHuds = emptyList(),
+                    hudScalePercent = 100,
+                    performHaptic = {},
+                    onDetachedSessionHudsChanged = { detachedUpdates += it },
+                    onSyncHudState = {},
+                    onHideAllHuds = {},
+                    onOpenScaleAndPadding = {},
+                    onOpenHudMediaTarget = {},
+                    onStartEditingHud = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("world_hud_detach_all_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("Temp-only batch detach must not record detached HUDs", detachedUpdates.isEmpty())
+        val _ = composeRule.onNodeWithTag("world_hud_panel_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_hud_detached_section").assertDoesNotExist()
+    }
 }
