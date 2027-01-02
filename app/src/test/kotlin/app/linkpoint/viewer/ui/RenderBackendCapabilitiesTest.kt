@@ -1216,6 +1216,77 @@ class RenderBackendCapabilitiesTest {
         assertFalse(allThree.stereoPreviewEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, allThree.stereoPreviewBadgeKey)
         assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, allThree.stereoPreviewSummaryKey(true))
+
+        // Governor CONSERVE on STANDARD and HIGH_END across Filament and GLES3:
+        // disabled, unchecked, GOVERNOR_CONSERVE badge and summary regardless of raw preference.
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            for (status in listOf(filamentStatus, gles3Status)) {
+                val conserve = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = tier,
+                    batterySaverEnabled = false,
+                    thermalProtectionActive = false,
+                    governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                )
+                assertFalse(conserve.stereoPreviewEnabled)
+                assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserve.stereoPreviewBadgeKey)
+                assertFalse(conserve.effectiveStereoPreviewChecked(true))
+                assertFalse(conserve.effectiveStereoPreviewChecked(false))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(true))
+                assertEquals(StereoPreviewSummaryKey.GOVERNOR_CONSERVE, conserve.stereoPreviewSummaryKey(false))
+            }
+        }
+
+        // Governor BALANCED and FULL passthrough: stereo preview restores from stored preference.
+        for (budgetTier in listOf(AdaptiveFrameGovernor.BudgetTier.BALANCED, AdaptiveFrameGovernor.BudgetTier.FULL)) {
+            val passthrough = resolveGraphicsControlCapabilities(
+                status = filamentStatus,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                governorBudgetTier = budgetTier,
+            )
+            assertTrue(passthrough.stereoPreviewEnabled)
+            assertNull(passthrough.stereoPreviewBadgeKey)
+            assertTrue(passthrough.effectiveStereoPreviewChecked(true))
+            assertFalse(passthrough.effectiveStereoPreviewChecked(false))
+            assertEquals(StereoPreviewSummaryKey.ENABLED, passthrough.stereoPreviewSummaryKey(true))
+            assertEquals(StereoPreviewSummaryKey.DISABLED, passthrough.stereoPreviewSummaryKey(false))
+        }
+
+        // Precedence with CONSERVE: BATTERY_SAVER > THERMAL_THROTTLING > CONSTRAINED_TIER > GOVERNOR_CONSERVE.
+        val constrainedConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = false,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(constrainedConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.CONSTRAINED_TIER, constrainedConserve.stereoPreviewSummaryKey(true))
+
+        val thermalConserve = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(thermalConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.THERMAL_THROTTLING, thermalConserve.stereoPreviewSummaryKey(true))
+
+        val batteryConserve = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = true,
+            thermalProtectionActive = true,
+            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+        )
+        assertFalse(batteryConserve.stereoPreviewEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryConserve.stereoPreviewBadgeKey)
+        assertEquals(StereoPreviewSummaryKey.BATTERY_SAVER, batteryConserve.stereoPreviewSummaryKey(true))
     }
 
     @Test

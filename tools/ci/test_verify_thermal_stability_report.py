@@ -3208,5 +3208,270 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(diag_count, 2)
             self.assertEqual(sorted(s["backend"] for s in summaries), ["filament", "gles"])
 
+    @staticmethod
+    def _valid_preset_coordination_report(
+        *,
+        step_down_hold_ms: int = verifier.EXPECTED_PRESET_STEP_DOWN_HOLD_MS,
+        cooldown_hold_ms: int = verifier.EXPECTED_PRESET_COOLDOWN_HOLD_MS,
+        oscillation_count: int = verifier.EXPECTED_PRESET_OSCILLATION_COUNT,
+    ) -> dict:
+        return {
+            "stepDownHoldMs": step_down_hold_ms,
+            "cooldownHoldMs": cooldown_hold_ms,
+            "optInGatingVerified": True,
+            "briefSpikeRejected": True,
+            "balancedToStrictVerified": True,
+            "strictToUltraVerified": True,
+            "cooldownHoldVerified": True,
+            "savedWifiPrefsPreserved": True,
+            "presetTransitions": list(verifier.EXPECTED_PRESET_TRANSITIONS),
+            "oscillationCount": oscillation_count,
+        }
+
+    def test_build_baseline_document_preserves_existing_live_soak_when_absent(self) -> None:
+        existing_live_soak = {
+            "finalEmaFrameTimeMs": 17.5,
+            "maxEmaFrameTimeMs": 22.0,
+            "pacingRatio": 1.05,
+            "jankPercent": 3.5,
+            "p95Ms": 24.0,
+            "p99Ms": 30.0,
+            "maxPacingRatio": 2.0,
+            "maxPeakPacingRatio": 2.5,
+            "maxJankPercent": 25.0,
+            "maxP95FrameTimeMs": 55.0,
+            "maxP99FrameTimeMs": 85.0,
+        }
+        existing_baseline = {
+            "schemaVersion": 1,
+            "warnThresholdPct": 15.0,
+            "hardThresholdPct": 35.0,
+            "backends": {
+                "filament": {
+                    "phases": {},
+                    "liveSoak": existing_live_soak,
+                }
+            },
+        }
+        summary, errors = verifier.validate_report_payload(_valid_report("filament"), "filament.json")
+        self.assertEqual(errors, [])
+        assert summary is not None
+
+        doc = verifier.build_baseline_document(
+            [summary],
+            existing_baseline=existing_baseline,
+            provenance_commit_sha="a" * 40,
+            provenance_run_id="123456789",
+            provenance_workflow="thermal-stability",
+        )
+        self.assertEqual(doc["backends"]["filament"]["liveSoak"], existing_live_soak)
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline_file = Path(tmp) / "baseline.json"
+            baseline_file.write_text(json.dumps(doc), encoding="utf-8")
+            loaded = verifier.load_baseline(str(baseline_file))
+            assert loaded is not None
+            self.assertEqual(loaded["backends"]["filament"]["liveSoak"], existing_live_soak)
+
+    def test_require_hardware_soak_write_baseline_emits_and_loads_live_soak(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for backend in ("filament", "gles"):
+                report = _valid_report(backend)
+                report["usedSoftwareGlFallback"] = False
+                report["isSoftwareEmulator"] = False
+                report["enforceStrictHardwarePacingGate"] = True
+                report["executionProfile"] = "physical_hardware"
+                report["soakClassification"] = verifier.HARDWARE_SOAK_CLASSIFICATION
+                report["viewportWidthPx"] = 1080
+                report["viewportHeightPx"] = 2400
+                report["phaseSampleCount"] = verifier.HARDWARE_MIN_PHASE_SAMPLE_COUNT
+                report["phaseSampleIntervalMs"] = verifier.HARDWARE_MIN_PHASE_SAMPLE_INTERVAL_MS
+                report["phaseSamplingWindowMs"] = verifier.HARDWARE_MIN_PHASE_SAMPLING_WINDOW_MS
+                (root / f"thermal-stability-report-{backend}.json").write_text(
+                    json.dumps(report), encoding="utf-8"
+                )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            fil_live = self._valid_live_soak_report(
+                "filament-vulkan",
+                final_ema_ms=16.2,
+                max_ema_ms=21.4,
+                target_ms=16.67,
+            )
+            fil_live["usedSoftwareGlFallback"] = False
+            fil_live["isSoftwareEmulator"] = False
+            fil_live["soakClassification"] = verifier.HARDWARE_SOAK_CLASSIFICATION
+            fil_live["viewportWidthPx"] = 1080
+            fil_live["viewportHeightPx"] = 2400
+            fil_live["framePacing"]["jankPercent"] = 2.8
+            fil_live["framePacing"]["p95Ms"] = 23.5
+            fil_live["framePacing"]["p99Ms"] = 29.0
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(fil_live), encoding="utf-8"
+            )
+
+            gles_live = self._valid_live_soak_report(
+                "gles",
+                final_ema_ms=17.4,
+                max_ema_ms=23.1,
+                target_ms=16.67,
+            )
+            gles_live["usedSoftwareGlFallback"] = False
+            gles_live["isSoftwareEmulator"] = False
+            gles_live["soakClassification"] = verifier.HARDWARE_SOAK_CLASSIFICATION
+            gles_live["viewportWidthPx"] = 1080
+            gles_live["viewportHeightPx"] = 2400
+            gles_live["framePacing"]["jankPercent"] = 4.1
+            gles_live["framePacing"]["p95Ms"] = 25.0
+            gles_live["framePacing"]["p99Ms"] = 31.5
+            (root / "thermal-live-soak-report-gles.json").write_text(
+                json.dumps(gles_live), encoding="utf-8"
+            )
+
+            out_baseline = root / "physical-baseline.json"
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                exit_code = verifier.main(
+                    [
+                        "--results-dir",
+                        str(root),
+                        "--require-hardware-soak",
+                        "--write-baseline",
+                        str(out_baseline),
+                        "--provenance-commit-sha",
+                        "b" * 40,
+                        "--provenance-run-id",
+                        "987654321",
+                        "--provenance-workflow",
+                        "physical-thermal-soak",
+                    ]
+                )
+            self.assertEqual(exit_code, 0, stderr.getvalue())
+            self.assertTrue(out_baseline.exists())
+
+            loaded = verifier.load_baseline(str(out_baseline))
+            assert loaded is not None
+            self.assertIn("liveSoak", loaded["backends"]["filament"])
+            self.assertIn("liveSoak", loaded["backends"]["gles"])
+            self.assertAlmostEqual(
+                loaded["backends"]["filament"]["liveSoak"]["finalEmaFrameTimeMs"], 16.2, places=2
+            )
+            self.assertAlmostEqual(
+                loaded["backends"]["gles"]["liveSoak"]["finalEmaFrameTimeMs"], 17.4, places=2
+            )
+
+            # Subsequent comparison against the written baseline uses the calibrated liveSoak
+            # entries rather than falling back to phases.elevated.
+            _, _, verify_errors, _, comparison = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=loaded,
+                require_hardware_soak=True,
+            )
+            self.assertEqual(verify_errors, [])
+            live_rows = {
+                row["key"]: row for row in comparison["rows"] if "::live_soak::" in row["key"]
+            }
+            self.assertAlmostEqual(
+                live_rows["filament-vulkan::live_soak::finalEmaFrameTimeMs"]["baseline"],
+                16.2,
+                places=2,
+            )
+            self.assertAlmostEqual(
+                live_rows["gles::live_soak::finalEmaFrameTimeMs"]["baseline"],
+                17.4,
+                places=2,
+            )
+
+    def test_preset_coordination_bridge_and_soak_reports_discovered_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            (root / "thermal-preset-coordination-bridge-report.json").write_text(
+                json.dumps(self._valid_preset_coordination_report()), encoding="utf-8"
+            )
+            (root / "thermal-preset-coordination-soak-report.json").write_text(
+                json.dumps(self._valid_preset_coordination_report()), encoding="utf-8"
+            )
+
+            summaries, diag_count, errors, warnings, comparison = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=None,
+            )
+            self.assertEqual(errors, [])
+            self.assertEqual(warnings, [])
+            self.assertEqual(diag_count, 1)
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(len(comparison["presetCoordinationSummaries"]), 2)
+            md = verifier.render_markdown_summary(
+                "Thermal Stability",
+                summaries,
+                diag_count,
+                errors,
+                warnings=warnings,
+                comparison=comparison,
+            )
+            self.assertIn("- Preset-coordination reports validated: **2**", md)
+
+            # Corrupt bridge report: wrong hold times, failed boolean flag, wrong oscillation, bad transitions.
+            bad_bridge = self._valid_preset_coordination_report(
+                step_down_hold_ms=5_000,
+                cooldown_hold_ms=10_000,
+                oscillation_count=0,
+            )
+            bad_bridge["strictToUltraVerified"] = False
+            bad_bridge["presetTransitions"] = ["BALANCED", "ULTRA"]
+            (root / "thermal-preset-coordination-bridge-report.json").write_text(
+                json.dumps(bad_bridge), encoding="utf-8"
+            )
+            _, _, bad_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=None,
+            )
+            self.assertTrue(any("stepDownHoldMs 5000" in e for e in bad_errors), bad_errors)
+            self.assertTrue(any("cooldownHoldMs 10000" in e for e in bad_errors), bad_errors)
+            self.assertTrue(any("strictToUltraVerified is False" in e for e in bad_errors), bad_errors)
+            self.assertTrue(any("oscillationCount 0" in e for e in bad_errors), bad_errors)
+            self.assertTrue(any("presetTransitions ['BALANCED', 'ULTRA']" in e for e in bad_errors), bad_errors)
+
+            # Malformed JSON in soak report also fails validation cleanly.
+            (root / "thermal-preset-coordination-bridge-report.json").write_text(
+                json.dumps(self._valid_preset_coordination_report()), encoding="utf-8"
+            )
+            (root / "thermal-preset-coordination-soak-report.json").write_text(
+                "{not-json", encoding="utf-8"
+            )
+            _, _, json_errors, _, _ = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=None,
+            )
+            self.assertTrue(
+                any("failed to parse preset coordination JSON" in e for e in json_errors),
+                json_errors,
+            )
+
+    def test_embedded_thermal_preset_coordination_validation_in_report(self) -> None:
+        report = _valid_report("filament")
+        report["thermalPresetCoordination"] = self._valid_preset_coordination_report()
+        _, ok_errors = verifier.validate_report_payload(report, "report.json")
+        self.assertEqual(ok_errors, [])
+
+        bad_report = _valid_report("filament")
+        bad_coord = self._valid_preset_coordination_report()
+        bad_coord["savedWifiPrefsPreserved"] = False
+        bad_report["thermalPresetCoordination"] = bad_coord
+        _, bad_errors = verifier.validate_report_payload(bad_report, "report.json")
+        self.assertTrue(
+            any("savedWifiPrefsPreserved is False" in e for e in bad_errors),
+            bad_errors,
+        )
+
 if __name__ == "__main__":
     unittest.main()

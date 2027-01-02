@@ -55,6 +55,7 @@ internal fun GraphicsLightingTabSection(
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
     val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -211,7 +212,12 @@ internal fun GraphicsLightingTabSection(
         dynamicSkyIbl = skyIbl,
         dofEnabled = cinematicLook.dofEnabled,
     )
-    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode, depthPostFxActive)
+    val spatialUpscalingActive = controlCap.isFilamentSpatialUpscalingActive(dynamicResolution)
+    val effectiveAaMode = controlCap.effectiveAntiAliasingMode(
+        rawMode = antiAliasingMode,
+        spatialUpscalingActive = spatialUpscalingActive,
+        depthPostFxActive = depthPostFxActive,
+    )
     val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
     val effectiveSsr = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl)
     val aaSsaoSsrOverrideCount = (if (effectiveAaMode != AntiAliasingMode.NONE) 1 else 0) +
@@ -241,7 +247,11 @@ internal fun GraphicsLightingTabSection(
                     ThemedSegmentedOption(
                         value = mode,
                         label = stringResource(mode.shortLabelRes),
-                        enabled = controlCap.isAntiAliasingModeEnabled(mode, depthPostFxActive),
+                        enabled = controlCap.isAntiAliasingModeEnabled(
+                            mode = mode,
+                            spatialUpscalingActive = spatialUpscalingActive,
+                            depthPostFxActive = depthPostFxActive,
+                        ),
                         testTag = "settings_aa_${mode.key}",
                     )
                 },

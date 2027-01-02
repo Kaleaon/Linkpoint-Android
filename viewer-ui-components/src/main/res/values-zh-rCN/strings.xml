@@ -1119,6 +1119,7 @@
     <string name="core_notice_rlva_flying_restricted">RLVa 限制生效中：飞行已禁用</string>
     <string name="core_notice_rlva_gesture_restricted">播放手势已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_ground_sitting_restricted">坐在地上已被 RLVa 限制阻止。</string>
+    <string name="core_notice_rlva_location_restricted">RLVa 限制生效中：位置操作已被阻止</string>
     <string name="core_notice_rlva_outfit_restricted">更换服装已被 RLVa 限制阻止。</string>
     <string name="core_notice_rlva_public_chat_restricted">RLVa 限制生效中：公共聊天已被阻止</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">重新排列 %1$s 图层已被 RLVa 限制阻止。</string>

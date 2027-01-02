@@ -1153,6 +1153,7 @@
     <string name="core_notice_rlva_flying_restricted">Restrizione RLVa attiva: il volo è disabilitato</string>
     <string name="core_notice_rlva_gesture_restricted">La riproduzione delle gesture è bloccata dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sedersi a terra è bloccato dalle restrizioni RLVa.</string>
+    <string name="core_notice_rlva_location_restricted">Restrizione RLVa attiva: le azioni sulla posizione sono bloccate</string>
     <string name="core_notice_rlva_outfit_restricted">Il cambio di outfit è bloccato dalle restrizioni RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restrizione RLVa attiva: la chat pubblica è bloccata</string>
     <string name="core_notice_rlva_reorder_wearable_restricted">Il riordino dei livelli di %1$s è bloccato dalle restrizioni RLVa.</string>
