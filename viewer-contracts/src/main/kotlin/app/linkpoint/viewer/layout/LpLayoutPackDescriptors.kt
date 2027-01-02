@@ -325,6 +325,7 @@ object LpLayoutPackDescriptors {
         ),
         "liquid_glass" to LpGeometryOverride(
             dockRailWidthDp = 72,
+            wideTabletRailWidthDp = 104,
             dockBarHeightDp = 48,
             chatBarHeightDp = 124,
             toolbarHeightDp = 48,
@@ -333,12 +334,14 @@ object LpLayoutPackDescriptors {
         ),
         "orbital" to LpGeometryOverride(
             dockRailWidthDp = 68,
+            wideTabletRailWidthDp = 104,
             dockBarHeightDp = 48,
             toolbarHeightDp = 48,
             panelGapDp = 6,
         ),
         "compact" to LpGeometryOverride(
             dockRailWidthDp = 72,
+            wideTabletRailWidthDp = 96,
         ),
         "frutiger_aero" to LpGeometryOverride(
             dockRailWidthDp = 288,

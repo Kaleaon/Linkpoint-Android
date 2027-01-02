@@ -80,6 +80,8 @@ internal fun CompactDockShell(
         activeSafetyPillCount = activeSafetyPillCount,
         safetyPillSpacing = safetyPillSpacing,
     )
+    val fallbackWindowWidth = rememberWindowWidthDp()
+    val activeViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: fallbackWindowWidth
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             val railLabelLineHeight = currentRailLabelLineHeight()
@@ -87,7 +89,11 @@ internal fun CompactDockShell(
                 color = cs.surfaceContainerLow,
                 shadowElevation = chromeElevation,
                 applySurfaceTreatment = false,
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = activeViewportWidth,
+                    preferSlimWorldRail = state.selectedDestination == NavDestination.WORLD,
+                ),
                 modifier = Modifier.testTag("shell_compact_rail"),
                 contentPadding = PaddingValues(
                     vertical = LocalLinkpointDensity.current.compactSpacing,

@@ -130,13 +130,99 @@ class ShellErgonomicsAndA11yContractTest {
         val lcarsRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("lcars"))
         assertEquals(76.dp, lcarsRailWidth)
 
-        // Compact Dock declares a 72dp ultra-slim rail contract, strictly narrower than LCARS and >= 68dp floor.
-        val compactRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("compact"))
+        // Compact Dock declares a 72dp ultra-slim rail contract, strictly narrower than LCARS and >= 68dp floor,
+        // expanding to 96dp on wide non-world tablets (>= 1024dp) while staying strictly narrower than polished (107dp).
+        val compactGeometry = LpLayoutModel.geometryFor("compact")
+        val compactRailWidth = resolvePackRailBaseWidth(compactGeometry)
+        val polishedRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("polished"))
         assertEquals(72.dp, compactRailWidth)
         assertTrue(
             "Compact rail width $compactRailWidth must stay in [68.dp, 72.dp] and < LCARS $lcarsRailWidth",
             compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
         )
+        assertEquals(96, LpLayoutModel.wideTabletRailWidthDp("compact"))
+        assertEquals(
+            72.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = compactGeometry,
+                viewportWidthDp = 840.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        val compactWideTabletWidth = resolvePackRailBaseWidthForViewport(
+            packGeometry = compactGeometry,
+            viewportWidthDp = 1024.dp,
+            preferSlimWorldRail = false,
+        )
+        assertEquals(96.dp, compactWideTabletWidth)
+        assertTrue(
+            "Compact wide-tablet rail width $compactWideTabletWidth must stay strictly narrower than polished $polishedRailWidth",
+            compactWideTabletWidth < polishedRailWidth,
+        )
+        assertEquals(
+            96.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = compactGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            72.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = compactGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = true,
+            ),
+        )
+
+        // Orbital HUD (68dp slim) and Liquid Glass (72dp slim) expand to 104dp on wide non-world tablets
+        // (>= 1024dp) while preserving slim contracts at < 1024dp and in 3D World mode.
+        for ((packKey, expectedSlimWidth) in listOf("orbital" to 68.dp, "liquid_glass" to 72.dp)) {
+            val packGeometry = LpLayoutModel.geometryFor(packKey)
+            assertEquals(expectedSlimWidth, resolvePackRailBaseWidth(packGeometry))
+            assertEquals(104, LpLayoutModel.wideTabletRailWidthDp(packKey))
+            assertEquals(
+                expectedSlimWidth,
+                resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = 840.dp,
+                    preferSlimWorldRail = false,
+                ),
+            )
+            assertEquals(
+                104.dp,
+                resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = 1024.dp,
+                    preferSlimWorldRail = false,
+                ),
+            )
+            assertEquals(
+                104.dp,
+                resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = 1280.dp,
+                    preferSlimWorldRail = false,
+                ),
+            )
+            assertEquals(
+                expectedSlimWidth,
+                resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = 1024.dp,
+                    preferSlimWorldRail = true,
+                ),
+            )
+            assertEquals(
+                expectedSlimWidth,
+                resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = 1280.dp,
+                    preferSlimWorldRail = true,
+                ),
+            )
+        }
 
         // Art Deco rule_rail declares a direct-contract 104dp rail width, 0dp panel gap, and 64dp
         // bar/toolbar height (with sideDockWidth clamping up to 240dp), expanding to 132dp on wide

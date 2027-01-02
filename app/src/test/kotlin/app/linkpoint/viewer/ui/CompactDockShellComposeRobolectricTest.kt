@@ -1353,5 +1353,124 @@ class CompactDockShellComposeRobolectricTest {
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTablet1024dpNonWorldExpandsRailTo96dpAndKeepsWorldModeSlim() {
+        verifyCompactDockWideTabletRailContract(viewportLabel = "1024x768")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun wideTablet1280dpNonWorldExpandsRailTo96dpAndKeepsWorldModeSlim() {
+        verifyCompactDockWideTabletRailContract(viewportLabel = "1280x800")
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun mediumWide840dpNonWorldPreservesSlim72dpRail() {
+        composeRule.setContent {
+            CompactDockFixture(
+                isWide = true,
+                selected = NavDestination.INVENTORY,
+                onSelect = {},
+            )
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_compact_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "840dp non-World Compact Dock rail must preserve slim 72dp base width",
+            72f,
+            railBounds.width.value,
+            2f,
+        )
+    }
+
+    private fun verifyCompactDockWideTabletRailContract(viewportLabel: String) {
+        var selected by mutableStateOf(NavDestination.INVENTORY)
+        composeRule.setContent {
+            CompactDockFixture(
+                isWide = true,
+                selected = selected,
+                onSelect = { selected = it },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val polishedRailWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor("polished"))
+        val expandedRailBounds = composeRule.onNodeWithTag("shell_compact_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "[$viewportLabel] Compact Dock non-World rail must expand to 96dp",
+            96f,
+            expandedRailBounds.width.value,
+            2f,
+        )
+        assertTrue(
+            "[$viewportLabel] Compact Dock expanded rail (${expandedRailBounds.width}) must remain narrower than polished ($polishedRailWidth)",
+            expandedRailBounds.width < polishedRailWidth,
+        )
+
+        for (dest in NavDestination.PRIMARY_ITEMS) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.performScrollTo()
+            composeRule.waitForIdle()
+            val labelNode = composeRule.onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+            val textLayouts = mutableListOf<TextLayoutResult>()
+            val resolved = labelNode.fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                ?.action
+                ?.invoke(textLayouts) == true
+            assertTrue("[$viewportLabel] Expected TextLayoutResult for ${dest.testTagKey}", resolved && textLayouts.isNotEmpty())
+            assertLabelHasNoMidWordWrapOrEllipsis(
+                context = "[$viewportLabel CompactDock ${dest.testTagKey}]",
+                textLayout = textLayouts.first(),
+            )
+        }
+
+        selected = NavDestination.WORLD
+        composeRule.waitForIdle()
+        val worldRailBounds = composeRule.onNodeWithTag("shell_compact_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "[$viewportLabel] Compact Dock World-mode rail must return to slim 72dp",
+            72f,
+            worldRailBounds.width.value,
+            2f,
+        )
+    }
+
+    private fun assertLabelHasNoMidWordWrapOrEllipsis(
+        context: String,
+        textLayout: TextLayoutResult,
+    ) {
+        val labelText = textLayout.layoutInput.text.text
+        val maxWidthPx = textLayout.layoutInput.constraints.maxWidth.toFloat()
+        for (line in 0 until textLayout.lineCount) {
+            assertFalse(
+                "$context label '$labelText' line $line must not ellipsize",
+                textLayout.isLineEllipsized(line),
+            )
+            val lineWidthPx = textLayout.getLineRight(line) - textLayout.getLineLeft(line)
+            assertTrue(
+                "$context label '$labelText' line $line width ($lineWidthPx px) must fit within maxWidth ($maxWidthPx px)",
+                lineWidthPx <= maxWidthPx + 0.5f,
+            )
+        }
+        for (line in 0 until textLayout.lineCount - 1) {
+            val lineEnd = textLayout.getLineEnd(line, visibleEnd = true)
+            val breaksAtWordBoundary = (lineEnd > 0 && labelText[lineEnd - 1].isWhitespace()) ||
+                (lineEnd < labelText.length && labelText[lineEnd].isWhitespace())
+            assertTrue(
+                "$context label '$labelText' must not wrap mid-word (line $line ends at index $lineEnd)",
+                breaksAtWordBoundary,
+            )
+        }
+    }
+
     private fun colorDistance(a: Color, b: Color): Float = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
 }

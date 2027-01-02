@@ -422,7 +422,7 @@ internal fun OrbitalHudShell(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
-    val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
+    val adaptiveRailWidth = rememberAdaptiveRailWidth(rememberOrbitalRailBaseWidth(state, floatOverWorld))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     val errorBannerActive = rememberErrorRecoveryBannerActive(state.host)
     val mergedBannerActive = floatOverWorld && compactPolicy.mergeHeaderIntoRail && errorBannerActive
@@ -513,7 +513,7 @@ internal fun OrbitalHudShell(
             val railLabelLineHeight = currentRailLabelLineHeight()
             DecoratedScrollableShellRail(
                 color = cs.surfaceContainerHigh,
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = rememberOrbitalRailBaseWidth(state, floatOverWorld),
                 shape = railShape,
                 cornerRadius = state.layout.cornerLarge,
                 border = capsuleBorder,
@@ -1075,6 +1075,20 @@ internal fun resolveOrbitalDockCapsuleHorizontalInset(
     iconSize = iconSize,
     minTabHeight = minTabHeight,
 )
+
+@Composable
+private fun rememberOrbitalRailBaseWidth(
+    state: ShellChromeState,
+    preferSlimWorldRail: Boolean,
+): Dp {
+    val fallbackWindowWidth = rememberWindowWidthDp()
+    val activeViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: fallbackWindowWidth
+    return resolvePackRailBaseWidthForViewport(
+        packGeometry = state.packGeometry,
+        viewportWidthDp = activeViewportWidth,
+        preferSlimWorldRail = preferSlimWorldRail,
+    )
+}
 
 @Composable
 private fun Modifier.orbitalNavPillBorder(
