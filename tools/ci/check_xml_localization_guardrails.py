@@ -81,10 +81,13 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
 # expanded technical-detail diagnostic labels.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "automation_outbound_sign_hmac_label",
         "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
+        "outbound_bridge_hmac_secret_label",
+        "outbound_bridge_webhook_secret_input",
         "qr_mcp_include_secrets_summary",
         "settings_cellular_data_saver_breakdown_udp",
         "settings_connection_max_bandwidth_summary",

@@ -2,91 +2,98 @@
   "schemaVersion": 1,
   "releaseTag": "v1.0.0",
   "sourceRepository": "Kaleaon/linkpoint-design",
-  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
   "generatedAt": "2027-01-02T09:27:05.017Z",
   "bundles": {
     "canonical-tokens.json": {
       "file": "canonical-tokens.json",
       "schemaVersion": 7,
-      "contentHash": "sha256:62f4b67ad5be88a69cbea4a28595a56256f6201e76925eaa0d7543b00c926465",
-      "sha256": "cc4d5186b06e2a88e89356771ad5b16569f2807c31b81c1099d222a12d372083",
-      "bytes": 348990
+      "contentHash": "sha256:63fee3bbf3e89c4669e689b08dd5acfaaf5f8e8343311d0ee6122af0ce83b663",
+      "sha256": "b335507a49f1f47f3120aec52f7348af22836ecc0b94b39d9a268e5468f054bc",
+      "bytes": 348983
     },
     "icon-registry.v1.json": {
       "file": "icon-registry.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:728a2e33cf8561413510ca0fb4379925da11240d64eac8af2630014e8c166fe7",
-      "sha256": "90f14488800ff474d5125a6bed9a7fffb73951cc654403698b6df80f93e58ff5",
+      "sha256": "8d43009e71487509e9f2204f13c44636430aa0d3e37ae1ec1a4bb8fe36cead8d",
       "bytes": 258930
     },
     "skin-contracts.v1.json": {
       "file": "skin-contracts.v1.json",
       "schemaVersion": 1,
-      "contentHash": "sha256:07e2bc7645b8fb1c9b0cc3fbcd72688e9a18a01c21e3313fd51643984058f3e7",
-      "sha256": "95e49e15ef4c5e085e7797c65d29d18659c0794811d79b4d44f8b359ab7338d6",
-      "bytes": 36583
+      "contentHash": "sha256:e883aa9702439f2254947d80fc5b79cfcf0e8c4f5f0c5c591859856d332b8e86",
+      "sha256": "6608ec38722dfe8862add90b80afbde21d0311b214ec35e6b2736a693742c0fe",
+      "bytes": 36734
     },
     "skin-contracts.v2.json": {
       "file": "skin-contracts.v2.json",
       "schemaVersion": 2,
       "contentHash": "sha256:a342f8ae5f5e6d7b83ffdd540173c29215c578ebd9ebb1be82a7396f70e2cce4",
-      "sha256": "49094e6f5800537a35f0f7cb2eb2cf0d3e0770408ae38a0c5c8af41ad81a3850",
+      "sha256": "c47faa28f754062a8457a81d8339a57b196fc871212d0b4dca117672706b721a",
       "bytes": 47317
+    },
+    "screen-catalog.json": {
+      "file": "screen-catalog.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:8ade4fc17ee027adb95f2037da747fb0abd5269d32f232ea8448d70574d88991",
+      "sha256": "8f646fe51738acbdc01d6354fba5c22f1053eab66aa3d4e377104dd4ec894067",
+      "bytes": 100753
+    },
+    "android-overlay-allowlist.json": {
+      "file": "android-overlay-allowlist.json",
+      "schemaVersion": 1,
+      "contentHash": "sha256:dd823daf61bd69151e5608c888e05823d1e5517c476fbd6f314b004d08d58013",
+      "sha256": "5d8fd316380a4e75a594437d644868279f95d055d926eba4a5f258211a8da803",
+      "bytes": 5791
     },
     "navigation-taxonomy.v1.json": {
       "file": "navigation-taxonomy.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:16ad51fd8e4cc3a90d8a426fa09d97aa95fbf30332fbadfb1f7d4b1e850c89ea",
-      "sha256": "67e04b021ad400be032f44b13eb453212ddc4bfc45f3ffebc1077cba8770a8df",
+      "sha256": "169860c5d879a27e581e27daa106a07ed666890bc872b5e231e7891c12f5ef23",
       "bytes": 8868
-    },
-    "screen-catalog.json": {
-      "file": "screen-catalog.json",
-      "schemaVersion": 1,
-      "contentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
-      "sha256": "904666b564280ab4e6d19ae572d0ab8b28bd3b091b437c17f1f9c97f6dd42660",
-      "bytes": 99345
     },
     "declutter-contracts.v1.json": {
       "file": "declutter-contracts.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:f21d5bacbb0b6e8d6fa76a276889b63f1468d38210b88227811c4e7777747709",
-      "sha256": "70931fbd4041aad90c23b3684813f9ad3b16398f38c7db9a70ac7e1ac3d37892",
+      "sha256": "6aef29b6586033372921b23cd6d05b662848d47b7348d6e83ae09c1cd8eaaf17",
       "bytes": 21949
     },
     "form-factor-tokens.v1.json": {
       "file": "form-factor-tokens.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
-      "sha256": "a04333624afd766057d13031f9a851170b694dc4079e8efef34a8603a432526d",
+      "sha256": "334d03d7cdfcc468ed815f26c3a488735eb8ef107f24925355d14098b5ca189f",
       "bytes": 6042
     },
     "guardrail-contracts.v1.json": {
       "file": "guardrail-contracts.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:86c0a9a163b2b5ebe37e4aec4cf98fdc495f99d92f144af23570a4a93adbcf21",
-      "sha256": "eaebfafad6f52df219b32d439e2fb54e5a4a51b2796e7bace07b45852403b54d",
+      "sha256": "726f7f43c1913b61e747f1840c27bb622d1918c392c207da7ae160cd2b17930f",
       "bytes": 6072
     },
     "wear-companion-tokens.v1.json": {
       "file": "wear-companion-tokens.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
-      "sha256": "ed81e9c08d5b3490ee07a892e929158815b40397b18fb45a4afbd29c8d0692b2",
+      "sha256": "cfeafab251d2a065339d9243214d6bad53cf2227626cae4791ece801029bba57",
       "bytes": 23236
     },
     "wearable-component-states.v1.json": {
       "file": "wearable-component-states.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:c6c1fd540f90ffea4262df7daad7305d37b68e914c0f1ade915745b6f83710ec",
-      "sha256": "bf6b2851b2238c25301c25ade5620cfc566b7632405395d2e71a11baa76f5d99",
+      "sha256": "3081c3f5108ee7cb6bbb7bdaf5eea6e1bca10f351d6d15c221a4182a6375a297",
       "bytes": 9951
     },
     "wearable-ergonomics.v1.json": {
       "file": "wearable-ergonomics.v1.json",
       "schemaVersion": 1,
       "contentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
-      "sha256": "df03e1fac6e00b3ff71db267a0818e2fbe8f3741508c4971fda2ed5f9e909da0",
+      "sha256": "37dbe23fd4cc463f8173134fe8e7eaa292c412e7635ee741f3b2af4080ea802e",
       "bytes": 5506
     }
   }

@@ -143,7 +143,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
 
             manifest = sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
             self.assertEqual(manifest["releaseTag"], "v1.2.0")
-            self.assertEqual(len(sync_design_release.BUNDLE_DESTINATIONS), 12)
+            self.assertEqual(len(sync_design_release.BUNDLE_DESTINATIONS), 13)
             for rel_path in sync_design_release.BUNDLE_RELATIVE_DESTINATIONS.values():
                 self.assertTrue((repo_dir / rel_path).is_file(), f"Missing synced bundle {rel_path}")
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
@@ -160,6 +160,22 @@ class SyncDesignReleaseTest(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+
+    def test_verify_and_apply_rejects_overlay_allowlist_checksum_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle_dir = root / "bundle"
+            repo_dir = root / "repo"
+            bundle_dir.mkdir()
+            repo_dir.mkdir()
+            self._write_mock_bundle(bundle_dir)
+            (bundle_dir / "android-overlay-allowlist.json").write_text(
+                '{"tampered": true}\n', encoding="utf-8"
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                sync_design_release.verify_and_apply(bundle_dir, repo_root=repo_dir)
+            self.assertIn("android-overlay-allowlist.json", str(ctx.exception))
 
     def test_verify_and_apply_rejects_dropped_declutter_top_level_keys_unless_overridden(self):
         with tempfile.TemporaryDirectory() as tmp:

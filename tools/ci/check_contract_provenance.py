@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify provenance and hash integrity of all twelve mirrored design contracts.
+"""Verify provenance and hash integrity of all thirteen mirrored design contracts.
 
 Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/canonical-tokens.json
@@ -7,6 +7,7 @@ Checks every mirrored contract in Linkpoint-Android:
   - app/src/main/design-tokens/skin-contracts.v1.json
   - app/src/main/design-tokens/skin-contracts.v2.json
   - app/src/test/resources/screen-catalog.json
+  - app/src/test/resources/android-overlay-allowlist.json
   - app/src/test/resources/navigation/navigation-taxonomy.v1.json
   - app/src/test/resources/navigation/declutter-contracts.v1.json
   - tools/ci/contracts/form-factor-tokens.v1.json
@@ -26,8 +27,8 @@ Offline (default):
      `contentHash`, `sourceContentHash`).
   4. `app/src/main/design-tokens/release-manifest.json` exists, parses as a JSON
      object, declares a valid `sourceCommit` matching every contract, and lists
-     all 12 contracts with matching SHA-256 file digests.
-  5. All 12 contracts and `release-manifest.json` share one `sourceCommit`.
+     all 13 contracts with matching SHA-256 file digests.
+  5. All 13 contracts and `release-manifest.json` share one `sourceCommit`.
 
 Online / Cross-repo (`--design-repo <dir>` or `--verify-remote`, or env vars
 `LINKPOINT_DESIGN_REPO_DIR` / `LINKPOINT_VERIFY_UPSTREAM_CONTRACT_PROVENANCE=1`):
@@ -67,6 +68,7 @@ CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
     ("app/src/main/design-tokens/skin-contracts.v1.json", True, "compact_sorted"),
     ("app/src/main/design-tokens/skin-contracts.v2.json", True, "compact_sorted"),
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
+    ("app/src/test/resources/android-overlay-allowlist.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/navigation-taxonomy.v1.json", True, "compact_sorted"),
     ("app/src/test/resources/navigation/declutter-contracts.v1.json", True, "compact_sorted"),
     ("tools/ci/contracts/form-factor-tokens.v1.json", True, "compact_sorted"),
@@ -243,7 +245,7 @@ def verify_contracts(
     github_token: str | None = None,
     remote_opener: Callable[[urllib.request.Request], Any] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
-    """Validate all twelve mirrored contracts and release-manifest.json. Returns (errors, rel_path -> sourceCommit)."""
+    """Validate all thirteen mirrored contracts and release-manifest.json. Returns (errors, rel_path -> sourceCommit)."""
     errors: list[str] = []
     commits_by_contract: dict[str, str] = {}
     file_sha256_by_name: dict[str, str] = {}
@@ -365,7 +367,7 @@ def verify_contracts(
             for sha in unique_commits
         )
         errors.append(
-            "Mirrored design contracts have split sourceCommit values; all 12 contracts must share one "
+            "Mirrored design contracts have split sourceCommit values; all 13 contracts must share one "
             f"sourceCommit from a unified linkpoint-design release ({by_sha})."
         )
     if manifest_source_commit is not None:

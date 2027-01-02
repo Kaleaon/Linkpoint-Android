@@ -262,8 +262,7 @@ class StargateTokenContractParityTest {
             "SoundRadarReticleStyle" to SoundRadarReticleStyle.entries.map { it.name }.toSet(),
             "RadarCrosshairStyle" to RadarCrosshairStyle.entries.map { it.name }.toSet(),
             "RadarRingStyle" to RadarRingStyle.entries.map { it.name }.toSet(),
-            // PIP_BOY_TELEMETRY_RULE is Android-local until upstreamed to linkpoint-design/docs/skin-contracts.v1.json.
-            "ScreenHeaderDividerStyle" to (ScreenHeaderDividerStyle.entries.map { it.name }.toSet() - "PIP_BOY_TELEMETRY_RULE"),
+            "ScreenHeaderDividerStyle" to ScreenHeaderDividerStyle.entries.map { it.name }.toSet(),
         )
 
         assertEquals(expectedByGroup.keys, parsed.keys)

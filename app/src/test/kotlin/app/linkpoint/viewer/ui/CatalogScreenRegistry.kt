@@ -642,8 +642,16 @@ object CatalogScreenRegistry {
                 )
             },
         ),
-        evidenceLockerCatalogEntry(),
-        reportAbuseCatalogEntry(),
+        CatalogScreenEntry(
+            id = "report_abuse",
+            displayName = "Report Abuse",
+            tier = "android_only",
+            composableName = "ReportAbuseMoreRoute",
+            primaryRootTag = "report_abuse_screen_content",
+            splitDestination = NavDestination.MORE,
+            setup = { app -> seedConnectedSessionBaseline(app) },
+            content = { host -> ReportAbuseMoreRoute(host = host) },
+        ),
         CatalogScreenEntry(
             id = "mcp_agent",
             displayName = "MCP Agent",
@@ -852,18 +860,7 @@ object CatalogScreenRegistry {
             },
             content = { host -> RecentPeopleScreen(host = host) },
         ),
-        CatalogScreenEntry(
-            id = "debug_settings",
-            displayName = "Debug Settings",
-            tier = "android_only",
-            composableName = "DebugSettingsScreen",
-            primaryRootTag = "debug_settings_screen",
-            primaryControlTags = listOf("debug_settings_search_input"),
-            splitDestination = NavDestination.MORE,
-            setup = { app -> seedConnectedSessionBaseline(app) },
-            content = { host -> DebugSettingsScreen(host = host) },
-        ),
-    )
+    ) + catalogScreenSupplementalExtendedEntries()
 
     val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }
 

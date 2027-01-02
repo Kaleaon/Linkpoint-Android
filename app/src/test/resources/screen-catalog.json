@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
-  "contentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
-  "sourceContentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
+  "sourceCommit": "3fc119bf7850320e986bff0eeeb0cab4774f134b",
+  "contentHash": "sha256:8ade4fc17ee027adb95f2037da747fb0abd5269d32f232ea8448d70574d88991",
+  "sourceContentHash": "sha256:8ade4fc17ee027adb95f2037da747fb0abd5269d32f232ea8448d70574d88991",
   "screens": [
     {
       "id": "Chat",
@@ -2565,6 +2565,52 @@
         "phone": "Expandable 88vh bottom sheet",
         "tablet": "480px trailing detail sheet",
         "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "resident-pass-sheet",
+      "label": "Resident Pass Sheet",
+      "androidSource": "ResidentPassSheet.kt",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Profile",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable 88vh bottom sheet",
+        "tablet": "480px trailing detail sheet",
+        "desktop": "560px centered reader modal"
+      }
+    },
+    {
+      "id": "world-target-picker-sheet",
+      "label": "World Target Picker Sheet",
+      "androidSource": "WorldTargetPickerSheet.kt",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "android"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet over 3D viewport",
+        "tablet": "340px trailing HUD drawer preserving 3D canvas",
+        "desktop": "Floating non-modal HUD panel"
       }
     }
   ],

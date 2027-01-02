@@ -32,6 +32,7 @@ BUNDLE_RELATIVE_DESTINATIONS: dict[str, Path] = {
     "navigation-taxonomy.v1.json": Path("app/src/test/resources/navigation/navigation-taxonomy.v1.json"),
     "declutter-contracts.v1.json": Path("app/src/test/resources/navigation/declutter-contracts.v1.json"),
     "screen-catalog.json": Path("app/src/test/resources/screen-catalog.json"),
+    "android-overlay-allowlist.json": Path("app/src/test/resources/android-overlay-allowlist.json"),
     "form-factor-tokens.v1.json": Path("tools/ci/contracts/form-factor-tokens.v1.json"),
     "guardrail-contracts.v1.json": Path("tools/ci/contracts/guardrail-contracts.v1.json"),
     "wear-companion-tokens.v1.json": Path("wear/src/test/resources/contracts/wear-companion-tokens.v1.json"),

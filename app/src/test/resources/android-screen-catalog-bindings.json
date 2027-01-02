@@ -90,14 +90,6 @@
       "composable": "CalendarScreen"
     },
     {
-      "catalogId": "EVIDENCE_LOCKER",
-      "registryId": "evidence_locker",
-      "routeType": "more_screen",
-      "moreScreenEnum": "EVIDENCE_LOCKER",
-      "sourceFile": "IncidentEvidenceLockerSheet.kt",
-      "composable": "IncidentEvidenceLockerSheet"
-    },
-    {
       "catalogId": "REPORT_ABUSE",
       "registryId": "report_abuse",
       "routeType": "more_screen",
@@ -152,6 +144,14 @@
       "moreScreenEnum": "EXPERIENCES",
       "sourceFile": "ExperiencesScreen.kt",
       "composable": "ExperiencesScreen"
+    },
+    {
+      "catalogId": "EVIDENCE_LOCKER",
+      "registryId": "evidence_locker",
+      "routeType": "more_screen",
+      "moreScreenEnum": "EVIDENCE_LOCKER",
+      "sourceFile": "IncidentEvidenceLockerSheet.kt",
+      "composable": "IncidentEvidenceLockerSheet"
     },
     {
       "catalogId": "DEBUG_SETTINGS",
