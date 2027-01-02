@@ -276,12 +276,31 @@ class WorldMinimapParcelInspectionTest {
         val _ = composeRule.onNodeWithTag("minimap_canvas").performTouchInput { longClick() }
         composeRule.waitForIdle()
 
-        // Loading state: location hidden, so metadata with coords is omitted.
+        // Loading state: preserves loading title while omitting metadata and sale badge.
+        val _ = composeRule.onNodeWithTag("minimap_parcel_callout_title")
+            .assertIsDisplayed()
+            .assertTextContains("Loading parcel", substring = true)
         composeRule.onNodeWithTag("minimap_parcel_callout_metadata").assertDoesNotExist()
+        composeRule.onNodeWithTag("minimap_parcel_sale_badge").assertDoesNotExist()
 
-        // Resolved state: owner masked to "A resident", coordinates omitted.
+        // Resolved state: title masked to hidden-location label, owner masked to "A resident",
+        // area/coordinates omitted, and sale badge hidden.
         composeRule.runOnUiThread { isLoading = false }
         composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithTag("minimap_parcel_callout_title").assertIsDisplayed()
+        val titleText = titleNode.fetchSemanticsNode().config
+            .getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }
+            .joinToString(" ") { it.text }
+        assertTrue(
+            "Parcel title must show hidden-location label when rlvaCanShowLocation is false",
+            titleText.contains("Location Hidden"),
+        )
+        assertFalse(
+            "Parcel name must not leak when rlvaCanShowLocation is false",
+            titleText.contains("Harbor Market Plaza"),
+        )
+        composeRule.onNodeWithTag("minimap_parcel_sale_badge").assertDoesNotExist()
 
         val metadataNode = composeRule.onNodeWithTag("minimap_parcel_callout_metadata").assertIsDisplayed()
         val metadataText = metadataNode.fetchSemanticsNode().config
@@ -290,6 +309,8 @@ class WorldMinimapParcelInspectionTest {
         assertTrue("Owner name must be masked when rlvaCanShowNames is false", metadataText.contains("A resident"))
         assertFalse("Raw owner name must not leak when rlvaCanShowNames is false", metadataText.contains("Aria Linden"))
         assertFalse("Region coordinates must not leak when rlvaCanShowLocation is false", metadataText.contains("128, 128"))
+        assertFalse("Parcel area must not leak when rlvaCanShowLocation is false", metadataText.contains("2,048"))
+        assertFalse("Parcel area unit must not leak when rlvaCanShowLocation is false", metadataText.contains("m²"))
     }
 
     @Test

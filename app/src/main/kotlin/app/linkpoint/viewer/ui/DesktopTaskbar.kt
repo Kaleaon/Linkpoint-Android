@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
+import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 
 /**
  * 40dp bottom desktop taskbar containing:
@@ -476,7 +477,7 @@ internal fun DesktopTaskbar(
 
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                         val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
-                        val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
+                        val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome() || look.usesSkeuomorphTactileBevel()
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val overflowDividerColor = resolveFlatWireframeOverflowDividerColor(look, cs, barContainerColor)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(

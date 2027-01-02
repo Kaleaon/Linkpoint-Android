@@ -1913,7 +1913,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         lib_compile_job = self._jobs["lib-compile-debug"]
         self.assertEqual(lib_compile_job.get("needs"), ["detect-changes"])
         self.assertEqual(lib_compile_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
-        self.assertEqual(lib_compile_job.get("timeout-minutes"), 12)
+        self.assertEqual(
+            lib_compile_job.get("timeout-minutes"),
+            "${{ github.event_name == 'merge_group' && 12 || 18 }}",
+        )
         self.assertEqual(
             lib_compile_job.get("outputs", {}).get("has_build_cache_delta"),
             "${{ steps.package-build-cache-delta.outputs.has_entries }}",
@@ -1959,7 +1962,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         compile_job = self._jobs["app-compile-debug"]
         self.assertEqual(compile_job.get("needs"), ["detect-changes", "lib-compile-debug"])
         self.assertEqual(compile_job.get("if"), "needs.detect-changes.outputs.app == 'true'")
-        self.assertEqual(compile_job.get("timeout-minutes"), 13)
+        self.assertEqual(
+            compile_job.get("timeout-minutes"),
+            "${{ github.event_name == 'merge_group' && 13 || 18 }}",
+        )
         self.assertEqual(
             compile_job.get("outputs", {}).get("has_build_cache_delta"),
             "${{ steps.package-build-cache-delta.outputs.has_entries }}",
