@@ -128,7 +128,6 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSec
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 563
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 606
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt::ParcelObjectsSection 501
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScreen.kt::PerformanceDeckScreen 504
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
