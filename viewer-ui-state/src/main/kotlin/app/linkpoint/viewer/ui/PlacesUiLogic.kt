@@ -284,14 +284,20 @@ object PlacesUiLogic {
 
     /**
      * Returns `true` when [item] (and its resolved target if it is an inventory link) resides in
-     * the resident's writable personal inventory rather than the read-only grid Library.
+     * the resident's writable personal inventory rather than the read-only grid Library, a
+     * user-protected subtree, or the Current Outfit Folder.
      */
     fun canMutateLandmark(
         item: InventoryItem,
         inv: InventoryState,
     ): Boolean {
         val resolved = resolveEditableLandmarkTarget(item, inv)
-        return !inv.isLibraryItem(item) && !inv.isLibraryItem(resolved)
+        return !inv.isLibraryItem(item) &&
+            !inv.isLibraryItem(resolved) &&
+            !inv.isItemInUserProtectedSubtree(item) &&
+            !inv.isItemInUserProtectedSubtree(resolved) &&
+            !inv.isItemInCurrentOutfit(item) &&
+            !inv.isItemInCurrentOutfit(resolved)
     }
 
     /**
