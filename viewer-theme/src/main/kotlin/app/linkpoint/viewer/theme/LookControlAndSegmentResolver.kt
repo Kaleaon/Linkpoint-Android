@@ -88,6 +88,7 @@ fun resolveControlAndSegmentTokens(
             isLight = extra.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             minTextContrast = textFloor,
+            accent = colorScheme.primary,
         )
         val frostedCompactChipTint = ColorContrast.resolveLiquidGlassTint(
             baseTint = overlaidChipBg,
@@ -96,17 +97,20 @@ fun resolveControlAndSegmentTokens(
             isLight = extra.isLight,
             refractionStrength = 0.80f,
             minTextContrast = textFloor,
+            accent = colorScheme.primary,
         )
         listOf(chipInactiveBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedChipTint,
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            accent = colorScheme.primary,
         ) + ColorContrast.liquidGlassCompositeEnvelope(
             tint = frostedCompactChipTint,
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = 0.80f,
+            accent = colorScheme.primary,
         )
     } else {
         emptyList()
@@ -164,6 +168,7 @@ fun resolveControlAndSegmentTokens(
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             )
             ColorContrast.ensureMinContrastAgainstAll(
                 chipActiveFg,
@@ -212,6 +217,7 @@ fun resolveControlAndSegmentTokens(
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             ) + ColorContrast.frostedControlCompositeEnvelope(
                 baseSurface = segInactiveRefBg,
                 alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
@@ -222,6 +228,7 @@ fun resolveControlAndSegmentTokens(
                 overlayOpacity = paletteOverlayOpacity,
                 overlayBlendMode = paletteOverlayBlendMode,
                 minTextContrast = textFloor,
+                accent = colorScheme.primary,
             ) + frostedCardEnvelope
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurfaceVariant,
@@ -263,6 +270,7 @@ fun resolveControlAndSegmentTokens(
             overlayOpacity = paletteOverlayOpacity,
             overlayBlendMode = paletteOverlayBlendMode,
             minTextContrast = textFloor,
+            accent = colorScheme.primary,
         ) + frostedCardEnvelope
     } else {
         emptyList()
