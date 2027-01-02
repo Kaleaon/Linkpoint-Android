@@ -20,7 +20,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -31,6 +30,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class DisconnectedTouchGuardsComposeRobolectricTest {
@@ -65,7 +66,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(501L)
         app.host.session.scene.putForTest(obj)
         val hit = testPickHit(obj)
-        val expectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -89,7 +90,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(505L)
         app.host.session.scene.putForTest(obj)
         val hit = testPickHit(obj)
-        val expectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -116,7 +117,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(506L)
         app.host.session.scene.putForTest(obj)
         val hit = testPickHit(obj)
-        val expectedLockedState = app.getString(R.string.world_rlva_locked_state)
+        val expectedLockedState = app.getString(FeatureWorldToolsR.string.world_rlva_locked_state)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -140,7 +141,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(502L)
         app.host.session.scene.putForTest(obj)
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby")
-        val expectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -167,7 +168,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(503L)
         app.host.session.scene.putForTest(obj)
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "inspect")
-        val expectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -197,7 +198,7 @@ class DisconnectedTouchGuardsComposeRobolectricTest {
         val obj = testObject(504L)
         app.host.session.scene.putForTest(obj)
         val hit = testPickHit(obj)
-        val expectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val expectedMsg = app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

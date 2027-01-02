@@ -32,6 +32,7 @@ import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedActionChip
@@ -201,33 +202,32 @@ fun GridSearchScreenState.FilterControlsSection(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    ThemedTextField(
-                        value = maxPriceText,
-                        onValueChange = { maxPriceText = it.filter(Char::isDigit) },
-                        label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_max_price)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("grid_search_filter_max_price"),
-                    )
-                    ThemedTextField(
-                        value = minAreaText,
-                        onValueChange = { minAreaText = it.filter(Char::isDigit) },
-                        label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_min_area)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("grid_search_filter_min_area"),
-                    )
-                }
+                AdaptiveTwoColumnFormRow(
+                    first = { fieldModifier ->
+                        ThemedTextField(
+                            value = maxPriceText,
+                            onValueChange = { maxPriceText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_max_price)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("grid_search_filter_max_price"),
+                        )
+                    },
+                    second = { fieldModifier ->
+                        ThemedTextField(
+                            value = minAreaText,
+                            onValueChange = { minAreaText = it.filter(Char::isDigit) },
+                            label = { Text(stringResource(FeatureWorldToolsR.string.commerce_grid_search_min_area)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = fieldModifier
+                                .worldTextInputFocus(host.worldInput)
+                                .testTag("grid_search_filter_min_area"),
+                        )
+                    },
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                     Text(
                         text = stringResource(FeatureWorldToolsR.string.commerce_grid_search_sort),

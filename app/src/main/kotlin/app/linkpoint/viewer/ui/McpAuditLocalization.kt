@@ -102,6 +102,12 @@ internal fun McpAuditEvent.localizedActionLabel(): String = when (this) {
     McpAuditEvent.AppFunctionRoutineBlockedByKillSwitch,
     is McpAuditEvent.AppFunctionRoutineDisallowedTool,
     -> actionCode
+
+    is McpAuditEvent.OutboundEventDispatched ->
+        stringResource(R.string.settings_mcp_audit_action_outbound_dispatched)
+
+    is McpAuditEvent.OutboundEventBlocked ->
+        stringResource(R.string.settings_mcp_audit_action_outbound_blocked)
 }
 
 @Composable
@@ -181,6 +187,22 @@ internal fun McpAuditEvent.localizedSummary(): String = when (this) {
             R.string.settings_mcp_audit_summary_app_function_disallowed_tool,
             toolName,
             routineName,
+        )
+
+    is McpAuditEvent.OutboundEventDispatched ->
+        stringResource(
+            R.string.settings_mcp_audit_summary_outbound_dispatched,
+            eventName,
+            targetLabel,
+            statusDetail.ifBlank { channel },
+        )
+
+    is McpAuditEvent.OutboundEventBlocked ->
+        stringResource(
+            R.string.settings_mcp_audit_summary_outbound_blocked,
+            eventName,
+            targetLabel,
+            reason,
         )
 }
 
