@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,11 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,14 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.model.ConnectionState
@@ -279,9 +273,9 @@ internal fun ContactsScreen(
             contentPadding = PaddingValues(),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+                val imeVisible = rememberEffectiveImeVisible()
                 val foldHeaderIntoList = LocalWindowLayoutClass.current.isCompactHeight ||
-                    imeBottomPx > 0 ||
+                    imeVisible ||
                     shouldFoldSearchFilterHeaderIntoList(
                         availableHeight = maxHeight,
                         effectiveFontScale = currentEffectiveFontScale(),
@@ -584,16 +578,11 @@ internal fun ContactsScreen(
                             },
                             onOpenLink = { link ->
                                 // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    checkNotNull(link.url).toUri(),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                try {
-                                    ctx.startActivity(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                    val _ = scope.launch { val _ = snack.showSnackbar(msg) }
-                                } catch (_: SecurityException) {
+                                val _ = ExternalWebLinkDispatcher.openUrl(
+                                    context = ctx,
+                                    rawUrl = checkNotNull(link.url),
+                                    host = host,
+                                ).onFailure {
                                     val msg = ctx.getString(R.string.contacts_open_link_failed)
                                     val _ = scope.launch { val _ = snack.showSnackbar(msg) }
                                 }

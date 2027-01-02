@@ -1119,6 +1119,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de retorno automático atualizado (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Insira 0 ou um número positivo de minutos.</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Privacidade de avatares</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Todos no terreno podem reproduzir sons de gestos e anexos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Apenas membros do grupo podem reproduzir sons de gestos e anexos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Os sons de gestos e anexos de avatares estão silenciados neste terreno.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Todos</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Grupo</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Desativado</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Sons de avatar</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Esta região não oferece suporte a limites de sons de avatar no terreno.</string>
     <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Banimento permanente até remoção manual</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -1454,6 +1462,7 @@
     <string name="sound_ui_copy_uuid_cd">Copiar UUID do som</string>
     <string name="sound_ui_event_alert">Alerta do mundo</string>
     <string name="sound_ui_event_chat_message">Mensagem de chat</string>
+    <string name="sound_ui_event_chat_typing">Digitação no chat próximo</string>
     <string name="sound_ui_event_conference_chat_message">Chat de conferência</string>
     <string name="sound_ui_event_friend_offline">Amigo offline</string>
     <string name="sound_ui_event_friend_online">Amigo online</string>
