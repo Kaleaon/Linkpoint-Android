@@ -97,6 +97,7 @@ object WearPresenceKeys {
     const val KEY_UI_SOUNDS_ENABLED = "ui_sounds_enabled"
     const val KEY_HAPTIC_FEEDBACK_ENABLED = "haptic_feedback_enabled"
     const val KEY_PALETTE_KEY = "palette_key"
+    const val KEY_LAYOUT_PACK_KEY = "layout_pack_key"
 }
 
 /**
@@ -116,6 +117,7 @@ data class WearPresenceSnapshot(
     val uiSoundsEnabled: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val paletteKey: String = "",
+    val layoutPackKey: String = "",
 ) {
     val isAway: Boolean
         get() = connected && (presenceStatus == PresenceStatus.AWAY || presenceStatus == PresenceStatus.BUSY)
@@ -123,6 +125,7 @@ data class WearPresenceSnapshot(
     fun normalized(): WearPresenceSnapshot {
         val normalizedLanguageTag = appLanguageTag.trim()
         val normalizedPaletteKey = paletteKey.trim()
+        val normalizedLayoutPackKey = layoutPackKey.trim()
         if (!connected) {
             return OFFLINE.copy(
                 updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -130,6 +133,7 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = normalizedPaletteKey,
+                layoutPackKey = normalizedLayoutPackKey,
             )
         }
         return copy(
@@ -142,12 +146,13 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = uiSoundsEnabled,
             hapticFeedbackEnabled = hapticFeedbackEnabled,
             paletteKey = normalizedPaletteKey,
+            layoutPackKey = normalizedLayoutPackKey,
         )
     }
 
     fun toPayloadMap(): Map<String, Any> {
         val norm = normalized()
-        val map = LinkedHashMap<String, Any>(12)
+        val map = LinkedHashMap<String, Any>(13)
         map[WearPresenceKeys.CONNECTED] = norm.connected
         if (norm.regionName != null) {
             map[WearPresenceKeys.REGION_NAME] = norm.regionName
@@ -162,6 +167,7 @@ data class WearPresenceSnapshot(
         map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] = norm.uiSoundsEnabled
         map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] = norm.hapticFeedbackEnabled
         map[WearPresenceKeys.KEY_PALETTE_KEY] = norm.paletteKey
+        map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] = norm.layoutPackKey
         return map
     }
 
@@ -179,6 +185,7 @@ data class WearPresenceSnapshot(
             uiSoundsEnabled = true,
             hapticFeedbackEnabled = true,
             paletteKey = "",
+            layoutPackKey = "",
         )
 
         fun fromPayloadMap(map: Map<String, Any?>): WearPresenceSnapshot {
@@ -188,6 +195,7 @@ data class WearPresenceSnapshot(
             val uiSoundsEnabled = map[WearPresenceKeys.KEY_UI_SOUNDS_ENABLED] as? Boolean ?: true
             val hapticFeedbackEnabled = map[WearPresenceKeys.KEY_HAPTIC_FEEDBACK_ENABLED] as? Boolean ?: true
             val paletteKey = (map[WearPresenceKeys.KEY_PALETTE_KEY] as? String).orEmpty().trim()
+            val layoutPackKey = (map[WearPresenceKeys.KEY_LAYOUT_PACK_KEY] as? String).orEmpty().trim()
             if (!connected) {
                 return OFFLINE.copy(
                     updatedAtMs = updatedAtMs.coerceAtLeast(0L),
@@ -195,6 +203,7 @@ data class WearPresenceSnapshot(
                     uiSoundsEnabled = uiSoundsEnabled,
                     hapticFeedbackEnabled = hapticFeedbackEnabled,
                     paletteKey = paletteKey,
+                    layoutPackKey = layoutPackKey,
                 )
             }
             return WearPresenceSnapshot(
@@ -210,6 +219,7 @@ data class WearPresenceSnapshot(
                 uiSoundsEnabled = uiSoundsEnabled,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
                 paletteKey = paletteKey,
+                layoutPackKey = layoutPackKey,
             ).normalized()
         }
     }

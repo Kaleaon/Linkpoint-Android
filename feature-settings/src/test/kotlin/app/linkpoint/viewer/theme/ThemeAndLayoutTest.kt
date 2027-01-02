@@ -705,7 +705,7 @@ class ThemeAndLayoutTest {
                     )
                     val expectedCueThickness = when (layout.navChrome) {
                         NavChrome.TOP_PIVOT -> 3.dp
-                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL -> 1.dp
+                        NavChrome.BRUTALIST, NavChrome.BOTTOM_TERMINAL, NavChrome.LEFT_RAIL -> 1.dp
                         else -> 2.dp
                     }
                     assertEquals(

@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">Las contraseñas guardadas, los hashes de dispositivos MFA, los tokens MCP, los ID de dispositivo, los indicadores de TdS y los controles de seguridad (biometría, límites de gasto, confianza de RLVa y Lovense, MCP y puntos de enlace de envío de errores) permanecen locales en el dispositivo y nunca se exportan, sobrescriben ni restablecen.</string>
     <string name="settings_backup_select_all">Seleccionar todo</string>
     <string name="settings_backup_select_none">Deseleccionar todo</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">Registros de chat, IMs, borradores de grupo</string>
     <string name="settings_backup_store_chat_social_title">Chat y registros sociales</string>
     <string name="settings_backup_store_economy_summary">Libro L$, alquileres y contratos de inquilinos</string>

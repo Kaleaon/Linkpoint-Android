@@ -3353,6 +3353,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         ]
         self.assertEqual(len(helper_steps), 1)
         self.assertIn("::stop-commands::", str(helper_steps[0].get("run") or ""))
+        self.assertIn("lib-compile-debug", jobs, "Expected dedicated 'lib-compile-debug' warm-up job in reusable-verify.yml")
+        self.assertEqual(jobs["lib-compile-debug"].get("needs"), ["detect-changes"])
+        self.assertEqual(
+            jobs["lib-compile-debug"].get("if"),
+            "needs.detect-changes.outputs.app == 'true'",
+        )
         self.assertIn("app-compile-debug", jobs, "Expected dedicated 'app-compile-debug' warm-up job in reusable-verify.yml")
         self.assertEqual(jobs["app-compile-debug"].get("needs"), ["detect-changes", "lib-compile-debug"])
         self.assertEqual(
@@ -3487,6 +3493,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         verify_gate_needs = jobs.get("verify-gate", {}).get("needs", [])
         self.assertIn("ci-helper-tests", verify_gate_needs)
         self.assertIn("android-spotless", verify_gate_needs)
+        self.assertIn("lib-compile-debug", verify_gate_needs)
         self.assertIn("app-compile-debug", verify_gate_needs)
         self.assertIn("app-checks", verify_gate_needs)
         self.assertIn("lib-unit-tests", verify_gate_needs)

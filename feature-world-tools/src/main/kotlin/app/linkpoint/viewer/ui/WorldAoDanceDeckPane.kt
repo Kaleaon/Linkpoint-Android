@@ -15,7 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -287,7 +287,9 @@ fun AoDanceDeckPane(
 
             else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
         }
-        var syncExpanded by remember { mutableStateOf(false) }
+        var syncExpanded by rememberSaveable {
+            mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.DANCE_SYNCED_GROUP))
+        }
         ThemedAccordionSection(
             title = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
             expanded = syncExpanded,
@@ -406,7 +408,9 @@ fun AoDanceDeckPane(
         }
 
         // 3. Dance Queue Accordion (collapsed by default)
-        var queueExpanded by remember { mutableStateOf(false) }
+        var queueExpanded by rememberSaveable {
+            mutableStateOf(isWorldAoSectionDefaultExpanded(WorldAoSectionIds.DANCE_QUEUE_DETAILS))
+        }
         ThemedAccordionSection(
             title = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
             expanded = queueExpanded,
