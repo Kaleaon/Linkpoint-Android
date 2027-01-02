@@ -223,12 +223,12 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     val buildGridSettings = host.buildGridSettings.collectAsStateWithLifecycle().value
     val quickTouchEnabled = host.quickTouchEnabled.collectAsStateWithLifecycle().value
     LaunchedEffect(renderer, activeTool, buildEditLinkedMode, buildGridSettings, quickTouchEnabled) {
+        // Sync Build Studio selection filter and enclosed-only marquee mode with the renderer.
         val buildSelectionActive = activeTool == ActiveWorldTool.BUILD_STUDIO && !quickTouchEnabled
         renderer.buildModeSelectionActive = buildSelectionActive
-        renderer.buildPickCandidateFilter = if (
-            buildSelectionActive &&
-            buildGridSettings.hasActiveSelectionFilters
-        ) {
+        renderer.buildSelectBySurrounding = buildSelectionActive && buildGridSettings.selectBySurrounding
+        val hasActiveBuildFilters = buildSelectionActive && buildGridSettings.hasActiveSelectionFilters
+        renderer.buildPickCandidateFilter = if (hasActiveBuildFilters) {
             { candidate, rayOrigin ->
                 val target = BuildSelectionFilterEvaluator.resolveTargetObject(
                     obj = candidate,

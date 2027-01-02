@@ -586,6 +586,7 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
     activeHeight: Int,
     activeAspect: Double,
     prepared: PreparedOffscreenFrame,
+    effectiveStereoActive: Boolean = host.activeFrameEffectiveStereoActive,
 ) {
     with(host) {
         val powerPolicy = prepared.powerPolicy
@@ -1002,7 +1003,7 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     appliedColorGrading = appliedColorGrading,
                     effectiveBatterySaver = effectiveBatterySaver,
                     thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
-                    stereoPreviewEnabled = stereoPreviewEnabled,
+                    stereoPreviewEnabled = effectiveStereoActive,
                     capturingPanorama = cubemapPoseOverride != null,
                     activeWidth = activeWidth,
                     activeHeight = activeHeight,

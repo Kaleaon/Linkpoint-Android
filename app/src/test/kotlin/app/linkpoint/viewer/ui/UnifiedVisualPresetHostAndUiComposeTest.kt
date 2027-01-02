@@ -47,6 +47,8 @@ import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -57,6 +59,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class UnifiedVisualPresetHostAndUiComposeTest {
@@ -598,6 +601,82 @@ class UnifiedVisualPresetHostAndUiComposeTest {
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
                 .assertTextContains(preThrottleLabel, substring = true)
         } finally {
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.setBatterySaverEnabled(prevBattery)
+            host.applyRuntimeDeviceTierReclassification(prevTier)
+            host.renderBackendStatus.value = prevBackend
+            host.clearUnifiedPresetNotice()
+        }
+    }
+
+    @Test
+    fun governorConserveSkipsLookDomainAndDisplaysNoticeInPresetStrip() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prevTier = host.deviceTierState.value
+        val prevBackend = host.renderBackendStatus.value
+        val prevBattery = host.batterySaverEnabled.value
+        val prevStats = host.latestWorldStats.value
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        try {
+            host.renderBackendStatus.value = filamentStatus
+            host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+            host.setBatterySaverEnabled(false)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.latestWorldStats.value = WorldStats(budgetTier = BudgetTier.FULL.name)
+            host.clearUnifiedPresetNotice()
+
+            host.auroraWeather.updateCinematicLook(
+                CinematicLookSettings(lookFilter = PhotoLookFilter.GOLDEN_FILM),
+            )
+            val saved = requireNotNull(
+                host.saveUnifiedVisualPreset(
+                    name = "Conserve Scene",
+                    includeDomains = setOf(UnifiedPresetDomain.LOOK),
+                    cameraRig = null,
+                ),
+            )
+            host.auroraWeather.updateCinematicLook(CinematicLookSettings.DEFAULT)
+
+            // Enter governor Conserve mode via live WorldStats.
+            host.latestWorldStats.value = WorldStats(budgetTier = BudgetTier.CONSERVE.name)
+            val conserveResult = runBlocking {
+                host.applyUnifiedVisualPreset(
+                    preset = saved,
+                    domains = setOf(UnifiedPresetDomain.LOOK),
+                )
+            }
+            assertEquals(
+                UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE,
+                conserveResult.skippedDomains[UnifiedPresetDomain.LOOK],
+            )
+            assertEquals(PhotoLookFilter.NEUTRAL, host.cinematicLook.value.lookFilter)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = null,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_chip_${saved.id}").performClick()
+            composeRule.waitForIdle()
+            val conserveLabel = app.getString(FeatureWorldToolsR.string.phototools_scene_preset_skip_governor_conserve)
+            val _ = composeRule.onNodeWithTag("phototools_scene_preset_notice")
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .assertTextContains(conserveLabel, substring = true)
+        } finally {
+            host.latestWorldStats.value = prevStats
             host.displayPowerMonitor.setThermalOverrideForTesting(null)
             host.setBatterySaverEnabled(prevBattery)
             host.applyRuntimeDeviceTierReclassification(prevTier)

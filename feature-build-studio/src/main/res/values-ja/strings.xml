@@ -278,6 +278,9 @@
     <string name="world_build_floorplan_auto_partition">大きな間取り図を複数のリンクセットに自動分割</string>
     <string name="world_build_floorplan_budget_summary">プリム: %1$d · 土地インパクト: ~%2$d · リンクセット: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">2D間取り図描画キャンバス</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="other">%1$sツール、壁%2$d枚、グリッド%3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">天井スラブを含める</string>
     <string name="world_build_floorplan_clear">クリア</string>
     <string name="world_build_floorplan_dimensions_summary">面積: %1$sm × %2$sm · 最大スパン: %3$sm (上限 %4$dm)</string>
@@ -321,7 +324,13 @@
     <string name="world_build_floorplan_tool_window">窓</string>
     <string name="world_build_floorplan_undo">元に戻す</string>
     <string name="world_build_floorplan_wall_height">高さ %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">壁の高さを低くする</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">壁の高さを高くする</string>
     <string name="world_build_floorplan_wall_thickness">厚さ %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">壁の厚さを薄くする</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">壁の厚さを厚くする</string>
+    <string name="world_build_floorplan_zoom_in_cd">間取り図を拡大</string>
+    <string name="world_build_floorplan_zoom_out_cd">間取り図を縮小</string>
     <string name="world_build_foliage_grass">草</string>
     <string name="world_build_foliage_grass_catalog_hint">6 種類の草またはランダム</string>
     <string name="world_build_foliage_rez_grass">草をレズ (%1$s)</string>
@@ -595,6 +604,7 @@
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">ライトプロジェクター</string>
     <string name="world_build_studio_features_section_reflection_probe">反射プローブ</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">完全包含</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">最大距離</string>
     <string name="world_build_studio_filter_movable_chip">移動可能</string>
     <string name="world_build_studio_filter_my_objects_chip">自分のオブジェクト</string>
@@ -763,6 +773,10 @@
     <string name="world_build_studio_particles_burst_rate">バースト間隔</string>
     <string name="world_build_studio_particles_clear_texture">クリア</string>
     <string name="world_build_studio_particles_copy_lsl">LSLをコピー</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">シミュレーターでスクリプトをコンパイルできませんでした。</string>
+    <string name="world_build_studio_particles_deploy_failed">パーティクルスクリプトの配置に失敗しました。</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">スクリプトは作成されましたが、プリムの内容が時間内に更新されませんでした。</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">選択したプリムは利用できなくなりました。</string>
     <string name="world_build_studio_particles_deploy_script">プリムにスクリプトを配置</string>
     <string name="world_build_studio_particles_deploy_success">パーティクルスクリプトを prim に展開しました。</string>
     <string name="world_build_studio_particles_deploying">展開中…</string>
@@ -975,6 +989,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">円柱</string>
     <string name="world_build_studio_sculpt_stitching_plane">平面</string>
     <string name="world_build_studio_sculpt_stitching_sphere">球</string>
+    <string name="world_build_studio_select_by_surrounding_label">囲み選択のみ</string>
+    <string name="world_build_studio_select_by_surrounding_summary">ドラッグ枠内に完全に収まるオブジェクトのみボックス選択</string>
     <string name="world_build_studio_select_movable_only_label">移動可能なオブジェクトのみ選択</string>
     <string name="world_build_studio_select_movable_only_summary">ロック中または移動不可のオブジェクトをスキップします</string>
     <string name="world_build_studio_select_owned_only_label">自分のオブジェクトのみ選択</string>
@@ -1085,6 +1101,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s（%2$s）</string>
     <string name="world_build_studio_swatch_tray_title">マテリアルスウォッチ</string>
     <string name="world_build_studio_swatch_unpin_cd">スウォッチのピン留めを解除</string>
+    <string name="world_build_studio_sync_materials">マテリアルを同期</string>
+    <string name="world_build_studio_sync_materials_summary">ディフューズ・法線・スペキュラのUVを連動</string>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_array">配列</string>

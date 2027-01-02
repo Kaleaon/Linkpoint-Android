@@ -365,6 +365,13 @@
     <string name="inventory_settings_use_shared">Geteilte Umgebung verwenden</string>
     <string name="inventory_settings_use_shared_desc">Lokale Überschreibung aufheben und Regions-/Parzellenbeleuchtung wiederherstellen</string>
     <string name="inventory_sheet_edit_material">Material bearbeiten</string>
+    <string name="inventory_sheet_quick_actions_cd">Schnellaktionen</string>
+    <string name="inventory_sheet_quick_move">Verschieben</string>
+    <string name="inventory_sheet_quick_share">Teilen</string>
+    <string name="inventory_sheet_section_create">Erstellen</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid und Doppelansicht</string>
+    <string name="inventory_sheet_section_organize">Organisieren</string>
+    <string name="inventory_sheet_section_share_and_links">Teilen und Verknüpfungen</string>
     <string name="inventory_sheet_view_material">Material anzeigen</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="link_manager_affected_folders">Betroffene Outfits und Ordner (%1$d)</string>

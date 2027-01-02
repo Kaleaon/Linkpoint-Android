@@ -293,6 +293,14 @@
     <string name="world_build_floorplan_auto_partition">تقسيم المخطط الكبير تلقائيًا إلى مجموعات مرتبطة متعددة</string>
     <string name="world_build_floorplan_budget_summary">العناصر الأولية: %1$d · تأثير الأرض: ~%2$d · المجموعات المرتبطة: %3$d</string>
     <string name="world_build_floorplan_canvas_cd">لوحة رسم مخطط الطابق 2D</string>
+    <plurals name="world_build_floorplan_canvas_state">
+        <item quantity="zero">أداة %1$s، %2$d جدران، الشبكة %3$sm</item>
+        <item quantity="one">أداة %1$s، جدار واحد (%2$d)، الشبكة %3$sm</item>
+        <item quantity="two">أداة %1$s، جداران (%2$d)، الشبكة %3$sm</item>
+        <item quantity="few">أداة %1$s، %2$d جدران، الشبكة %3$sm</item>
+        <item quantity="many">أداة %1$s، %2$d جدارًا، الشبكة %3$sm</item>
+        <item quantity="other">أداة %1$s، %2$d جدار، الشبكة %3$sm</item>
+    </plurals>
     <string name="world_build_floorplan_ceiling_slab">تضمين لوح السقف</string>
     <string name="world_build_floorplan_clear">مسح</string>
     <string name="world_build_floorplan_dimensions_summary">المساحة: %1$sm × %2$sm · أقصى امتداد: %3$sm (الحد %4$dm)</string>
@@ -351,7 +359,13 @@
     <string name="world_build_floorplan_tool_window">نافذة</string>
     <string name="world_build_floorplan_undo">تراجع</string>
     <string name="world_build_floorplan_wall_height">الارتفاع %1$sm</string>
+    <string name="world_build_floorplan_wall_height_dec_cd">تقليل ارتفاع الجدار</string>
+    <string name="world_build_floorplan_wall_height_inc_cd">زيادة ارتفاع الجدار</string>
     <string name="world_build_floorplan_wall_thickness">السُمك %1$sm</string>
+    <string name="world_build_floorplan_wall_thickness_dec_cd">تقليل سُمك الجدار</string>
+    <string name="world_build_floorplan_wall_thickness_inc_cd">زيادة سُمك الجدار</string>
+    <string name="world_build_floorplan_zoom_in_cd">تكبير مخطط الطابق</string>
+    <string name="world_build_floorplan_zoom_out_cd">تصغير مخطط الطابق</string>
     <string name="world_build_foliage_grass">عشب</string>
     <string name="world_build_foliage_grass_catalog_hint">6 أنواع من العشب أو عشوائي</string>
     <string name="world_build_foliage_rez_grass">إنشاء عشب (%1$s)</string>
@@ -625,6 +639,7 @@
     <string name="world_build_studio_features_section_physics">الفيزياء</string>
     <string name="world_build_studio_features_section_projector">جهاز إسقاط الضوء</string>
     <string name="world_build_studio_features_section_reflection_probe">مسبار الانعكاس</string>
+    <string name="world_build_studio_filter_by_surrounding_chip">بالإحاطة الكاملة</string>
     <string name="world_build_studio_filter_limit_distance_off_chip">أقصى مسافة</string>
     <string name="world_build_studio_filter_movable_chip">قابل للتحريك</string>
     <string name="world_build_studio_filter_my_objects_chip">كائناتي</string>
@@ -793,6 +808,10 @@
     <string name="world_build_studio_particles_burst_rate">معدل الدفعة</string>
     <string name="world_build_studio_particles_clear_texture">مسح</string>
     <string name="world_build_studio_particles_copy_lsl">نسخ LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">فشل تجميع السكربت على المحاكي.</string>
+    <string name="world_build_studio_particles_deploy_failed">فشل نشر سكربت الجسيمات.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">تم إنشاء السكربت، لكن محتويات المجسم لم تتحدث في الوقت المناسب.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">المجسم المحدد لم يعد متاحًا.</string>
     <string name="world_build_studio_particles_deploy_script">نشر البرنامج النصي على الكائن</string>
     <string name="world_build_studio_particles_deploy_success">تم نشر نص الجسيمات إلى prim.</string>
     <string name="world_build_studio_particles_deploying">جارٍ النشر…</string>
@@ -1005,6 +1024,8 @@
     <string name="world_build_studio_sculpt_stitching_cylinder">أسطوانة</string>
     <string name="world_build_studio_sculpt_stitching_plane">مستوى</string>
     <string name="world_build_studio_sculpt_stitching_sphere">كرة</string>
+    <string name="world_build_studio_select_by_surrounding_label">التحديد بالإحاطة الكاملة</string>
+    <string name="world_build_studio_select_by_surrounding_summary">تحديد الكائنات الواقعة بالكامل داخل مستطيل السحب فقط</string>
     <string name="world_build_studio_select_movable_only_label">تحديد الكائنات القابلة للتحريك فقط</string>
     <string name="world_build_studio_select_movable_only_summary">تخطي الكائنات المقفلة أو غير القابلة للتحريك</string>
     <string name="world_build_studio_select_owned_only_label">تحديد كائناتي فقط</string>
@@ -1115,6 +1136,8 @@
     <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
     <string name="world_build_studio_swatch_tray_title">عينات المواد</string>
     <string name="world_build_studio_swatch_unpin_cd">إلغاء تثبيت العينة</string>
+    <string name="world_build_studio_sync_materials">مزامنة المواد</string>
+    <string name="world_build_studio_sync_materials_summary">قفل إحداثيات UV للانتشار والعمودي واللمعان</string>
     <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_array">مصفوفة</string>

@@ -76,6 +76,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -84,6 +85,7 @@ import java.util.UUID
  * footer reflow across [ThemedDialog], [ThemedBottomSheet], and [ConfirmDestructiveDialog].
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedModalChromeComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -514,8 +516,16 @@ class ThemedModalChromeComposeRobolectricTest {
         val headingNode = composeRule.onNode(isHeading() and isFocusable())
         val _ = headingNode.assertIsFocused()
 
-        val _ = composeRule.onNodeWithTag("alert_confirm").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("alert_cancel").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val confirmBtn = composeRule.onNodeWithTag("alert_confirm").assertIsDisplayed()
+        assertTrue(
+            "alert_confirm touch height must be >= 48.dp",
+            with(composeRule.density) { confirmBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
+        val cancelBtn = composeRule.onNodeWithTag("alert_cancel").assertIsDisplayed()
+        assertTrue(
+            "alert_cancel touch height must be >= 48.dp",
+            with(composeRule.density) { cancelBtn.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+        )
 
         val _ = headingNode.performKeyInput {
             pressKey(Key.Escape)
@@ -1433,8 +1443,16 @@ class ThemedModalChromeComposeRobolectricTest {
                 )
             }
 
-            val _ = composeRule.onNodeWithTag("string_alert_confirm").assertHeightIsAtLeast(48.dp)
-            val _ = composeRule.onNodeWithTag("string_alert_cancel").assertHeightIsAtLeast(48.dp)
+            val stringConfirm = composeRule.onNodeWithTag("string_alert_confirm")
+            assertTrue(
+                "string_alert_confirm touch height must be >= 48.dp",
+                with(composeRule.density) { stringConfirm.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
+            val stringCancel = composeRule.onNodeWithTag("string_alert_cancel")
+            assertTrue(
+                "string_alert_cancel touch height must be >= 48.dp",
+                with(composeRule.density) { stringCancel.fetchSemanticsNode().touchBoundsInRoot.height.toDp() } >= 48.dp,
+            )
         }
     }
 }
