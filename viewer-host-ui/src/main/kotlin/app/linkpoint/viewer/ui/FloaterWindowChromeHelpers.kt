@@ -141,6 +141,26 @@ fun resolveShadedFloaterOuterHeightDp(
     return headerHeightDp + (sharpBevelFrameInset * 2)
 }
 
+private data class FloaterLeadingChromeBudget(
+    val width: Dp,
+    val childCount: Int,
+)
+
+private fun resolveFloaterLeadingChromeBudget(
+    chrome: ResolvedFloaterChrome,
+): FloaterLeadingChromeBudget {
+    val hasStargateChevronBadge = chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL
+    val hasOrbitalBeacon = chrome.isOrbitalHudChrome
+    val width = (if (hasStargateChevronBadge) STARGATE_CHEVRON_BADGE_WIDTH else 0.dp) +
+        (if (hasOrbitalBeacon) ORBITAL_BEACON_DIAMETER else 0.dp)
+    val childCount = (if (hasStargateChevronBadge) 1 else 0) +
+        (if (hasOrbitalBeacon) 1 else 0)
+    return FloaterLeadingChromeBudget(
+        width = width,
+        childCount = childCount,
+    )
+}
+
 /**
  * Resolves the effective outer height of a shaded floating window for viewport clamping.
  *
@@ -211,23 +231,18 @@ fun shouldCollapseFloaterCaptionActions(
     } else {
         0.dp
     }
-    val hasStargateChevronBadge = chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL
-    val stargateBadgeWidth = if (hasStargateChevronBadge) STARGATE_CHEVRON_BADGE_WIDTH else 0.dp
-    val hasOrbitalBeacon = chrome.isOrbitalHudChrome
-    val orbitalBeaconWidth = if (hasOrbitalBeacon) ORBITAL_BEACON_DIAMETER else 0.dp
+    val leadingChrome = resolveFloaterLeadingChromeBudget(chrome)
     val rowChildCount = 2 +
         (if (useTrafficLightControls) 1 else 0) +
         (if (chrome.elbowBadge.visible) 1 else 0) +
-        (if (hasStargateChevronBadge) 1 else 0) +
-        (if (hasOrbitalBeacon) 1 else 0) +
+        leadingChrome.childCount +
         (if (extraActionWidth > 0.dp) 1 else 0)
     val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
         chrome.titleBarPadding.calculateRightPadding(layoutDirection)
     val requiredInlineWidth = horizontalPadding +
         elbowBadgeWidth +
-        stargateBadgeWidth +
-        orbitalBeaconWidth +
+        leadingChrome.width +
         gapsWidth +
         minTitleWidth +
         buttonsWidth +
@@ -237,9 +252,10 @@ fun shouldCollapseFloaterCaptionActions(
 
 /**
  * Returns `true` when [extraActionWidth] cannot fit on the titlebar row alongside the elbow
- * badge, the collapsed caption buttons (overflow + close), gaps, padding, and a minimum title
- * reservation, so the extra action must move to a second header row instead of squeezing the
- * weighted title text to zero width (seen at font scale 2.0x on a 346dp LCARS floater).
+ * badge, leading titlebar decorations (Orbital beacon / Stargate chevron badge), the collapsed
+ * caption buttons (overflow + close), gaps, padding, and a minimum title reservation, so the
+ * extra action must move to a second header row instead of squeezing the weighted title text
+ * to zero width (seen at font scale 2.0x on a 346dp LCARS floater).
  */
 fun shouldWrapFloaterExtraActionToSecondRow(
     floaterWidthDp: Dp,
@@ -263,10 +279,11 @@ fun shouldWrapFloaterExtraActionToSecondRow(
     } else {
         0.dp
     }
+    val leadingChrome = resolveFloaterLeadingChromeBudget(chrome)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
         chrome.titleBarPadding.calculateRightPadding(layoutDirection)
     val gapsWidth = chrome.titleBarGap * 3
-    val requiredWidth = horizontalPadding + elbowWidth + gapsWidth +
+    val requiredWidth = horizontalPadding + elbowWidth + leadingChrome.width + gapsWidth +
         minTitleWidth + collapsedButtonsWidth + extraActionWidth
     return floaterWidthDp < requiredWidth
 }

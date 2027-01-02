@@ -2,6 +2,7 @@ package app.linkpoint.viewer.host
 
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
@@ -32,7 +33,7 @@ internal fun resolveStringResChunk38(name: String): Int = when (name) {
     "settings_parcel_admin_highlight_selected" -> R.string.settings_parcel_admin_highlight_selected
     "settings_parcel_admin_show_group" -> R.string.settings_parcel_admin_show_group
     "settings_parcel_admin_show_others" -> R.string.settings_parcel_admin_show_others
-    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_parcel_admin_show_owner" -> FeatureWorldToolsR.string.settings_parcel_admin_show_owner
     "settings_parcel_admin_show_owner_cd" -> R.string.settings_parcel_admin_show_owner_cd
     "shell_stargate_sector_armory" -> ViewerUiComponentsR.string.shell_stargate_sector_armory
     "shell_stargate_sector_comms" -> ViewerUiComponentsR.string.shell_stargate_sector_comms

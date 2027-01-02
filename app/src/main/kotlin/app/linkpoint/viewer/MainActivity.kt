@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 /**
@@ -673,6 +674,7 @@ class MainActivity :
             NotificationDeepLink.clearFromIntent(intent)
             PresenceWidgetDeepLink.clearFromIntent(intent)
             InboundShareParser.clearFromIntent(intent)
+            intent.removeExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
             return
         }
         HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
@@ -701,6 +703,16 @@ class MainActivity :
             host.openRegionRestartEvacuationUi()
             return
         }
+        intent.getStringExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { dockBackPaneKey ->
+                intent.removeExtra(CompanionPaneActivity.EXTRA_DOCK_BACK_PANE_KEY)
+                if (!dockBackPaneKey.equals(host.companionWindowRegistry.pendingDockBackPane.value?.second, ignoreCase = true)) {
+                    val _ = host.companionWindowRegistry.requestDockBack(dockBackPaneKey)
+                }
+                return
+            }
         PresenceWidgetDeepLink.parseFromIntent(intent)?.let { destination ->
             PresenceWidgetDeepLink.clearFromIntent(intent)
             if (destination == PresenceWidgetDestination.PEOPLE) {
@@ -971,7 +983,7 @@ class MainActivity :
                 is FlickrOAuthColdStartResult.Failed -> {
                     val reason = result.error.toUserFacingError(
                         context = this@MainActivity,
-                        fallbackResId = R.string.phototools_error_unknown,
+                        fallbackResId = FeatureSocialR.string.phototools_error_unknown,
                         logTag = "MainActivityFlickrOAuth",
                     )
                     getString(R.string.snapshot_preview_flickr_auth_failed, reason)

@@ -36,6 +36,8 @@ import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.CancellationException
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 internal data class FloaterWindowA11yLabels(
     val titlebarCd: String,
@@ -186,6 +188,7 @@ internal fun rememberFloaterWindowFrameSnapshot(
     canMinimise: Boolean,
     canClose: Boolean,
     hasExtraAction: Boolean,
+    hasPopOutAction: Boolean = false,
     focusRequester: FocusRequester,
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
@@ -314,11 +317,9 @@ internal fun rememberFloaterWindowFrameSnapshot(
         }
     }
 
-    val extraActionReservedWidth = if (hasExtraAction) {
-        state.measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp
-    } else {
-        0.dp
-    }
+    val extraActionReservedWidth =
+        (if (hasExtraAction) state.measuredExtraActionWidthDp ?: FLOATER_EXTRA_ACTION_DEFAULT_WIDTH_DP.dp else 0.dp) +
+            if (hasPopOutAction) minTouchTarget else 0.dp
     val effectiveElbowBadgeWidth = if (chrome.elbowBadge.visible) {
         state.measuredElbowBadgeWidthDp ?: elbowBadgeLayout.estimatedTotalWidth
     } else {
@@ -397,12 +398,12 @@ internal fun rememberFloaterWindowFrameSnapshot(
         }
     }
 
-    val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
-    val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
+    val expandedStateLabel = stringResource(UiComponentsR.string.a11y_state_expanded)
+    val collapsedStateLabel = stringResource(UiComponentsR.string.a11y_state_collapsed)
     val a11yLabels = FloaterWindowA11yLabels(
         titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title),
         geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title),
-        moreActionsCd = stringResource(R.string.inventory_preview_more_actions),
+        moreActionsCd = stringResource(FeatureInventoryR.string.inventory_preview_more_actions),
         geometryStateDescription = if (state.geometryPopoverOpen) expandedStateLabel else collapsedStateLabel,
         overflowStateDescription = if (state.overflowMenuOpen) expandedStateLabel else collapsedStateLabel,
         shadeCd = stringResource(

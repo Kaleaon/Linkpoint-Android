@@ -416,9 +416,9 @@
     <string name="settings_backup_auto_backup_title">Automatic Android settings backup</string>
     <string name="settings_backup_cancel">Cancel</string>
     <string name="settings_backup_error_forbidden_key">Rejected backup: contains an unknown or restricted preference key.</string>
-    <string name="settings_backup_error_malformed">Invalid backup file: malformed JSON.</string>
+    <string name="settings_backup_error_malformed">This backup file could not be read. Choose a valid Linkpoint backup file and try again.</string>
     <string name="settings_backup_error_missing_categories">Invalid backup file: missing settings categories section.</string>
-    <string name="settings_backup_error_schema">Unsupported backup schema version. Update Linkpoint to restore this file.</string>
+    <string name="settings_backup_error_schema">This backup file uses a newer format. Update Linkpoint to restore it.</string>
     <string name="settings_backup_error_type_mismatch">Rejected backup: one or more preference values have an invalid type.</string>
     <string name="settings_backup_error_unknown_category">Rejected backup: contains an unrecognized settings category.</string>
     <string name="settings_backup_export_confirm">Save Backup JSON</string>
@@ -430,19 +430,19 @@
     <string name="settings_backup_reset_all_option">All Viewer Settings</string>
     <string name="settings_backup_reset_all_summary">Reset every non-secret preference category to Linkpoint defaults</string>
     <string name="settings_backup_reset_confirm_action">Reset Now</string>
-    <string name="settings_backup_reset_confirm_message">Selected viewer settings will return to Linkpoint defaults immediately. Keystore passwords, MFA hashes, and disk caches will not be touched.</string>
+    <string name="settings_backup_reset_confirm_message">Selected viewer settings will return to Linkpoint defaults immediately. Saved passwords, sign-in verification data, and disk caches will not be touched.</string>
     <string name="settings_backup_reset_confirm_title">Reset selected settings?</string>
     <string name="settings_backup_reset_continue">Review &amp; Reset</string>
-    <string name="settings_backup_reset_sheet_desc">Choose specific categories or reset all viewer settings to defaults. Disk caches and Keystore passwords are preserved.</string>
+    <string name="settings_backup_reset_sheet_desc">Choose specific categories or reset all viewer settings to defaults. Disk caches and saved passwords are preserved.</string>
     <string name="settings_backup_reset_sheet_title">Reset Viewer Settings</string>
     <string name="settings_backup_restore_confirm">Restore Selected</string>
     <string name="settings_backup_restore_empty">This backup file does not contain any saved setting entries.</string>
     <string name="settings_backup_restore_read_failed">Could not read backup file: %1$s</string>
     <string name="settings_backup_restore_sheet_desc">Review detected categories and choose which ones to apply immediately.</string>
-    <string name="settings_backup_restore_sheet_meta">App v%1$s · Exported %2$s · Schema v%3$d</string>
+    <string name="settings_backup_restore_sheet_meta">App v%1$s · Exported %2$s · Format v%3$d</string>
     <string name="settings_backup_restore_sheet_title">Restore Settings Backup</string>
     <string name="settings_backup_restore_too_large">Backup file is too large (maximum %1$d MB).</string>
-    <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
+    <string name="settings_backup_security_note">Saved passwords, sign-in verification data, MCP tokens, device IDs, ToS flags, and security controls (biometrics, spend guardrails, RLVa and Lovense trust, MCP, and bug-upload endpoints) stay device-local and are never exported, overwritten, or reset.</string>
     <string name="settings_backup_select_all">Select All</string>
     <string name="settings_backup_select_none">Select None</string>
     <string name="settings_backup_size_unit_bytes">%1$s B</string>
@@ -957,9 +957,9 @@
     <string name="settings_graphics_preset_mid_high">Mid-High</string>
     <string name="settings_graphics_preset_scope_all">All</string>
     <string name="settings_graphics_preset_scope_avatar_only">Avatar Only</string>
-    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, load priority, and avatar settings together.</string>
+    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, avatar, and load priority settings together.</string>
     <string name="settings_graphics_preset_scope_summary_avatar_only">Preset slider and chips update avatar settings only, keeping world quality and load priority unchanged.</string>
-    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality and load priority only, keeping custom avatar settings.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality only, keeping avatar settings and load priority unchanged.</string>
     <string name="settings_graphics_preset_scope_title">Preset Apply Scope</string>
     <string name="settings_graphics_preset_scope_world_only">World Only</string>
     <string name="settings_graphics_preset_texture_cap_notice">Textures remain capped at %1$dpx on this device.</string>
@@ -1048,6 +1048,21 @@
     <string name="settings_guest_handoff_unlock_failed">Verification failed. Guest Mode remains active.</string>
     <string name="settings_guest_handoff_unlock_prompt_subtitle">Verify your identity to restore full account access</string>
     <string name="settings_guest_handoff_unlock_prompt_title">Unlock Guest Mode</string>
+    <plurals name="settings_ignored_alerts_count">
+        <item quantity="one">%1$d alert muted with Don\'t show again</item>
+        <item quantity="other">%1$d alerts muted with Don\'t show again</item>
+    </plurals>
+    <string name="settings_ignored_alerts_empty">No alerts are currently muted with Don\'t show again.</string>
+    <string name="settings_ignored_alerts_muted_relative">Muted %1$s</string>
+    <string name="settings_ignored_alerts_muted_today">Muted today</string>
+    <string name="settings_ignored_alerts_muted_yesterday">Muted yesterday</string>
+    <string name="settings_ignored_alerts_restore">Restore</string>
+    <string name="settings_ignored_alerts_restore_all">Restore All</string>
+    <string name="settings_ignored_alerts_restore_cd">Restore %1$s</string>
+    <string name="settings_ignored_alerts_safety_note">Region restart warnings and safety prompts can never be muted.</string>
+    <string name="settings_ignored_alerts_source_object">Object Alert</string>
+    <string name="settings_ignored_alerts_source_simulator">Simulator Alert</string>
+    <string name="settings_ignored_alerts_title">Ignored Alerts</string>
     <string name="settings_keyword_alerts_enable_summary">Alert when custom words appear in chat</string>
     <string name="settings_keyword_alerts_enable_title">Enable keyword alerts</string>
     <string name="settings_keyword_alerts_highlight_style_label">Highlight accent</string>
@@ -1241,7 +1256,7 @@
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
     <string name="settings_proxy_http_host_placeholder" translatable="false">proxy.example.com</string>
     <string name="settings_proxy_http_port_placeholder" translatable="false">8080</string>
-    <string name="settings_proxy_keystore_note">Encrypted with Android Keystore</string>
+    <string name="settings_proxy_keystore_note">Encrypted on this device</string>
     <string name="settings_proxy_other_http">Use HTTP Proxy</string>
     <string name="settings_proxy_other_socks5">Use SOCKS5 Proxy</string>
     <string name="settings_proxy_row_title">Proxy Settings</string>
@@ -1286,16 +1301,16 @@
     <string name="settings_search_keywords_appearance">appearance theme layout palette color colour crt dark light style</string>
     <string name="settings_search_keywords_audio_voice">audio volume mute voice spatial vivox sound music parcel media moap autoplay</string>
     <string name="settings_search_keywords_avatar_nameplates">nameplates name tags group titles friends contact sets brief fade own avatar</string>
-    <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
+    <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage vault lpvault encrypted auto backup resident stores</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_cellular_data_saver">cellular data saver metered mobile budget forecast thermal preset usage breakdown textures traffic</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
     <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc colors colour text colors timestamps anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
     <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders browser web links custom tabs external</string>
-    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
+    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble quiet mode beat haptics music haptics spatial compass wayfinding</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
-    <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
+    <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size visual comfort shield flashing glare strobe pause live telemetry</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing avatar complexity impostor impostors preset presets thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
@@ -1306,9 +1321,9 @@
     <string name="settings_search_keywords_lsl_preprocessor">build lsl script preprocessor include switch lazy lists optimizer firestorm</string>
     <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
-    <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
+    <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels radar presence friend presence young avatar chime incoming voice calls chat bubbles</string>
     <string name="settings_search_keywords_proxy_handoff">proxy socks5 http relay handoff continuity continue on android device release lan</string>
-    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts password passwords mfa 2fa authenticator</string>
+    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts password passwords mfa 2fa authenticator guest handoff mode screen pinning</string>
     <string name="settings_search_keywords_voice_shortcuts">voice shortcuts assistant gemini google hands-free app actions routine landmark mute</string>
     <string name="settings_search_label">Search settings</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>
@@ -1389,8 +1404,8 @@
     <string name="shell_bug_report_attach_scene_summary">Includes all region objects, attachments, faces, active render filters, shaders &amp; mesh anomalies.</string>
     <string name="shell_bug_report_attach_scene_title">Attach Full 3D Scene Report</string>
     <string name="shell_bug_report_attach_snapshot_title">Attach Viewport / Photo Snapshot</string>
-    <string name="shell_bug_report_auto_capture_summary">Captures uncaught exceptions, Android 11+ native/ANR exits, coroutine failures, and shader errors automatically.</string>
-    <string name="shell_bug_report_auto_capture_title">Automatic Crash, ANR &amp; Error Capture</string>
+    <string name="shell_bug_report_auto_capture_summary">Automatically records app crashes, freezes, background task errors, and graphics errors so you can report them.</string>
+    <string name="shell_bug_report_auto_capture_title">Automatic Crash &amp; Freeze Capture</string>
     <string name="shell_bug_report_auto_reporting_title">Automatic Bug Reporting</string>
     <string name="shell_bug_report_auto_save_summary">Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Auto-Save Reports to Downloads</string>
@@ -1451,7 +1466,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_manual_subtitle">Sends sanitized diagnostics (plus optional 3D scene and snapshot) to reporting endpoint, GitHub, or Downloads</string>
     <string name="shell_bug_report_manual_title">Report a Bug</string>
     <string name="shell_bug_report_mobile_shaders_title">Mobile Filament Shaders (.filamat)</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">No bug reports captured yet. Any crash, ANR, shader error, or network failure will appear here automatically.</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">No bug reports captured yet. Any crash, app freeze, graphics error, or connection failure will appear here automatically.</string>
     <string name="shell_bug_report_no_region">No region</string>
     <string name="shell_bug_report_none_loaded">none loaded</string>
     <string name="shell_bug_report_not_now">Not now</string>
@@ -1685,7 +1700,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_login_offline_build_studio">Offline Build Studio</string>
     <string name="shell_login_password_not_saved_disclosure">Passwords are sent only to the grid\'s login service and are not saved on this device.</string>
     <string name="shell_login_password_optional">Password (optional)</string>
-    <string name="shell_login_password_saved_disclosure">Saved passwords and MFA hashes are encrypted at rest in Android Keystore and sent only to your selected grid.</string>
+    <string name="shell_login_password_saved_disclosure">Saved passwords and sign-in verification data are encrypted on this device and sent only to your selected grid.</string>
     <string name="shell_login_qr_destination_set">Destination set: %1$s</string>
     <string name="shell_login_qr_group_signin_hint">Sign in to open the scanned group invite.</string>
     <string name="shell_login_qr_mcp_hint">MCP QR codes are scanned by your external AI client.</string>
@@ -1734,7 +1749,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
     <string name="social_confirm_remove_account_action">Remove Account</string>
-    <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any Keystore-encrypted password stored on this device.</string>
+    <string name="social_confirm_remove_account_message">Removes \"%1$s\" (%2$s) and any encrypted password stored on this device.</string>
     <string name="social_confirm_remove_account_title">Remove Saved Account?</string>
     <string name="social_display_name_format_display_and_username">Display Name (username)</string>
     <string name="social_display_name_format_display_only">Display Name only</string>
@@ -1804,7 +1819,7 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="theme_studio_error_file_too_large">File size (%1$d KB) exceeds the maximum limit of %2$d KB.</string>
     <string name="theme_studio_error_invalid_hex">Invalid hex color format for token \"%1$s\": \"%2$s\". Expected #RGB or #RRGGBB.</string>
     <string name="theme_studio_error_invalid_json">Invalid JSON syntax: %1$s</string>
-    <string name="theme_studio_error_malformed_json">malformed JSON</string>
+    <string name="theme_studio_error_malformed_json">invalid theme file format</string>
     <string name="theme_studio_error_missing_colors">Theme payload is missing a valid \'colors\' object.</string>
     <string name="theme_studio_error_missing_required_token">Missing required color token \"%1$s\" (%2$s).</string>
     <string name="theme_studio_error_non_object_root">Theme JSON payload must be a JSON object, got %1$s.</string>
