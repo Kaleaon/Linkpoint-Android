@@ -96,6 +96,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     val toolSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     val isToolsMenu = activeTool == ActiveWorldTool.TOOLS_MENU
                     val childOwnsChrome = activeTool.ownsModalSheetChrome()
+                    val modalSheetArchetype = activeTool.modalSheetArchetype()
                     val modalToolPaneTitle = when (activeTool) {
                         ActiveWorldTool.TOOLS_MENU -> stringResource(R.string.world_tools_sheet_title)
                         ActiveWorldTool.VOICE_MIXER -> stringResource(R.string.social_voice_title)
@@ -122,6 +123,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         playTransitionSound = false,
                         headerFocusRequester = activeDrawerFocusRequester,
                         childOwnsChrome = childOwnsChrome,
+                        archetype = modalSheetArchetype,
                         modifier = Modifier
                             .testTag(if (isToolsMenu) "world_tools_drawer" else "world_active_tool_sheet")
                             .predictiveBackSheetPreview(
@@ -284,12 +286,16 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             -> WorldSelfFramedModalToolContent()
 
                             else -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        horizontal = LocalLinkpointDensity.current.sectionSpacing,
-                                        vertical = LocalLinkpointDensity.current.microSpacing,
-                                    ),
+                                modifier = if (modalSheetArchetype == AdaptiveSheetArchetype.CONTENT_READER) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                                            vertical = LocalLinkpointDensity.current.microSpacing,
+                                        )
+                                },
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive) {
