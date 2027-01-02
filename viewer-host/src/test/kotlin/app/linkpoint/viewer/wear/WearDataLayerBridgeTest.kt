@@ -1468,7 +1468,7 @@ class WearDataLayerBridgeTest {
     }
 
     @Test
-    fun `command coordinator dispatches RespondToOffer and WearSavedOutfit and forces companion sync`() {
+    fun `command coordinator dispatches RespondToOffer with companion sync and WearSavedOutfit without premature sync`() {
         ViewerService.isRunning = true
         val active = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 3)
         val _ = SessionPresenceStore.publish(context, active, forceImmediate = true)
@@ -1540,7 +1540,7 @@ class WearDataLayerBridgeTest {
         )
         assertTrue(outfitResult.executed)
         assertEquals(listOf(folderId to true), handledOutfits)
-        assertEquals(3, companionSyncCount)
+        assertEquals(2, companionSyncCount)
     }
 
     @Test

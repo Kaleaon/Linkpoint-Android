@@ -211,10 +211,12 @@ internal fun PressEditorialShell(
                     }
                     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     ShellHeaderWithBottomRule(
-                        overlayRule = collapseHeader,
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
                         rule = {
                             ThemedHorizontalDivider(
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding),
+                                modifier = Modifier
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .testTag("shell_press_masthead_rule"),
                                 style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                             )
                         },
@@ -225,7 +227,7 @@ internal fun PressEditorialShell(
                                 start = LocalLinkpointDensity.current.sectionSpacing,
                                 end = LocalLinkpointDensity.current.compactSpacing,
                                 top = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                bottom = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                             titleStyle = mastheadTitleStyle,
                             subtitleStyle = mastheadSubtitleStyle,

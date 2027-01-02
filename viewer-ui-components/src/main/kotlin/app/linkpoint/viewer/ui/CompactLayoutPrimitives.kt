@@ -275,7 +275,7 @@ fun Modifier.adaptiveSheetFillHeight(
 ): Modifier {
     val presentation = LocalAdaptiveSheetSpec.current.presentation
     val windowHeightDp = rememberWindowHeightDp()
-    val isImeVisible = rememberImeVisible()
+    val isImeVisible = rememberEffectiveImeVisible()
     val resolvedFraction = resolveAdaptiveSheetFillHeightFraction(
         presentation = presentation,
         bottomSheetFraction = bottomSheetFraction,

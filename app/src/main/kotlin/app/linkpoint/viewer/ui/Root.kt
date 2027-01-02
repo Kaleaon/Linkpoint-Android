@@ -442,7 +442,7 @@ internal fun NonShellSoftKeyBarHost(
     content: @Composable () -> Unit,
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
     // Keep a single stable Column -> Box composition tree around content() so toggling
     // SoftKeyBar visibility (e.g. when the software IME opens on D-pad/emulator devices)
