@@ -1006,7 +1006,6 @@ fun OfflineOutboxNotecardDialog(
     onSave: (title: String, description: String, body: String, onError: (String) -> Unit) -> Unit,
 ) {
     val hostWindowHeightDp = rememberWindowHeightDp()
-    val hostImeVisible = rememberImeVisible()
     val effectiveFontScale = currentEffectiveFontScale()
     var title by rememberSaveable(initialTitle) { mutableStateOf(initialTitle) }
     var description by rememberSaveable(initialDescription) { mutableStateOf(initialDescription) }
@@ -1087,7 +1086,7 @@ fun OfflineOutboxNotecardDialog(
             }
             val editorLineBounds = resolveAdaptiveEditorLineBounds(
                 windowHeightDp = hostWindowHeightDp,
-                isImeVisible = hostImeVisible || rememberImeVisible(),
+                isImeVisible = rememberEffectiveImeVisible(),
                 effectiveFontScale = effectiveFontScale,
                 standardMinLines = 5,
                 standardMaxLines = 10,

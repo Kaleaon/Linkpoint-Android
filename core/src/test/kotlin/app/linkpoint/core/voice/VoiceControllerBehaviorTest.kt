@@ -1131,6 +1131,7 @@ class VoiceControllerBehaviorTest {
             val p1 = UUID(201, 1)
             val p2 = UUID(202, 2)
             val speakerCountEmissions = CopyOnWriteArrayList<Int>()
+
             // Awaiting the StateFlow value does not imply the collector coroutine has
             // appended it yet; await the emission list itself (same strength).
             suspend fun awaitEmissions(expected: List<Int>) {

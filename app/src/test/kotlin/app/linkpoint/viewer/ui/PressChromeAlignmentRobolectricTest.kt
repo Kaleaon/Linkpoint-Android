@@ -64,7 +64,6 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.ChatNavigationStateStore
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.TestLinkpointApp
@@ -96,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.sectionTitleDividerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -110,6 +110,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1462,7 +1464,7 @@ class PressChromeAlignmentRobolectricTest {
             "Expected migrated InventoryFilterSheet section titles to render DOUBLE_EDITORIAL dividers under Press, got ${sectionDividers.size}",
             sectionDividers.size >= 4,
         )
-        val sheetTitle = app.getString(R.string.commerce_grid_search_filters)
+        val sheetTitle = app.getString(UiComponentsR.string.commerce_grid_search_filters)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(
@@ -1489,7 +1491,7 @@ class PressChromeAlignmentRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_map_legend_sheet").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
-        val sheetTitle = app.getString(R.string.world_map_legend_title)
+        val sheetTitle = app.getString(FeatureWorldToolsR.string.world_map_legend_title)
         val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
         val families = extractFontFamilies(titleNode)
         assertTrue(
@@ -3310,5 +3312,110 @@ class PressChromeAlignmentRobolectricTest {
             "High-contrast Press titled sheet footer divider (${sheetHcBounds.height}) must be thicker than standard (${sheetStandardBounds.height})",
             sheetHcBounds.height > sheetStandardBounds.height,
         )
+    }
+
+    private fun assertPressMastheadRuleClearsAudioButtonAndCeiling(
+        viewportWidthDp: Dp,
+        fontScale: Float = 1.0f,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.networkMonitor.setOnlineStatus(true)
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PRESS,
+                    highContrastOverride = highContrast,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = ShellChromeState(
+                            title = "Local Chat",
+                            subtitle = "Welcome Island · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            isCompactHeight = false,
+                            viewportWidthDp = viewportWidthDp,
+                            snack = remember { SnackbarHostState() },
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (isHighContrast in listOf(false, true)) {
+            highContrast = isHighContrast
+            composeRule.waitForIdle()
+
+            val modeLabel = if (isHighContrast) "High Contrast" else "Standard"
+            val soundBounds = composeRule
+                .onNodeWithTag("topbar_sound_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val ruleBounds = composeRule
+                .onNodeWithTag("shell_press_masthead_rule")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val topBarBounds = composeRule
+                .onNodeWithTag(SHELL_TOP_BAR_FRAME_TEST_TAG)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Press ($modeLabel, width=$viewportWidthDp, fontScale=$fontScale) DOUBLE_EDITORIAL rule top (${ruleBounds.top}) " +
+                    "must sit at or below topbar_sound_button bottom (${soundBounds.bottom})",
+                ruleBounds.top >= soundBounds.bottom - 0.5.dp,
+            )
+            assertTrue(
+                "Press ($modeLabel, width=$viewportWidthDp, fontScale=$fontScale) top bar height (${topBarBounds.height}) " +
+                    "must stay at or below 76.dp",
+                topBarBounds.height <= 76.dp,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonOn320dpPortrait() {
+        RuntimeEnvironment.setQualifiers("w320dp-h640dp")
+        try {
+            assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 320.dp)
+        } finally {
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 1.5f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonAt1_5xFontScale() {
+        assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 360.dp, fontScale = 1.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp", fontScale = 2.0f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pressMastheadDoubleEditorialRuleClearsAudioButtonAt2_0xFontScale() {
+        assertPressMastheadRuleClearsAudioButtonAndCeiling(viewportWidthDp = 360.dp, fontScale = 2.0f)
     }
 }
