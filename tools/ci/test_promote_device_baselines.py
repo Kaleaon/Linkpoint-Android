@@ -155,25 +155,50 @@ def _build_valid_macrobenchmark_candidate(
             }
 
     if include_scene_rez_metrics:
-        for rez_metric, med, p95 in (
-            ("timeToFirst3DFrameMs", 240.0, 310.0),
-            ("sceneRez90Ms", 950.0, 1180.0),
-            ("sceneRez100Ms", 1320.0, 1620.0),
+        for case_name, tier_name, metrics in (
+            (
+                "sceneRezFilamentDensePbrLogin",
+                "pr",
+                (
+                    ("timeToFirst3DFrameMs", 240.0, 310.0),
+                    ("sceneRez90Ms", 950.0, 1180.0),
+                    ("sceneRez100Ms", 1320.0, 1620.0),
+                ),
+            ),
+            (
+                "sceneRezFilamentDensePbrWarmLogin",
+                "full",
+                (
+                    ("timeToFirst3DFrameMs", 140.0, 190.0),
+                    ("sceneRez90Ms", 320.0, 410.0),
+                    ("sceneRez100Ms", 420.0, 530.0),
+                ),
+            ),
+            (
+                "sceneRezFilamentWarmReturnTeleport",
+                "full",
+                (
+                    ("timeToFirst3DFrameMs", 110.0, 150.0),
+                    ("sceneRez90Ms", 220.0, 290.0),
+                    ("sceneRez100Ms", 290.0, 370.0),
+                ),
+            ),
         ):
-            if omitted_scene_rez_metric == rez_metric:
-                continue
-            metric_name = f"sceneRezFilamentDensePbrLogin.{rez_metric}"
-            key = f"SceneRezBenchmark::{metric_name}"
-            benchmarks[key] = {
-                "suite": "SceneRezBenchmark",
-                "metric": metric_name,
-                "unit": "ms",
-                "direction": "lower_is_better",
-                "sampleCount": 5,
-                "median": med,
-                "p95": p95,
-                "tier": "pr",
-            }
+            for rez_metric, med, p95 in metrics:
+                if omitted_scene_rez_metric == rez_metric and case_name == "sceneRezFilamentDensePbrLogin":
+                    continue
+                metric_name = f"{case_name}.{rez_metric}"
+                key = f"SceneRezBenchmark::{metric_name}"
+                benchmarks[key] = {
+                    "suite": "SceneRezBenchmark",
+                    "metric": metric_name,
+                    "unit": "ms",
+                    "direction": "lower_is_better",
+                    "sampleCount": 5,
+                    "median": med,
+                    "p95": p95,
+                    "tier": tier_name,
+                }
 
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
