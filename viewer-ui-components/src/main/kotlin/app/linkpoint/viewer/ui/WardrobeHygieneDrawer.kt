@@ -452,8 +452,8 @@ fun WardrobeHygieneDrawer(
                     enabled = !isCleaning && (if (hasActionableCleanup) isConnected else report.totalIssueCount > 0),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
                         .padding(top = density.compactSpacing)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("wardrobe_hygiene_review_clean_btn"),
                 ) {
                     if (isCleaning) {

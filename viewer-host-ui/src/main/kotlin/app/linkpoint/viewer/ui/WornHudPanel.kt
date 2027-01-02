@@ -101,6 +101,7 @@ fun recordDetachedHud(
     detached: List<HudOption>,
     option: HudOption,
 ): List<HudOption> {
+    if (option.isTemporaryOnRez) return detached
     val key = hudIdentityKey(option)
     return listOf(option) + detached.filterNot { hudIdentityKey(it) == key }
 }
@@ -132,9 +133,11 @@ fun selectDetachedHudsFromBatchResult(
     if (hudsBeforeDetach.isEmpty()) return emptyList()
     if (result.detachedLocalIds.isEmpty() && result.detachedItemIds.isEmpty()) return emptyList()
     return hudsBeforeDetach.filter { option ->
-        option.localId in result.detachedLocalIds ||
-            (option.attachItemId != null && option.attachItemId != ZERO_HUD_ITEM_UUID && option.attachItemId in result.detachedItemIds) ||
-            (option.fullId != null && option.fullId != ZERO_HUD_ITEM_UUID && option.fullId in result.detachedItemIds)
+        !option.isTemporaryOnRez && (
+            option.localId in result.detachedLocalIds ||
+                (option.attachItemId != null && option.attachItemId != ZERO_HUD_ITEM_UUID && option.attachItemId in result.detachedItemIds) ||
+                (option.fullId != null && option.fullId != ZERO_HUD_ITEM_UUID && option.fullId in result.detachedItemIds)
+            )
     }
 }
 
@@ -178,6 +181,7 @@ class DetachedHudInventoryHydrator(
         if (!isConnected()) return
         val inv = inventoryProvider()
         val candidateIds = options.asSequence()
+            .filterNot { it.isTemporaryOnRez }
             .mapNotNull { it.attachItemId }
             .filter { it != ZERO_UUID && inv.findItem(it) == null }
             .distinct()
@@ -191,6 +195,7 @@ class DetachedHudInventoryHydrator(
      * connected) and returns the latest [InventoryState] once hydration finishes.
      */
     suspend fun ensureHydrated(option: HudOption): InventoryState {
+        if (option.isTemporaryOnRez) return inventoryProvider()
         val itemId = option.attachItemId ?: return inventoryProvider()
         if (itemId == ZERO_UUID) return inventoryProvider()
         val current = inventoryProvider()
@@ -303,6 +308,7 @@ fun resolveHudReattachAvailability(
     hydrationAttemptedItemIds: Set<UUID> = emptySet(),
     canHydrateUnloaded: Boolean = false,
 ): HudReattachAvailability {
+    if (option.isTemporaryOnRez) return HudReattachAvailability.NotInInventory
     val itemId = option.attachItemId ?: return HudReattachAvailability.NotInInventory
     if (itemId == ZERO_HUD_ITEM_UUID) return HudReattachAvailability.NotInInventory
     val item = inventoryState.findItem(itemId)
