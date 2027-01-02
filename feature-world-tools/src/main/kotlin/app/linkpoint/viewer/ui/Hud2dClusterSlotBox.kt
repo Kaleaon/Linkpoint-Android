@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -68,6 +69,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ThemedDashedBorderSpec
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.theme.resolveThemedDashedBorderSpec
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -288,7 +293,7 @@ fun BoxScope.Hud2dClusterSlotBox(
         resolvedBounds.top
     }
 
-    val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
+    val (editOutlineSpec, editOutlineStroke) = rememberHud2dEditOutline(look, cs, density, isDragging)
     val clusterLabel = stringResource(hud2dClusterLabelRes(clusterId))
     val (gridCol, gridRow) = resolvedSnappedPos.cellIndices()
 
@@ -345,18 +350,14 @@ fun BoxScope.Hud2dClusterSlotBox(
                                 hideFromAccessibility()
                             }
                             .drawBehind {
-                                val outlineStroke = Stroke(
-                                    width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-                                )
                                 drawHudOverlayFrame(
                                     cornerStyle = outlineStyle.cornerStyle,
                                     path = outlinePath,
-                                    color = outlineColor,
+                                    color = editOutlineSpec.color,
                                     topLeft = Offset.Zero,
                                     size = size,
                                     cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
-                                    stroke = outlineStroke,
+                                    stroke = editOutlineStroke,
                                     chamferMode = outlineStyle.chamferMode,
                                 )
                             }
@@ -713,4 +714,39 @@ private fun rememberHud2dClusterSafeArea(
             isRtl = isRtl,
         )
     }
+}
+
+@Composable
+private fun rememberHud2dEditOutline(
+    look: ResolvedLook,
+    cs: androidx.compose.material3.ColorScheme,
+    density: Density,
+    isDragging: Boolean,
+): Pair<ThemedDashedBorderSpec, Stroke> {
+    val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
+    val spec = resolveThemedDashedBorderSpec(
+        look = look,
+        colorScheme = cs,
+        color = outlineColor,
+        width = resolveThemedCanvasStrokeWidth(look, if (isDragging) 2.dp else 1.25.dp),
+        dashLength = 5.dp,
+        gapLength = 3.dp,
+        enforceContrast = false,
+    )
+    val stroke = remember(density, spec) {
+        with(density) {
+            Stroke(
+                width = spec.strokeWidth.toPx(),
+                pathEffect = if (spec.dashed) {
+                    PathEffect.dashPathEffect(
+                        floatArrayOf(spec.dashLength.toPx(), spec.gapLength.toPx()),
+                        0f,
+                    )
+                } else {
+                    null
+                },
+            )
+        }
+    }
+    return spec to stroke
 }

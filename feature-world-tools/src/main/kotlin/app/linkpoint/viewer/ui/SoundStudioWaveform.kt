@@ -51,6 +51,8 @@ import app.linkpoint.core.audio.SplitSoundChunk
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -187,9 +189,14 @@ internal fun SoundStudioWaveformScrubber(
                     val handleTouchWidthPx = with(density) { 48.dp.toPx() }
                     val activeBarColor = cs.primary
                     val inactiveBarColor = cs.onSurfaceVariant.copy(alpha = 0.35f)
-                    val selectionFillColor = cs.primary.copy(alpha = 0.08f)
+                    val selectionFillColor = cs.themedSurfaceTint(tint = cs.primary, alpha = 0.08f)
                     val dividerColor = cs.secondary
                     val playheadColor = cs.inverseSurface
+                    val chunkDividerStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
+                    val playheadStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+                    val chunkDividerDashEffect = remember {
+                        PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    }
 
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val width = size.width
@@ -224,7 +231,7 @@ internal fun SoundStudioWaveformScrubber(
                         }
 
                         if (chunkPlans.size > 1) {
-                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                            val chunkDividerStrokePx = chunkDividerStrokeWidth.toPx()
                             val selWidth = (selRight - selLeft).coerceAtLeast(0f)
                             for (idx in 1 until chunkPlans.size) {
                                 val boundaryFrac = idx.toFloat() / chunkPlans.size.toFloat()
@@ -233,8 +240,8 @@ internal fun SoundStudioWaveformScrubber(
                                     color = dividerColor,
                                     start = Offset(x, 0f),
                                     end = Offset(x, height),
-                                    strokeWidth = 1.5.dp.toPx(),
-                                    pathEffect = dashEffect,
+                                    strokeWidth = chunkDividerStrokePx,
+                                    pathEffect = chunkDividerDashEffect,
                                 )
                             }
                         }
@@ -245,7 +252,7 @@ internal fun SoundStudioWaveformScrubber(
                                 color = playheadColor,
                                 start = Offset(playX, 0f),
                                 end = Offset(playX, height),
-                                strokeWidth = 2.dp.toPx(),
+                                strokeWidth = playheadStrokeWidth.toPx(),
                             )
                             drawCircle(
                                 color = playheadColor,

@@ -54,6 +54,7 @@ import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -565,6 +566,10 @@ private fun StudioLightOrbitPad(
         containerColor = cs.surfaceContainerLowest,
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val guideColor = look.wireframeInactiveBorderColor(contentCs)
+        val guideStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
+        val selectedNodeStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
+        val suppressGlowHalo = look.usesWireframeChromePolicy || look.highContrast
         Box(
             modifier = Modifier.size(164.dp),
             contentAlignment = Alignment.Center,
@@ -572,26 +577,26 @@ private fun StudioLightOrbitPad(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val maxR = (minOf(size.width, size.height) / 2f - 14.dp.toPx()).coerceAtLeast(1f)
-                val ringColor = contentCs.surfaceVariant
-                val crosshairColor = contentCs.surfaceContainerHigh
+                val guideStrokePx = guideStrokeWidth.toPx()
+                val selectedNodeStrokePx = selectedNodeStrokeWidth.toPx()
 
                 // Concentric elevation rings
-                drawCircle(color = ringColor, radius = maxR * 0.33f, center = center, style = Stroke(width = 1.dp.toPx()))
-                drawCircle(color = ringColor, radius = maxR * 0.66f, center = center, style = Stroke(width = 1.dp.toPx()))
-                drawCircle(color = ringColor, radius = maxR, center = center, style = Stroke(width = 1.dp.toPx()))
+                drawCircle(color = guideColor, radius = maxR * 0.33f, center = center, style = Stroke(width = guideStrokePx))
+                drawCircle(color = guideColor, radius = maxR * 0.66f, center = center, style = Stroke(width = guideStrokePx))
+                drawCircle(color = guideColor, radius = maxR, center = center, style = Stroke(width = guideStrokePx))
 
                 // Crosshairs
                 drawLine(
-                    color = crosshairColor,
+                    color = guideColor,
                     start = Offset(0f, center.y),
                     end = Offset(size.width, center.y),
-                    strokeWidth = 1.dp.toPx(),
+                    strokeWidth = guideStrokePx,
                 )
                 drawLine(
-                    color = crosshairColor,
+                    color = guideColor,
                     start = Offset(center.x, 0f),
                     end = Offset(center.x, size.height),
-                    strokeWidth = 1.dp.toPx(),
+                    strokeWidth = guideStrokePx,
                 )
 
                 // Draw inactive enabled slots first, then the active slot on top
@@ -605,22 +610,24 @@ private fun StudioLightOrbitPad(
                     val isSelected = slot == selectedSlot
                     val radius = if (isSelected) 10.dp.toPx() else 6.5.dp.toPx()
 
-                    // Soft glow halo
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(nodeColor.copy(alpha = if (isSelected) 0.55f else 0.35f), Color.Transparent),
-                            center = pos,
+                    // Soft glow halo (suppressed in wireframe / High Contrast themes)
+                    if (!suppressGlowHalo) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(nodeColor.copy(alpha = if (isSelected) 0.55f else 0.35f), Color.Transparent),
+                                center = pos,
+                                radius = radius * 2.2f,
+                            ),
                             radius = radius * 2.2f,
-                        ),
-                        radius = radius * 2.2f,
-                        center = pos,
-                    )
+                            center = pos,
+                        )
+                    }
                     drawCircle(color = nodeColor, radius = radius, center = pos)
                     drawCircle(
                         color = if (isSelected) contentCs.onSurface else contentCs.surfaceDim,
                         radius = radius,
                         center = pos,
-                        style = Stroke(width = if (isSelected) 2.dp.toPx() else 1.dp.toPx()),
+                        style = Stroke(width = if (isSelected) selectedNodeStrokePx else guideStrokePx),
                     )
                 }
             }

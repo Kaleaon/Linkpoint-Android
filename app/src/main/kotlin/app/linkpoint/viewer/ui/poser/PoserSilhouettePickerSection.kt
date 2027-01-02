@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.SilhouetteJointNode
 import app.linkpoint.core.scene.SilhouettePoint2D
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
@@ -341,6 +342,12 @@ private fun PoserBodySilhouetteCanvas(
     onSelectNode: (SilhouetteJointNode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val silhouetteBorderColor = look.wireframeInactiveBorderColor(cs)
+    val symmetryAxisStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.dp)
+    val silhouetteOutlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.2.dp)
+    val ikEffectorStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.5.dp)
+    val groundedRingStrokeWidth = resolveThemedCanvasStrokeWidth(look, 2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val nodes = PoserBodySilhouetteMap.BODY_JOINTS
     val links = PoserBodySilhouetteMap.BODY_LINKS
@@ -436,32 +443,33 @@ private fun PoserBodySilhouetteCanvas(
 
             // Center symmetry axis
             drawLine(
-                color = cs.outlineVariant,
+                color = silhouetteBorderColor,
                 start = Offset(w * 0.5f, h * 0.04f),
                 end = Offset(w * 0.5f, h * 0.96f),
-                strokeWidth = 1.dp.toPx(),
+                strokeWidth = symmetryAxisStrokeWidth.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
             )
 
             // Anatomical head & torso silhouette backdrop
+            val silhouetteOutlineStrokePx = silhouetteOutlineStrokeWidth.toPx()
             drawCircle(
                 color = cs.surfaceContainerHigh,
                 radius = w * 0.11f,
                 center = Offset(w * 0.50f, h * 0.10f),
             )
             drawCircle(
-                color = cs.outlineVariant,
+                color = silhouetteBorderColor,
                 radius = w * 0.11f,
                 center = Offset(w * 0.50f, h * 0.10f),
-                style = Stroke(width = 1.2.dp.toPx()),
+                style = Stroke(width = silhouetteOutlineStrokePx),
             )
             drawPolygonOutline(
                 points = PoserBodySilhouetteMap.BODY_OUTLINE_TORSO,
                 width = w,
                 height = h,
                 fillColor = cs.surfaceContainerHigh,
-                strokeColor = cs.outlineVariant,
-                strokeWidth = 1.2.dp.toPx(),
+                strokeColor = silhouetteBorderColor,
+                strokeWidth = silhouetteOutlineStrokePx,
             )
 
             // Skeleton bone links
@@ -490,7 +498,7 @@ private fun PoserBodySilhouetteCanvas(
                         color = cs.tertiary,
                         radius = r + 4.dp.toPx(),
                         center = center,
-                        style = Stroke(width = 2.dp.toPx()),
+                        style = Stroke(width = groundedRingStrokeWidth.toPx()),
                     )
                 }
 
@@ -510,7 +518,7 @@ private fun PoserBodySilhouetteCanvas(
                     drawPath(
                         path = diamond,
                         color = cs.surface,
-                        style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round),
+                        style = Stroke(width = ikEffectorStrokeWidth.toPx(), join = StrokeJoin.Round),
                     )
                 } else {
                     drawCircle(
@@ -556,6 +564,9 @@ private fun PoserBentoHandCanvas(
     onSelectNode: (SilhouetteJointNode) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val silhouetteBorderColor = look.wireframeInactiveBorderColor(cs)
+    val palmOutlineStrokeWidth = resolveThemedCanvasStrokeWidth(look, 1.3.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val nodes = remember(side) { PoserBodySilhouetteMap.handJointsFor(side) }
     val links = remember(side) { PoserBodySilhouetteMap.handLinksFor(side) }
@@ -656,8 +667,8 @@ private fun PoserBentoHandCanvas(
                 width = w,
                 height = h,
                 fillColor = cs.surfaceContainerHigh,
-                strokeColor = cs.outlineVariant,
-                strokeWidth = 1.3.dp.toPx(),
+                strokeColor = silhouetteBorderColor,
+                strokeWidth = palmOutlineStrokeWidth.toPx(),
             )
             drawSkeletonLinks(
                 links = links,
