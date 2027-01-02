@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,10 +21,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
@@ -43,6 +47,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +58,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -808,5 +815,213 @@ class IncidentEvidenceLockerComposeTest {
             1,
             thumbLoadCount.get(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun evidenceLockerRendersAsBoundedCenteredModalOnDesktopTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Desktop tablet framing check",
+                details = "Verify bounded centered modal geometry on desktop tablets.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modal = composeRule.onNodeWithTag("adaptive_centered_modal").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+        val modalBounds = modal.getUnclippedBoundsInRoot()
+        val modalWidth = modalBounds.right - modalBounds.left
+        val modalHeight = modalBounds.bottom - modalBounds.top
+        val maxCenteredHeight = centeredModalMaxHeightFor(800.dp)
+
+        assertTrue(
+            "Expected desktop centered modal width <= 560.dp, got $modalWidth",
+            modalWidth <= 561.dp,
+        )
+        assertTrue(
+            "Expected desktop centered modal height <= $maxCenteredHeight, got $modalHeight",
+            modalHeight <= maxCenteredHeight + 1.dp,
+        )
+        assertTrue(
+            "Expected centered modal left scrim margin > 16.dp (not TopStart-pinned), got ${modalBounds.left}",
+            modalBounds.left > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal right scrim margin > 16.dp, got right=${modalBounds.right}",
+            (1280.dp - modalBounds.right) > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal top scrim margin > 16.dp, got ${modalBounds.top}",
+            modalBounds.top > 16.dp,
+        )
+        assertTrue(
+            "Expected centered modal bottom scrim margin > 16.dp, got bottom=${modalBounds.bottom}",
+            (800.dp - modalBounds.bottom) > 16.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun evidenceLockerRendersAsTrailingSideSheetOnMediumTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Medium tablet framing check",
+                details = "Verify trailing side sheet geometry on medium tablets.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sideSheet = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+        val sheetBounds = sideSheet.getUnclippedBoundsInRoot()
+        val sheetWidth = sheetBounds.right - sheetBounds.left
+
+        assertTrue(
+            "Expected medium tablet trailing side sheet width <= 480.dp, got $sheetWidth",
+            sheetWidth <= 481.dp,
+        )
+        assertTrue(
+            "Expected trailing side sheet to leave leading scrim clearance, got left=${sheetBounds.left}",
+            sheetBounds.left > 200.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun evidenceLockerBlocksDismissalWhileSubmittingAndAllowsDismissAfterCompletion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "In-flight submission guard test",
+                details = "Scrim and close taps must not dismiss while submitting.",
+            ),
+        )
+        val submissionGate = CompletableDeferred<AbuseReportResult>()
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = { dismissCount++ },
+                    submitDossier = { submissionGate.await() },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsNotEnabled()
+
+        // Tapping the scrim while submitting must be vetoed by canDismiss = !isSubmitting.
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(12f, 12f))
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scrim tap must not dismiss while submission is in flight", 0, dismissCount)
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+
+        // Complete the in-flight submission and confirm dismissal is re-enabled.
+        val _ = submissionGate.complete(
+            AbuseReportResult(
+                transport = AbuseReportTransport.CAPABILITY_WITH_SCREENSHOT,
+                screenshotUploaded = true,
+                message = "Submitted",
+            ),
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+
+        val _ = composeRule.onNodeWithTag("adaptive_centered_modal_scrim").performTouchInput {
+            click(Offset(12f, 12f))
+        }
+        composeRule.waitForIdle()
+        assertEquals("Scrim tap should dismiss once submission completes", 1, dismissCount)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun evidenceLockerSupportsCompactHeightUnifiedScrollForPopulatedAndEmptyStates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = app.host.activeEvidenceAccountScope()
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        val _ = requireNotNull(
+            app.host.incidentEvidenceLockerStore.createDossier(
+                accountScope = scope,
+                source = IncidentEvidenceSource.MANUAL,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.HARASSMENT_VERBAL_ABUSE.id,
+                summary = "Compact height check",
+                details = "Must not crash under LocalCompactChromeUnifiedScroll.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheet(
+                    host = app.host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertExists()
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").assertExists()
+
+        // Clear all dossiers so empty state also renders under compact unified scroll.
+        val _ = app.host.incidentEvidenceLockerStore.clearAccount(scope)
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                val _ = composeRule.onNodeWithTag("evidence_locker_new_draft_btn").fetchSemanticsNode()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("evidence_locker_new_draft_btn").assertExists()
     }
 }
