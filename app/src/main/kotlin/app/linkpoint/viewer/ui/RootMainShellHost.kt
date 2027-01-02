@@ -58,6 +58,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @Composable
@@ -80,7 +82,7 @@ internal fun RootMainZenShellHost(
     val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
     val zenImeVisible = rememberEffectiveImeVisible()
     val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
-    val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val zenSelectSoftKeyLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
         left = null,
@@ -432,8 +434,8 @@ internal fun RootMainChromeShellHost(
                 chromeMode = renderedNavChromeMode,
             )
         }
-        val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
-        val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+        val softKeyOptionsLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_options)
+        val softKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
         val softKeyBackLabel = stringResource(R.string.shell_soft_key_back)
         RegisterSoftKeys(
             left = SoftKeyAction(
@@ -635,8 +637,8 @@ internal fun RootMainTopOverlayHost(
         hasActiveAlertToasts = activeAlertToasts.isNotEmpty(),
         hasActiveQuickReplyToasts = quickReplyItems.isNotEmpty(),
     )
-    val softKeyOptionsLabel = stringResource(R.string.shell_soft_key_options)
-    val softKeySelectLabel = stringResource(R.string.shell_soft_key_select)
+    val softKeyOptionsLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_options)
+    val softKeySelectLabel = stringResource(FeatureWorldToolsR.string.shell_soft_key_select)
     val softKeyDismissLabel = stringResource(R.string.shell_soft_key_dismiss)
     RegisterSoftKeys(
         left = if (!zenMode && onOpenOptions != null) {
@@ -728,19 +730,19 @@ internal fun RootMainGlobalModalOverlays(
                 onDismissParcelStatusSheet()
                 val _ = overlayScope.launch {
                     clipboard.setClipEntry(ClipData.newPlainText("SLurl", slurl).toClipEntry())
-                    val _ = snack.showSnackbar(overlayContext.getString(R.string.world_places_slurl_copied))
+                    val _ = snack.showSnackbar(overlayContext.getString(FeatureInventoryR.string.world_places_slurl_copied))
                 }
             },
             onAddLandmark = {
                 onDismissParcelStatusSheet()
                 val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
                 val message = when {
-                    createdId != null -> overlayContext.getString(R.string.parcel_action_landmark_saved)
+                    createdId != null -> overlayContext.getString(FeatureWorldToolsR.string.parcel_action_landmark_saved)
 
                     host.rlvaEnabled.value && !host.session.rlva.canShowLocation() ->
                         overlayContext.getString(UiComponentsR.string.core_notice_rlva_location_restricted)
 
-                    else -> overlayContext.getString(R.string.parcel_action_landmark_failed)
+                    else -> overlayContext.getString(FeatureWorldToolsR.string.parcel_action_landmark_failed)
                 }
                 val _ = overlayScope.launch {
                     val _ = snack.showSnackbar(message)
