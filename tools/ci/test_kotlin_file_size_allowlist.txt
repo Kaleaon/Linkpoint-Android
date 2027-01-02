@@ -49,7 +49,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/OrbitalHudShellOverlayComposeRobolec
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryConcreteEntries.kt:4827
 app/src/test/kotlin/app/linkpoint/viewer/ui/OverlayRegistryEmbeddedEntries.kt:2057
 app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminalUiTest.kt:3522
-app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyVisualSnapshotTest.kt:2212
+app/src/test/kotlin/app/linkpoint/viewer/ui/PipBoyVisualSnapshotTest.kt:2332
 app/src/test/kotlin/app/linkpoint/viewer/ui/PolishedGlassShellOverlayComposeRobolectricTest.kt:5210
 app/src/test/kotlin/app/linkpoint/viewer/ui/PoserDrawerPublishAndCaptureComposeRobolectricTest.kt:2024
 app/src/test/kotlin/app/linkpoint/viewer/ui/PressCardStackSpacingComposeRobolectricTest.kt:2265
@@ -143,7 +143,7 @@ viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/OfflineBuildStudioController
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/components/ThemedModalChromeContractTest.kt:2437
 viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/world/GlesEngineTest.kt:2119
 viewer-host/src/test/kotlin/app/linkpoint/viewer/BackgroundKeepaliveSchedulerTest.kt:2101
-viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3295
+viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionAlertAndNotificationTest.kt:3446
 viewer-host/src/test/kotlin/app/linkpoint/viewer/CompanionSessionManagerTest.kt:2366
 viewer-host/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt:3952
 viewer-host/src/test/kotlin/app/linkpoint/viewer/wear/WearDataLayerBridgeTest.kt:3409
