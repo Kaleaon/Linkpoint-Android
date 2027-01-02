@@ -482,6 +482,11 @@ class RlvaUiGatesComposeRobolectricTest {
                 )
             }
         }
+        awaitNodeWithTag("inventory_sheet_accordion_share_and_links")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links")
+            .performScrollTo()
+            .performClick()
         awaitNodeWithTag("inventory_sheet_share")
         composeRule.waitForIdle()
 

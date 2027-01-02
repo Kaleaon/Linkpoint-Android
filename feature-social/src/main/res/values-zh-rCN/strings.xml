@@ -634,6 +634,7 @@
     <string name="im_merchant_templates_new_heading">新建回复模板</string>
     <string name="im_merchant_templates_toggle_cd">切换商家回复模板</string>
     <string name="im_merchant_templates_update_action">保存更改</string>
+    <string name="im_offline_recipient_banner">%1$s当前离线。消息将暂存以便稍后送达（最多 25 条离线消息）。</string>
     <string name="inbound_share_dest_group_chat">群组聊天</string>
     <string name="inbound_share_dest_local_chat">本地聊天</string>
     <string name="inline_slt_time_chip_cd">%1$s 的本地时间：%2$s。点按即可导出到日历。</string>
@@ -919,6 +920,12 @@
     <string name="social_chat_group_roster_unmute_text_cd">解除 %1$s 的群组文字禁言</string>
     <string name="social_chat_group_roster_unmute_voice_cd">解除 %1$s 的群组语音静音</string>
     <string name="social_chat_group_session_joined_empty">已加入群组会话。您在连接期间发送的消息将显示在此处。</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="other">已隐藏 %1$d 条物体消息</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="other">已隐藏 %1$d 条其他消息</item>
+    </plurals>
     <string name="social_chat_history_next_cd">下一条已发送消息</string>
     <string name="social_chat_history_prev_cd">上一条已发送消息</string>
     <string name="social_chat_history_recalling">正在调出已发送消息</string>
@@ -945,18 +952,33 @@
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
     </plurals>
+    <string name="social_chat_mention_sender">提及发送者</string>
     <string name="social_chat_message_actions">信件动作</string>
     <string name="social_chat_no_notices_received_in_during">本届会议期间没有收到%1$s号通知。</string>
     <string name="social_chat_open_profile">打开配置文件</string>
     <string name="social_chat_peer_blocked_label">%1$s · 已屏蔽</string>
+    <string name="social_chat_quote_reply">带原文回复</string>
     <string name="social_chat_range_switch_cd">已启用 %1$s 模式。点按切换至 %2$s。</string>
     <string name="social_chat_remove_bookmark">移除书签</string>
     <string name="social_chat_reply_translate_toggle_cd">切换发送回复翻译</string>
     <string name="social_chat_roster">名册地位</string>
     <string name="social_chat_save_bookmark">保存书签</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="other">已隐藏的物体消息中有 %1$d 项匹配</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="other">已隐藏的消息中有 %1$d 项匹配</item>
+    </plurals>
     <string name="social_chat_send_im">发送私信</string>
     <string name="social_chat_slash_command_chip_cd">插入命令 %1$s（%2$s）</string>
     <string name="social_chat_slash_command_hint_cd">命令语法 %1$s（%2$s）</string>
+    <string name="social_chat_source_filter_active_label">筛选：%1$s</string>
+    <string name="social_chat_source_filter_all">全部</string>
+    <string name="social_chat_source_filter_empty">没有符合此筛选条件的消息。</string>
+    <string name="social_chat_source_filter_group_cd">附近聊天来源筛选</string>
+    <string name="social_chat_source_filter_objects">物体</string>
+    <string name="social_chat_source_filter_residents">居民</string>
+    <string name="social_chat_source_filter_show_all">显示全部</string>
     <string name="social_chat_switch_range_action">切换到%1$s范围</string>
     <string name="social_chat_tap_to_open_conversation">点按打开对话</string>
     <string name="social_chat_teleport_offer">远程传送服务</string>
@@ -1096,6 +1118,46 @@
     <string name="social_logs_sync_dm_summary">在会话内存中合并近期 Second Life 一对一即时消息而不写入本地日志</string>
     <string name="social_logs_sync_dm_title">同步服务器私信历史</string>
     <string name="social_logs_unknown_error">未知错误</string>
+    <string name="social_meetup_availability_overlap">在线重叠时段</string>
+    <string name="social_meetup_best_windows_title">最佳重叠时段</string>
+    <string name="social_meetup_confidence_high">高可信度</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="other">低可信度（%1$d 个样本）</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">中等可信度</string>
+    <string name="social_meetup_empty_history_notice">尚无本地在线历史记录。好友上线后将在此显示重叠模式，您仍可在下方手动选择时间。</string>
+    <string name="social_meetup_filter_all_days">全部日期</string>
+    <string name="social_meetup_filter_weekdays">工作日</string>
+    <string name="social_meetup_filter_weekends">周末</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="other">%1$s · %2$d 位好友</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">本地 %1$s，SLT %2$s，%4$d 位好友中通常有 %3$d 人在线</string>
+    <string name="social_meetup_invite_after_arrival">到达后邀请好友</string>
+    <string name="social_meetup_invite_copied_feedback">已将 SLT 邀请复制到剪贴板。</string>
+    <string name="social_meetup_invite_sent_feedback">已发送 SLT 邀请并复制到剪贴板。</string>
+    <string name="social_meetup_kit_none">无</string>
+    <string name="social_meetup_legend_low">低</string>
+    <string name="social_meetup_legend_peak">高峰</string>
+    <string name="social_meetup_look_preset_value">视觉预设：%1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="other">初步估算 · %1$d 个样本</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">装扮：%1$s</string>
+    <string name="social_meetup_pick_look_preset_title">选择视觉预设</string>
+    <string name="social_meetup_pick_outfit_title">选择装扮</string>
+    <string name="social_meetup_plan_title">计划聚会</string>
+    <string name="social_meetup_ready_kit_title">活动准备包</string>
+    <string name="social_meetup_schedule_action">安排聚会</string>
+    <string name="social_meetup_scheduled_feedback">已安排附带活动准备包的聚会提醒。</string>
+    <string name="social_meetup_send_slt_invite">发送 SLT 邀请</string>
+    <string name="social_meetup_slt_hour_suffix">SLT时间 %1$s</string>
+    <string name="social_meetup_title_label">聚会标题</string>
+    <string name="social_meetup_tracking_disabled_notice">本地在线历史已关闭。请在通知设置中开启以查看重叠时段，或在下方手动选择时间。</string>
+    <string name="social_meetup_usually_online_badge">%2$d 人中通常有 %1$d 人在线</string>
+    <string name="social_meetup_venue_label">地点或 SLURL</string>
+    <string name="social_meetup_venue_placeholder">区域名称或 secondlife:// 链接</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %4$d 人中 %3$d 人 · %5$s</string>
     <string name="social_people_badge_blocked">已屏蔽</string>
     <string name="social_people_badge_friend">好友</string>
     <plurals name="social_people_friend_rez_day_in_days">
@@ -1146,6 +1208,8 @@
     <string name="social_presence_non_friends_auto_reply_label">非好友自动回复</string>
     <string name="social_presence_non_friends_auto_response_summary">自动回复不在好友列表中的居民发来的实时私信</string>
     <string name="social_presence_non_friends_auto_response_title">对非好友自动回复</string>
+    <string name="social_presence_reset_confirm_message">将 %2$s 上 %1$s 的离开与忙碌自动回复以及在线状态规则重置为默认值？</string>
+    <string name="social_presence_reset_confirm_title">重置在线状态设置？</string>
     <string name="social_presence_standalone_auto_reply_label">独立自动回复</string>
     <string name="social_presence_standalone_auto_response_summary">保持在线状态的同时自动回复实时私信</string>
     <string name="social_presence_status_chip_action">在线状态：%1$s。点按更改。</string>
@@ -1513,7 +1577,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">打开最近本地聊天</string>
     <string name="world_minimap_about_land">关于土地</string>
+    <string name="world_minimap_action_inspect_crosshair">检查准星处的地块</string>
     <string name="world_minimap_action_inspect_target">检查 %1$s</string>
+    <string name="world_minimap_action_open_pin">打开标记 %1$s</string>
     <string name="world_minimap_action_teleport_center">传送到区域中心</string>
     <string name="world_minimap_action_teleport_target">传送到 %1$s</string>
     <string name="world_minimap_action_walk_center">步行到区域中心</string>
@@ -1528,6 +1594,9 @@
     <string name="world_minimap_callout_walk">行走</string>
     <string name="world_minimap_chat_rings">聊天距离圈</string>
     <string name="world_minimap_clear_all_marks">清除所有标记</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="other">已清除 %1$d 个化身标记</item>
+    </plurals>
     <string name="world_minimap_close_cd">关闭小地图</string>
     <string name="world_minimap_masked_resident_name">一位居民</string>
     <string name="world_minimap_menu_cd">小地图选项</string>
@@ -1548,7 +1617,12 @@
     <string name="world_minimap_show_objects">显示物体</string>
     <string name="world_minimap_show_parcels_for_sale">显示待售地块</string>
     <string name="world_minimap_show_property_lines">显示地块边界线</string>
+    <string name="world_minimap_soft_key_inspect">检查</string>
+    <string name="world_minimap_soft_key_open_pin">打开标记</string>
     <string name="world_minimap_state_camera_up">相机朝上</string>
+    <string name="world_minimap_state_crosshair_coords">准星 %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">准星位置已隐藏</string>
+    <string name="world_minimap_state_crosshair_pin">标记 %1$s</string>
     <string name="world_minimap_state_north_up">北方朝上</string>
     <string name="world_minimap_state_with_waypoint">%1$s，航点 %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s，航点已启用</string>

@@ -692,6 +692,7 @@
     <string name="im_merchant_templates_new_heading">Nueva plantilla de respuesta</string>
     <string name="im_merchant_templates_toggle_cd">Alternar plantillas de respuesta de comerciante</string>
     <string name="im_merchant_templates_update_action">Guardar cambios</string>
+    <string name="im_offline_recipient_banner">%1$s está sin conexión. Los mensajes se guardarán para entregarse más tarde (hasta 25 mensajes sin conexión).</string>
     <string name="inbound_share_dest_group_chat">Chat de grupo</string>
     <string name="inbound_share_dest_local_chat">Chat local</string>
     <string name="inline_slt_time_chip_cd">%1$s en tu hora local: %2$s. Toca para exportar al calendario.</string>
@@ -997,6 +998,16 @@
     <string name="social_chat_group_roster_unmute_text_cd">Reactivar texto de grupo para %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Reactivar voz de grupo para %1$s</string>
     <string name="social_chat_group_session_joined_empty">Te uniste a la sesión del grupo. Los mensajes enviados mientras estés conectado aparecerán aquí.</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d mensaje de objeto oculto</item>
+        <item quantity="many">%1$d mensajes de objetos ocultos</item>
+        <item quantity="other">%1$d mensajes de objetos ocultos</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d otro mensaje oculto</item>
+        <item quantity="many">%1$d otros mensajes ocultos</item>
+        <item quantity="other">%1$d otros mensajes ocultos</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Siguiente mensaje enviado</string>
     <string name="social_chat_history_prev_cd">Mensaje enviado anterior</string>
     <string name="social_chat_history_recalling">Recuperando mensaje enviado</string>
@@ -1027,18 +1038,37 @@
         <item quantity="many">Mencionar a %1$s, a %2$d metros</item>
         <item quantity="other">Mencionar a %1$s, a %2$d metros</item>
     </plurals>
+    <string name="social_chat_mention_sender">Mencionar al remitente</string>
     <string name="social_chat_message_actions">Acciones del mensaje</string>
     <string name="social_chat_no_notices_received_in_during">No se recibieron avisos en %1$s durante este período de sesiones.</string>
     <string name="social_chat_open_profile">Perfil abierto</string>
     <string name="social_chat_peer_blocked_label">%1$s · Bloqueado</string>
+    <string name="social_chat_quote_reply">Responder citando</string>
     <string name="social_chat_range_switch_cd">Modo %1$s activado. Toca para cambiar a %2$s.</string>
     <string name="social_chat_remove_bookmark">Quitar marcador</string>
     <string name="social_chat_reply_translate_toggle_cd">Alternar traducción de respuesta saliente</string>
     <string name="social_chat_roster">Lista</string>
     <string name="social_chat_save_bookmark">Guardar marcador</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d coincidencia en mensajes de objetos ocultos</item>
+        <item quantity="many">%1$d coincidencias en mensajes de objetos ocultos</item>
+        <item quantity="other">%1$d coincidencias en mensajes de objetos ocultos</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d coincidencia en mensajes ocultos</item>
+        <item quantity="many">%1$d coincidencias en mensajes ocultos</item>
+        <item quantity="other">%1$d coincidencias en mensajes ocultos</item>
+    </plurals>
     <string name="social_chat_send_im">Enviar MI</string>
     <string name="social_chat_slash_command_chip_cd">Insertar comando %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Sintaxis del comando %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filtro: %1$s</string>
+    <string name="social_chat_source_filter_all">Todo</string>
+    <string name="social_chat_source_filter_empty">Ningún mensaje coincide con este filtro.</string>
+    <string name="social_chat_source_filter_group_cd">Filtros de origen del chat cercano</string>
+    <string name="social_chat_source_filter_objects">Objetos</string>
+    <string name="social_chat_source_filter_residents">Residentes</string>
+    <string name="social_chat_source_filter_show_all">Mostrar todo</string>
     <string name="social_chat_switch_range_action">Cambiar al alcance %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Toca para abrir la conversación</string>
     <string name="social_chat_teleport_offer">Oferta de teleporto</string>
@@ -1190,6 +1220,52 @@
     <string name="social_logs_sync_dm_summary">Combina los MI recientes 1 a 1 de Second Life en memoria de sesión sin escribir en registros locales</string>
     <string name="social_logs_sync_dm_title">Sincronizar historial de mensajes directos del servidor</string>
     <string name="social_logs_unknown_error">error desconocido</string>
+    <string name="social_meetup_availability_overlap">Coincidencia de disponibilidad</string>
+    <string name="social_meetup_best_windows_title">Mejores franjas horarias</string>
+    <string name="social_meetup_confidence_high">Confianza alta</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="one">Confianza baja (%1$d muestra)</item>
+        <item quantity="many">Confianza baja (%1$d muestras)</item>
+        <item quantity="other">Confianza baja (%1$d muestras)</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">Confianza media</string>
+    <string name="social_meetup_empty_history_notice">Aún no hay historial local de presencia. Los patrones aparecerán cuando tus amigos se conecten. Puedes elegir una hora abajo.</string>
+    <string name="social_meetup_filter_all_days">Todos los días</string>
+    <string name="social_meetup_filter_weekdays">Entre semana</string>
+    <string name="social_meetup_filter_weekends">Fines de semana</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="one">%1$s · %2$d amigo</item>
+        <item quantity="many">%1$s · %2$d amigos</item>
+        <item quantity="other">%1$s · %2$d amigos</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d de %4$d amigos suelen estar en línea</string>
+    <string name="social_meetup_invite_after_arrival">Invitar amigos al llegar</string>
+    <string name="social_meetup_invite_copied_feedback">Invitación SLT copiada al portapapeles.</string>
+    <string name="social_meetup_invite_sent_feedback">Invitación SLT enviada y copiada al portapapeles.</string>
+    <string name="social_meetup_kit_none">Ninguno</string>
+    <string name="social_meetup_legend_low">Baja</string>
+    <string name="social_meetup_legend_peak">Máxima</string>
+    <string name="social_meetup_look_preset_value">Preajuste visual: %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="one">Estimación inicial · %1$d muestra</item>
+        <item quantity="many">Estimación inicial · %1$d muestras</item>
+        <item quantity="other">Estimación inicial · %1$d muestras</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">Atuendo: %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">Elegir preajuste visual</string>
+    <string name="social_meetup_pick_outfit_title">Elegir atuendo</string>
+    <string name="social_meetup_plan_title">Planificar encuentro</string>
+    <string name="social_meetup_ready_kit_title">Kit de evento</string>
+    <string name="social_meetup_schedule_action">Programar encuentro</string>
+    <string name="social_meetup_scheduled_feedback">Recordatorio programado con Kit de evento.</string>
+    <string name="social_meetup_send_slt_invite">Enviar invitación SLT</string>
+    <string name="social_meetup_slt_hour_suffix">%1$s hora SLT</string>
+    <string name="social_meetup_title_label">Título del encuentro</string>
+    <string name="social_meetup_tracking_disabled_notice">El historial local de presencia está desactivado. Actívalo en ajustes o elige cualquier hora abajo.</string>
+    <string name="social_meetup_usually_online_badge">%1$d de %2$d suelen estar en línea</string>
+    <string name="social_meetup_venue_label">Lugar o SLURL</string>
+    <string name="social_meetup_venue_placeholder">Nombre de región o secondlife:// SLURL</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %3$d de %4$d amigos · %5$s</string>
     <string name="social_people_badge_blocked">Bloqueado</string>
     <string name="social_people_badge_friend">Amigo</string>
     <plurals name="social_people_friend_rez_day_in_days">
@@ -1242,6 +1318,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Respuesta automática a no amigos</string>
     <string name="social_presence_non_friends_auto_response_summary">Responde automáticamente a MI en vivo de residentes que no están en tu lista de amigos</string>
     <string name="social_presence_non_friends_auto_response_title">Respuesta automática a no amigos</string>
+    <string name="social_presence_reset_confirm_message">¿Restablecer las respuestas automáticas de Ausente y Ocupado y las reglas de presencia a los valores predeterminados para %1$s en %2$s?</string>
+    <string name="social_presence_reset_confirm_title">¿Restablecer ajustes de presencia?</string>
     <string name="social_presence_standalone_auto_reply_label">Respuesta automática independiente</string>
     <string name="social_presence_standalone_auto_response_summary">Responde automáticamente a MI en vivo mientras permaneces En línea</string>
     <string name="social_presence_status_chip_action">Estado de presencia %1$s. Toca para cambiar.</string>
@@ -1629,7 +1707,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Abrir chat local reciente</string>
     <string name="world_minimap_about_land">Acerca del terreno</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspeccionar parcela en la mira</string>
     <string name="world_minimap_action_inspect_target">Inspeccionar a %1$s</string>
+    <string name="world_minimap_action_open_pin">Abrir pin %1$s</string>
     <string name="world_minimap_action_teleport_center">Teletransportarse al centro de la región</string>
     <string name="world_minimap_action_teleport_target">Teletransportarse a %1$s</string>
     <string name="world_minimap_action_walk_center">Caminar al centro de la región</string>
@@ -1644,6 +1724,11 @@
     <string name="world_minimap_callout_walk">Caminar</string>
     <string name="world_minimap_chat_rings">Anillos de distancia de chat</string>
     <string name="world_minimap_clear_all_marks">Borrar todas las marcas</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">Se borró %1$d marca de avatar</item>
+        <item quantity="many">Se borraron %1$d marcas de avatar</item>
+        <item quantity="other">Se borraron %1$d marcas de avatar</item>
+    </plurals>
     <string name="world_minimap_close_cd">Cerrar minimapa</string>
     <string name="world_minimap_masked_resident_name">Un residente</string>
     <string name="world_minimap_menu_cd">Opciones del minimapa</string>
@@ -1664,7 +1749,12 @@
     <string name="world_minimap_show_objects">Mostrar objetos</string>
     <string name="world_minimap_show_parcels_for_sale">Mostrar parcelas en venta</string>
     <string name="world_minimap_show_property_lines">Mostrar líneas de propiedad</string>
+    <string name="world_minimap_soft_key_inspect">Inspeccionar</string>
+    <string name="world_minimap_soft_key_open_pin">Abrir pin</string>
     <string name="world_minimap_state_camera_up">Cámara arriba</string>
+    <string name="world_minimap_state_crosshair_coords">mira %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">ubicación de la mira oculta</string>
+    <string name="world_minimap_state_crosshair_pin">marcador %1$s</string>
     <string name="world_minimap_state_north_up">Norte arriba</string>
     <string name="world_minimap_state_with_waypoint">%1$s, punto de ruta %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, punto de ruta activo</string>

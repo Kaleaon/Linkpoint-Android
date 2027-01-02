@@ -654,6 +654,7 @@ class RecentPeopleScreenRobolectricTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class RecentPeopleLifecycleRobolectricTest {
     @get:Rule

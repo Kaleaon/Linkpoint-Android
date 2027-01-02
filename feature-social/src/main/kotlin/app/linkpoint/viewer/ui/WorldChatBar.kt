@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ChatDraftKey
@@ -632,29 +633,15 @@ fun WorldChatBar(
             enter = overlayEnter,
             exit = overlayExit,
         ) {
-            val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-            val chatFontSize by host.chatDisplayPrefs.chatFontSize.collectAsStateWithLifecycle()
-            val chatTextColors by host.chatDisplayPrefs.chatTextColors.collectAsStateWithLifecycle()
-            val friendIds = rememberFriendIds(host)
-            WorldChatMiniFeed(
-                lines = recentLocalLines,
-                translationStates = translationStates,
+            WorldChatMiniFeedOverlay(
+                host = host,
+                recentLocalLines = recentLocalLines,
                 containerColor = containerColor,
                 border = border,
-                shape = feedShape,
-                onOpenFullChat = {
-                    focusManager.clearFocus()
-                    onOpenFullChat()
-                },
-                onLinkClick = { uri, sender ->
-                    focusManager.clearFocus()
-                    host.handleViewerUri(uri, sourceLabel = sender)
-                },
-                chatFontSize = chatFontSize,
-                chatTextColors = chatTextColors,
-                friendIds = friendIds,
-                hideNames = hideNearbyNames,
-                selfId = host.session.selfId,
+                feedShape = feedShape,
+                hideNearbyNames = hideNearbyNames,
+                onClearFocus = { focusManager.clearFocus() },
+                onOpenFullChat = onOpenFullChat,
             )
         }
 
@@ -1777,4 +1764,46 @@ private fun WorldChatBarLayoutContent(
             }
         }
     }
+}
+
+@Composable
+private fun WorldChatMiniFeedOverlay(
+    host: ViewerHost,
+    recentLocalLines: List<ChatEntry>,
+    containerColor: Color,
+    border: BorderStroke?,
+    feedShape: Shape,
+    hideNearbyNames: Boolean,
+    onClearFocus: () -> Unit,
+    onOpenFullChat: () -> Unit,
+) {
+    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+    val chatFontSize by host.chatDisplayPrefs.chatFontSize.collectAsStateWithLifecycle()
+    val chatTextColors by host.chatDisplayPrefs.chatTextColors.collectAsStateWithLifecycle()
+    val chatNavState by host.chatNavigationState.state.collectAsStateWithLifecycle()
+    val friendIds = rememberFriendIds(host)
+    WorldChatMiniFeed(
+        lines = recentLocalLines,
+        translationStates = translationStates,
+        containerColor = containerColor,
+        border = border,
+        shape = feedShape,
+        onOpenFullChat = {
+            onClearFocus()
+            onOpenFullChat()
+        },
+        onLinkClick = { uri, sender ->
+            onClearFocus()
+            host.handleViewerUri(uri, sourceLabel = sender)
+        },
+        chatFontSize = chatFontSize,
+        chatTextColors = chatTextColors,
+        friendIds = friendIds,
+        hideNames = hideNearbyNames,
+        selfId = host.session.selfId,
+        sourceFilter = chatNavState.localChatSourceFilter,
+        onResetSourceFilter = {
+            host.chatNavigationState.setLocalChatSourceFilter(LocalChatSourceFilter.ALL)
+        },
+    )
 }

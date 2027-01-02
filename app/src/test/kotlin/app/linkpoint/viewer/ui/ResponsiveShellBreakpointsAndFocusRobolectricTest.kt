@@ -119,6 +119,7 @@ import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @get:Rule
@@ -477,8 +478,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         for ((itemTag, dest) in listOf(
             "win95_menu_item_world" to NavDestination.WORLD,
             "win95_menu_item_map" to NavDestination.MAP,
-            "win95_menu_item_radar" to NavDestination.RADAR,
-            "win95_menu_item_friends" to NavDestination.FRIENDS,
+            "win95_menu_item_people" to NavDestination.FRIENDS,
         )) {
             val _ = composeRule.onNodeWithTag("win95_menu_world").performClick()
             composeRule.waitForIdle()
@@ -1157,7 +1157,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun ruleAndRailShell_rendersGoldHeaderCenteredSubtitleWordmarkAndPrimaryContainerActiveTabs() {
         runTest {
             testHost().errorRecoveryManager.setOnlineStatus(true)
@@ -1355,7 +1354,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun ruleAndRailShell_keepsVerticalCellsWideLabelsAndNoOverflowAt840x800And1024x768() {
         var viewportWidth by mutableStateOf(840.dp)
         var viewportHeight by mutableStateOf(800.dp)
@@ -1961,7 +1959,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at360dpEnglish_hasZeroVisualOverflowAndPreservesTalkBack() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1973,7 +1970,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at400dpEnglish_keepsShortLabelsWithZeroVisualOverflow() {
         RuntimeEnvironment.setQualifiers("w400dp-h800dp")
@@ -1986,7 +1982,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w412dp-h915dp-port", fontScale = 1.0f)
     fun terminalCompactBar_at412dpEnglish_keepsShortLabelsWithZeroVisualOverflow() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -1998,7 +1993,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at360dpGerman_hasZeroVisualOverflowAndFullTalkBack() {
         RuntimeEnvironment.setQualifiers("de-w360dp-h800dp")
@@ -2012,7 +2006,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at360dpSpanish_hasZeroVisualOverflowAndFullTalkBack() {
         RuntimeEnvironment.setQualifiers("es-w360dp-h800dp")
@@ -2026,7 +2019,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at360dpFrench_hasZeroVisualOverflowAndFullTalkBack() {
         RuntimeEnvironment.setQualifiers("fr-w360dp-h800dp")
@@ -2041,7 +2033,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
     fun terminalCompactBar_at360dpPortuguese_hasZeroVisualOverflowAndFullTalkBack() {
         RuntimeEnvironment.setQualifiers("pt-rBR-w360dp-h800dp")
@@ -2056,7 +2047,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w412dp-h915dp-port")
     fun terminalCompactBar_atHighFontScale_fallsBackToScrollableModeWithFullLabels() {
         RuntimeEnvironment.setFontScale(1.5f)
@@ -2103,7 +2093,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w412dp-h915dp-port")
     fun terminalCompactBar_at412dp125xFontScale_triggersOverflowScrollFallbackEvenBelowGlobalThreshold() {
         RuntimeEnvironment.setFontScale(1.25f)
@@ -5484,7 +5473,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun polishedGlassRail_keepsStackedColumnTabsAcrossTabletsFoldablesAndCompactHeight() {
         var viewportWidth by mutableStateOf(1280.dp)
         var viewportHeight by mutableStateOf(800.dp)
@@ -5813,7 +5801,6 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun terminalWideRail_usesTextOnlyWidthAndBudgetsMergedHeaderOnStandardAndCompactLandscapeViewports() {
         var viewportWidth by mutableStateOf(840.dp)
         var viewportHeight by mutableStateOf(800.dp)
@@ -6115,6 +6102,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         var selected by mutableStateOf(NavDestination.WORLD)
 
         composeRule.setContent {
+            val inputModeManager = androidx.compose.ui.platform.LocalInputModeManager.current
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                inputModeManager.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
+            }
             focusManager = LocalFocusManager.current
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(

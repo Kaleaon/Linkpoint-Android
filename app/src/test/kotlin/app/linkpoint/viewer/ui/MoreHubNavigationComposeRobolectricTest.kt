@@ -70,9 +70,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoreHubNavigationComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -92,11 +94,9 @@ class MoreHubNavigationComposeRobolectricTest {
         assertEquals(1, moreHubTileColumnsForWidth(0.dp))
         assertEquals(1, moreHubTileColumnsForWidth(320.dp))
         assertEquals(1, moreHubTileColumnsForWidth(359.dp))
-
         assertEquals(2, moreHubTileColumnsForWidth(360.dp))
         assertEquals(2, moreHubTileColumnsForWidth(411.dp))
         assertEquals(2, moreHubTileColumnsForWidth(599.dp))
-
         assertEquals(3, moreHubTileColumnsForWidth(600.dp))
         assertEquals(3, moreHubTileColumnsForWidth(720.dp))
         assertEquals(3, moreHubTileColumnsForWidth(839.dp))

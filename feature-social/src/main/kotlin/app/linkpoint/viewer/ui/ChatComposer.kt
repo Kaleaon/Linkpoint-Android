@@ -44,7 +44,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -52,12 +51,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.ChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -69,9 +70,9 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberPipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
-import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -201,6 +202,7 @@ fun Composer(
     replyTemplatesStrip: (@Composable () -> Unit)? = null,
     smartReplyBanner: (@Composable () -> Unit)? = null,
     previewBanner: (@Composable () -> Unit)? = null,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     onSend: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -350,12 +352,14 @@ fun Composer(
     val isCommandPromptChrome = look.isCommandPromptChrome
     val readingMeasure = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)
     val composerContainerColor = if (isCommandPromptChrome) cs.background else cs.surfaceContainerLow
+    val effectiveHighContrast = rememberEffectiveHighContrast(look)
     val pipBoyTokens = if (isCommandPromptChrome) {
-        resolvePipBoyRuntimeContrastTokens(
+        rememberPipBoyRuntimeContrastTokens(
             colorScheme = cs,
             isLight = lp.isLight,
             trackOutline = lp.trackOutline,
-            highContrast = LocalHighContrastEnabled.current,
+            look = look,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -366,7 +370,7 @@ fun Composer(
         containerColor = composerContainerColor,
         border = if (isPipBoy && pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
-        highContrast = look.highContrast,
+        highContrast = if (isPipBoy) effectiveHighContrast else look.highContrast,
     )
     val composerBarShape = resolveChatComposerBarShape(
         surfaceCornerFrame = barChrome.surfaceCornerFrame,
@@ -407,11 +411,12 @@ fun Composer(
                     color = if (showSendingAsBadge) activeAccountAccentColor else (barChrome.dividerColor ?: Color.Unspecified),
                 )
             }
-            Column(
-                modifier = Modifier
-                    .widthIn(max = readingMeasure)
-                    .fillMaxWidth(),
-            ) {
+            val contentWidthModifier = if (widthPolicy == PanelContentWidthPolicy.READING) {
+                Modifier.widthIn(max = readingMeasure)
+            } else {
+                Modifier
+            }
+            Column(modifier = contentWidthModifier.fillMaxWidth()) {
                 val listeningState = dictationState as? DictationState.Listening
                 if (listeningState != null) {
                     ChatComposerDictationBanner(listeningState = listeningState)

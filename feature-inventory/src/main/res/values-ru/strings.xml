@@ -803,6 +803,13 @@
     <string name="inventory_share_uuid_label">UUID жителя (необязательно)</string>
     <string name="inventory_share_verifying_subfolders">Проверка содержимого подпапок…</string>
     <string name="inventory_sheet_edit_material">Редактировать материал</string>
+    <string name="inventory_sheet_quick_actions_cd">Быстрые действия</string>
+    <string name="inventory_sheet_quick_move">Переместить</string>
+    <string name="inventory_sheet_quick_share">Поделиться</string>
+    <string name="inventory_sheet_section_create">Создать</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Грид и две панели</string>
+    <string name="inventory_sheet_section_organize">Организовать</string>
+    <string name="inventory_sheet_section_share_and_links">Общий доступ и ссылки</string>
     <string name="inventory_sheet_view_material">Просмотр материала</string>
     <string name="inventory_smart_collection_apply_action">Применить или сбросить умную коллекцию</string>
     <string name="inventory_smart_collection_delete_button">Удалить набор</string>

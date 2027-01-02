@@ -97,6 +97,7 @@ import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChatImComposeAndCloseRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -583,7 +584,6 @@ class ChatImComposeAndCloseRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun imComposeResidentCardRespectsMetroTileGeometryAndRoundedPackShapes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -1487,7 +1487,6 @@ class ChatImComposeAndCloseRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun radarFriendMarkerRendersSolidDiamondWhenOnlineAndHollowStrokedDiamondWhenOffline() {
         lateinit var rootView: View
         composeRule.setContent {

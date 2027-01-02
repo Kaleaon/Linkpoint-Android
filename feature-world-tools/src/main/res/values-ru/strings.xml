@@ -550,6 +550,13 @@
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
     <string name="experiences_view_allowed">Показать разрешённые</string>
     <string name="experiences_view_blocked">Показать заблокированные</string>
+    <string name="grid_search_web_category_all">Все</string>
+    <string name="grid_search_web_category_land">Земля</string>
+    <string name="grid_search_web_empty_body">%1$s не публикует URL веб-поиска. Переключитесь на «Места» для поиска в каталоге грида.</string>
+    <string name="grid_search_web_empty_title">Веб-поиск недоступен</string>
+    <string name="grid_search_web_input_placeholder">Поиск в %1$s…</string>
+    <string name="grid_search_web_reload_cd">Перезагрузить веб-поиск</string>
+    <string name="grid_search_web_webview_cd">Веб-поиск %1$s</string>
     <string name="group_action_ban">Забанить</string>
     <string name="group_action_eject">Исключить</string>
     <string name="hop_itinerary_cross_grid_body">%1$s относится к %2$s, что отличается от активной сетки (%3$s). Всё равно телепортироваться?</string>
@@ -1007,6 +1014,7 @@
     <string name="phototools_backend_filament_full">Filament · Полная поддержка</string>
     <string name="phototools_backend_gles2_direct">%1$s · Прямой режим</string>
     <string name="phototools_backend_gles_full">%1$s · Полная поддержка</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Экономный режим</string>
     <string name="phototools_backend_thermal_limit">%1$s · Тепловой предел</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Предварительное термоограничение</string>
     <string name="phototools_camera_rail_clear">Очистить</string>
@@ -1064,6 +1072,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_constrained">Цветокоррекция, глубина резкости и виньетирование приостановлены на ограниченных устройствах. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Глубина резкости и виньетирование приостановлены в экономном режиме регулятора кадров. Цветокоррекция, студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Цветокоррекция, глубина резкости и виньетирование приостановлены в экономном режиме регулятора кадров. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Цветокоррекция, глубина резкости и виньетирование приостановлены во время предварительного термоограничения. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_scene_preset_active_subtitle">Активно: %1$s</string>
@@ -1089,6 +1099,7 @@
     <string name="phototools_scene_preset_skip_battery">Энергосбережение</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Камера недоступна</string>
     <string name="phototools_scene_preset_skip_gles2">Ограничение GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Экономный режим</string>
     <string name="phototools_scene_preset_skip_inventory">Ресурс EEP недоступен</string>
     <string name="phototools_scene_preset_skip_not_saved">Не сохранено</string>
     <string name="phototools_scene_preset_skip_rlva">Заблокировано RLVa</string>
@@ -1562,6 +1573,14 @@
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Приватность аватаров</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Все на участке могут воспроизводить звуки жестов и прикреплённых объектов.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Только участники группы могут воспроизводить звуки жестов и прикреплённых объектов.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Звуки жестов и прикреплённых объектов аватаров отключены на этом участке.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Все</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Группа</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Выкл.</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Звуки аватаров</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Этот регион не поддерживает ограничения звуков аватаров на участке.</string>
     <string name="settings_parcel_admin_ban_duration_always">Всегда</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Постоянный бан до ручного снятия</string>
     <string name="settings_parcel_admin_ban_duration_expired">Истекло</string>
@@ -1842,6 +1861,7 @@
     <string name="snapshot_custom_width_label">Ширина</string>
     <string name="snapshot_preview_capturing">Захват экрана…</string>
     <string name="snapshot_preview_style_card_clip_label">Список образа</string>
+    <string name="social_conference_plan_meetup">Запланировать встречу</string>
     <string name="social_conference_selected_hint">Выберите 2 или более жителей</string>
     <string name="social_conference_start">Начать конференцию</string>
     <string name="social_conference_start_count">Начать конференцию (%1$d)</string>

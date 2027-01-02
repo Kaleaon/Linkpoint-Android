@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -54,8 +55,11 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -509,7 +513,6 @@ fun ParcelSharedMediaCard(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
                     .testTag("parcel_media_url_input"),
             )
             ThemedFlowActionRow(
@@ -566,6 +569,7 @@ fun ParcelAudioPrivacyCard(
     draft: ParcelEditDraft,
     canManage: Boolean,
     hasParcelPropertiesUpdateCap: Boolean,
+    haveNewParcelLimitData: Boolean = draft.baseline.haveNewParcelLimitData,
     onDraftChange: (ParcelEditDraft) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -573,6 +577,36 @@ fun ParcelAudioPrivacyCard(
     val parcelVoiceEnabled = (draft.flags and ParcelFlags.ALLOW_VOICE_CHAT) != 0L
     val voiceRestrictedToParcel =
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
+    val avatarSoundsSupported = hasParcelPropertiesUpdateCap && haveNewParcelLimitData
+    val avatarSoundsEnabled = canManage && avatarSoundsSupported
+    val selectedAvatarSoundMode = if (avatarSoundsSupported) {
+        ParcelAvatarSoundMode.fromBooleans(
+            anyAvSounds = draft.anyAvSounds,
+            groupAvSounds = draft.groupAvSounds,
+        )
+    } else {
+        ParcelAvatarSoundMode.EVERYONE
+    }
+    val avatarSoundOptions = listOf(
+        ThemedSegmentedOption(
+            value = ParcelAvatarSoundMode.EVERYONE,
+            label = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_everyone),
+            enabled = avatarSoundsEnabled,
+            testTag = "parcel_avatar_sounds_everyone",
+        ),
+        ThemedSegmentedOption(
+            value = ParcelAvatarSoundMode.GROUP,
+            label = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_group),
+            enabled = avatarSoundsEnabled,
+            testTag = "parcel_avatar_sounds_group",
+        ),
+        ThemedSegmentedOption(
+            value = ParcelAvatarSoundMode.OFF,
+            label = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_off),
+            enabled = avatarSoundsEnabled,
+            testTag = "parcel_avatar_sounds_off",
+        ),
+    )
     ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
         modifier =
@@ -589,6 +623,48 @@ fun ParcelAudioPrivacyCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.settings_parcel_admin_audio_privacy_title))
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = contentCs.onSurface,
+            )
+            ThemedSegmentedSelector(
+                options = avatarSoundOptions,
+                selectedValue = selectedAvatarSoundMode,
+                onSelect = { mode ->
+                    if (avatarSoundsEnabled && mode != selectedAvatarSoundMode) {
+                        onDraftChange(draft.withAvatarSoundMode(mode))
+                    }
+                },
+                role = Role.RadioButton,
+                fillMaxWidth = true,
+                scrollable = false,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+                containerTestTag = "parcel_avatar_sounds_selector",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (avatarSoundsSupported) {
+                val avatarSoundsCaptionRes = when (selectedAvatarSoundMode) {
+                    ParcelAvatarSoundMode.EVERYONE -> FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_caption_everyone
+                    ParcelAvatarSoundMode.GROUP -> FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_caption_group
+                    ParcelAvatarSoundMode.OFF -> FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_caption_off
+                }
+                Text(
+                    text = stringResource(avatarSoundsCaptionRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_avatar_sounds_caption"),
+                )
+            } else {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_avatar_sounds_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_avatar_sounds_unsupported_note"),
+                )
+            }
+            ThemedHorizontalDivider()
             if (!hasParcelPropertiesUpdateCap) {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.settings_parcel_admin_obscure_cap_unsupported),

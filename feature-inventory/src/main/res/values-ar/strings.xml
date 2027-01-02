@@ -861,6 +861,13 @@
     <string name="inventory_share_uuid_label">معرّف UUID للمقيم (اختياري)</string>
     <string name="inventory_share_verifying_subfolders">جارٍ التحقق من محتويات المجلدات الفرعية…</string>
     <string name="inventory_sheet_edit_material">تعديل المادة</string>
+    <string name="inventory_sheet_quick_actions_cd">إجراءات سريعة</string>
+    <string name="inventory_sheet_quick_move">نقل</string>
+    <string name="inventory_sheet_quick_share">مشاركة</string>
+    <string name="inventory_sheet_section_create">إنشاء</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">الشبكة واللوحة المزدوجة</string>
+    <string name="inventory_sheet_section_organize">تنظيم</string>
+    <string name="inventory_sheet_section_share_and_links">المشاركة والروابط</string>
     <string name="inventory_sheet_view_material">عرض المادة</string>
     <string name="inventory_smart_collection_apply_action">تطبيق أو مسح المجموعة الذكية</string>
     <string name="inventory_smart_collection_delete_button">حذف الإعداد المسبق</string>

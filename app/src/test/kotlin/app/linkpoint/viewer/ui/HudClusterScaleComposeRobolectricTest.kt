@@ -105,6 +105,7 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
  *   while enforcing >= 48dp touch targets at 75% and keeping worn 3D [MultiHudState] transforms untouched.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HudClusterScaleComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1051,7 +1052,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarPropagatesScaledTouchTargetsAndReflowsAcrossClusterScales() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val focusRequester = FocusRequester()
@@ -1213,7 +1213,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatDictationBannerScalesTypographyAndIconAcrossClusterScales() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var chatBarScale by mutableFloatStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
@@ -1259,7 +1258,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun compactWorldChatBarKeepsRangeAndChannelUnclippedAtHighFontScaleUppercaseAndFrenchLocale() {
         RuntimeEnvironment.setQualifiers("fr-w360dp-h800dp")
         try {
@@ -1437,7 +1435,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarSelfMeasuresNarrowWidthAndPreservesInputOn360dpAcrossThemesAndFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val focusRequester = FocusRequester()
@@ -1630,7 +1627,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarLandscapePhonesAnd840x480DesktopKeep160DpInputAtScaledSizes() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val shadowPm = Shadows.shadowOf(app.packageManager)
@@ -1769,7 +1765,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun worldChatBarPreservesInputFocusAcrossScaleDrivenCompactTransitions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val shadowPm = Shadows.shadowOf(app.packageManager)
@@ -1862,7 +1857,6 @@ class HudClusterScaleComposeRobolectricTest {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun phoneTopEssentialsStaysSingleRowAcross100To140ScaleWithConditionalChipsAndMcpKillSwitch() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

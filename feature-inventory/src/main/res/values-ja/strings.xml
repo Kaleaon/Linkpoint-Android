@@ -716,6 +716,13 @@
     <string name="inventory_share_uuid_label">住人UUID（任意）</string>
     <string name="inventory_share_verifying_subfolders">サブフォルダの内容を確認しています…</string>
     <string name="inventory_sheet_edit_material">マテリアルを編集</string>
+    <string name="inventory_sheet_quick_actions_cd">クイックアクション</string>
+    <string name="inventory_sheet_quick_move">移動</string>
+    <string name="inventory_sheet_quick_share">共有</string>
+    <string name="inventory_sheet_section_create">作成</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">グリッドとデュアルペイン</string>
+    <string name="inventory_sheet_section_organize">整理</string>
+    <string name="inventory_sheet_section_share_and_links">共有とリンク</string>
     <string name="inventory_sheet_view_material">マテリアルを表示</string>
     <string name="inventory_smart_collection_apply_action">スマートコレクションを適用または解除</string>
     <string name="inventory_smart_collection_delete_button">プリセットを削除</string>

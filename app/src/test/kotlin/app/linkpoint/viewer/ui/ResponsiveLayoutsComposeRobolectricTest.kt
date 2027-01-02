@@ -148,6 +148,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -166,6 +167,7 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
  *    other destinations.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ResponsiveLayoutsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -276,7 +278,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
-
         val rowTags = listOf(
             "more_item_outfits",
             "more_item_teleport",
@@ -350,7 +351,6 @@ class ResponsiveLayoutsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertNodeWidthAtMost("outfits_screen_content", 520f)
         assertNodeWidthAtMost("outfits_content_grid", 520f)
-
         composeRule.runOnIdle {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
         }

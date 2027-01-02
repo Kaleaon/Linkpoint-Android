@@ -345,6 +345,9 @@ class InventoryCreateMenuAndScriptSheetUiTest {
             }
             composeRule.waitForIdle()
 
+            composeRule.onNodeWithTag("inventory_sheet_accordion_create").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
             composeRule.onNodeWithTag("inventory_sheet_new_notecard").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
             composeRule.onNodeWithTag("inventory_sheet_new_gesture").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)

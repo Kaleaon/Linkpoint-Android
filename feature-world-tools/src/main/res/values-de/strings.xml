@@ -514,6 +514,13 @@
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
     <string name="experiences_view_allowed">Erlaubte anzeigen</string>
     <string name="experiences_view_blocked">Blockierte anzeigen</string>
+    <string name="grid_search_web_category_all">Alle</string>
+    <string name="grid_search_web_category_land">Grundstücke</string>
+    <string name="grid_search_web_empty_body">%1$s veröffentlicht keine Websuche-URL. Wechsle zu Orte, um im Grid-Verzeichnis zu suchen.</string>
+    <string name="grid_search_web_empty_title">Keine Websuche</string>
+    <string name="grid_search_web_input_placeholder">%1$s durchsuchen…</string>
+    <string name="grid_search_web_reload_cd">Websuche neu laden</string>
+    <string name="grid_search_web_webview_cd">Websuche für %1$s</string>
     <string name="group_action_ban">Sperren</string>
     <string name="group_action_eject">Auswurf</string>
     <string name="hop_itinerary_cross_grid_body">%1$s zielt auf %2$s ab, was von deinem aktiven Grid (%3$s) abweicht. Trotzdem teleportieren?</string>
@@ -971,6 +978,7 @@
     <string name="phototools_backend_filament_full">Filament · Volle Parität</string>
     <string name="phototools_backend_gles2_direct">%1$s: Direktmodus</string>
     <string name="phototools_backend_gles_full">%1$s · Volle Parität</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Sparmodus</string>
     <string name="phototools_backend_thermal_limit">%1$s · Thermisches Limit</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Thermische Vorbegrenzung</string>
     <string name="phototools_camera_rail_clear">Leeren</string>
@@ -1028,6 +1036,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_constrained">Farbgrading, Tiefenschärfe und Vignette sind auf eingeschränkten Geräten pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Tiefenschärfe und Vignette sind im sparsamen Bildraten-Modus pausiert. Farbgrading, Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Farbgrading, Tiefenschärfe und Vignette sind im sparsamen Bildraten-Modus pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Farbgrading, Tiefenschärfe und Vignette sind während der thermischen Vorbegrenzung pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_scene_preset_active_subtitle">Aktiv: %1$s</string>
@@ -1053,6 +1063,7 @@
     <string name="phototools_scene_preset_skip_battery">Energiesparmodus</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Kamera nicht verfügbar</string>
     <string name="phototools_scene_preset_skip_gles2">GLES-2-Limit</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Sparmodus</string>
     <string name="phototools_scene_preset_skip_inventory">EEP-Asset nicht verfügbar</string>
     <string name="phototools_scene_preset_skip_not_saved">Nicht gespeichert</string>
     <string name="phototools_scene_preset_skip_rlva">Durch RLVa gesperrt</string>
@@ -1520,6 +1531,14 @@
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Alle auf der Parzelle können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Nur Gruppenmitglieder können Gesten- und Anhänge-Sounds abspielen.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Avatar-Gesten- und Anhänge-Sounds sind auf dieser Parzelle stummgeschaltet.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Alle</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Gruppe</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Aus</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Avatar-Sounds</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Diese Region unterstützt keine Avatar-Sound-Beschränkungen für Parzellen.</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -1786,6 +1805,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_custom_width_label">Breite</string>
     <string name="snapshot_preview_capturing">Sichtport einfangen…</string>
     <string name="snapshot_preview_style_card_clip_label">Outfit-Style-Card</string>
+    <string name="social_conference_plan_meetup">Treffen planen</string>
     <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
     <string name="social_conference_start">Konferenz starten</string>
     <string name="social_conference_start_count">Konferenz starten (%1$d)</string>

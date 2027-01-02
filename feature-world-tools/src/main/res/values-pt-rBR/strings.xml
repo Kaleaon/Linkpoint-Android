@@ -532,6 +532,13 @@
     <string name="experiences_unsupported_title">Experiências não compatíveis nesta grade</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>
+    <string name="grid_search_web_category_all">Tudo</string>
+    <string name="grid_search_web_category_land">Terrenos</string>
+    <string name="grid_search_web_empty_body">%1$s não publica um URL de pesquisa na Web. Mude para Lugares para pesquisar no diretório da grade.</string>
+    <string name="grid_search_web_empty_title">Sem pesquisa na Web</string>
+    <string name="grid_search_web_input_placeholder">Pesquisar em %1$s…</string>
+    <string name="grid_search_web_reload_cd">Recarregar pesquisa na Web</string>
+    <string name="grid_search_web_webview_cd">Pesquisa na Web de %1$s</string>
     <string name="group_action_ban">Banir</string>
     <string name="group_action_eject">Ejetar</string>
     <string name="hop_itinerary_cross_grid_body">%1$s aponta para %2$s, diferente da sua grade ativa (%3$s). Teleportar mesmo assim?</string>
@@ -989,6 +996,7 @@
     <string name="phototools_backend_filament_full">Filament · Paridade total</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modo Direto</string>
     <string name="phototools_backend_gles_full">%1$s · Paridade total</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Modo Econômico</string>
     <string name="phototools_backend_thermal_limit">%1$s · Limite térmico</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Pré-limitação térmica</string>
     <string name="phototools_camera_rail_clear">Limpar</string>
@@ -1046,6 +1054,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">A gradação de cores e o bokeh ficam pausados enquanto a Economia de bateria está ativada. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
     <string name="phototools_offscreen_disabled_constrained">A gradação de cores, a profundidade de campo e a vinheta ficam pausadas em dispositivos limitados. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_offscreen_disabled_es2">A gradação de cores e o bokeh exigem OpenGL ES 3.0+. Fundos de estúdio, isolamento de avatar e clima dinâmico permanecem ativos.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">A profundidade de campo e a vinheta ficam pausadas enquanto o regulador de quadros estiver no modo Econômico. Gradação de cores, fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">A gradação de cores, a profundidade de campo e a vinheta ficam pausadas enquanto o regulador de quadros estiver no modo Econômico. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_offscreen_disabled_thermal">A gradação de cores e o bokeh ficam pausados enquanto a proteção térmica estiver ativa. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">A gradação de cores, a profundidade de campo e a vinheta ficam pausadas durante a pré-limitação térmica. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos.</string>
     <string name="phototools_scene_preset_active_subtitle">Ativo: %1$s</string>
@@ -1071,6 +1081,7 @@
     <string name="phototools_scene_preset_skip_battery">Economia de bateria</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Câmera indisponível</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">Modo Econômico</string>
     <string name="phototools_scene_preset_skip_inventory">Ativo EEP indisponível</string>
     <string name="phototools_scene_preset_skip_not_saved">Não salvo</string>
     <string name="phototools_scene_preset_skip_rlva">Bloqueado por RLVa</string>
@@ -1541,6 +1552,14 @@
     <string name="settings_parcel_admin_auto_return_invalid">Insira 0 ou um número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
     <string name="settings_parcel_admin_avatar_privacy_title">Privacidade de avatares</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">Todos no terreno podem reproduzir sons de gestos e anexos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">Apenas membros do grupo podem reproduzir sons de gestos e anexos.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">Os sons de gestos e anexos de avatares estão silenciados neste terreno.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">Todos</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">Grupo</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">Desativado</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">Sons de avatar</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">Esta região não oferece suporte a limites de sons de avatar no terreno.</string>
     <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Banimento permanente até remoção manual</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -1814,6 +1833,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="snapshot_custom_width_label">Largura</string>
     <string name="snapshot_preview_capturing">Capturando o viewport…</string>
     <string name="snapshot_preview_style_card_clip_label">Ficha de estilo do traje</string>
+    <string name="social_conference_plan_meetup">Planejar encontro</string>
     <string name="social_conference_selected_hint">Selecione 2 ou mais residentes</string>
     <string name="social_conference_start">Iniciar conferência</string>
     <string name="social_conference_start_count">Iniciar conferência (%1$d)</string>

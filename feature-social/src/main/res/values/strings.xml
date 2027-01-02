@@ -666,6 +666,7 @@
     <string name="im_merchant_templates_new_heading">New reply template</string>
     <string name="im_merchant_templates_toggle_cd">Toggle merchant reply templates</string>
     <string name="im_merchant_templates_update_action">Save changes</string>
+    <string name="im_offline_recipient_banner">%1$s is offline. Messages will be stored for later delivery (up to 25 offline messages).</string>
     <string name="inbound_share_dest_group_chat">Group Chat</string>
     <string name="inbound_share_dest_local_chat">Local Chat</string>
     <string name="inline_slt_time_chip_cd">%1$s in your local time: %2$s. Tap to export to calendar.</string>
@@ -962,6 +963,14 @@
     <string name="social_chat_group_roster_unmute_text_cd">Unmute group text for %1$s</string>
     <string name="social_chat_group_roster_unmute_voice_cd">Unmute group voice for %1$s</string>
     <string name="social_chat_group_session_joined_empty">Group session joined. Messages sent while you are connected appear here.</string>
+    <plurals name="social_chat_hidden_object_messages">
+        <item quantity="one">%1$d object message hidden</item>
+        <item quantity="other">%1$d object messages hidden</item>
+    </plurals>
+    <plurals name="social_chat_hidden_other_messages">
+        <item quantity="one">%1$d other message hidden</item>
+        <item quantity="other">%1$d other messages hidden</item>
+    </plurals>
     <string name="social_chat_history_next_cd">Next sent message</string>
     <string name="social_chat_history_prev_cd">Previous sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
@@ -991,18 +1000,35 @@
         <item quantity="one">Mention %1$s, %2$d meter away</item>
         <item quantity="other">Mention %1$s, %2$d meters away</item>
     </plurals>
+    <string name="social_chat_mention_sender">Mention Sender</string>
     <string name="social_chat_message_actions">Message Actions</string>
     <string name="social_chat_no_notices_received_in_during">No notices received in %1$s during this session.</string>
     <string name="social_chat_open_profile">Open Profile</string>
     <string name="social_chat_peer_blocked_label">%1$s · Blocked</string>
+    <string name="social_chat_quote_reply">Quote Reply</string>
     <string name="social_chat_range_switch_cd">%1$s mode enabled. Tap to switch to %2$s.</string>
     <string name="social_chat_remove_bookmark">Remove bookmark</string>
     <string name="social_chat_reply_translate_toggle_cd">Toggle outgoing reply translation</string>
     <string name="social_chat_roster">Roster</string>
     <string name="social_chat_save_bookmark">Save bookmark</string>
+    <plurals name="social_chat_search_hidden_object_matches">
+        <item quantity="one">%1$d match in hidden object messages</item>
+        <item quantity="other">%1$d matches in hidden object messages</item>
+    </plurals>
+    <plurals name="social_chat_search_hidden_other_matches">
+        <item quantity="one">%1$d match in hidden messages</item>
+        <item quantity="other">%1$d matches in hidden messages</item>
+    </plurals>
     <string name="social_chat_send_im">Send IM</string>
     <string name="social_chat_slash_command_chip_cd">Insert command %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Command syntax %1$s (%2$s)</string>
+    <string name="social_chat_source_filter_active_label">Filter: %1$s</string>
+    <string name="social_chat_source_filter_all">All</string>
+    <string name="social_chat_source_filter_empty">No messages match this filter.</string>
+    <string name="social_chat_source_filter_group_cd">Nearby chat source filters</string>
+    <string name="social_chat_source_filter_objects">Objects</string>
+    <string name="social_chat_source_filter_residents">Residents</string>
+    <string name="social_chat_source_filter_show_all">Show all</string>
     <string name="social_chat_switch_range_action">Switch to %1$s range</string>
     <string name="social_chat_tap_to_open_conversation">Tap to open conversation</string>
     <string name="social_chat_teleport_offer">Teleport Offer</string>
@@ -1148,6 +1174,49 @@
     <string name="social_logs_sync_dm_summary">Merge recent Second Life 1-to-1 IMs in session memory without writing to local logs</string>
     <string name="social_logs_sync_dm_title">Sync Server Direct Message History</string>
     <string name="social_logs_unknown_error">unknown error</string>
+    <string name="social_meetup_availability_overlap">Availability overlap</string>
+    <string name="social_meetup_best_windows_title">Best overlap windows</string>
+    <string name="social_meetup_confidence_high">High confidence</string>
+    <plurals name="social_meetup_confidence_low_samples">
+        <item quantity="one">Low confidence (%1$d sample)</item>
+        <item quantity="other">Low confidence (%1$d samples)</item>
+    </plurals>
+    <string name="social_meetup_confidence_medium">Medium confidence</string>
+    <string name="social_meetup_empty_history_notice">No local presence history recorded yet. As friends come online, overlap patterns appear here. You can still pick any custom time below.</string>
+    <string name="social_meetup_filter_all_days">All days</string>
+    <string name="social_meetup_filter_weekdays">Weekdays</string>
+    <string name="social_meetup_filter_weekends">Weekends</string>
+    <plurals name="social_meetup_friends_subtitle">
+        <item quantity="one">%1$s · %2$d friend</item>
+        <item quantity="other">%1$s · %2$d friends</item>
+    </plurals>
+    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d of %4$d friends usually online</string>
+    <string name="social_meetup_invite_after_arrival">Invite friends after arrival</string>
+    <string name="social_meetup_invite_copied_feedback">SLT invite copied to clipboard.</string>
+    <string name="social_meetup_invite_sent_feedback">SLT invite sent and copied to clipboard.</string>
+    <string name="social_meetup_kit_none">None</string>
+    <string name="social_meetup_legend_low">Low</string>
+    <string name="social_meetup_legend_peak">Peak</string>
+    <string name="social_meetup_look_preset_value">Look preset: %1$s</string>
+    <plurals name="social_meetup_low_confidence_samples">
+        <item quantity="one">Early estimate · %1$d sample</item>
+        <item quantity="other">Early estimate · %1$d samples</item>
+    </plurals>
+    <string name="social_meetup_outfit_value">Outfit: %1$s</string>
+    <string name="social_meetup_pick_look_preset_title">Choose look preset</string>
+    <string name="social_meetup_pick_outfit_title">Choose outfit</string>
+    <string name="social_meetup_plan_title">Plan meetup</string>
+    <string name="social_meetup_ready_kit_title">Event Ready Kit</string>
+    <string name="social_meetup_schedule_action">Schedule meetup</string>
+    <string name="social_meetup_scheduled_feedback">Meetup reminder scheduled with Event Ready Kit.</string>
+    <string name="social_meetup_send_slt_invite">Send SLT invite</string>
+    <string name="social_meetup_slt_hour_suffix">%1$s SLT</string>
+    <string name="social_meetup_title_label">Meetup title</string>
+    <string name="social_meetup_tracking_disabled_notice">Local presence history is turned off. Enable it in notification settings to see overlap patterns, or pick any custom time below.</string>
+    <string name="social_meetup_usually_online_badge">%1$d of %2$d usually online</string>
+    <string name="social_meetup_venue_label">Venue or SLURL</string>
+    <string name="social_meetup_venue_placeholder">Region name or secondlife:// SLURL</string>
+    <string name="social_meetup_window_subtitle">%1$s – %2$s SLT · %3$d of %4$d friends · %5$s</string>
     <string name="social_people_badge_blocked">Blocked</string>
     <string name="social_people_badge_friend">Friend</string>
     <plurals name="social_people_friend_rez_day_in_days">
@@ -1199,6 +1268,8 @@
     <string name="social_presence_non_friends_auto_reply_label">Non-friend auto-reply</string>
     <string name="social_presence_non_friends_auto_response_summary">Reply automatically to live IMs from residents not on your friends list</string>
     <string name="social_presence_non_friends_auto_response_title">Auto-Response to Non-Friends</string>
+    <string name="social_presence_reset_confirm_message">Reset Away and Busy auto-responses and presence rules to defaults for %1$s on %2$s?</string>
+    <string name="social_presence_reset_confirm_title">Reset presence settings?</string>
     <string name="social_presence_standalone_auto_reply_label">Standalone auto-reply</string>
     <string name="social_presence_standalone_auto_response_summary">Reply automatically to live IMs while staying Online</string>
     <string name="social_presence_status_chip_action">Presence status %1$s. Tap to change.</string>
@@ -1576,7 +1647,9 @@
     </plurals>
     <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_minimap_about_land">About Land</string>
+    <string name="world_minimap_action_inspect_crosshair">Inspect parcel at crosshair</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
+    <string name="world_minimap_action_open_pin">Open pin %1$s</string>
     <string name="world_minimap_action_teleport_center">Teleport to region center</string>
     <string name="world_minimap_action_teleport_target">Teleport to %1$s</string>
     <string name="world_minimap_action_walk_center">Walk to region center</string>
@@ -1592,6 +1665,10 @@
     <string name="world_minimap_callout_walk">Walk</string>
     <string name="world_minimap_chat_rings">Chat Distance Rings</string>
     <string name="world_minimap_clear_all_marks">Clear all marks</string>
+    <plurals name="world_minimap_cleared_marks_undo">
+        <item quantity="one">Cleared %1$d avatar mark</item>
+        <item quantity="other">Cleared %1$d avatar marks</item>
+    </plurals>
     <string name="world_minimap_close_cd">Close Mini-Map</string>
     <string name="world_minimap_masked_resident_name">A resident</string>
     <string name="world_minimap_menu_cd">Mini-Map options</string>
@@ -1613,7 +1690,12 @@
     <string name="world_minimap_show_objects">Show Objects</string>
     <string name="world_minimap_show_parcels_for_sale">Show Parcels for Sale</string>
     <string name="world_minimap_show_property_lines">Show Property Lines</string>
+    <string name="world_minimap_soft_key_inspect">Inspect</string>
+    <string name="world_minimap_soft_key_open_pin">Open Pin</string>
     <string name="world_minimap_state_camera_up">Camera-up</string>
+    <string name="world_minimap_state_crosshair_coords">crosshair %1$d, %2$d</string>
+    <string name="world_minimap_state_crosshair_hidden">crosshair location hidden</string>
+    <string name="world_minimap_state_crosshair_pin">pin %1$s</string>
     <string name="world_minimap_state_north_up">North-up</string>
     <string name="world_minimap_state_with_waypoint">%1$s, waypoint %2$s</string>
     <string name="world_minimap_state_with_waypoint_active">%1$s, waypoint active</string>

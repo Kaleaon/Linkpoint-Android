@@ -459,6 +459,11 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_properties_owner_perms" -> FeatureInventoryR.string.inventory_properties_owner_perms
     "inventory_protected_folders_title" -> FeatureInventoryR.string.inventory_protected_folders_title
     "inventory_search_placeholder" -> FeatureInventoryR.string.inventory_search_placeholder
+    "inventory_search_scope_all" -> FeatureInventoryR.string.inventory_search_scope_all
+    "inventory_search_scope_creator" -> FeatureInventoryR.string.inventory_search_scope_creator
+    "inventory_search_scope_description" -> FeatureInventoryR.string.inventory_search_scope_description
+    "inventory_search_scope_name" -> FeatureInventoryR.string.inventory_search_scope_name
+    "inventory_search_scope_uuid" -> FeatureInventoryR.string.inventory_search_scope_uuid
     "inventory_section_library" -> FeatureInventoryR.string.inventory_section_library
     "inventory_section_marketplace" -> FeatureInventoryR.string.inventory_section_marketplace
     "inventory_section_received_items" -> FeatureInventoryR.string.inventory_section_received_items

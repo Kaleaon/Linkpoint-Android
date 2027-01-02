@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -149,6 +150,11 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
         viewportHeightDp = metrics.maxHeight.value,
     )
     val resolvedPlacement = metrics.resolved2dClusterPlacements[clusterId]
+    DisposableEffect(clusterId) {
+        onDispose {
+            clearHud2dClusterSize(clusterId)
+        }
+    }
 
     with(boxScope) {
         HingeSafeOverlayFrame(

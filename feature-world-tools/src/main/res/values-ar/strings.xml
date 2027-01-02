@@ -586,6 +586,13 @@
     <string name="experiences_unsupported_title">التجارب غير مدعومة في هذه الشبكة</string>
     <string name="experiences_view_allowed">عرض المسموح بها</string>
     <string name="experiences_view_blocked">عرض المحظورة</string>
+    <string name="grid_search_web_category_all">الكل</string>
+    <string name="grid_search_web_category_land">أراضٍ</string>
+    <string name="grid_search_web_empty_body">لا ينشر %1$s رابط بحث عبر الويب. انتقل إلى الأماكن للبحث في دليل الشبكة.</string>
+    <string name="grid_search_web_empty_title">لا يتوفر بحث عبر الويب</string>
+    <string name="grid_search_web_input_placeholder">ابحث في %1$s…</string>
+    <string name="grid_search_web_reload_cd">إعادة تحميل البحث عبر الويب</string>
+    <string name="grid_search_web_webview_cd">البحث عبر الويب في %1$s</string>
     <string name="group_action_ban">حظر</string>
     <string name="group_action_eject">الهدف</string>
     <string name="hop_itinerary_cross_grid_body">المحطة %1$s تستهدف %2$s، وهي تختلف عن شبكتك النشطة (%3$s). هل تريد الانتقال على أي حال؟</string>
@@ -1043,6 +1050,7 @@
     <string name="phototools_backend_filament_full">Filament · التكافؤ الكامل</string>
     <string name="phototools_backend_gles2_direct">%1$s · الوضع المباشر</string>
     <string name="phototools_backend_gles_full">%1$s · التكافؤ الكامل</string>
+    <string name="phototools_backend_governor_conserve">%1$s · وضع التوفير</string>
     <string name="phototools_backend_thermal_limit">%1$s · حدّ الحرارة</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · تحذير حراري مسبق</string>
     <string name="phototools_camera_rail_clear">مسح</string>
@@ -1100,6 +1108,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">وتُعَبَّل درجة الملوِّثات والبوكه في حين تُمكَّن مُنعِدَة بُتَرِيَة، وتُعَوَّلُ الأُسْتُوَلَة، والعزلةَ الفاطرية، والطقس الديناميكية ما زالت نشطة.</string>
     <string name="phototools_offscreen_disabled_constrained">تُوقَف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً على الأجهزة محدودة القدرات. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_es2">يتطلب تدرج الألوان وتأثير البوكيه OpenGL ES 3.0+. تظل خلفيات الاستوديو وعزل الصورة الرمزية والطقس الديناميكي نشطة.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">يتوقف عمق المجال والتظليل الطرفي مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير. وتبقى تدرّجات الألوان وخلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">تتوقف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_thermal">تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">تُوقَف تدرّجات الألوان وعمق المجال والتظليل الطرفي مؤقتاً أثناء التحذير الحراري المسبق. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة.</string>
     <string name="phototools_scene_preset_active_subtitle">النشط: %1$s</string>
@@ -1125,6 +1135,7 @@
     <string name="phototools_scene_preset_skip_battery">موفر البطارية</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">الكاميرا غير متاحة</string>
     <string name="phototools_scene_preset_skip_gles2">حد GLES 2</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">وضع التوفير</string>
     <string name="phototools_scene_preset_skip_inventory">أصل EEP غير متاح</string>
     <string name="phototools_scene_preset_skip_not_saved">غير محفوظ</string>
     <string name="phototools_scene_preset_skip_rlva">مقفل بواسطة RLVa</string>
@@ -1604,6 +1615,14 @@
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
     <string name="settings_parcel_admin_avatar_privacy_title">خصوصية الصور الرمزية</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">يمكن للجميع في قطعة الأرض تشغيل أصوات الإيماءات والمرفقات.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">يمكن لأعضاء المجموعة فقط تشغيل أصوات الإيماءات والمرفقات.</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">أصوات الإيماءات والمرفقات للصور الرمزية مكتومة في قطعة الأرض هذه.</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">الجميع</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">المجموعة</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">إيقاف</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">أصوات الصور الرمزية</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">لا تدعم هذه المنطقة حدود أصوات الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_ban_duration_always">دائماً</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
@@ -1898,6 +1917,7 @@
     <string name="snapshot_custom_width_label">العرض</string>
     <string name="snapshot_preview_capturing">جارٍ التقاط منفذ العرض…</string>
     <string name="snapshot_preview_style_card_clip_label">بطاقة إطلالة الزي</string>
+    <string name="social_conference_plan_meetup">تخطيط لقاء</string>
     <string name="social_conference_selected_hint">اختر مقيمين اثنين أو أكثر</string>
     <string name="social_conference_start">بدء المؤتمر</string>
     <string name="social_conference_start_count">بدء المؤتمر (%1$d)</string>

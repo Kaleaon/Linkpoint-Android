@@ -278,6 +278,9 @@ fun PhototoolsEnvironmentTabContent(
                         PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
                             FeatureWorldToolsR.string.settings_graphics_phototools_postfx_thermal_notice
 
+                        PhototoolsPostFxNoticeKey.THERMAL_PRE_THROTTLE ->
+                            FeatureWorldToolsR.string.phototools_offscreen_disabled_thermal_pre_throttle
+
                         PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
                             FeatureWorldToolsR.string.settings_graphics_phototools_postfx_constrained_notice
 
@@ -311,7 +314,9 @@ fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_god_rays_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_god_rays_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
@@ -345,7 +350,9 @@ fun PhototoolsEnvironmentTabContent(
                 OptionalPostFxSummaryKey.BATTERY_SAVER ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_battery_saver)
 
-                OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                OptionalPostFxSummaryKey.THERMAL_THROTTLING,
+                OptionalPostFxSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_sky_aurora_summary_thermal)
 
                 OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
@@ -392,7 +399,9 @@ fun PhototoolsEnvironmentTabContent(
                 BloomStrengthSummaryKey.BATTERY_SAVER ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_battery_saver)
 
-                BloomStrengthSummaryKey.THERMAL_THROTTLING ->
+                BloomStrengthSummaryKey.THERMAL_THROTTLING,
+                BloomStrengthSummaryKey.THERMAL_PRE_THROTTLE,
+                ->
                     stringResource(FeatureWorldToolsR.string.settings_graphics_bloom_strength_summary_thermal)
 
                 BloomStrengthSummaryKey.CONSTRAINED_TIER ->

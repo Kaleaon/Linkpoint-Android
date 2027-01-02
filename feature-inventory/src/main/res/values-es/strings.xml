@@ -774,6 +774,13 @@
     <string name="inventory_share_uuid_label">UUID de residente (opcional)</string>
     <string name="inventory_share_verifying_subfolders">Comprobando el contenido de las subcarpetas…</string>
     <string name="inventory_sheet_edit_material">Editar material</string>
+    <string name="inventory_sheet_quick_actions_cd">Acciones rápidas</string>
+    <string name="inventory_sheet_quick_move">Mover</string>
+    <string name="inventory_sheet_quick_share">Compartir</string>
+    <string name="inventory_sheet_section_create">Crear</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">Grid y panel doble</string>
+    <string name="inventory_sheet_section_organize">Organizar</string>
+    <string name="inventory_sheet_section_share_and_links">Compartir y enlaces</string>
     <string name="inventory_sheet_view_material">Ver material</string>
     <string name="inventory_smart_collection_apply_action">Aplicar o limpiar colección inteligente</string>
     <string name="inventory_smart_collection_delete_button">Eliminar ajuste</string>

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -209,8 +210,10 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithContentDescription(itemActionsDescription("Denim Jacket Link")).performClick()
         composeRule.waitForIdle()
 
-        // Find Original row is visible with stable testTag.
-        composeRule.onNodeWithTag("inventory_sheet_find_original").assertIsDisplayed()
+        // Find Original row is visible with stable testTag inside Share and Links accordion.
+        composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_find_original").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_sheet_find_original").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
@@ -241,7 +244,10 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithContentDescription(itemActionsDescription("Library Boots Link")).performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_find_original")
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -273,7 +279,10 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithContentDescription(itemActionsDescription("Clothing Shortcut")).performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_find_original")
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -303,7 +312,10 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithContentDescription(itemActionsDescription("Purged Item Link")).performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_find_original")
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -475,7 +487,10 @@ class InventoryFindOriginalUiTest {
         composeRule.onNodeWithContentDescription(itemActionsDescription("Offscreen Jacket Link")).performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_find_original")
+            .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()

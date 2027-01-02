@@ -216,6 +216,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Limited Jacket").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
@@ -385,6 +390,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Wooden Chair").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
             .performScrollTo()
             .assertIsDisplayed()
@@ -406,6 +416,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Limited Jacket").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
@@ -421,6 +436,11 @@ class InventoryClipboardBarUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Starter Lamp").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
@@ -686,6 +706,10 @@ class InventoryClipboardBarUiTest {
         composeRule.waitForIdle()
 
         // Connected and idle: rows enabled, report per-action counts & CDs, and fire callbacks.
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_paste")
             .performScrollTo()
             .assertIsDisplayed()
@@ -778,6 +802,11 @@ class InventoryClipboardBarUiTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_sheet_paste")

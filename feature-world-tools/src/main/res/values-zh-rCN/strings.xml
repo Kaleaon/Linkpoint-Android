@@ -496,6 +496,13 @@
     <string name="experiences_unsupported_title">此网格不支持体验功能</string>
     <string name="experiences_view_allowed">显示已允许</string>
     <string name="experiences_view_blocked">显示已屏蔽</string>
+    <string name="grid_search_web_category_all">全部</string>
+    <string name="grid_search_web_category_land">土地</string>
+    <string name="grid_search_web_empty_body">%1$s 未提供网页搜索链接。请切换到“地点”搜索网格目录。</string>
+    <string name="grid_search_web_empty_title">无网页搜索</string>
+    <string name="grid_search_web_input_placeholder">搜索 %1$s…</string>
+    <string name="grid_search_web_reload_cd">重新加载网页搜索</string>
+    <string name="grid_search_web_webview_cd">%1$s 网页搜索</string>
     <string name="group_action_ban">封禁</string>
     <string name="group_action_eject">弹出</string>
     <string name="hop_itinerary_cross_grid_body">%1$s 的目标网格为 %2$s，与当前网格 (%3$s) 不同。仍要传送吗？</string>
@@ -953,6 +960,7 @@
     <string name="phototools_backend_filament_full">Filament —— 完全均等</string>
     <string name="phototools_backend_gles2_direct">%1$s 直接模式</string>
     <string name="phototools_backend_gles_full">%1$s —— 完全均等</string>
+    <string name="phototools_backend_governor_conserve">%1$s · 节能模式</string>
     <string name="phototools_backend_thermal_limit">%1$s · 温度限制</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · 温控预限制</string>
     <string name="phototools_camera_rail_clear">清空</string>
@@ -1010,6 +1018,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">彩色分级和bokeh在启用电池保护器时被暂停。 Studio背景、avatar隔离和动态天气仍然活跃 。</string>
     <string name="phototools_offscreen_disabled_constrained">受限设备上已暂停色彩分级、景深与暗角效果。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_es2">彩色分级和bokeh需要OpenGL ES 3.0+. 工作室背景,相声隔离,动态天气仍然活跃.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">帧率调控器处于节能模式时，景深与暗角效果将暂停。色彩分级、影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">帧率调控器处于节能模式时，色彩分级、景深与暗角效果将暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_thermal">温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">温控预限制期间已暂停色彩分级、景深与暗角效果。影棚背景、虚拟形象隔离与动态天气仍保持启用。</string>
     <string name="phototools_scene_preset_active_subtitle">当前：%1$s</string>
@@ -1035,6 +1045,7 @@
     <string name="phototools_scene_preset_skip_battery">省电模式</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">镜头不可用</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 限制</string>
+    <string name="phototools_scene_preset_skip_governor_conserve">节能模式</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 资产不可用</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">已被 RLVa 锁定</string>
@@ -1499,6 +1510,14 @@
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
     <string name="settings_parcel_admin_avatar_privacy_title">虚拟形象隐私</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">此地块上的所有人都可以播放手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">只有群组成员可以播放手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">此地块已静音虚拟形象的手势和附件声音。</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">所有人</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">群组</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">关闭</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">虚拟形象声音</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">此区域不支持地块虚拟形象声音限制。</string>
     <string name="settings_parcel_admin_ban_duration_always">永久</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">永久封禁，直至手动解除</string>
     <string name="settings_parcel_admin_ban_duration_expired">已过期</string>
@@ -1758,6 +1777,7 @@
     <string name="snapshot_custom_width_label">宽度</string>
     <string name="snapshot_preview_capturing">正在控制视图…</string>
     <string name="snapshot_preview_style_card_clip_label">穿搭署名卡片</string>
+    <string name="social_conference_plan_meetup">计划聚会</string>
     <string name="social_conference_selected_hint">选择 2 位或更多居民</string>
     <string name="social_conference_start">开始会议</string>
     <string name="social_conference_start_count">开始会议 (%1$d)</string>

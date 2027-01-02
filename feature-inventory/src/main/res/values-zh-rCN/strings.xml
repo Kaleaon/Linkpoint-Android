@@ -716,6 +716,13 @@
     <string name="inventory_share_uuid_label">居民 UUID（可选）</string>
     <string name="inventory_share_verifying_subfolders">正在检查子文件夹内容…</string>
     <string name="inventory_sheet_edit_material">编辑材质</string>
+    <string name="inventory_sheet_quick_actions_cd">快捷操作</string>
+    <string name="inventory_sheet_quick_move">移动</string>
+    <string name="inventory_sheet_quick_share">分享</string>
+    <string name="inventory_sheet_section_create">创建</string>
+    <string name="inventory_sheet_section_grid_and_dual_pane">网格与双栏</string>
+    <string name="inventory_sheet_section_organize">整理</string>
+    <string name="inventory_sheet_section_share_and_links">分享与链接</string>
     <string name="inventory_sheet_view_material">查看材质</string>
     <string name="inventory_smart_collection_apply_action">应用或清除智能收藏</string>
     <string name="inventory_smart_collection_delete_button">删除预设</string>

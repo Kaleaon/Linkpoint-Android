@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -176,6 +177,13 @@ fun PhototoolsCaptureTabContent(
             PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
                 stringResource(
                     FeatureWorldToolsR.string.phototools_backend_constrained_tier,
+                    backendCapability.backendLabel,
+                )
+            }
+
+            PhototoolsCapabilityMode.GOVERNOR_CONSERVE -> {
+                stringResource(
+                    FeatureWorldToolsR.string.phototools_backend_governor_conserve,
                     backendCapability.backendLabel,
                 )
             }
@@ -698,11 +706,14 @@ private fun PhototoolsTurnaroundSection(
 fun PhototoolsAvatarQuickPrepCard(
     host: ViewerHost,
     modifier: Modifier = Modifier,
+    onForceRebake: () -> Unit = { host.session.rebakeAvatarTextures() },
 ) {
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val localHoverHeight by host.localHoverHeight.collectAsStateWithLifecycle()
+    val actionDispatcher = rememberWorldActionResultDispatcher()
     var rebakeSent by remember { mutableStateOf(false) }
+    var rebakeError by remember { mutableStateOf<String?>(null) }
 
     ThemedCard(
         modifier = modifier
@@ -756,8 +767,23 @@ fun PhototoolsAvatarQuickPrepCard(
             )
             ThemedButton(
                 onClick = {
-                    val _ = runCatching { host.session.rebakeAvatarTextures() }
-                    rebakeSent = true
+                    rebakeSent = false
+                    rebakeError = null
+                    actionDispatcher.dispatchAction(
+                        fallbackResId = ViewerResourceBridge.stringResByName(
+                            "bom_layer_error_rebake_unavailable",
+                            "Unable to rebake avatar textures right now.",
+                        ),
+                        onSuccess = {
+                            rebakeSent = true
+                            rebakeError = null
+                        },
+                        onError = { message ->
+                            rebakeSent = false
+                            rebakeError = message
+                        },
+                        block = onForceRebake,
+                    )
                 },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
@@ -773,11 +799,16 @@ fun PhototoolsAvatarQuickPrepCard(
                 Spacer(modifier = Modifier.width(look.densityTokens.listSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.phototools_avatar_force_rebake))
             }
-            if (rebakeSent) {
+            val rebakeStatusText = when {
+                rebakeError != null -> rebakeError
+                rebakeSent -> stringResource(FeatureWorldToolsR.string.phototools_avatar_rebake_sent)
+                else -> null
+            }
+            if (rebakeStatusText != null) {
                 Text(
-                    text = stringResource(FeatureWorldToolsR.string.phototools_avatar_rebake_sent),
+                    text = rebakeStatusText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.primary,
+                    color = if (rebakeError != null) contentCs.error else contentCs.primary,
                     modifier = Modifier
                         .linkpointPoliteStatus()
                         .testTag("phototools_rebake_status"),
