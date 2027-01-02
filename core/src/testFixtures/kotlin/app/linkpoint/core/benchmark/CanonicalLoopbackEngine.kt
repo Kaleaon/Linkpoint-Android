@@ -311,6 +311,7 @@ class CanonicalLoopbackEngine(
     fun buildRegionScene(
         region: CanonicalLoopbackRegion,
         agentId: UUID = localAgentId,
+        localAvatarFlying: Boolean = false,
     ): CanonicalLoopbackScenePlan {
         val packets = ArrayList<Outgoing>(expectedRegionObjectCount(tierSpec) + tierSpec.remoteAvatarCount * 2 + 8)
         val assignedLocalIds = ArrayList<Long>(expectedRegionObjectCount(tierSpec))
@@ -696,6 +697,8 @@ class CanonicalLoopbackEngine(
             ByteArray(0)
         }
         val _ = assignedLocalIds.add(LOCAL_AGENT_LOCAL_ID)
+        val localAvatarPos = if (localAvatarFlying) Vec3(122f, 122f, 36f) else Vec3(122f, 122f, 26f)
+        val localAvatarAnimId = if (localAvatarFlying) AvatarAnimations.FLY_ID else AvatarAnimations.STAND_ID
         val _ = packets.add(
             Outgoing(
                 Msg.ObjectUpdate,
@@ -703,7 +706,7 @@ class CanonicalLoopbackEngine(
                     localId = LOCAL_AGENT_LOCAL_ID,
                     fullId = agentId,
                     pcode = PCode.AVATAR,
-                    position = Vec3(122f, 122f, 26f),
+                    position = localAvatarPos,
                     scale = Vec3(0.45f, 0.6f, 1.9f),
                     textureEntry = CanonicalLoopbackCodec.encodeSingleTextureEntry(agentTexId, agentLegacyMatId),
                     meshAssetId = region.avatarMeshAssetId,
@@ -731,7 +734,7 @@ class CanonicalLoopbackEngine(
                 Msg.AvatarAnimation,
                 CanonicalLoopbackCodec.encodeAvatarAnimation(
                     avatarId = agentId,
-                    animationIds = listOf(AvatarAnimations.STAND_ID),
+                    animationIds = listOf(localAvatarAnimId),
                     sequenceBase = 1,
                 ),
                 false,

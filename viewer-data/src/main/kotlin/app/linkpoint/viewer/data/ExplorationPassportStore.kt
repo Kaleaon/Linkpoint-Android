@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.tools.MapTiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -231,6 +232,62 @@ class ExplorationPassportStore(
         return deleted
     }
 
+    /** Per-grid bytes currently occupied by canonical visited-region files grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir) { dir ->
+            if (ChatLogStore.parseCanonicalAccountScope(dir.name) == null) {
+                0L
+            } else {
+                val file = File(dir, INDEX_FILE_NAME)
+                if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+            }
+        }
+    }
+
+    /** Total bytes currently occupied by non-canonical legacy visited-region directories under [rootDir]. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized 0L
+        var total = 0L
+        rootDir.listFiles()?.forEach { child ->
+            if (!child.isDirectory) return@forEach
+            if (ChatLogStore.parseCanonicalAccountScope(child.name) != null) return@forEach
+            val file = File(child, INDEX_FILE_NAME)
+            if (file.isFile) {
+                total += file.length().coerceAtLeast(0L)
+            }
+        }
+        total
+    }
+
+    /** Total bytes currently occupied by all persisted visited-region files across canonical and legacy scopes. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account exploration histories first and protecting [activeAccountScope] until
+     * inactive scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
+                allowProtectedFallback = true,
+            )
+        }
+        if (result.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+        return result
+    }
+
     private fun readRecordsLocked(accountDir: File): List<VisitedRegionRecord> {
         val file = File(accountDir, INDEX_FILE_NAME)
         if (!file.isFile) return emptyList()
@@ -250,5 +307,14 @@ class ExplorationPassportStore(
     companion object {
         const val DIRECTORY_NAME = "exploration_passport"
         const val INDEX_FILE_NAME = "visited_regions.tsv"
+
+        fun matchesGrid(accountScope: String, gridKey: String): Boolean {
+            if (accountScope.isBlank() || gridKey.isBlank()) return false
+            return AccountGridStorageHelper.matchesGridDirName(
+                dirName = ChatLogStore.sanitizeKey(accountScope),
+                gridKey = gridKey,
+                sanitizeScope = ChatLogStore::sanitizeKey,
+            )
+        }
     }
 }

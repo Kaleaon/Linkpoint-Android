@@ -33,8 +33,8 @@ internal fun resizeGlesSplitMaterialGpuCaches(
         newMaxBytes = budget.gpuSplitSheenCacheBytes,
     )
     diffuseTransmissionGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        newMaxEntries = budget.gpuDiffuseTransmissionCacheEntries,
+        newMaxBytes = budget.gpuDiffuseTransmissionCacheBytes,
     )
 }
 

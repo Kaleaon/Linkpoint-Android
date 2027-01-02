@@ -249,6 +249,7 @@ fun BoxScope.Hud2dClusterSlotBox(
     val latestSafeArea by rememberUpdatedState(safeArea)
     val latestProtectedTopEndBounds by rememberUpdatedState(protectedTopEndBounds)
     val latestDragPreviewContext by rememberUpdatedState(dragPreviewContext)
+    val latestLayoutSettings by rememberUpdatedState(layoutSettings)
     val latestWidthDp by rememberUpdatedState(measuredWidthDp)
     val latestHeightDp by rememberUpdatedState(measuredHeightDp)
     val latestOnCommit by rememberUpdatedState(onCommitPosition)
@@ -259,14 +260,17 @@ fun BoxScope.Hud2dClusterSlotBox(
         measuredWidthDp,
         measuredHeightDp,
         safeArea,
+        layoutSettings.snapToGrid,
+        layoutSettings.gridColumns,
+        layoutSettings.gridRows,
     ) {
-        WorldHudSlotLayout.normalizedPositionFromOffset(
+        normalizedHud2dPosition(
             topLeftXDp = resolvedBounds.left,
             topLeftYDp = resolvedBounds.top,
             clusterWidthDp = resolvedBounds.width.takeIf { it > 0f } ?: measuredWidthDp,
             clusterHeightDp = resolvedBounds.height.takeIf { it > 0f } ?: measuredHeightDp,
             safeArea = safeArea,
-            snapToGrid = true,
+            layoutSettings = layoutSettings,
         )
     }
     val latestResolvedSnappedPos by rememberUpdatedState(resolvedSnappedPos)
@@ -290,7 +294,10 @@ fun BoxScope.Hud2dClusterSlotBox(
 
     val outlineColor = if (isDragging) cs.tertiary else cs.primary.copy(alpha = 0.72f)
     val clusterLabel = stringResource(hud2dClusterLabelRes(clusterId))
-    val (gridCol, gridRow) = resolvedSnappedPos.cellIndices()
+    val (gridCol, gridRow) = resolvedSnappedPos.cellIndices(
+        columns = layoutSettings.gridColumns,
+        rows = layoutSettings.gridRows,
+    )
 
     val actualContentWidthDp = if (measuredWidthPx > 0) {
         with(density) { measuredWidthPx.toDp().value }
@@ -370,87 +377,44 @@ fun BoxScope.Hud2dClusterSlotBox(
         if (editMode) {
             fun resolveCandidatePreview(
                 candidate: Hud2dClusterPosition,
-            ): WorldHudSlotLayout.Hud2dDragPreviewResult {
-                val context = latestDragPreviewContext
-                if (context != null) {
-                    return WorldHudSlotLayout.resolveDragPreview(
-                        clusterId = clusterId,
-                        candidatePosition = candidate,
-                        clusterWidthDp = latestWidthDp,
-                        clusterHeightDp = latestHeightDp,
-                        context = context,
-                    )
-                }
-                val unprotectedRaw = WorldHudSlotLayout.resolveClusterBounds(
-                    position = candidate,
-                    clusterWidthDp = latestWidthDp,
-                    clusterHeightDp = latestHeightDp,
-                    safeArea = latestSafeArea,
-                    protectedTopEndBounds = null,
-                )
-                val resolvedRect = WorldHudSlotLayout.resolveClusterBounds(
-                    position = candidate,
-                    clusterWidthDp = latestWidthDp,
-                    clusterHeightDp = latestHeightDp,
-                    safeArea = latestSafeArea,
-                    protectedTopEndBounds = latestProtectedTopEndBounds,
-                )
-                val resolvedSnapped = WorldHudSlotLayout.normalizedPositionFromOffset(
-                    topLeftXDp = resolvedRect.left,
-                    topLeftYDp = resolvedRect.top,
-                    clusterWidthDp = resolvedRect.width,
-                    clusterHeightDp = resolvedRect.height,
-                    safeArea = latestSafeArea,
-                    snapToGrid = true,
-                )
-                val wasDeflected =
-                    kotlin.math.abs(resolvedRect.left - unprotectedRaw.left) > 0.5f ||
-                        kotlin.math.abs(resolvedRect.top - unprotectedRaw.top) > 0.5f
-                return WorldHudSlotLayout.Hud2dDragPreviewResult(
-                    placement = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
-                        clusterId = clusterId,
-                        bounds = resolvedRect,
-                        snappedPosition = resolvedSnapped,
-                        isCustom = true,
-                    ),
-                    wasDeflected = wasDeflected,
-                    rawBounds = unprotectedRaw,
-                )
-            }
+            ): WorldHudSlotLayout.Hud2dDragPreviewResult = resolveHud2dSlotCandidatePreview(
+                clusterId = clusterId,
+                candidate = candidate,
+                dragPreviewContext = latestDragPreviewContext,
+                widthDp = latestWidthDp,
+                heightDp = latestHeightDp,
+                safeArea = latestSafeArea,
+                protectedTopEndBounds = latestProtectedTopEndBounds,
+                layoutSettings = latestLayoutSettings,
+            )
             val handleCd = stringResource(FeatureWorldToolsR.string.hud_layout_edit_2d_handle_cd, clusterLabel, gridCol, gridRow)
             val dragSurfaceSemantics = Modifier.semantics { contentDescription = handleCd }
             val dragModifier = Modifier.pointerInput(clusterId, density) {
-                data class PreviewInputs(
-                    val candidate: Hud2dClusterPosition,
-                    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
-                    val widthDp: Float,
-                    val heightDp: Float,
-                    val safeArea: HudRect,
-                    val protectedTopEndBounds: HudRect?,
-                )
-
-                fun previewInputs(candidate: Hud2dClusterPosition): PreviewInputs = PreviewInputs(
+                fun previewInputs(candidate: Hud2dClusterPosition): Hud2dDragPreviewInputs = Hud2dDragPreviewInputs(
                     candidate = candidate,
                     context = latestDragPreviewContext,
                     widthDp = latestWidthDp,
                     heightDp = latestHeightDp,
                     safeArea = latestSafeArea,
                     protectedTopEndBounds = latestProtectedTopEndBounds,
+                    snapToGrid = latestLayoutSettings.snapToGrid,
+                    gridColumns = latestLayoutSettings.gridColumns,
+                    gridRows = latestLayoutSettings.gridRows,
                 )
 
-                var lastInputs: PreviewInputs? = null
+                var lastInputs: Hud2dDragPreviewInputs? = null
                 detectDragGestures(
                     onDragStart = {
                         isDragging = true
                         dragOffsetXDp = latestResolvedBounds.left
                         dragOffsetYDp = latestResolvedBounds.top
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
+                        val candidate = normalizedHud2dPosition(
+                            dragOffsetXDp,
+                            dragOffsetYDp,
+                            latestWidthDp,
+                            latestHeightDp,
+                            latestSafeArea,
+                            latestLayoutSettings,
                         )
                         val preview = resolveCandidatePreview(candidate)
                         lastInputs = previewInputs(candidate)
@@ -474,13 +438,13 @@ fun BoxScope.Hud2dClusterSlotBox(
                             .coerceIn(latestSafeArea.left, maxX)
                         dragOffsetYDp = (dragOffsetYDp + dragAmount.y / density.density)
                             .coerceIn(latestSafeArea.top, maxY)
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
+                        val candidate = normalizedHud2dPosition(
+                            dragOffsetXDp,
+                            dragOffsetYDp,
+                            latestWidthDp,
+                            latestHeightDp,
+                            latestSafeArea,
+                            latestLayoutSettings,
                         )
                         val inputs = previewInputs(candidate)
                         if (inputs != lastInputs) {
@@ -500,13 +464,13 @@ fun BoxScope.Hud2dClusterSlotBox(
                         }
                     },
                     onDragEnd = {
-                        val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
-                            topLeftXDp = dragOffsetXDp,
-                            topLeftYDp = dragOffsetYDp,
-                            clusterWidthDp = latestWidthDp,
-                            clusterHeightDp = latestHeightDp,
-                            safeArea = latestSafeArea,
-                            snapToGrid = true,
+                        val candidate = normalizedHud2dPosition(
+                            dragOffsetXDp,
+                            dragOffsetYDp,
+                            latestWidthDp,
+                            latestHeightDp,
+                            latestSafeArea,
+                            latestLayoutSettings,
                         )
                         // Obstacles and measured geometry can change even within the same grid cell.
                         val preview = resolveCandidatePreview(candidate)
@@ -713,4 +677,90 @@ private fun rememberHud2dClusterSafeArea(
             isRtl = isRtl,
         )
     }
+}
+
+private data class Hud2dDragPreviewInputs(
+    val candidate: Hud2dClusterPosition,
+    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
+    val widthDp: Float,
+    val heightDp: Float,
+    val safeArea: HudRect,
+    val protectedTopEndBounds: HudRect?,
+    val snapToGrid: Boolean,
+    val gridColumns: Int,
+    val gridRows: Int,
+)
+
+private fun normalizedHud2dPosition(
+    topLeftXDp: Float,
+    topLeftYDp: Float,
+    clusterWidthDp: Float,
+    clusterHeightDp: Float,
+    safeArea: HudRect,
+    layoutSettings: HudOverlayLayoutSettings,
+): Hud2dClusterPosition = WorldHudSlotLayout.normalizedPositionFromOffset(
+    topLeftXDp = topLeftXDp,
+    topLeftYDp = topLeftYDp,
+    clusterWidthDp = clusterWidthDp,
+    clusterHeightDp = clusterHeightDp,
+    safeArea = safeArea,
+    snapToGrid = layoutSettings.snapToGrid,
+    gridColumns = layoutSettings.gridColumns,
+    gridRows = layoutSettings.gridRows,
+)
+
+private fun resolveHud2dSlotCandidatePreview(
+    clusterId: Hud2dClusterId,
+    candidate: Hud2dClusterPosition,
+    dragPreviewContext: WorldHudSlotLayout.Hud2dDragPreviewContext?,
+    widthDp: Float,
+    heightDp: Float,
+    safeArea: HudRect,
+    protectedTopEndBounds: HudRect?,
+    layoutSettings: HudOverlayLayoutSettings,
+): WorldHudSlotLayout.Hud2dDragPreviewResult {
+    if (dragPreviewContext != null) {
+        return WorldHudSlotLayout.resolveDragPreview(
+            clusterId = clusterId,
+            candidatePosition = candidate,
+            clusterWidthDp = widthDp,
+            clusterHeightDp = heightDp,
+            context = dragPreviewContext,
+        )
+    }
+    val unprotectedRaw = WorldHudSlotLayout.resolveClusterBounds(
+        position = candidate,
+        clusterWidthDp = widthDp,
+        clusterHeightDp = heightDp,
+        safeArea = safeArea,
+        protectedTopEndBounds = null,
+    )
+    val resolvedRect = WorldHudSlotLayout.resolveClusterBounds(
+        position = candidate,
+        clusterWidthDp = widthDp,
+        clusterHeightDp = heightDp,
+        safeArea = safeArea,
+        protectedTopEndBounds = protectedTopEndBounds,
+    )
+    val resolvedSnapped = normalizedHud2dPosition(
+        topLeftXDp = resolvedRect.left,
+        topLeftYDp = resolvedRect.top,
+        clusterWidthDp = resolvedRect.width,
+        clusterHeightDp = resolvedRect.height,
+        safeArea = safeArea,
+        layoutSettings = layoutSettings,
+    )
+    val wasDeflected =
+        kotlin.math.abs(resolvedRect.left - unprotectedRaw.left) > 0.5f ||
+            kotlin.math.abs(resolvedRect.top - unprotectedRaw.top) > 0.5f
+    return WorldHudSlotLayout.Hud2dDragPreviewResult(
+        placement = WorldHudSlotLayout.Hud2dResolvedClusterPlacement(
+            clusterId = clusterId,
+            bounds = resolvedRect,
+            snappedPosition = resolvedSnapped,
+            isCustom = true,
+        ),
+        wasDeflected = wasDeflected,
+        rawBounds = unprotectedRaw,
+    )
 }

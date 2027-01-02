@@ -186,6 +186,8 @@ internal class LegacyBakeTracker {
         persistedAfterUpload: Boolean = false,
         onState: (AppearanceSyncState) -> Unit,
         hasActiveSaveJob: () -> Boolean,
+        shouldRetrySupersession: () -> Boolean = { false },
+        maxSupersessionRetries: Int = DEFAULT_MAX_SUPERSESSION_RETRIES,
         runBake: suspend () -> Unit,
         onDeferredSync: (DeferredLegacySync) -> Unit,
     ): ActiveBakeContext {
@@ -199,24 +201,51 @@ internal class LegacyBakeTracker {
                 legacyBakeMutex.withLock {
                     currentCoroutineContext().ensureActive()
                     onState(AppearanceSyncState.Baking(bakingStage))
-                    try {
-                        runBake()
-                        val succeeded = AppearanceSyncState.Succeeded(successOutcome)
-                        terminalState = succeeded
-                        onState(succeeded)
-                    } catch (e: CancellationException) {
-                        wasCancelled = true
-                        throw e
-                    } catch (e: Exception) {
-                        val failed = AppearanceSyncState.Failed(
-                            failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
-                                detail = e.message?.takeIf { it.isNotBlank() },
-                            ),
-                            retryable = true,
-                            persisted = persistedAfterUpload,
-                        )
-                        terminalState = failed
-                        onState(failed)
+                    val retryLimit = maxSupersessionRetries.coerceAtLeast(0)
+                    var supersessionRetries = 0
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            runBake()
+                            val succeeded = AppearanceSyncState.Succeeded(successOutcome)
+                            terminalState = succeeded
+                            onState(succeeded)
+                            break
+                        } catch (e: CancellationException) {
+                            wasCancelled = true
+                            throw e
+                        } catch (e: LegacyBakeSupersededException) {
+                            currentCoroutineContext().ensureActive()
+                            if (!shouldRetrySupersession()) {
+                                wasCancelled = true
+                                throw CancellationException("Legacy appearance bake superseded", e)
+                            }
+                            if (supersessionRetries < retryLimit) {
+                                supersessionRetries++
+                                continue
+                            }
+                            val failed = AppearanceSyncState.Failed(
+                                failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
+                                    detail = null,
+                                ),
+                                retryable = true,
+                                persisted = persistedAfterUpload,
+                            )
+                            terminalState = failed
+                            onState(failed)
+                            break
+                        } catch (e: Exception) {
+                            val failed = AppearanceSyncState.Failed(
+                                failureReason = AppearanceSyncFailureReason.LegacyBakeFailed(
+                                    detail = e.message?.takeIf { it.isNotBlank() },
+                                ),
+                                retryable = true,
+                                persisted = persistedAfterUpload,
+                            )
+                            terminalState = failed
+                            onState(failed)
+                            break
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -245,5 +274,9 @@ internal class LegacyBakeTracker {
             persistedAfterUpload = persistedAfterUpload,
             terminalState = terminalStateDeferred,
         )
+    }
+
+    companion object {
+        const val DEFAULT_MAX_SUPERSESSION_RETRIES: Int = 2
     }
 }

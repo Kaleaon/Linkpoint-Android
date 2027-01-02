@@ -1212,6 +1212,7 @@ private fun GestureEditorSecondaryActions(
                 .testTag("gesture_editor_preview_button"),
             variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
             selected = previewing,
+            // ui-audio-quiet: gesture preview button avoids masking previewed gesture sound
             playInteractionSound = false,
         ) {
             Icon(
