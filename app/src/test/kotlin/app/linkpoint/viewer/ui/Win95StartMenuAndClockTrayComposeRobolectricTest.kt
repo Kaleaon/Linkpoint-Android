@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -388,6 +390,7 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
         assertFalse("Start button must return to raised after Escape dismissal", bevelOnTag("win95_start_button").sunken)
         assertEquals(
             collapsedLabel,
@@ -1045,5 +1048,127 @@ class Win95StartMenuAndClockTrayComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_menu_item_more").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun startMenu_keyboardNavigationWrapsJumpsActivatesAndRestoresStartButtonFocusOnEscape() {
+        val primaryDestinations = NavigationLayoutProjection.DEFAULT.wideItems.filterNot { it == NavDestination.MORE }
+        val firstDestination = primaryDestinations[0]
+        val secondDestination = primaryDestinations[1]
+        val firstItemTag = "win95_start_menu_item_${firstDestination.testTagKey}"
+        val secondItemTag = "win95_start_menu_item_${secondDestination.testTagKey}"
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var logoutClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            onLogout = { logoutClicks++ },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Opening the Start menu focuses the first rendered item; Enter activates it without focusing Start button
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(firstItemTag).assertIsFocused()
+        val _ = composeRule.onNodeWithTag(firstItemTag).performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(firstDestination, selectedDestination)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotFocused()
+
+        // Re-open, jump to Logout with MoveEnd, and activate with Enter without focusing Start button
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.MoveEnd)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").performKeyInput {
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, logoutClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotFocused()
+
+        // Re-open and verify Up/Down wrap-around, Home/MoveHome/MoveEnd jumps, and Escape focus restoration
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(firstItemTag).assertIsFocused()
+
+        // Up from the first item wraps to the last item (Logout)
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.DirectionUp)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").assertIsFocused()
+
+        // Down from the last item wraps back to the first item
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(firstItemTag).assertIsFocused()
+
+        // Down moves to the second item
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(secondItemTag).assertIsFocused()
+
+        // MoveEnd jumps to the last item (Logout) and MoveHome / Home jump back to the first item
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.MoveEnd)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.MoveHome)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(firstItemTag).assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.MoveEnd)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.Home)
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(firstItemTag).assertIsFocused()
+
+        // Escape dismisses the menu and restores focus to win95_start_button
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
     }
 }
