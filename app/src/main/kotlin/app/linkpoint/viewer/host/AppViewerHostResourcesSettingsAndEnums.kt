@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.theme.R as ViewerThemeR
 import app.linkpoint.viewer.uistate.R as ViewerUiStateR
@@ -105,12 +106,12 @@ internal fun resolveSettingsAndEnumsStringRes(key: ViewerHostStringKey): Int = w
     ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL -> R.string.enum_palette_family_metal_jewel
     ViewerHostStringKey.ENUM_PALETTE_FAMILY_MODERN_DARK -> R.string.enum_palette_family_modern_dark
     ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON -> R.string.enum_palette_family_terminal_neon
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> R.string.enum_parcel_admin_tab_environment
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> R.string.enum_parcel_admin_tab_experiences
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> R.string.enum_parcel_admin_tab_general
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> R.string.enum_parcel_admin_tab_media
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_OBJECTS -> R.string.enum_parcel_admin_tab_objects
-    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_TERRAFORM -> R.string.enum_parcel_admin_tab_terraform
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> FeatureWorldToolsR.string.enum_parcel_admin_tab_environment
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> FeatureWorldToolsR.string.enum_parcel_admin_tab_experiences
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> FeatureWorldToolsR.string.enum_parcel_admin_tab_general
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> FeatureWorldToolsR.string.enum_parcel_admin_tab_media
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_OBJECTS -> FeatureWorldToolsR.string.enum_parcel_admin_tab_objects
+    ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_TERRAFORM -> FeatureWorldToolsR.string.enum_parcel_admin_tab_terraform
     ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_24H -> ViewerHostR.string.enum_recent_time_window_last_24h
     ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_30D -> ViewerHostR.string.enum_recent_time_window_last_30d
     ViewerHostStringKey.ENUM_RECENT_TIME_WINDOW_LAST_7D -> ViewerHostR.string.enum_recent_time_window_last_7d
@@ -342,7 +343,7 @@ internal fun resolveSettingsAndEnumsStringRes(key: ViewerHostStringKey): Int = w
     ViewerHostStringKey.THEME_STUDIO_TOKEN_ONERR -> R.string.theme_studio_token_onerr
     ViewerHostStringKey.THEME_STUDIO_TOKEN_ONOK -> R.string.theme_studio_token_onok
     ViewerHostStringKey.THEME_STUDIO_TOKEN_ONWARN -> R.string.theme_studio_token_onwarn
-    ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI -> R.string.theme_studio_token_pri
+    ViewerHostStringKey.THEME_STUDIO_TOKEN_PRI -> FeatureWorldToolsR.string.theme_studio_token_pri
     ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC -> R.string.theme_studio_token_sec
     ViewerHostStringKey.THEME_STUDIO_TOKEN_SEC2 -> R.string.theme_studio_token_sec2
     ViewerHostStringKey.THEME_STUDIO_TOKEN_SURF -> R.string.theme_studio_token_surf

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 internal object AppViewerHostResources {
     @StringRes
@@ -35,7 +36,7 @@ internal object AppViewerHostResources {
         ViewerHostPluralKey.NOTIF_CONVERSATIONS_COUNT -> R.plurals.notif_conversations_count
         ViewerHostPluralKey.NOTIF_PENDING_ALERTS_COUNT -> R.plurals.notif_pending_alerts_count
         ViewerHostPluralKey.NOTIF_PENDING_OFFERS_COUNT -> R.plurals.notif_pending_offers_count
-        ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT -> R.plurals.notif_unread_messages_count
+        ViewerHostPluralKey.NOTIF_UNREAD_MESSAGES_COUNT -> FeatureSocialR.plurals.notif_unread_messages_count
         ViewerHostPluralKey.NOTIF_UNREAD_NOTIFICATIONS_COUNT -> R.plurals.notif_unread_notifications_count
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_FAILED -> R.plurals.offline_outbox_sync_notice_failed
         ViewerHostPluralKey.OFFLINE_OUTBOX_SYNC_NOTICE_PARTIAL_FAILED -> R.plurals.offline_outbox_sync_notice_partial_failed

@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 import app.linkpoint.viewer.uistate.R as ViewerUiStateR
 
 internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (key) {
@@ -21,9 +25,9 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.APP_FUNCTIONS_ERROR_UNEXPECTED -> R.string.app_functions_error_unexpected
     ViewerHostStringKey.APP_FUNCTIONS_ERROR_UNKNOWN_FUNCTION -> R.string.app_functions_error_unknown_function
     ViewerHostStringKey.APP_NAME -> R.string.app_name
-    ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> R.string.core_notice_rlva_edit_restricted
+    ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED -> FeatureWorldToolsR.string.core_notice_rlva_edit_restricted
     ViewerHostStringKey.CORE_NOTICE_RLVA_REZ_RESTRICTED -> R.string.core_notice_rlva_rez_restricted
-    ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> R.string.core_notice_rlva_share_restricted
+    ViewerHostStringKey.CORE_NOTICE_RLVA_SHARE_RESTRICTED -> FeatureInventoryR.string.core_notice_rlva_share_restricted
     ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
     ViewerHostStringKey.DEST_GRID_CONSOLE_TITLE -> R.string.dest_grid_console_title
     ViewerHostStringKey.EXTERNAL_ROUTINE_INTENT_ERROR_DISABLED -> ViewerHostR.string.external_routine_intent_error_disabled
@@ -237,10 +241,10 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.SHELL_LOGIN_MODE_OFFLINE -> R.string.shell_login_mode_offline
     ViewerHostStringKey.SHELL_LOGIN_SETTINGS -> R.string.shell_login_settings
     ViewerHostStringKey.SHELL_LOGIN_START_CUSTOM_PLACEHOLDER -> ViewerUiStateR.string.shell_login_start_custom_placeholder
-    ViewerHostStringKey.SHELL_MORE_MUTE_FLAG_SOUNDS -> R.string.shell_more_mute_flag_sounds
-    ViewerHostStringKey.SHELL_REDO_ACTION -> R.string.shell_redo_action
+    ViewerHostStringKey.SHELL_MORE_MUTE_FLAG_SOUNDS -> FeatureSocialR.string.shell_more_mute_flag_sounds
+    ViewerHostStringKey.SHELL_REDO_ACTION -> FeatureInventoryR.string.shell_redo_action
     ViewerHostStringKey.SHELL_ROOT_LOG_OUT -> R.string.shell_root_log_out
-    ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH -> R.string.shell_split_cockpit_pane_search
+    ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH -> FeatureSocialR.string.shell_split_cockpit_pane_search
     ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND -> R.string.shell_split_cockpit_pane_sound
     ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE -> R.string.shell_split_cockpit_pane_voice
     ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT -> ViewerHostR.string.shell_subview_build_align_short
@@ -298,7 +302,7 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.SHELL_SUBVIEW_TRANSACTIONS_RECEIPTS -> ViewerHostR.string.shell_subview_transactions_receipts
     ViewerHostStringKey.SHELL_SUBVIEW_WORLD_CAMERA_SHORT -> R.string.shell_subview_world_camera_short
     ViewerHostStringKey.SHELL_SUBVIEW_WORLD_GRAPHICS_SHORT -> R.string.shell_subview_world_graphics_short
-    ViewerHostStringKey.SHELL_UNDO_ACTION -> R.string.shell_undo_action
+    ViewerHostStringKey.SHELL_UNDO_ACTION -> ViewerUiComponentsR.string.shell_undo_action
     ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_CHECKSUM -> ViewerHostR.string.shell_update_download_detail_checksum
     ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_HTTP -> ViewerHostR.string.shell_update_download_detail_http
     ViewerHostStringKey.SHELL_UPDATE_DOWNLOAD_DETAIL_INSUFFICIENT_STORAGE -> ViewerHostR.string.shell_update_download_detail_insufficient_storage
@@ -326,17 +330,17 @@ internal fun resolveShellAndNavStringRes(key: ViewerHostStringKey): Int = when (
     ViewerHostStringKey.SPLIT_DETAIL_INVENTORY_TRASH_FAILED -> R.string.split_detail_inventory_trash_failed
     ViewerHostStringKey.TAB_CHAT -> R.string.tab_chat
     ViewerHostStringKey.TAB_CHAT_COMPACT -> R.string.tab_chat_compact
-    ViewerHostStringKey.TAB_FRIENDS -> R.string.tab_friends
-    ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
+    ViewerHostStringKey.TAB_FRIENDS -> FeatureSocialR.string.tab_friends
+    ViewerHostStringKey.TAB_GROUPS -> FeatureSocialR.string.tab_groups
     ViewerHostStringKey.TAB_INVENTORY -> R.string.tab_inventory
     ViewerHostStringKey.TAB_INVENTORY_COMPACT -> R.string.tab_inventory_compact
     ViewerHostStringKey.TAB_MAP -> R.string.tab_map
-    ViewerHostStringKey.TAB_MORE -> R.string.tab_more
+    ViewerHostStringKey.TAB_MORE -> FeatureSocialR.string.tab_more
     ViewerHostStringKey.TAB_MUTE_LIST -> R.string.tab_mute_list
     ViewerHostStringKey.TAB_OBJECTS -> R.string.tab_objects
     ViewerHostStringKey.TAB_OUTFITS -> R.string.tab_outfits
     ViewerHostStringKey.TAB_PARCEL -> R.string.tab_parcel
-    ViewerHostStringKey.TAB_PEOPLE -> R.string.tab_people
+    ViewerHostStringKey.TAB_PEOPLE -> FeatureSocialR.string.tab_people
     ViewerHostStringKey.TAB_PEOPLE_COMPACT -> R.string.tab_people_compact
     ViewerHostStringKey.TAB_RADAR -> R.string.tab_radar
     ViewerHostStringKey.TAB_TRANSACTIONS -> R.string.tab_transactions

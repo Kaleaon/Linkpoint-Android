@@ -13,6 +13,7 @@ import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 internal fun buildAppearanceUiAndControlsCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
     // ---- Appearance & UI ----
@@ -216,9 +217,9 @@ internal fun buildAppearanceUiAndControlsCatalogEntries(): List<QuickPrefsCatalo
                 QuickPrefsChoiceOption(
                     id = mode.name.lowercase(),
                     labelRes = if (mode == JoystickHorizontalMode.STRAFE) {
-                        R.string.world_joystick_mode_strafe
+                        FeatureWorldToolsR.string.world_joystick_mode_strafe
                     } else {
-                        R.string.world_joystick_mode_turn
+                        FeatureWorldToolsR.string.world_joystick_mode_turn
                     },
                 )
             },

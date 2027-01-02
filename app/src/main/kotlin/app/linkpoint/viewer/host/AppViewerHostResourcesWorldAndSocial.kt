@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
@@ -74,14 +76,14 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL -> ViewerHostR.string.media_notification_channel
     ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT -> ViewerHostR.string.media_sleep_timer_subtext
     ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT_WITH_DETAIL -> ViewerHostR.string.media_sleep_timer_subtext_with_detail
-    ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> R.string.parcel_action_landmark
-    ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP -> R.string.parcel_prim_breakdown_temp
+    ViewerHostStringKey.PARCEL_ACTION_LANDMARK -> FeatureWorldToolsR.string.parcel_action_landmark
+    ViewerHostStringKey.PARCEL_PRIM_BREAKDOWN_TEMP -> FeatureWorldToolsR.string.parcel_prim_breakdown_temp
     ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION -> R.string.planet_viewport_content_description
     ViewerHostStringKey.PLANET_VIEWPORT_CONTENT_DESCRIPTION_NAMED -> R.string.planet_viewport_content_description_named
     ViewerHostStringKey.PRESENCE_STATUS_AWAY -> R.string.presence_status_away
     ViewerHostStringKey.PRESENCE_STATUS_BUSY -> R.string.presence_status_busy
-    ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> R.string.presence_status_offline
-    ViewerHostStringKey.PRESENCE_STATUS_ONLINE -> R.string.presence_status_online
+    ViewerHostStringKey.PRESENCE_STATUS_OFFLINE -> FeatureSocialR.string.presence_status_offline
+    ViewerHostStringKey.PRESENCE_STATUS_ONLINE -> FeatureSocialR.string.presence_status_online
     ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_NAME -> ViewerHostR.string.quick_routine_battery_saver_name
     ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_0 -> ViewerHostR.string.quick_routine_battery_saver_step_0
     ViewerHostStringKey.QUICK_ROUTINE_BATTERY_SAVER_STEP_1 -> ViewerHostR.string.quick_routine_battery_saver_step_1
@@ -163,19 +165,19 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE -> R.string.social_chat_translation_error_language_detection_unavailable
     ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED -> ViewerHostR.string.social_chat_translation_error_offline_pack_required
     ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
-    ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> R.string.social_group_tab_notices
-    ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> R.string.social_group_tab_roles
+    ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> FeatureSocialR.string.social_group_tab_notices
+    ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> FeatureSocialR.string.social_group_tab_roles
     ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES -> R.string.social_group_tab_titles
-    ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> R.string.social_info_my_inventory
-    ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> R.string.social_info_notice_copied_item
-    ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> R.string.social_info_notice_created_link
+    ViewerHostStringKey.SOCIAL_INFO_MY_INVENTORY -> FeatureInventoryR.string.social_info_my_inventory
+    ViewerHostStringKey.SOCIAL_INFO_NOTICE_COPIED_ITEM -> FeatureInventoryR.string.social_info_notice_copied_item
+    ViewerHostStringKey.SOCIAL_INFO_NOTICE_CREATED_LINK -> FeatureInventoryR.string.social_info_notice_created_link
     ViewerHostStringKey.SOCIAL_INVENTORY_BULK_NONE_CHANGED -> R.string.social_inventory_bulk_none_changed
-    ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> R.string.social_people_badge_blocked
+    ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> FeatureSocialR.string.social_people_badge_blocked
     ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_CONTACTS -> R.string.social_people_hub_tab_contacts
     ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_FRIENDS -> ViewerHostR.string.social_people_hub_tab_friends
     ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_GROUPS -> ViewerHostR.string.social_people_hub_tab_groups
     ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_NEARBY -> R.string.social_people_hub_tab_nearby
-    ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_RECENT -> R.string.social_people_hub_tab_recent
+    ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_RECENT -> FeatureSocialR.string.social_people_hub_tab_recent
     ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_ECHO_FORMAT -> R.string.social_presence_auto_reply_echo_format
     ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_AUTO_RESPONSE -> ViewerHostR.string.social_presence_auto_reply_mode_auto_response
     ViewerHostStringKey.SOCIAL_PRESENCE_AUTO_REPLY_MODE_MUTED -> ViewerHostR.string.social_presence_auto_reply_mode_muted
@@ -186,12 +188,12 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_AUTO_RESTORE_ONLINE -> R.string.social_presence_notice_auto_restore_online
     ViewerHostStringKey.SOCIAL_PRESENCE_NOTICE_STATUS_SET -> R.string.social_presence_notice_status_set
     ViewerHostStringKey.SOCIAL_PRESENCE_STATUS_BUSY_DND -> R.string.social_presence_status_busy_dnd
-    ViewerHostStringKey.SOCIAL_PROFILE_ACTION_IM -> R.string.social_profile_action_im
-    ViewerHostStringKey.SOCIAL_PROFILE_CARD_SECOND_LIFE -> R.string.social_profile_card_second_life
+    ViewerHostStringKey.SOCIAL_PROFILE_ACTION_IM -> FeatureSocialR.string.social_profile_action_im
+    ViewerHostStringKey.SOCIAL_PROFILE_CARD_SECOND_LIFE -> FeatureSocialR.string.social_profile_card_second_life
     ViewerHostStringKey.SOCIAL_PROFILE_TAB_ABOUT -> R.string.social_profile_tab_about
-    ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS -> R.string.social_profile_tab_classifieds
+    ViewerHostStringKey.SOCIAL_PROFILE_TAB_CLASSIFIEDS -> FeatureSocialR.string.social_profile_tab_classifieds
     ViewerHostStringKey.SOCIAL_PROFILE_TAB_GROUPS -> R.string.social_profile_tab_groups
-    ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES -> R.string.social_profile_tab_notes
+    ViewerHostStringKey.SOCIAL_PROFILE_TAB_NOTES -> FeatureSocialR.string.social_profile_tab_notes
     ViewerHostStringKey.SOCIAL_PROFILE_TAB_PICKS -> R.string.social_profile_tab_picks
     ViewerHostStringKey.SOCIAL_RADAR_COMPASS_EAST -> R.string.social_radar_compass_east
     ViewerHostStringKey.SOCIAL_RADAR_COMPASS_NORTH -> R.string.social_radar_compass_north
@@ -224,7 +226,7 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.VOICE_ACTION_EARPIECE -> ViewerHostR.string.voice_action_earpiece
     ViewerHostStringKey.VOICE_ACTION_MUTE -> R.string.voice_action_mute
     ViewerHostStringKey.VOICE_ACTION_SPEAKER -> ViewerHostR.string.voice_action_speaker
-    ViewerHostStringKey.VOICE_ACTION_UNMUTE -> R.string.voice_action_unmute
+    ViewerHostStringKey.VOICE_ACTION_UNMUTE -> FeatureSocialR.string.voice_action_unmute
     ViewerHostStringKey.VOICE_ACTIVE_CALL_DEFAULT_TITLE -> ViewerHostR.string.voice_active_call_default_title
     ViewerHostStringKey.VOICE_CALL_DEFAULT_LABEL -> R.string.voice_call_default_label
     ViewerHostStringKey.VOICE_ERROR_LISTEN_ONLY_FALLBACK -> R.string.voice_error_listen_only_fallback
@@ -241,12 +243,12 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.VOICE_STATUS_CONNECTING -> ViewerHostR.string.voice_status_connecting
     ViewerHostStringKey.VOICE_STATUS_LISTEN_ONLY -> R.string.voice_status_listen_only
     ViewerHostStringKey.VOICE_STATUS_MUTED -> R.string.voice_status_muted
-    ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED -> R.string.world_action_error_request_failed
+    ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED -> FeatureInventoryR.string.world_action_error_request_failed
     ViewerHostStringKey.WORLD_ACTION_SHEET_SIT_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_sit_blocked_rlva_max
     ViewerHostStringKey.WORLD_ACTION_SHEET_TOUCH_BLOCKED_RLVA_MAX -> R.string.world_action_sheet_touch_blocked_rlva_max
-    ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA -> R.string.world_action_sit_blocked_rlva
-    ViewerHostStringKey.WORLD_AREA_SEARCH_ACTION_INSPECT_SHORT -> R.string.world_area_search_action_inspect_short
-    ViewerHostStringKey.WORLD_AREA_SEARCH_FILTER_PERMISSIONS_HEADER -> R.string.world_area_search_filter_permissions_header
+    ViewerHostStringKey.WORLD_ACTION_SIT_BLOCKED_RLVA -> FeatureWorldToolsR.string.world_action_sit_blocked_rlva
+    ViewerHostStringKey.WORLD_AREA_SEARCH_ACTION_INSPECT_SHORT -> FeatureWorldToolsR.string.world_area_search_action_inspect_short
+    ViewerHostStringKey.WORLD_AREA_SEARCH_FILTER_PERMISSIONS_HEADER -> FeatureWorldToolsR.string.world_area_search_filter_permissions_header
     ViewerHostStringKey.WORLD_ATTACHMENT_POINT_FALLBACK -> R.string.world_attachment_point_fallback
     ViewerHostStringKey.WORLD_BUILD_ALIGN_ALREADY_ALIGNED -> R.string.world_build_align_already_aligned
     ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND -> R.string.world_build_align_edit_kind
@@ -295,7 +297,7 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.WORLD_BUILD_STUDIO_PBR_STATE_OVERRIDE -> ViewerHostR.string.world_build_studio_pbr_state_override
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_HIGH -> ViewerHostR.string.world_build_studio_shininess_high
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_LOW -> ViewerHostR.string.world_build_studio_shininess_low
-    ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM -> R.string.world_build_studio_shininess_medium
+    ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_MEDIUM -> FeatureWorldToolsR.string.world_build_studio_shininess_medium
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SHININESS_NONE -> ViewerHostR.string.world_build_studio_shininess_none
     ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE -> R.string.world_build_studio_status_object_uuid_unavailable
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL -> R.string.world_build_studio_swatch_default_face_label
@@ -303,15 +305,15 @@ internal fun resolveWorldAndSocialStringRes(key: ViewerHostStringKey): Int = whe
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS -> R.string.world_build_studio_swatch_sampled_status
     ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED -> R.string.world_build_studio_swatch_tray_full_pinned
     ViewerHostStringKey.WORLD_BUILD_UNDO_KIND_CD -> R.string.world_build_undo_kind_cd
-    ViewerHostStringKey.WORLD_DROP_REZZED_IN_WORLD -> R.string.world_drop_rezzed_in_world
+    ViewerHostStringKey.WORLD_DROP_REZZED_IN_WORLD -> FeatureInventoryR.string.world_drop_rezzed_in_world
     ViewerHostStringKey.WORLD_DROP_TARGET_OUT_OF_RANGE -> R.string.world_drop_target_out_of_range
-    ViewerHostStringKey.WORLD_DROP_WEARING_ITEM -> R.string.world_drop_wearing_item
+    ViewerHostStringKey.WORLD_DROP_WEARING_ITEM -> FeatureInventoryR.string.world_drop_wearing_item
     ViewerHostStringKey.WORLD_INSPECTOR_STATUS_DERENDERED -> R.string.world_inspector_status_derendered
     ViewerHostStringKey.WORLD_INSPECTOR_STATUS_NO_SCRIPTS -> R.string.world_inspector_status_no_scripts
-    ViewerHostStringKey.WORLD_MAP_ITEM_TYPE_RESIDENTS -> R.string.world_map_item_type_residents
+    ViewerHostStringKey.WORLD_MAP_ITEM_TYPE_RESIDENTS -> FeatureWorldToolsR.string.world_map_item_type_residents
     ViewerHostStringKey.WORLD_PLACES_TAB_DESTINATIONS -> R.string.world_places_tab_destinations
     ViewerHostStringKey.WORLD_PLACES_TAB_HISTORY -> R.string.world_places_tab_history
-    ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE -> R.string.world_rlva_inventory_locked_message
+    ViewerHostStringKey.WORLD_RLVA_INVENTORY_LOCKED_MESSAGE -> FeatureInventoryR.string.world_rlva_inventory_locked_message
     ViewerHostStringKey.WORLD_SHARED_MEDIA_ERROR_TOUCH_RLVA_UNKNOWN_DISTANCE -> R.string.world_shared_media_error_touch_rlva_unknown_distance
     ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
     ViewerHostStringKey.WORLD_TRAVELLER_FALLBACK_NAME -> ViewerHostR.string.world_traveller_fallback_name

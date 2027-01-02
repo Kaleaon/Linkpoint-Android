@@ -1,7 +1,11 @@
 package app.linkpoint.viewer.host
 
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 import app.linkpoint.viewer.uistate.R as ViewerUiStateR
 
 internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): Int = when (key) {
@@ -49,7 +53,7 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_INVALID_AMOUNT -> R.string.commerce_linden_payment_error_invalid_amount
     ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_OBJECT_NOT_PAYABLE -> R.string.commerce_linden_payment_error_object_not_payable
     ViewerHostStringKey.COMMERCE_LINDEN_PAYMENT_ERROR_SELF_TRANSFER -> R.string.commerce_linden_payment_error_self_transfer
-    ViewerHostStringKey.COMMERCE_OBJECT_BUY_INSUFFICIENT_BALANCE -> R.string.commerce_object_buy_insufficient_balance
+    ViewerHostStringKey.COMMERCE_OBJECT_BUY_INSUFFICIENT_BALANCE -> FeatureWorldToolsR.string.commerce_object_buy_insufficient_balance
     ViewerHostStringKey.INVENTORY_ASSET_TYPE_FOLDER_LINK -> ViewerHostR.string.inventory_asset_type_folder_link
     ViewerHostStringKey.INVENTORY_ASSET_TYPE_ITEM_WITH_CODE -> R.string.inventory_asset_type_item_with_code
     ViewerHostStringKey.INVENTORY_ASSET_TYPE_LINK -> R.string.inventory_asset_type_link
@@ -86,12 +90,12 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_TRASH_ITEM -> ViewerHostR.string.inventory_share_blocked_trash_item
     ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_USER_PROTECTED_FOLDER -> ViewerHostR.string.inventory_share_blocked_user_protected_folder
     ViewerHostStringKey.INVENTORY_SHARE_BLOCKED_WORN_NO_COPY_ITEM -> R.string.inventory_share_blocked_worn_no_copy_item
-    ViewerHostStringKey.INVENTORY_TAB_ALL -> R.string.inventory_tab_all
-    ViewerHostStringKey.INVENTORY_TAB_INBOX -> R.string.inventory_tab_inbox
-    ViewerHostStringKey.INVENTORY_TAB_LIBRARY -> R.string.inventory_tab_library
-    ViewerHostStringKey.INVENTORY_TAB_MARKETPLACE -> R.string.inventory_tab_marketplace
-    ViewerHostStringKey.INVENTORY_TAB_RECENT -> R.string.inventory_tab_recent
-    ViewerHostStringKey.INVENTORY_TAB_WORN -> R.string.inventory_tab_worn
+    ViewerHostStringKey.INVENTORY_TAB_ALL -> FeatureInventoryR.string.inventory_tab_all
+    ViewerHostStringKey.INVENTORY_TAB_INBOX -> FeatureInventoryR.string.inventory_tab_inbox
+    ViewerHostStringKey.INVENTORY_TAB_LIBRARY -> FeatureInventoryR.string.inventory_tab_library
+    ViewerHostStringKey.INVENTORY_TAB_MARKETPLACE -> FeatureInventoryR.string.inventory_tab_marketplace
+    ViewerHostStringKey.INVENTORY_TAB_RECENT -> FeatureInventoryR.string.inventory_tab_recent
+    ViewerHostStringKey.INVENTORY_TAB_WORN -> FeatureInventoryR.string.inventory_tab_worn
     ViewerHostStringKey.MCP_APPROVAL_NOTIF_COMMAND_PREVIEW -> ViewerHostR.string.mcp_approval_notif_command_preview
     ViewerHostStringKey.MCP_BRIDGE_ACTION_KILL_SWITCH -> ViewerHostR.string.mcp_bridge_action_kill_switch
     ViewerHostStringKey.MCP_BRIDGE_ERROR_BACKGROUND_START -> R.string.mcp_bridge_error_background_start
@@ -144,7 +148,7 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_BODY_PART -> R.string.notecard_asset_type_body_part
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD -> R.string.notecard_asset_type_calling_card
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING -> R.string.notecard_asset_type_clothing
-    ViewerHostStringKey.NOTECARD_ASSET_TYPE_FOLDER -> R.string.notecard_asset_type_folder
+    ViewerHostStringKey.NOTECARD_ASSET_TYPE_FOLDER -> FeatureInventoryR.string.notecard_asset_type_folder
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_GESTURE -> R.string.notecard_asset_type_gesture
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_ITEM -> R.string.notecard_asset_type_item
     ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK -> R.string.notecard_asset_type_landmark
@@ -159,7 +163,7 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
     ViewerHostStringKey.NOTIFICATION_WEB_LINK_IN_CHAT -> ViewerHostR.string.notification_web_link_in_chat
     ViewerHostStringKey.NOTIF_ACTION_MARK_AS_READ -> ViewerHostR.string.notif_action_mark_as_read
-    ViewerHostStringKey.NOTIF_ACTION_REPLY -> R.string.notif_action_reply
+    ViewerHostStringKey.NOTIF_ACTION_REPLY -> FeatureSocialR.string.notif_action_reply
     ViewerHostStringKey.NOTIF_CATCH_UP_SENDER_LABEL -> ViewerHostR.string.notif_catch_up_sender_label
     ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_DESC -> R.string.notif_channel_app_updates_desc
     ViewerHostStringKey.NOTIF_CHANNEL_APP_UPDATES_NAME -> R.string.notif_channel_app_updates_name
@@ -180,11 +184,11 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.NOTIF_DIRECT_REPLY_QUEUED_STATUS -> R.string.notif_direct_reply_queued_status
     ViewerHostStringKey.NOTIF_DIRECT_REPLY_SESSION_CHANGED_TEXT -> R.string.notif_direct_reply_session_changed_text
     ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU -> R.string.notif_direct_reply_you
-    ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE -> R.string.notif_fallback_conference
-    ViewerHostStringKey.NOTIF_FALLBACK_GROUP -> R.string.notif_fallback_group
+    ViewerHostStringKey.NOTIF_FALLBACK_CONFERENCE -> FeatureSocialR.string.notif_fallback_conference
+    ViewerHostStringKey.NOTIF_FALLBACK_GROUP -> FeatureSocialR.string.notif_fallback_group
     ViewerHostStringKey.NOTIF_FALLBACK_MEMBER -> ViewerHostR.string.notif_fallback_member
     ViewerHostStringKey.NOTIF_FALLBACK_NEARBY -> ViewerHostR.string.notif_fallback_nearby
-    ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT -> R.string.notif_fallback_resident
+    ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT -> ViewerUiComponentsR.string.notif_fallback_resident
     ViewerHostStringKey.NOTIF_FALLBACK_SCRIPTED_OBJECT -> ViewerHostR.string.notif_fallback_scripted_object
     ViewerHostStringKey.NOTIF_GROUP_NOTICE_EMPTY -> ViewerHostR.string.notif_group_notice_empty
     ViewerHostStringKey.NOTIF_GROUP_NOTICE_SUBJECT -> R.string.notif_group_notice_subject
@@ -283,7 +287,7 @@ internal fun resolveMessagingAndInventoryStringRes(key: ViewerHostStringKey): In
     ViewerHostStringKey.SERVICE_UNPACK_STAGE_VERIFY -> ViewerHostR.string.service_unpack_stage_verify
     ViewerHostStringKey.SERVICE_UPLOAD_STAGE_PREPARING -> ViewerHostR.string.service_upload_stage_preparing
     ViewerHostStringKey.SERVICE_UPLOAD_STAGE_UPLOADING -> ViewerHostR.string.service_upload_stage_uploading
-    ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> R.string.try_on_notice_crowd_diet_active
+    ViewerHostStringKey.TRY_ON_NOTICE_CROWD_DIET_ACTIVE -> FeatureInventoryR.string.try_on_notice_crowd_diet_active
     ViewerHostStringKey.TRY_ON_NOTICE_PARTIAL_REVERT_PAIR -> R.string.try_on_notice_partial_revert_pair
     ViewerHostStringKey.TRY_ON_NOTICE_REVERT_COF_SYNC_FAILED -> R.string.try_on_notice_revert_cof_sync_failed
     ViewerHostStringKey.TRY_ON_NOTICE_REVERT_NOT_CONNECTED -> R.string.try_on_notice_revert_not_connected
