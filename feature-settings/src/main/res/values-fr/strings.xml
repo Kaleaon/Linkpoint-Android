@@ -1626,6 +1626,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_handoff_banner_local">Transfert prêt — la connexion demandera d\'abord à votre autre appareil sur ce réseau Wi-Fi de se déconnecter proprement.</string>
     <string name="shell_login_handoff_banner_region">Poursuite du transfert vers %1$s (onglet %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Poursuite du transfert (onglet %1$s).</string>
+    <string name="shell_login_hide_options">Masquer les options de connexion</string>
     <string name="shell_login_hide_password_cd">Masquer le mot de passe</string>
     <string name="shell_login_idle_status_last_session">Dernier : %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Saisissez une URI de connexion http:// ou https:// valide</string>
@@ -1645,6 +1646,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_mfa_required_label">Code d\'authentification (requis)</string>
     <string name="shell_login_mfa_wait_next_code">Attendez le prochain code à 6 chiffres dans votre application d\'authentification et réessayez.</string>
     <string name="shell_login_mode_grid">Connexion grille</string>
+    <string name="shell_login_more_options">Plus d\'options de connexion</string>
     <string name="shell_login_need_help_logging_in">Vous avez besoin d\'aide pour vous connecter ?</string>
     <string name="shell_login_offline_build_studio">Studio de construction hors ligne</string>
     <string name="shell_login_password_not_saved_disclosure">Les mots de passe sont envoyés uniquement au service de connexion de la grille et ne sont pas enregistrés sur cet appareil.</string>

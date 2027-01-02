@@ -1626,6 +1626,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_handoff_banner_local">Traspaso listo — al iniciar sesión se pedirá a tu otro dispositivo en esta red Wi-Fi que cierre sesión limpiamente primero.</string>
     <string name="shell_login_handoff_banner_region">Continuando traspaso a %1$s (pestaña %2$s).</string>
     <string name="shell_login_handoff_banner_tab">Continuando traspaso (pestaña %1$s).</string>
+    <string name="shell_login_hide_options">Ocultar opciones de inicio de sesión</string>
     <string name="shell_login_hide_password_cd">Ocultar contraseña</string>
     <string name="shell_login_idle_status_last_session">Último: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">Introduce un URI de inicio de sesión http:// o https:// válido</string>
@@ -1645,6 +1646,7 @@ Región: %4$s · Tema: %5$s/%6$s · Materiales: %7$d</string>
     <string name="shell_login_mfa_required_label">Código de autenticación (obligatorio)</string>
     <string name="shell_login_mfa_wait_next_code">Espera al siguiente código de 6 dígitos en tu aplicación de autenticación e inténtalo de nuevo.</string>
     <string name="shell_login_mode_grid">Acceso a la red</string>
+    <string name="shell_login_more_options">Más opciones de inicio de sesión</string>
     <string name="shell_login_need_help_logging_in">¿Necesitas ayuda para entrar?</string>
     <string name="shell_login_offline_build_studio">Estudio de construcción sin conexión</string>
     <string name="shell_login_password_not_saved_disclosure">Las contraseñas solo se envían al servicio de inicio de sesión de la red y no se guardan en este dispositivo.</string>

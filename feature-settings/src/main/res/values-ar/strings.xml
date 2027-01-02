@@ -1635,6 +1635,7 @@
     <string name="shell_login_handoff_banner_local">التسليم جاهز — سيطلب تسجيل الدخول من جهازك الآخر على شبكة Wi-Fi هذه تسجيل الخروج بسلاسة أولاً.</string>
     <string name="shell_login_handoff_banner_region">جارٍ متابعة التسليم إلى %1$s (علامة التبويب %2$s).</string>
     <string name="shell_login_handoff_banner_tab">جارٍ متابعة التسليم (علامة التبويب %1$s).</string>
+    <string name="shell_login_hide_options">إخفاء خيارات تسجيل الدخول</string>
     <string name="shell_login_hide_password_cd">إخفاء كلمة المرور</string>
     <string name="shell_login_idle_status_last_session">الأخير: %1$s · %2$s · %3$s · %4$s</string>
     <string name="shell_login_invalid_uri_error">أدخل عنوان URI صالحًا لتسجيل الدخول يبدأ بـ http:// أو https://</string>
@@ -1654,6 +1655,7 @@
     <string name="shell_login_mfa_required_label">رمز المصادقة (مطلوب)</string>
     <string name="shell_login_mfa_wait_next_code">انتظر الرمز التالي المكوّن من 6 أرقام في تطبيق المصادقة وحاول مجددًا.</string>
     <string name="shell_login_mode_grid">تسجيل دخول الشبكة</string>
+    <string name="shell_login_more_options">خيارات تسجيل دخول إضافية</string>
     <string name="shell_login_need_help_logging_in">هل تحتاج للمساعدة في تسجيل الدخول؟</string>
     <string name="shell_login_offline_build_studio">استوديو البناء دون اتصال</string>
     <string name="shell_login_password_not_saved_disclosure">تُرسل كلمات المرور فقط إلى خدمة تسجيل الدخول الخاصة بالشبكة ولا يتم حفظها على هذا الجهاز.</string>
