@@ -1402,7 +1402,7 @@ class ThemedSurfaceAndTabContrastContractTest {
         val stdBackdrop = resolveThemedSurfaceBackdropPolicy(
             surfaceTreatment = stdLook.surfaceTreatment,
             colorScheme = stdCs,
-            glassEnabled = false,
+            glassEnabled = true,
             resolvedContainerColor = stdTint,
             defaultBorder = stdLook.cardBorder,
             chromeProfile = ChromeProfile.STANDARD,
