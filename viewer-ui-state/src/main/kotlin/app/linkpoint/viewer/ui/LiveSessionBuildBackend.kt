@@ -1002,12 +1002,73 @@ class LiveSessionBuildBackend(
                 onError(msg)
                 ParticleScriptDeployResult(success = false, errorMessage = msg)
             } else {
-                ParticleScriptDeployResult(success = true)
+                val updatedItem = session.taskInventories.value[targetObjectId]
+                    ?.firstOrNull { it.itemId == newScript.itemId }
+                    ?: newScript
+                ParticleScriptDeployResult(success = true, deployedItem = updatedItem)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = "Failed to deploy particle script."
+            val msg = "Failed to deploy script."
+            onError(msg)
+            ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
+    }
+
+    override suspend fun readTaskScriptSource(item: TaskInventoryItem): String? {
+        if (!item.isScript) return null
+        val assetId = item.assetId ?: return null
+        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
+        return try {
+            session.fetchAssetText(assetId, assetType = 10)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override suspend fun updateExistingTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        itemId: UUID,
+        source: String,
+        onError: (String) -> Unit,
+    ): ParticleScriptDeployResult {
+        if (!canMutate) {
+            onError(disconnectedMessage)
+            return ParticleScriptDeployResult(success = false, errorMessage = disconnectedMessage)
+        }
+        val targetObjectId = objectId ?: scene.get(localId)?.fullId
+        if (targetObjectId == null) {
+            val msg = "Selected prim is no longer available."
+            onError(msg)
+            return ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
+        return try {
+            val compileResult = session.saveTaskScript(
+                taskId = targetObjectId,
+                itemId = itemId,
+                source = source,
+                target = ScriptTarget.MONO,
+                running = true,
+            )
+            if (!compileResult.success) {
+                val msg = compileResult.errors.joinToString("\n").ifBlank {
+                    "Script failed to compile on the simulator."
+                }
+                onError(msg)
+                ParticleScriptDeployResult(success = false, errorMessage = msg)
+            } else {
+                val updatedItem = session.taskInventories.value[targetObjectId]
+                    ?.firstOrNull { it.itemId == itemId }
+                ParticleScriptDeployResult(success = true, deployedItem = updatedItem)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val msg = "Failed to update script."
             onError(msg)
             ParticleScriptDeployResult(success = false, errorMessage = msg)
         }
