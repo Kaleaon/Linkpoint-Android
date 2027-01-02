@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.shared.PackedClearcoatIridescenceResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
@@ -62,6 +63,8 @@ internal open class FilamentClearcoatIridescenceCacheBase<T>(
     fun peek(key: ClearcoatIridescencePackKey): Entry<T>? = if (key.hasDisallowedTextureId()) null else lru.get(key)
 
     fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     fun clear() {
         val entries = lru.drainAll()

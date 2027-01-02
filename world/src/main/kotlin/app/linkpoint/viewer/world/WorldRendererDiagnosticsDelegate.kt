@@ -566,10 +566,43 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             if (pendingLocalTextureEviction.getAndSet(false)) {
                 val _ = gpuTextures.evictLocalTextures()
+                val _ = evictFilamentDerivedPbrLocalTextures(
+                    ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                    ormRepackPackCache = ormRepackPackCache,
+                    clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                    clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                    diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                    diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                    splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                    splitSpecularPackCache = splitSpecularPackCache,
+                    splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                    splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                    splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                    splitClearcoatPackCache = splitClearcoatPackCache,
+                    splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                    splitSheenPackCache = splitSheenPackCache,
+                )
             }
             while (true) {
                 val id = pendingTextureEvictions.poll() ?: break
                 val _ = gpuTextures.evictTexture(id)
+                val _ = evictFilamentDerivedPbrCachesBySourceTextureId(
+                    sourceId = id,
+                    ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                    ormRepackPackCache = ormRepackPackCache,
+                    clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                    clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                    diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                    diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                    splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                    splitSpecularPackCache = splitSpecularPackCache,
+                    splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                    splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                    splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                    splitClearcoatPackCache = splitClearcoatPackCache,
+                    splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                    splitSheenPackCache = splitSheenPackCache,
+                )
             }
             val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
             val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
