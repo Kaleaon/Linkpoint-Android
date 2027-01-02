@@ -60,6 +60,7 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -408,7 +409,7 @@ class GroupsBannerActionsAndRolePowersComposeRobolectricTest {
         val afterDisconnected = app.host.session.groups.value.first { it.id == groupId }
         assertFalse("Expected acceptNotices to stay unchanged while disconnected", afterDisconnected.acceptNotices)
         val _ = composeRule
-            .onNodeWithText(app.getString(R.string.shell_reconnecting_action_unavailable))
+            .onNodeWithText(app.getString(UiComponentsR.string.shell_reconnecting_action_unavailable))
             .assertIsDisplayed()
     }
 

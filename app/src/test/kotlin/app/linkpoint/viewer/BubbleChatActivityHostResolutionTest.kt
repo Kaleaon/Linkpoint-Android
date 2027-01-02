@@ -35,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 @RunWith(RobolectricTestRunner::class)
 class BubbleChatActivityHostResolutionTest {
@@ -64,10 +65,10 @@ class BubbleChatActivityHostResolutionTest {
 
             assertNull("Cold BubbleChatActivity launch must not initialize ViewerHost", app.hostOrNull)
             val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_unavailable)).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_open_in_app)).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app)).assertIsDisplayed()
             composeRule.onNodeWithTag("bubble_chat_panel").assertDoesNotExist()
 
-            val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_open_in_app)).performClick()
+            val _ = composeRule.onNodeWithText(activity.getString(FeatureSocialR.string.bubble_chat_open_in_app)).performClick()
             composeRule.waitForIdle()
 
             val startedIntent = Shadows.shadowOf(activity).nextStartedActivity
