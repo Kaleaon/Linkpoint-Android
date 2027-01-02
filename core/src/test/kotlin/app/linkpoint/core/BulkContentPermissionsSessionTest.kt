@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -33,11 +34,31 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BulkContentPermissionsSessionTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    /**
+     * Advances virtual time until [deferred] completes. A single advanceTimeBy races
+     * the async start (parallel fetch runs on real dispatchers): if the packet delay
+     * is scheduled after the advance, nobody advances virtual time again and await()
+     * parks forever, hitting the 30s test timeout.
+     */
+    private fun advanceVirtualTimeUntilComplete(scheduler: TestCoroutineScheduler, deferred: Deferred<*>) {
+        val completed = CountDownLatch(1)
+        deferred.invokeOnCompletion { completed.countDown() }
+        repeat(100) {
+            if (deferred.isCompleted) return
+            scheduler.advanceTimeBy(100L)
+            scheduler.runCurrent()
+            completed.await(10L, TimeUnit.MILLISECONDS)
+        }
+        scheduler.runCurrent()
+    }
 
     private fun stubHttp(): Http = object : Http {
         override suspend fun get(
@@ -1246,8 +1267,7 @@ class BulkContentPermissionsSessionTest {
                     )
                 }
 
-                scheduler.advanceTimeBy(500L)
-                scheduler.runCurrent()
+                advanceVirtualTimeUntilComplete(scheduler, deferred)
 
                 val result = deferred.await()
                 assertEquals(1, result.updatedItems)
@@ -1388,8 +1408,7 @@ class BulkContentPermissionsSessionTest {
                     )
                 }
 
-                scheduler.advanceTimeBy(500L)
-                scheduler.runCurrent()
+                advanceVirtualTimeUntilComplete(scheduler, deferred)
 
                 val result = deferred.await()
                 noticeJob.cancel()
@@ -1464,8 +1483,7 @@ class BulkContentPermissionsSessionTest {
                     )
                 }
 
-                scheduler.advanceTimeBy(TASK_INVENTORY_REFRESH_DELAY_MS + 500L)
-                scheduler.runCurrent()
+                advanceVirtualTimeUntilComplete(scheduler, deferred)
 
                 val result = deferred.await()
                 assertEquals(1, result.updatedItems)
