@@ -342,7 +342,7 @@ fun FavoriteWearablesTab(
             .padding(horizontal = densityTokens.screenPadding)
             .testTag("outfits_favorites_tab"),
     ) {
-        val imeVisible = rememberImeVisible()
+        val imeVisible = rememberEffectiveImeVisible()
         val scrollChromeWithList = shouldScrollFavoriteWearablesChrome(
             availableHeight = maxHeight,
             effectiveFontScale = effectiveFontScale,

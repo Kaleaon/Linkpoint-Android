@@ -26,6 +26,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -83,8 +85,11 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun applyRlvaCommand(host: ViewerHost, command: String) {
-        val controllerId = UUID.fromString("cccc0000-0000-4000-8000-000000000001")
+    private fun applyRlvaCommand(
+        host: ViewerHost,
+        command: String,
+        controllerId: UUID = UUID.fromString("cccc0000-0000-4000-8000-000000000001"),
+    ) {
         val _ = host.session.rlva.processCommand(controllerId, "Collar", command)
         val field = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions").apply {
             isAccessible = true
@@ -572,6 +577,122 @@ class InventoryDetailInspectorGuardsAndUndoRobolectricTest {
             setWornAttachmentIds(app.host.session, emptySet())
             setSessionFlow(app.host.session, "_inventory", InventoryState())
             detachTestCircuit(app.host.session, circuitScope, circuit)
+        }
+    }
+
+    @Test
+    fun rlvaDetachRezAndShowInvGuardsGateDetachDropAndDismissHudConfirmDialog() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val (circuitScope, circuit) = attachTestCircuit(session)
+        val selfId = session.selfId!!
+        val selfLocalId = 801L
+        val hudLocalId = 802L
+        val hudFullId = UUID.randomUUID()
+        val rootId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val hudItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "RLVa Guarded HUD",
+            assetId = UUID.randomUUID(),
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Attached HUD for RLVa guard checks",
+        )
+
+        session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId))
+        session.scene.putForTest(
+            SimObject(
+                localId = hudLocalId,
+                fullId = hudFullId,
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = hudItem.id,
+            ),
+        )
+        setSessionFlow(
+            session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                ),
+                items = mapOf(objectsId to listOf(hudItem)),
+                loaded = setOf(rootId, objectsId),
+            ),
+        )
+        setWornAttachmentIds(session, setOf(hudItem.id))
+        app.host.setRlvaEnabled(true)
+        session.clearRlvaRestrictions()
+
+        val selectionState = NonWorldSplitSelectionState()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.INVENTORY,
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = true,
+                        selectionState = selectionState,
+                    ) {
+                        Text("Inventory Primary")
+                    }
+                }
+            }
+
+            composeRule.runOnUiThread { selectionState.selectInventoryItem(hudItem) }
+            composeRule.waitForIdle()
+
+            // @detach=n from the attachment itself disables Detach and Drop and renders the localized lock reason.
+            applyRlvaCommand(app.host, "@detach=n", controllerId = hudFullId)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_detach").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_rlva_lock_reason").assertIsDisplayed()
+
+            // @rez=n keeps Detach enabled, disables Drop, and shows the rez restriction notice.
+            session.clearRlvaRestrictions()
+            applyRlvaCommand(app.host, "@rez=n")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_detach").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop").assertIsNotEnabled()
+            composeRule.onNodeWithTag("detail_inventory_rlva_lock_reason").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_inventory_drop_disabled_reason").assertIsDisplayed()
+
+            // Clearing restrictions enables Drop; opening DropHudConfirmDialog and triggering @showinv=n dismisses it.
+            session.clearRlvaRestrictions()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_action_drop").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_drop_hud_confirm").assertIsDisplayed().assertIsEnabled()
+
+            applyRlvaCommand(app.host, "@showinv=n")
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("detail_inventory_rlva_locked").assertIsDisplayed()
+            composeRule.onNodeWithTag("detail_inventory_drop_hud_confirm").assertDoesNotExist()
+
+            // Unlocking inventory does not resurrect the dismissed DropHudConfirmDialog.
+            session.clearRlvaRestrictions()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("detail_inventory_drop_hud_confirm").assertDoesNotExist()
+        } finally {
+            session.clearRlvaRestrictions()
+            app.host.setRlvaEnabled(false)
+            session.scene.clear()
+            setWornAttachmentIds(session, emptySet())
+            setSessionFlow(session, "_inventory", InventoryState())
+            detachTestCircuit(session, circuitScope, circuit)
         }
     }
 }

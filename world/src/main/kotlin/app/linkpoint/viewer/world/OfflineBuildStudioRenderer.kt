@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SitTargetGhostPreview
 import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
@@ -296,10 +297,14 @@ class OfflineBuildStudioRenderer(
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val sitTargetGhostOverlayRenderer = FilamentSitTargetGhostOverlayRenderer()
     internal val particleDelegate = OfflineBuildStudioParticleDelegate(this)
 
     @Volatile
     private var arrayGhostPreview: ProceduralArrayGhostPreview? = null
+
+    @Volatile
+    private var sitTargetGhostPreview: SitTargetGhostPreview? = null
 
     @Volatile
     internal var particlePreviewOverride: ParticlePreviewOverride? = null
@@ -785,6 +790,7 @@ class OfflineBuildStudioRenderer(
             clearPrimScene()
             particleDelegate.clearGpuResources()
             scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
+            scene?.let { sitTargetGhostOverlayRenderer.clearGpuResources(engine, it) }
         },
         onEvictAuxiliaryGpuTextures = {
             val evictedCount = splitClearcoatGpuCache.size + splitSheenGpuCache.size
@@ -1118,6 +1124,14 @@ class OfflineBuildStudioRenderer(
                         lighting = currentLighting(),
                         preview = arrayGhostPreview,
                     )
+                    sitTargetGhostOverlayRenderer.sync(
+                        engine = engine,
+                        scene = activeScene,
+                        tm = engine.transformManager,
+                        materials = activeMaterials,
+                        lighting = currentLighting(),
+                        preview = sitTargetGhostPreview,
+                    )
                 }
 
                 updateCameraTransform()
@@ -1293,6 +1307,11 @@ class OfflineBuildStudioRenderer(
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
+    override fun setSitTargetGhostPreview(preview: SitTargetGhostPreview?) {
+        sitTargetGhostPreview = preview
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
     override fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {
         val previous = particlePreviewOverride
         if (previous == override) return
@@ -1350,6 +1369,8 @@ class OfflineBuildStudioRenderer(
                     clearFloorGrid()
                     scene?.let { arrayGhostOverlayRenderer.destroy(engine, it) }
                         ?: arrayGhostOverlayRenderer.abandonCpuOnly()
+                    scene?.let { sitTargetGhostOverlayRenderer.destroy(engine, it) }
+                        ?: sitTargetGhostOverlayRenderer.abandonCpuOnly()
                     shadowCatcherFloor.destroy(engine, scene)
                     lightingRig.destroy(engine, scene)
                     view?.colorGrading = null
@@ -1404,6 +1425,7 @@ class OfflineBuildStudioRenderer(
         floorGrid.abandonCpuOnly()
         particleDelegate.abandonCpuOnly()
         arrayGhostOverlayRenderer.abandonCpuOnly()
+        sitTargetGhostOverlayRenderer.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
         splitClearcoatGpuCache.onBeforeDestroyTexture = null

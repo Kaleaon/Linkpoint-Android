@@ -148,6 +148,7 @@ fun OfflineBuildStudioViewport(
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
     arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview? = null,
+    sitTargetGhostPreview: app.linkpoint.core.scene.SitTargetGhostPreview? = null,
     particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride? = null,
     editedMeshRevision: Long = 0L,
     lastEditedMeshLocalId: Long? = null,
@@ -303,15 +304,9 @@ fun OfflineBuildStudioViewport(
         }
     }
 
-    LaunchedEffect(activeRenderer, deviceTier) {
-        activeRenderer?.applyDeviceTier(deviceTier)
-    }
-    LaunchedEffect(activeRenderer, renderSettings) {
-        activeRenderer?.updateSettings(renderSettings)
-    }
-    LaunchedEffect(activeRenderer, cameraState) {
-        activeRenderer?.updateCamera(cameraState)
-    }
+    LaunchedEffect(activeRenderer, deviceTier) { activeRenderer?.applyDeviceTier(deviceTier) }
+    LaunchedEffect(activeRenderer, renderSettings) { activeRenderer?.updateSettings(renderSettings) }
+    LaunchedEffect(activeRenderer, cameraState) { activeRenderer?.updateCamera(cameraState) }
     LaunchedEffect(activeRenderer, lightingPreset) {
         activeRenderer?.setLightingPreset(lightingPreset)
     }
@@ -338,6 +333,7 @@ fun OfflineBuildStudioViewport(
     SyncBuildStudioViewportPreviewEffects(
         activeRenderer = activeRenderer,
         arrayGhostPreview = arrayGhostPreview,
+        sitTargetGhostPreview = sitTargetGhostPreview,
         particlePreviewOverride = particlePreviewOverride,
     )
     LaunchedEffect(activeRenderer, editedMeshRevision, lastEditedMeshLocalId) {
@@ -752,10 +748,14 @@ private fun SubObjectMeshOverlay(
 private fun SyncBuildStudioViewportPreviewEffects(
     activeRenderer: BuildStudioViewportRenderer?,
     arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview?,
+    sitTargetGhostPreview: app.linkpoint.core.scene.SitTargetGhostPreview?,
     particlePreviewOverride: app.linkpoint.core.scene.ParticlePreviewOverride?,
 ) {
     LaunchedEffect(activeRenderer, arrayGhostPreview) {
         activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
+    }
+    LaunchedEffect(activeRenderer, sitTargetGhostPreview) {
+        activeRenderer?.setSitTargetGhostPreview(sitTargetGhostPreview)
     }
     LaunchedEffect(activeRenderer, particlePreviewOverride) {
         activeRenderer?.setParticlePreviewOverride(particlePreviewOverride)
@@ -763,6 +763,7 @@ private fun SyncBuildStudioViewportPreviewEffects(
     DisposableEffect(activeRenderer) {
         onDispose {
             activeRenderer?.setArrayGhostPreview(null)
+            activeRenderer?.setSitTargetGhostPreview(null)
             activeRenderer?.setParticlePreviewOverride(null)
         }
     }
