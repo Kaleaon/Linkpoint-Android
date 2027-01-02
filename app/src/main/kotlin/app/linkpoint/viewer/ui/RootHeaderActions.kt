@@ -884,6 +884,8 @@ private fun HeaderAccountHubSheet(
                             },
                             modifier = Modifier.testTag("account_hub_autoreply_button"),
                             variant = ThemedButtonVariant.TEXT,
+                            // ui-audio-quiet: opens presence/auto-reply dialog which emits DRAWER_OPEN
+                            playInteractionSound = false,
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))

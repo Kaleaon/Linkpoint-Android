@@ -182,7 +182,7 @@
         <item quantity="other">%1$d vues enregistrées dans Pictures/Linkpoint</item>
     </plurals>
     <string name="contact_sheet_status_saved_sheet">Planche contact enregistrée : %1$s</string>
-    <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une grille prenant en charge l\'envoi pour publier dans l\'album photo SL.</string>
+    <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une région prenant en charge les envois pour téléverser vers l’album photo SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Planche contact envoyée vers l\'album photo SL.</string>
     <string name="contact_sheet_subtitle">%1$s · %2$s</string>
     <string name="contact_sheet_swap_angle">Permuter</string>
@@ -1238,7 +1238,11 @@
         <item quantity="many">%1$s · %2$d amis</item>
         <item quantity="other">%1$s · %2$d amis</item>
     </plurals>
-    <string name="social_meetup_hour_bar_cd">%1$s local, %2$s SLT, %3$d sur %4$d amis souvent en ligne</string>
+    <plurals name="social_meetup_hour_bar_cd">
+        <item quantity="one">%1$s local, %2$s SLT, %3$d sur %4$d ami souvent en ligne</item>
+        <item quantity="many">%1$s local, %2$s SLT, %3$d sur %4$d amis souvent en ligne</item>
+        <item quantity="other">%1$s local, %2$s SLT, %3$d sur %4$d amis souvent en ligne</item>
+    </plurals>
     <string name="social_meetup_invite_after_arrival">Inviter les amis après l\'arrivée</string>
     <string name="social_meetup_invite_copied_feedback">Invitation SLT copiée dans le presse-papiers.</string>
     <string name="social_meetup_invite_sent_feedback">Invitation SLT envoyée et copiée.</string>
