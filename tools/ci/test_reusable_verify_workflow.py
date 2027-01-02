@@ -1265,6 +1265,18 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertNotIn("github.run_id", guardrails_group)
         self.assertNotEqual(guardrails_group, " ".join(str(ci_concurrency.get("group") or "").split()))
         self.assertIs(guardrails_conc.get("cancel-in-progress"), False)
+        cancel_closed_job = ci_wf["jobs"].get("cancel-closed-pr") or {}
+        self.assertTrue(cancel_closed_job, "ci.yml must define cancel-closed-pr job")
+        cancel_closed_conc = cancel_closed_job.get("concurrency") or {}
+        self.assertEqual(
+            " ".join(str(cancel_closed_conc.get("group") or "").split()),
+            "${{ format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}",
+        )
+        self.assertEqual(
+            cancel_closed_conc.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
+        )
+        self.assertNotIn("permissions", cancel_closed_job)
         self.assertNotIn(
             "prune-superseded-caches",
             ci_wf["jobs"],
