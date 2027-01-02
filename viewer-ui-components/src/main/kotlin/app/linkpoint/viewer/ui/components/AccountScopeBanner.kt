@@ -12,7 +12,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,7 +31,8 @@ import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
  * Compact active-account scope banner shown at the top of per-account settings surfaces
- * (Presence & Auto-Response, Keyword Alerts, and RLVa) with an inline reset-for-account action.
+ * (Presence & Auto-Response, Keyword Alerts, and RLVa) with an inline reset-for-account action
+ * guarded by [ConfirmDestructiveDialog].
  */
 @Composable
 fun AccountScopeBanner(
@@ -37,6 +41,11 @@ fun AccountScopeBanner(
     onResetForAccount: () -> Unit,
     modifier: Modifier = Modifier,
     resetButtonTestTag: String? = null,
+    confirmResetTitle: String? = null,
+    confirmResetMessage: String? = null,
+    confirmResetActionLabel: String? = null,
+    confirmDialogConfirmTestTag: String = "confirm_destructive_confirm",
+    confirmDialogDismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -44,6 +53,7 @@ fun AccountScopeBanner(
     val cleanResident = residentName.trim().ifBlank { "Resident" }
     val cleanGrid = gridLabel.trim().ifBlank { "Second Life" }
     val initials = remember(cleanResident) { formatAccountScopeInitials(cleanResident) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     ThemedSurface(
         modifier = modifier.fillMaxWidth(),
@@ -95,7 +105,7 @@ fun AccountScopeBanner(
                 horizontalArrangement = Arrangement.End,
             ) {
                 ThemedButton(
-                    onClick = onResetForAccount,
+                    onClick = { showResetConfirm = true },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -121,6 +131,25 @@ fun AccountScopeBanner(
                 }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        ConfirmDestructiveDialog(
+            title = confirmResetTitle ?: stringResource(UiComponentsR.string.account_scope_reset_confirm_title),
+            message = confirmResetMessage ?: stringResource(
+                UiComponentsR.string.account_scope_reset_confirm_message,
+                cleanResident,
+                cleanGrid,
+            ),
+            confirmLabel = confirmResetActionLabel ?: stringResource(UiComponentsR.string.account_scope_reset_confirm_action),
+            onConfirm = {
+                showResetConfirm = false
+                onResetForAccount()
+            },
+            onDismiss = { showResetConfirm = false },
+            confirmTestTag = confirmDialogConfirmTestTag,
+            dismissTestTag = confirmDialogDismissTestTag,
+        )
     }
 }
 

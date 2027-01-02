@@ -358,7 +358,11 @@ class MarketplaceComplianceAndTransferUiTest {
             }
             composeRule.waitForIdle()
 
-            // Eligible Second Life merchant item shows both Copy and Move to Marketplace Listings
+            // Eligible Second Life merchant item shows both Copy and Move to Marketplace Listings inside Grid and Dual-Pane accordion
+            val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_marketplace")
                 .performScrollTo()
                 .performClick()

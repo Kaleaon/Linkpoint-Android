@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.UiSourceRootManifest
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
@@ -328,7 +329,7 @@ class SafeListItemLayoutTest {
             assertTrue("PeopleScreens.kt must preserve testTag $tag", peopleSrc.contains(tag))
         }
 
-        val chatSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val chatSrc = KotlinPackageSourceLookup.readPackageSource("feature-social", "app.linkpoint.viewer.ui")
         assertFalse("ChatScreen.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(chatSrc))
         assertTrue("ChatScreen.kt must use SafeListItem", chatSrc.contains("SafeListItem("))
         assertTrue(
@@ -336,7 +337,9 @@ class SafeListItemLayoutTest {
             chatSrc.contains(".testTagForGroupId(\"group_chat_item\", g.id)"),
         )
 
-        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val moreSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui") +
+            "\n" +
+            KotlinPackageSourceLookup.readPackageSource("feature-social", "app.linkpoint.viewer.ui")
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))
         assertTrue("MoreScreens.kt must use SafeListItem", moreSrc.contains("SafeListItem("))
         assertTrue("MoreScreens.kt must preserve contact_open_profile_ tag", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
@@ -346,7 +349,7 @@ class SafeListItemLayoutTest {
         assertFalse("InfoScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(infoSrc))
         assertTrue("InfoScreens.kt must use SafeListItem", infoSrc.contains("SafeListItem("))
 
-        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val areaSearchSrc = KotlinPackageSourceLookup.readPackageSource("feature-world-tools", "app.linkpoint.viewer.ui")
         for (tag in listOf("area_search_row_", "area_search_touch_", "area_search_stand_", "area_search_sit_", "area_search_inspect_")) {
             assertTrue("AreaSearchPanel.kt must preserve testTag $tag", areaSearchSrc.contains(tag))
         }
@@ -357,20 +360,21 @@ class SafeListItemLayoutTest {
         // Issues #46/#55: Material3 ListItemMeasurePolicy can throw
         // IllegalArgumentException (maxWidth >= minWidth) whenever leading +
         // trailing + padding exceed the available width. Every row uses
-        // SafeListItem instead; keep it that way.
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val ktFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        assertTrue("Expected Kotlin UI source files under $uiDir", ktFiles.isNotEmpty())
+        // SafeListItem instead; keep it that way across all non-wear viewer UI roots.
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val uiDirs = UiSourceRootManifest.resolveViewerUiDirs(repoRoot)
+        val ktFiles = UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, uiDirs)
+        assertTrue("Expected Kotlin UI source files across $uiDirs", ktFiles.isNotEmpty())
         val rawListItemRegex = Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""")
         val violations = mutableListOf<String>()
-        for (file in ktFiles) {
+        for ((relPath, file) in ktFiles) {
             val content = file.readText()
             for (match in rawListItemRegex.findAll(content)) {
                 val lineNum = content.substring(0, match.range.first).count { it == '\n' } + 1
-                violations += "${file.name}:$lineNum"
+                violations += "$relPath:$lineNum"
             }
             if (content.contains("import androidx.compose.material3.ListItem")) {
-                violations += "${file.name}:import"
+                violations += "$relPath:import"
             }
         }
         assertTrue(

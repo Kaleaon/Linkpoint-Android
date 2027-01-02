@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h800dp")
@@ -215,6 +216,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Limited Jacket").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
@@ -384,6 +390,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Wooden Chair").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
             .performScrollTo()
             .assertIsDisplayed()
@@ -394,7 +405,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
@@ -405,10 +416,15 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Limited Jacket").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_link_only_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
 
@@ -422,6 +438,11 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithText("Starter Lamp").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("inventory_sheet_copy_item")
             .performScrollTo()
             .assertIsDisplayed()
@@ -432,7 +453,7 @@ class InventoryClipboardBarUiTest {
         composeRule.onNodeWithTag("inventory_sheet_copy_clipboard")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains(app.getString(R.string.inventory_action_copy), substring = true)
+            .assertTextContains(app.getString(FeatureInventoryR.string.inventory_action_copy), substring = true)
             .assertTextContains(app.getString(R.string.inventory_action_copy_clipboard_subtitle), substring = true)
             .assertHeightIsAtLeast(48.dp)
     }
@@ -685,6 +706,10 @@ class InventoryClipboardBarUiTest {
         composeRule.waitForIdle()
 
         // Connected and idle: rows enabled, report per-action counts & CDs, and fire callbacks.
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_sheet_paste")
             .performScrollTo()
             .assertIsDisplayed()
@@ -777,6 +802,11 @@ class InventoryClipboardBarUiTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_accordion_organize")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("inventory_sheet_paste")

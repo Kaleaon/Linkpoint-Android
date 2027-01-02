@@ -58,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -170,9 +171,9 @@ class InventoryMutationGateRobolectricTest {
             renamingTarget = InventoryTarget.Item(sampleItem)
         }
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val saveLabel = app.getString(R.string.social_info_save)
-        val cancelLabel = app.getString(R.string.action_cancel)
-        val newNameLabel = app.getString(R.string.social_info_new_name)
+        val saveLabel = app.getString(FeatureInventoryR.string.social_info_save)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
+        val newNameLabel = app.getString(FeatureInventoryR.string.social_info_new_name)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -242,11 +243,11 @@ class InventoryMutationGateRobolectricTest {
         }
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
         val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
-        val createLabel = app.getString(R.string.social_info_create)
-        val folderNameLabel = app.getString(R.string.social_info_folder_name)
-        val deleteLabel = app.getString(R.string.social_info_delete_permanently_2)
-        val emptyTrashLabel = app.getString(R.string.social_info_empty_trash_2)
-        val emptyLostLabel = app.getString(R.string.social_info_empty_lost_and_found_2)
+        val createLabel = app.getString(FeatureInventoryR.string.social_info_create)
+        val folderNameLabel = app.getString(FeatureInventoryR.string.social_info_folder_name)
+        val deleteLabel = app.getString(FeatureInventoryR.string.social_info_delete_permanently_2)
+        val emptyTrashLabel = app.getString(FeatureInventoryR.string.social_info_empty_trash_2)
+        val emptyLostLabel = app.getString(FeatureInventoryR.string.social_info_empty_lost_and_found_2)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
@@ -442,7 +443,7 @@ class InventoryMutationGateRobolectricTest {
         val host = createHost("inventory_gate_dest_picker_test", ConnectionState.CONNECTED)
         val inv = sampleInventory()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val cancelLabel = app.getString(R.string.action_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
         var gateEnabled by mutableStateOf(false)
         var pickedFolderId: UUID? = null
         var dismissed = false
@@ -558,8 +559,8 @@ class InventoryMutationGateRobolectricTest {
     fun createMenuSheetDisablesLeafActionsWhenGatedButAllowsSubpageNavigation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val newNotecardLabel = app.getString(R.string.inventory_create_new_notecard)
-        val newClothesLabel = app.getString(R.string.inventory_create_new_clothes)
+        val newNotecardLabel = app.getString(FeatureInventoryR.string.inventory_create_new_notecard)
+        val newClothesLabel = app.getString(FeatureInventoryR.string.inventory_create_new_clothes)
         var gateState by mutableStateOf(InventoryMutationGateState(isConnected = false, isBusy = false))
         var notecardClicked = false
 
@@ -604,7 +605,7 @@ class InventoryMutationGateRobolectricTest {
         val host = createHost("inventory_gate_props_test", ConnectionState.CONNECTED)
         val inv = sampleInventory()
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
-        val cancelLabel = app.getString(R.string.action_cancel)
+        val cancelLabel = app.getString(UiComponentsR.string.action_cancel)
         var gateState by mutableStateOf(InventoryMutationGateState(isConnected = false, isBusy = false))
 
         composeRule.setContent {
@@ -1122,8 +1123,7 @@ class InventoryMutationGateRobolectricTest {
         )
         val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
         val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
-        val newFolderLabel = app.getString(R.string.social_info_new_folder)
-        val renameLabel = app.getString(FeatureInventoryR.string.social_info_rename)
+        val newFolderLabel = app.getString(FeatureInventoryR.string.social_info_new_folder)
         val moveLabel = app.getString(FeatureInventoryR.string.social_info_move_to_folder)
         var mutationBusy by mutableStateOf(false)
 
@@ -1162,6 +1162,10 @@ class InventoryMutationGateRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_share_and_links").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_grid_and_dual_pane").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         // Disconnected -> notice visible, mutating rows disabled, Properties read-only row stays enabled.
         val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
@@ -1172,7 +1176,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
 
         // Connected + busy -> busy notice visible, mutating rows disabled, Properties stays enabled.
@@ -1187,7 +1191,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
 
         // Connected + idle -> notice clears, all mutating rows re-enable.
@@ -1198,7 +1202,7 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsEnabled()
-        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_rename").performScrollTo().assertIsEnabled()
         val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsEnabled()
     }
 
@@ -1268,6 +1272,8 @@ class InventoryMutationGateRobolectricTest {
         target = InventoryTarget.Folder(subFolder)
         setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_organize").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_sheet_toggle_protection").performScrollTo().assertIsNotEnabled()
         setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
         mutationBusy = true
@@ -1332,6 +1338,8 @@ class InventoryMutationGateRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_create").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Disconnected -> all 7 create rows disabled.
@@ -1473,6 +1481,8 @@ class InventoryMutationGateRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_accordion_create").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Offline: New Script is disabled, sheet remains open, runMutation not invoked.

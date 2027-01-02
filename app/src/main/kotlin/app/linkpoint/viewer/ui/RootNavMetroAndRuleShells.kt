@@ -483,18 +483,20 @@ internal fun RuleAndRailShell(
             .testTag("shell_rule_rail"),
     ) {
         if (compactPolicy.useStartRail) {
+            val railLabelLineHeight = currentRailLabelLineHeight()
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                 fontScale = effectiveFontScale,
+                labelLineHeight = railLabelLineHeight,
             )
             val ruleRailBaseHeaderHeight = maxOf(
                 resolveRuleAndRailBaseHeaderHeight(
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     fontScale = effectiveFontScale,
+                    labelLineHeight = railLabelLineHeight,
                 ),
                 ruleRailMinHeaderHeight,
             )
-            val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidthForViewport(
                     packGeometry = packGeometry,

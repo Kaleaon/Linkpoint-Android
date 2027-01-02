@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SitTargetGhostPreview
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.RlvaVisionSphereState
@@ -260,6 +261,9 @@ interface WorldRenderEngine :
     var arrayGhostPreview: ProceduralArrayGhostPreview?
         get() = null
         set(_) {}
+    var sitTargetGhostPreview: SitTargetGhostPreview?
+        get() = null
+        set(_) {}
     var particlePreviewOverride: ParticlePreviewOverride?
         get() = null
         set(_) {}
@@ -274,6 +278,9 @@ interface WorldRenderEngine :
         set(_) {}
     var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)?
         get() = null
+        set(_) {}
+    var buildSelectBySurrounding: Boolean
+        get() = false
         set(_) {}
     var onBuildPickFilteredOut: ((PickHit) -> Unit)?
         get() = null

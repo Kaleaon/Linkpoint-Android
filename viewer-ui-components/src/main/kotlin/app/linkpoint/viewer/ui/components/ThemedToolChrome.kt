@@ -63,7 +63,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -74,7 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -631,10 +629,10 @@ fun ThemedToolPanel(
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedToolPanelFooterDivider(
-                        divider = style.divider,
-                        navChrome = pack.navChrome,
                         style = style,
-                        colorScheme = cs,
+                        navChrome = pack.navChrome,
+                        accentColor = accentColor,
+                        containerColor = effectiveContainerColor,
                     )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -937,12 +935,14 @@ fun ThemedToolPanel(
 
 @Composable
 private fun ThemedToolPanelFooterDivider(
-    divider: PanelDividerStyle,
-    navChrome: NavChrome,
     style: PanelChromeStyle,
-    colorScheme: androidx.compose.material3.ColorScheme,
+    navChrome: NavChrome,
+    accentColor: Color,
+    containerColor: Color,
 ) {
-    when (val footerDivider = resolveToolPanelFooterDivider(divider, navChrome)) {
+    val colorScheme = MaterialTheme.colorScheme
+    val resolvedLook = LocalLinkpointLook.current
+    when (val footerDivider = resolveToolPanelFooterDivider(style.divider, navChrome)) {
         ToolChromeFooterDivider.None -> Unit
 
         ToolChromeFooterDivider.ArtDecoRule -> {
@@ -952,6 +952,20 @@ private fun ThemedToolPanelFooterDivider(
                 fallbackAccent = dividerInputs.fallbackAccent,
                 showSteppedTicks = true,
                 surfaceBackground = dividerInputs.surfaceBackground,
+            )
+        }
+
+        ToolChromeFooterDivider.StargateRule -> {
+            val surfaceBackground = (
+                containerColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: resolvedLook.panelSurface.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: colorScheme.surfaceContainerLow
+                ).copy(alpha = 1f)
+            StargateTacticalFooterRule(
+                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                accentColor = accentColor,
+                surfaceBackground = surfaceBackground,
+                highContrast = resolvedLook.highContrast,
             )
         }
 
@@ -1059,12 +1073,20 @@ fun PanelChromeHeader(
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
-        stringResource(if (expanded) ViewerResourceBridge.stringResByName("settings_panel_collapse_cd", "Collapse %1\$s") else ViewerResourceBridge.stringResByName("settings_panel_expand_cd", "Expand %1\$s"), title)
+        if (expanded) {
+            viewerStringResource("settings_panel_collapse_cd", "Collapse %1\$s", title)
+        } else {
+            viewerStringResource("settings_panel_expand_cd", "Expand %1\$s", title)
+        }
     } else {
         null
     }
     val toggleStateDesc = if (isCollapsible) {
-        stringResource(if (expanded) ViewerResourceBridge.stringResByName("settings_panel_state_expanded", "Expanded") else ViewerResourceBridge.stringResByName("settings_panel_state_collapsed", "Collapsed"))
+        if (expanded) {
+            viewerStringResource("settings_panel_state_expanded", "Expanded")
+        } else {
+            viewerStringResource("settings_panel_state_collapsed", "Collapsed")
+        }
     } else {
         null
     }
@@ -1467,13 +1489,11 @@ fun ThemedToolPanelCollapseButton(
     collapseContentDescription: String = viewerStringResource("world_tool_dock_collapse", "Collapse tool panel"),
 ) {
     val performUiAudio = rememberUiAudioPerformer()
-    val stateLabel = stringResource(
-        if (collapsed) {
-            ViewerResourceBridge.stringResByName("a11y_state_collapsed", "Collapsed")
-        } else {
-            ViewerResourceBridge.stringResByName("a11y_state_expanded", "Expanded")
-        },
-    )
+    val stateLabel = if (collapsed) {
+        viewerStringResource("a11y_state_collapsed", "Collapsed")
+    } else {
+        viewerStringResource("a11y_state_expanded", "Expanded")
+    }
     ThemedIconButton(
         onClick = {
             if (playInteractionSound) {
