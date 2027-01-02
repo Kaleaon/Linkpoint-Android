@@ -555,6 +555,9 @@
     <string name="buy_linden_configure_billing">Настроить оплату</string>
     <string name="buy_linden_confirm_cta">Купить %1$s сейчас</string>
     <string name="buy_linden_current_balance_label">Текущий баланс</string>
+    <string name="buy_linden_error_purchase_failed">Не удалось завершить покупку валюты.</string>
+    <string name="buy_linden_error_quote_failed">Не удалось получить актуальный расчёт.</string>
+    <string name="buy_linden_error_service_unavailable">Служба валюты недоступна.</string>
     <string name="buy_linden_estimated_cost_label">Ориентировочная стоимость</string>
     <string name="buy_linden_exact_chip">Точно (%1$s)</string>
     <string name="buy_linden_fetching_quote">Получение котировки…</string>

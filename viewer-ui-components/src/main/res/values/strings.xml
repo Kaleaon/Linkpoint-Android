@@ -543,6 +543,9 @@
     <string name="buy_linden_configure_billing">Configure Billing</string>
     <string name="buy_linden_confirm_cta">Buy %1$s Now</string>
     <string name="buy_linden_current_balance_label">Current balance</string>
+    <string name="buy_linden_error_purchase_failed">Currency purchase failed.</string>
+    <string name="buy_linden_error_quote_failed">Could not fetch a live quote.</string>
+    <string name="buy_linden_error_service_unavailable">Currency service is unavailable.</string>
     <string name="buy_linden_estimated_cost_label">Estimated cost</string>
     <string name="buy_linden_exact_chip">Exact (%1$s)</string>
     <string name="buy_linden_fetching_quote">Fetching Quote…</string>

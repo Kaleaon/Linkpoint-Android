@@ -543,6 +543,9 @@
     <string name="buy_linden_configure_billing">Abrechnung einrichten</string>
     <string name="buy_linden_confirm_cta">%1$s jetzt kaufen</string>
     <string name="buy_linden_current_balance_label">Aktuelles Guthaben</string>
+    <string name="buy_linden_error_purchase_failed">Währungskauf fehlgeschlagen.</string>
+    <string name="buy_linden_error_quote_failed">Aktuelles Angebot konnte nicht abgerufen werden.</string>
+    <string name="buy_linden_error_service_unavailable">Währungsdienst ist nicht verfügbar.</string>
     <string name="buy_linden_estimated_cost_label">Geschätzte Kosten</string>
     <string name="buy_linden_exact_chip">Exakt (%1$s)</string>
     <string name="buy_linden_fetching_quote">Kurs wird abgerufen…</string>

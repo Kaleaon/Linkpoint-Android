@@ -735,6 +735,10 @@
     <string name="world_build_studio_particles_burst_rate">バースト間隔</string>
     <string name="world_build_studio_particles_clear_texture">クリア</string>
     <string name="world_build_studio_particles_copy_lsl">LSLをコピー</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">シミュレーターでスクリプトをコンパイルできませんでした。</string>
+    <string name="world_build_studio_particles_deploy_failed">パーティクルスクリプトの配置に失敗しました。</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">スクリプトは作成されましたが、プリムの内容が時間内に更新されませんでした。</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">選択したプリムは利用できなくなりました。</string>
     <string name="world_build_studio_particles_deploy_script">プリムにスクリプトを配置</string>
     <string name="world_build_studio_particles_deploy_success">パーティクルスクリプトを prim に展開しました。</string>
     <string name="world_build_studio_particles_deploying">展開中…</string>

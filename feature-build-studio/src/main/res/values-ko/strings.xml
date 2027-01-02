@@ -735,6 +735,10 @@
     <string name="world_build_studio_particles_burst_rate">버스트 속도</string>
     <string name="world_build_studio_particles_clear_texture">지우기</string>
     <string name="world_build_studio_particles_copy_lsl">LSL 복사</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">시뮬레이터에서 스크립트를 컴파일하지 못했습니다.</string>
+    <string name="world_build_studio_particles_deploy_failed">파티클 스크립트를 배포하지 못했습니다.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">스크립트는 생성되었지만 프림 콘텐츠가 제시간에 새로고침되지 않았습니다.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">선택한 프림을 더 이상 사용할 수 없습니다.</string>
     <string name="world_build_studio_particles_deploy_script">프림에 스크립트 배포</string>
     <string name="world_build_studio_particles_deploy_success">파티클 스크립트를 prim에 배포했습니다.</string>
     <string name="world_build_studio_particles_deploying">배포 중…</string>

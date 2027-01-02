@@ -747,6 +747,10 @@
     <string name="world_build_studio_particles_burst_rate">Taxa da Rajada</string>
     <string name="world_build_studio_particles_clear_texture">Limpar</string>
     <string name="world_build_studio_particles_copy_lsl">Copiar LSL</string>
+    <string name="world_build_studio_particles_deploy_compile_failed">Falha ao compilar o script no simulador.</string>
+    <string name="world_build_studio_particles_deploy_failed">Falha ao implantar o script de partículas.</string>
+    <string name="world_build_studio_particles_deploy_inventory_timeout">Script criado, mas o conteúdo do prim não foi atualizado a tempo.</string>
+    <string name="world_build_studio_particles_deploy_missing_prim">O prim selecionado não está mais disponível.</string>
     <string name="world_build_studio_particles_deploy_script">Implantar script no prim</string>
     <string name="world_build_studio_particles_deploy_success">Script de partículas implantado no prim.</string>
     <string name="world_build_studio_particles_deploying">Implantando…</string>
