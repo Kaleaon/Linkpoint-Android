@@ -2541,6 +2541,7 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supports FXAA and 4x MSAA (ES 2.0 supports 4x MSAA); TAA requires Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles3_depth_fallback">OpenGL ES 3.0 uses FXAA instead of 4x MSAA while SSAO, SSR, or depth of field is enabled</string>
     <string name="settings_graphics_aa_summary_governor_conserve">TAA and MSAA paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_aa_summary_thermal">TAA and MSAA paused while thermal protection is active</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
@@ -2550,6 +2551,11 @@
     <string name="settings_graphics_adaptive_exposure_summary_off">Off — keeps camera exposure fixed to the current environment</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
+    <string name="settings_graphics_anisotropy_summary_battery_saver">Paused while Battery Saver is active to reduce GPU bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_constrained">Disabled on constrained devices to stay within GPU memory bandwidth.</string>
+    <string name="settings_graphics_anisotropy_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal">Paused while thermal protection is active to reduce GPU heat.</string>
+    <string name="settings_graphics_anisotropy_summary_thermal_pre_throttle">Capped at 4x during thermal step-down to keep GPU temperatures steady.</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Match World</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Caps distance for remote avatars and their attachments without reducing world draw distance. Your own avatar always stays visible.</string>
     <string name="settings_graphics_avatar_draw_distance_summary_ceiling">World draw distance, frame governor, or RLVa is currently capping the active remote avatar distance.</string>
@@ -2586,6 +2592,7 @@
     <string name="settings_graphics_badge_high_end_tier">High-End tier</string>
     <string name="settings_graphics_badge_low_battery">Low battery</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
+    <string name="settings_graphics_badge_thermal_pre_throttle">Thermal step-down</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Managed by Android Game Mode (Battery)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Managed by system power saver</string>
     <string name="settings_graphics_bloom_strength_summary_on">Adjusts bloom intensity across OpenGL ES &amp; Filament</string>
@@ -2594,6 +2601,7 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
+    <string name="settings_graphics_dynamic_res_summary_thermal_pre_throttle">Auto-enabled during thermal step-down (capped at %1$d%% scale) to keep temperatures steady</string>
     <plurals name="settings_graphics_effects_budget_summary_battery_saver">
         <item quantity="one">Capped at %1$s (%2$d local light) while Battery Saver is active. Saved preference is preserved.</item>
         <item quantity="other">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</item>

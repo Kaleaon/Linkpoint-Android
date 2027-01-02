@@ -1571,7 +1571,7 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     internal open fun isEffectiveBatterySaverActive(): Boolean = framePacing.effectiveBatterySaver
 
-    internal open fun isEffectiveThermalThrottlingActive(): Boolean = framePacing.appliedThermalTier != ThermalHeadroomTier.NORMAL
+    internal open fun isEffectiveThermalThrottlingActive(): Boolean = framePacing.appliedThermalTier == ThermalHeadroomTier.THROTTLED
 
     protected abstract fun resolveEffectiveStereoPreviewActive(): Boolean
 

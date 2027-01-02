@@ -9,4 +9,4 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt::resolveStringRes 1285
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1345
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1340
