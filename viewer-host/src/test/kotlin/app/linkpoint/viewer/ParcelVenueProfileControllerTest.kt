@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.data.ParcelVenueKey
@@ -14,6 +16,11 @@ import app.linkpoint.viewer.data.ParcelVenueProfile
 import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.data.ParcelVenueSnapshot
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostDrawableResourceProvider
+import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
+import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
+import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
@@ -22,6 +29,7 @@ import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.LooperMode
 import java.util.UUID
 
 private class ControllerTestSharedPreferences : SharedPreferences {
@@ -1196,6 +1205,303 @@ class ParcelVenueProfileControllerTest {
             assertTrue(backHome.gpuSkinningEnabled)
             assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
             assertFalse(host.renderFriendsOnly.value)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun reloadForGridWithNewScopeRevertsBaselineClearsTransientStateAndDisablesPendingBannerAction() {
+        val (store, fake, controller) = createHarness()
+        val clubUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val gridBProfileUuid = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
+        val original = fake.venue
+
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "grid_a", parcelId = clubUuid.toString()),
+                parcelName = "Grid A Club",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f, voiceMuted = true),
+            ),
+        )
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "grid_b", parcelId = gridBProfileUuid.toString()),
+                parcelName = "Grid B Studio",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 128f),
+            ),
+        )
+
+        // Enter profiled parcel on grid_a -> applies profile and emits UndoApply banner.
+        controller.onLocationChanged(
+            ParcelVenueLocation("grid_a", 10L, "Club Sim", parcel(1, "Grid A Club", clubUuid), isConnected = true),
+        )
+        assertEquals(64f, fake.venue.drawDistanceMeters)
+        assertTrue(controller.uiState.value.isProfileApplied)
+        assertTrue(controller.uiState.value.hasActiveBaseline)
+        assertNotNull(fake.lastBanner)
+
+        // Reload for a different grid scope -> silently reverts baseline, clears location/key/pending action, emits null banner.
+        controller.reloadForGrid("grid_b")
+        assertEquals(original, fake.venue)
+        assertEquals(1, fake.restoreCount)
+        assertNull(fake.lastBanner)
+        assertNull(controller.uiState.value.currentLocation)
+        assertNull(controller.uiState.value.currentKey)
+        assertNull(controller.uiState.value.savedProfile)
+        assertFalse(controller.uiState.value.isProfileApplied)
+        assertFalse(controller.uiState.value.hasActiveBaseline)
+        assertEquals(1, controller.uiState.value.gridProfiles.size)
+        assertEquals("Grid B Studio", controller.uiState.value.gridProfiles.single().parcelName)
+
+        // Persisted profiles for grid_a must remain intact on disk.
+        assertEquals(1, store.loadAll("grid_a").size)
+
+        // Tapping Undo/Keep after grid switch must do nothing and return false.
+        val applyCountBefore = fake.applyCount
+        val restoreCountBefore = fake.restoreCount
+        assertFalse(controller.undoOrKeepBannerAction())
+        assertEquals(applyCountBefore, fake.applyCount)
+        assertEquals(restoreCountBefore, fake.restoreCount)
+        assertEquals(original, fake.venue)
+    }
+
+    @Test
+    fun reloadForGridWithSameScopePreservesActiveLocationAndMatchesReloadedProfile() {
+        val (store, fake, controller) = createHarness()
+        val parcelUuid = UUID.fromString("12121212-3434-5656-7878-909090909090")
+
+        // Enter unprofiled parcel on grid_a.
+        controller.onLocationChanged(
+            ParcelVenueLocation("grid_a", 10L, "Home Sim", parcel(1, "My Parcel", parcelUuid), isConnected = true),
+        )
+        assertNotNull(controller.uiState.value.currentLocation)
+        assertNotNull(controller.uiState.value.currentKey)
+        assertNull(controller.uiState.value.savedProfile)
+
+        // Simulate backup restore adding a profile for the current parcel on the same grid.
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "grid_a", parcelId = parcelUuid.toString()),
+                parcelName = "Restored Home",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 112f),
+            ),
+        )
+
+        controller.reloadForGrid("grid_a")
+        assertNotNull(controller.uiState.value.currentLocation)
+        assertEquals("grid_a", controller.uiState.value.currentLocation?.gridScope)
+        assertNotNull(controller.uiState.value.currentKey)
+        assertEquals("Restored Home", controller.uiState.value.savedProfile?.parcelName)
+        assertEquals(0, fake.restoreCount)
+    }
+
+    @Test
+    fun disconnectClearsKeepRevertedPendingBannerActionAndEmitsNullBanner() {
+        val (store, fake, controller) = createHarness()
+        val clubUuid = UUID.randomUUID()
+        val homeUuid = UUID.randomUUID()
+        val original = fake.venue
+
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "second_life", parcelId = clubUuid.toString()),
+                parcelName = "Club",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f, voiceMuted = true),
+            ),
+        )
+
+        // Enter club -> applies profile, then exit to unprofiled home -> reverts baseline and emits KeepReverted banner.
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 10L, "Club Sim", parcel(1, "Club", clubUuid), isConnected = true),
+        )
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 20L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+        )
+        assertEquals(original, fake.venue)
+        assertFalse(controller.uiState.value.hasActiveBaseline)
+        assertEquals(AutomationBannerAction.KEEP, fake.lastBanner?.action)
+
+        // Disconnect while KeepReverted banner is active (activeBaseline is already null).
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", null, "", null, isConnected = false),
+        )
+        assertNull(fake.lastBanner)
+
+        // Tapping Keep after disconnect must return false and leave settings untouched.
+        val applyCountBefore = fake.applyCount
+        val restoreCountBefore = fake.restoreCount
+        assertFalse(controller.undoOrKeepBannerAction())
+        assertEquals(applyCountBefore, fake.applyCount)
+        assertEquals(restoreCountBefore, fake.restoreCount)
+        assertEquals(original, fake.venue)
+    }
+
+    @Test
+    fun gridChangeInOnLocationChangedClearsKeepRevertedBannerAndDisablesStaleKeepAction() {
+        val (store, fake, controller) = createHarness()
+        val clubUuid = UUID.randomUUID()
+        val homeUuid = UUID.randomUUID()
+        val otherGridParcelUuid = UUID.randomUUID()
+        val original = fake.venue
+
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "grid_a", parcelId = clubUuid.toString()),
+                parcelName = "Grid A Club",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f),
+            ),
+        )
+
+        controller.onLocationChanged(
+            ParcelVenueLocation("grid_a", 10L, "Club Sim", parcel(1, "Grid A Club", clubUuid), isConnected = true),
+        )
+        controller.onLocationChanged(
+            ParcelVenueLocation("grid_a", 20L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+        )
+        assertEquals(AutomationBannerAction.KEEP, fake.lastBanner?.action)
+
+        // Switch directly to an unprofiled parcel on grid_b.
+        controller.onLocationChanged(
+            ParcelVenueLocation("grid_b", 30L, "Other Grid", parcel(3, "Welcome", otherGridParcelUuid), isConnected = true),
+        )
+        assertNull(fake.lastBanner)
+        val applyCountBefore = fake.applyCount
+        assertFalse(controller.undoOrKeepBannerAction())
+        assertEquals(applyCountBefore, fake.applyCount)
+        assertEquals(original, fake.venue)
+    }
+
+    @Test
+    fun resetTransientStateRevertsBaselineClearsBannerAndPreventsStaleUndo() {
+        val (store, fake, controller) = createHarness()
+        val clubUuid = UUID.randomUUID()
+        val original = fake.venue
+
+        val _ = store.upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = "second_life", parcelId = clubUuid.toString()),
+                parcelName = "Club",
+                snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f, voiceMuted = true),
+            ),
+        )
+
+        controller.onLocationChanged(
+            ParcelVenueLocation("second_life", 10L, "Club Sim", parcel(1, "Club", clubUuid), isConnected = true),
+        )
+        assertEquals(64f, fake.venue.drawDistanceMeters)
+        assertNotNull(fake.lastBanner)
+
+        controller.resetTransientState()
+        assertEquals(original, fake.venue)
+        assertEquals(1, fake.restoreCount)
+        assertNull(fake.lastBanner)
+        assertNull(controller.uiState.value.currentLocation)
+        assertNull(controller.uiState.value.currentKey)
+        assertNull(controller.uiState.value.savedProfile)
+        assertFalse(controller.uiState.value.isProfileApplied)
+        assertFalse(controller.uiState.value.hasActiveBaseline)
+        assertFalse(controller.undoOrKeepBannerAction())
+        assertEquals(1, store.loadAll("second_life").size)
+    }
+
+    @Test
+    fun viewerHostClearSessionTransientStateAndReloadAutomationPrefsClearBannerAndPreventStaleActions() {
+        val host = createRealHost("session_and_reload_banner_clear")
+        try {
+            val gridA = host.activeGridCacheKey.value
+            val gridB = GridCacheKey.fromGrid(Grid.ADITI)
+            val clubUuid = UUID.fromString("aaaaaaaa-0000-1111-2222-333333333333")
+
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            val baselineDrawDistance = host.currentGraphicsSnapshot().drawDistanceMeters
+            val _ = host.parcelVenueProfileStore.upsert(
+                ParcelVenueProfile(
+                    key = ParcelVenueKey(gridScope = gridA, parcelId = clubUuid.toString()),
+                    parcelName = "Session Club",
+                    snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f, voiceMuted = true),
+                ),
+            )
+
+            // 1. Trigger venue profile banner, then invoke clearSessionTransientStateImpl.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridA, 100L, "Club Sim", parcel(1, "Session Club", clubUuid), isConnected = true),
+            )
+            assertEquals(64f, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertNotNull(host.automationBannerStateFlow.value)
+
+            host.clearSessionTransientStateImpl(userInitiated = true)
+            assertNull(host.automationBannerStateFlow.value)
+            assertEquals(baselineDrawDistance, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertNull(host.parcelVenueProfileState.value.currentLocation)
+            assertFalse(host.parcelVenueProfileController.undoOrKeepBannerAction())
+            assertFalse(host.canUndoQuickRoutine.value)
+
+            // 2. Trigger venue profile banner again, then invoke reloadAutomationPrefs for another grid.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridA, 100L, "Club Sim", parcel(1, "Session Club", clubUuid), isConnected = true),
+            )
+            assertEquals(64f, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertNotNull(host.automationBannerStateFlow.value)
+
+            host.reloadAutomationPrefs(gridB, cancelPendingTriggers = true)
+            assertNull(host.automationBannerStateFlow.value)
+            assertEquals(baselineDrawDistance, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertNull(host.parcelVenueProfileState.value.currentLocation)
+            assertNull(host.parcelVenueProfileState.value.currentKey)
+            assertFalse(host.parcelVenueProfileController.undoOrKeepBannerAction())
+            host.undoLastAutomationExecution()
+            assertEquals(baselineDrawDistance, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun viewerHostSwitchActiveGridCacheLockedClearsVenueBannerAndPreventsStaleBannerActions() = runBlocking {
+        ViewerHostBridge.install(
+            stringProvider = ViewerHostStringResourceProvider { android.R.string.ok },
+            pluralProvider = ViewerHostPluralResourceProvider { android.R.string.ok },
+            drawableProvider = ViewerHostDrawableResourceProvider { android.R.drawable.ic_dialog_info },
+            mipmapProvider = ViewerHostMipmapResourceProvider { android.R.drawable.sym_def_app_icon },
+        )
+        val host = createRealHost("grid_switch_banner_clear")
+        try {
+            val gridAKey = GridCacheKey.fromGrid(Grid.AGNI)
+            val clubUuid = UUID.fromString("bbbbbbbb-0000-1111-2222-444444444444")
+
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            val baselineDrawDistance = host.currentGraphicsSnapshot().drawDistanceMeters
+            val _ = host.parcelVenueProfileStore.upsert(
+                ParcelVenueProfile(
+                    key = ParcelVenueKey(gridScope = gridAKey, parcelId = clubUuid.toString()),
+                    parcelName = "Agni Club",
+                    snapshot = ParcelVenueSnapshot(drawDistanceMeters = 64f, voiceMuted = true),
+                ),
+            )
+
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridAKey, 100L, "Club Sim", parcel(1, "Agni Club", clubUuid), isConnected = true),
+            )
+            assertEquals(64f, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertNotNull(host.automationBannerStateFlow.value)
+
+            host.switchActiveGridCache(Grid.ADITI)
+            val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+            assertNull(host.automationBannerStateFlow.value)
+            assertEquals(baselineDrawDistance, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            val postSwitchLocation = host.parcelVenueProfileState.value.currentLocation
+            assertTrue(
+                "Post-switch location must not retain stale grid-A or parcel context, was: $postSwitchLocation",
+                postSwitchLocation == null ||
+                    (postSwitchLocation.gridScope == aditiKey && postSwitchLocation.parcel == null && !postSwitchLocation.isConnected),
+            )
+            assertNull(host.parcelVenueProfileState.value.currentKey)
+            assertFalse(host.parcelVenueProfileController.undoOrKeepBannerAction())
+            host.undoLastAutomationExecution()
+            assertEquals(baselineDrawDistance, host.currentGraphicsSnapshot().drawDistanceMeters, 1e-3f)
+            assertEquals(1, host.parcelVenueProfileStore.loadAll(gridAKey).size)
         } finally {
             host.close()
         }

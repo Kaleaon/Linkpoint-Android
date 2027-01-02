@@ -82,6 +82,7 @@ internal fun LoginStartupOverlay(
         PredictiveBackContentHost(
             enabled = true,
             onBack = navigateStartupOverlayBack,
+            backSound = null,
             modifier = Modifier.fillMaxSize(),
         ) {
             HingeSafeOverlayFrame(

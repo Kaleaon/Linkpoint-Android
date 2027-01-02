@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -37,6 +38,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dGridDensity
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -58,11 +62,15 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 data class Hud2dSnapGridStyle(
@@ -231,6 +239,7 @@ fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (clusterId) {
 }
 
 const val HUD_2D_SNAP_GRID_HALO_ALPHA: Float = 0.94f
+const val HUD_2D_SNAP_DEFLECTION_RAW_GHOST_ALPHA: Float = 0.45f
 
 /**
  * Resolved viewport-space keep-out band rectangles (in dp) for active Left and Right side
@@ -322,6 +331,8 @@ data class Hud2dSnapGridContrastColors(
     val activeCellFill: Color,
     val deflectedSnap: Color = activeSnap,
     val deflectedSnapHalo: Color = activeSnapHalo,
+    val deflectedRawGhost: Color = deflectedSnap,
+    val deflectedRawGhostHalo: Color = deflectedSnapHalo,
     val deflectedCellFill: Color = activeCellFill,
     val keepOutBandFill: Color = outerGuideHalo.copy(alpha = 0.22f),
     val keepOutBandBorder: Color = outerGuide,
@@ -364,6 +375,14 @@ fun resolveHud2dSnapGridContrastColors(
         halo = deflectedHalo,
         minRatio = chromeFloor,
     )
+    val deflectedRawGhostPair = resolveViewportDualToneStrokeColors(
+        strokeColor = deflectedForeground,
+        preferredHalo = extra.reticleHalo,
+        alternateHalo = colorScheme.surface,
+        highContrast = highContrast,
+        preferredHaloAlpha = HUD_2D_SNAP_GRID_HALO_ALPHA,
+        preferredStrokeAlpha = HUD_2D_SNAP_DEFLECTION_RAW_GHOST_ALPHA,
+    )
     val keepOutHalo = resolveHalo(colorScheme.outline)
     val keepOutBorder = ColorContrast.ensureMinContrastOnTranslucentHalo(
         fg = colorScheme.outline,
@@ -386,6 +405,8 @@ fun resolveHud2dSnapGridContrastColors(
         activeCellFill = colorScheme.tertiary.copy(alpha = 0.16f),
         deflectedSnap = deflectedForeground,
         deflectedSnapHalo = deflectedHalo,
+        deflectedRawGhost = deflectedRawGhostPair.stroke,
+        deflectedRawGhostHalo = deflectedRawGhostPair.halo,
         deflectedCellFill = colorScheme.secondary.copy(alpha = 0.22f),
         keepOutBandFill = keepOutFill,
         keepOutBandBorder = keepOutBorder,
@@ -416,8 +437,9 @@ fun Hud2dSnapGridOverlay(
     layoutSettings: HudOverlayLayoutSettings,
     activeDragGuide: Hud2dActiveDragGuide?,
     modifier: Modifier = Modifier,
-    gridColumns: Int = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS,
-    gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
+    gridColumns: Int = layoutSettings.gridColumns,
+    gridRows: Int = layoutSettings.gridRows,
+    showInteriorGridLines: Boolean = layoutSettings.snapToGrid,
     trailingDrawerClearanceDp: Dp = 0.dp,
     imeBottomInsetDp: Dp = 0.dp,
     sideToolbarStartClearanceDp: Dp = 0.dp,
@@ -535,38 +557,41 @@ fun Hud2dSnapGridOverlay(
             chamferMode = gridStyle.chamferMode,
         )
 
-        // Interior dashed grid lines (halo pass then foreground pass for clean intersections)
+        // Interior dashed grid lines (halo pass then foreground pass for clean intersections).
+        // Omitted when freeform placement (snapToGrid = false) is active while keeping the outer safe-area frame.
         val safeCols = gridColumns.coerceAtLeast(1)
         val safeRows = gridRows.coerceAtLeast(1)
-        val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
-        val gridStrokePx = tacticalStrokes.snapGridInterior.toPx()
-        val gridHaloStrokePx = gridStrokePx + haloPadPx
-        drawSnapGridInteriorLines(
-            color = colors.gridLineHalo,
-            strokeWidth = gridHaloStrokePx,
-            pathEffect = gridDash,
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom,
-            rectW = rectW,
-            rectH = rectH,
-            cols = safeCols,
-            rows = safeRows,
-        )
-        drawSnapGridInteriorLines(
-            color = colors.gridLine,
-            strokeWidth = gridStrokePx,
-            pathEffect = gridDash,
-            left = left,
-            top = top,
-            right = right,
-            bottom = bottom,
-            rectW = rectW,
-            rectH = rectH,
-            cols = safeCols,
-            rows = safeRows,
-        )
+        if (showInteriorGridLines) {
+            val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
+            val gridStrokePx = tacticalStrokes.snapGridInterior.toPx()
+            val gridHaloStrokePx = gridStrokePx + haloPadPx
+            drawSnapGridInteriorLines(
+                color = colors.gridLineHalo,
+                strokeWidth = gridHaloStrokePx,
+                pathEffect = gridDash,
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                rectW = rectW,
+                rectH = rectH,
+                cols = safeCols,
+                rows = safeRows,
+            )
+            drawSnapGridInteriorLines(
+                color = colors.gridLine,
+                strokeWidth = gridStrokePx,
+                pathEffect = gridDash,
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                rectW = rectW,
+                rectH = rectH,
+                cols = safeCols,
+                rows = safeRows,
+            )
+        }
 
         // Corner ticks (halo pass then foreground pass)
         val tickLen = 14.dp.toPx()
@@ -656,7 +681,17 @@ fun Hud2dSnapGridOverlay(
                     drawHudOverlayFrame(
                         cornerStyle = gridStyle.cornerStyle,
                         path = framePath,
-                        color = targetStrokeColor.copy(alpha = 0.45f),
+                        color = colors.deflectedRawGhostHalo,
+                        topLeft = Offset(rawLeft, rawTop),
+                        size = Size(rawW, rawH),
+                        cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
+                        stroke = Stroke(width = rawCellStrokePx + haloPadPx, pathEffect = deflectDash),
+                        chamferMode = gridStyle.chamferMode,
+                    )
+                    drawHudOverlayFrame(
+                        cornerStyle = gridStyle.cornerStyle,
+                        path = framePath,
+                        color = colors.deflectedRawGhost,
                         topLeft = Offset(rawLeft, rawTop),
                         size = Size(rawW, rawH),
                         cornerSizePx = gridStyle.activeCellCornerDp.toPx(),
@@ -754,9 +789,16 @@ fun Hud2dSnapGridOverlay(
                 center = Offset(snapX, snapY),
             )
             if (guideGeometry.wasDeflected) {
+                val deflectedRingRadius = dotRadiusPx + 4.dp.toPx()
+                drawCircle(
+                    color = targetHaloColor,
+                    radius = deflectedRingRadius,
+                    center = Offset(snapX, snapY),
+                    style = Stroke(width = snapHaloStrokePx),
+                )
                 drawCircle(
                     color = targetStrokeColor,
-                    radius = dotRadiusPx + 4.dp.toPx(),
+                    radius = deflectedRingRadius,
                     center = Offset(snapX, snapY),
                     style = Stroke(width = snapStrokePx),
                 )
@@ -924,6 +966,10 @@ fun Hud2dLayoutEditBanner(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
+    gridDensity: Hud2dGridDensity = Hud2dGridDensity.DEFAULT,
+    snapToGrid: Boolean = HudOverlayLayoutSettings.DEFAULT_SNAP_TO_GRID,
+    onGridDensityChange: (Hud2dGridDensity) -> Unit = {},
+    onSnapToGridChange: (Boolean) -> Unit = {},
     dimmedForDragOverlap: Boolean = false,
     scrollable: Boolean = true,
 ) {
@@ -967,11 +1013,51 @@ fun Hud2dLayoutEditBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(FeatureWorldToolsR.string.hud_layout_edit_2d_banner_hint),
+                        text = if (snapToGrid) {
+                            stringResource(FeatureWorldToolsR.string.hud_layout_edit_2d_banner_hint)
+                        } else {
+                            viewerStringResource(
+                                "hud_layout_edit_2d_banner_hint_freeform",
+                                "Drag any handle to place freely inside the safe area",
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ThemedSwitchRow(
+                title = viewerStringResource("hud_layout_snap_to_grid_title", "Snap to Grid"),
+                checked = snapToGrid,
+                onCheckedChange = onSnapToGridChange,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_hud_2d_edit_snap_toggle"),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (densityPreset in Hud2dGridDensity.entries) {
+                    val presetLabel = hud2dGridDensityLabel(densityPreset)
+                    val presetCd = viewerStringResource(
+                        "hud_layout_grid_density_cd",
+                        "Grid density %1\$d by %2\$d",
+                        densityPreset.columns,
+                        densityPreset.rows,
+                    )
+                    ThemedChip(
+                        selected = gridDensity == densityPreset,
+                        onClick = { onGridDensityChange(densityPreset) },
+                        label = { Text(presetLabel) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics { contentDescription = presetCd }
+                            .testTag("world_hud_2d_edit_grid_${densityPreset.key}"),
                     )
                 }
             }
@@ -1012,4 +1098,12 @@ fun Hud2dLayoutEditBanner(
             }
         }
     }
+}
+
+@Composable
+private fun hud2dGridDensityLabel(density: Hud2dGridDensity): String = when (density) {
+    Hud2dGridDensity.COARSE -> viewerStringResource("hud_layout_grid_density_coarse", "4×4")
+    Hud2dGridDensity.STANDARD -> viewerStringResource("hud_layout_grid_density_standard", "6×6")
+    Hud2dGridDensity.FINE -> viewerStringResource("hud_layout_grid_density_fine", "8×8")
+    Hud2dGridDensity.ULTRA_FINE -> viewerStringResource("hud_layout_grid_density_ultra_fine", "12×12")
 }

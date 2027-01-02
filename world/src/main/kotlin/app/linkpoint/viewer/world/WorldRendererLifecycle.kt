@@ -213,8 +213,8 @@ internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache =
 internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearcoatIridescenceCache = FilamentClearcoatIridescenceCache(
     engine = engine,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuOrmRepackCacheEntries,
-    maxBytes = lastResolvedBudget.gpuOrmRepackCacheBytes,
+    maxEntries = lastResolvedBudget.gpuClearcoatIridescenceCacheEntries,
+    maxBytes = lastResolvedBudget.gpuClearcoatIridescenceCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->
@@ -242,8 +242,8 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
     supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
     supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
-    maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-    maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    maxEntries = lastResolvedBudget.gpuDiffuseTransmissionCacheEntries,
+    maxBytes = lastResolvedBudget.gpuDiffuseTransmissionCacheBytes,
     stagingPool = sharedPool.textureStagingPool,
 ).also { cache ->
     cache.onBeforeDestroyTexture = { oldTexture ->
@@ -323,34 +323,24 @@ internal fun WorldRenderer.initializeWorldRenderer() {
         rebindParticleBatchTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)
         if (replacement == null) {
             invalidateEvictedTexture(textureId)
-            if (ormRepackGpuCacheLazy.isInitialized()) {
-                val _ = ormRepackGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = ormRepackPackCache.evictBySourceTextureId(textureId)
-            if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
-                val _ = clearcoatIridescenceGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = clearcoatIridescencePackCache.evictBySourceTextureId(textureId)
-            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
-                val _ = diffuseTransmissionGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = diffuseTransmissionPackCache.evictBySourceTextureId(textureId)
-            if (splitSpecularGpuCacheLazy.isInitialized()) {
-                val _ = splitSpecularGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitSpecularPackCache.evictBySourceTextureId(textureId)
-            if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
-                val _ = splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)
-            if (splitClearcoatGpuCacheLazy.isInitialized()) {
-                val _ = splitClearcoatGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitClearcoatPackCache.evictBySourceTextureId(textureId)
-            if (splitSheenGpuCacheLazy.isInitialized()) {
-                val _ = splitSheenGpuCache.evictBySourceTextureId(textureId)
-            }
-            val _ = splitSheenPackCache.evictBySourceTextureId(textureId)
+            val _ = evictFilamentDerivedPbrCachesOnTextureDestroy(
+                textureId = textureId,
+                replacement = replacement,
+                ormRepackGpuCacheLazy = ormRepackGpuCacheLazy,
+                ormRepackPackCache = ormRepackPackCache,
+                clearcoatIridescenceGpuCacheLazy = clearcoatIridescenceGpuCacheLazy,
+                clearcoatIridescencePackCache = clearcoatIridescencePackCache,
+                diffuseTransmissionGpuCacheLazy = diffuseTransmissionGpuCacheLazy,
+                diffuseTransmissionPackCache = diffuseTransmissionPackCache,
+                splitSpecularGpuCacheLazy = splitSpecularGpuCacheLazy,
+                splitSpecularPackCache = splitSpecularPackCache,
+                splitTransmissionThicknessGpuCacheLazy = splitTransmissionThicknessGpuCacheLazy,
+                splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+                splitClearcoatGpuCacheLazy = splitClearcoatGpuCacheLazy,
+                splitClearcoatPackCache = splitClearcoatPackCache,
+                splitSheenGpuCacheLazy = splitSheenGpuCacheLazy,
+                splitSheenPackCache = splitSheenPackCache,
+            )
             if (activeBoundProjectors.any { it.texture == textureId }) {
                 lightSyncGate.invalidate()
             }

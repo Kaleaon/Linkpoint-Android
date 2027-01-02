@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,14 +60,13 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -266,6 +266,7 @@ fun BuildStudioContentsTab(
                 feedback = AsyncActionFeedback.Error(lockedReadOnlyMsg),
                 onDismiss = null,
                 testTag = "contents_read_only_banner",
+                embeddedInAccordion = true,
             )
         }
         if (!supportsLiveScripts) {
@@ -345,6 +346,7 @@ fun BuildStudioContentsTab(
                     host?.dismissUnpackProgress()
                 },
                 testTag = "contents_copy_wear_feedback",
+                embeddedInAccordion = true,
             )
         }
         if (auditReport != null && loadState !is TaskInventoryLoadState.Failed) {
@@ -643,14 +645,17 @@ private fun BuildStudioScriptsStrip(
         scriptItems.size,
         boxName,
     )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
+        boxedContentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.listSpacing,
+            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+        ),
         modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -969,19 +974,18 @@ private fun BuildStudioContentsItemRow(
         if (itemAudit?.nextOwnerTransfer == true) add(permTransferLabel)
     }.ifEmpty { listOf(permNoneLabel) }.joinToString(", ")
     val nextOwnerCd = stringResource(BuildStudioR.string.world_build_studio_preflight_next_owner_cd, nextOwnerSummary)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
         shape = LocalLinkpointLook.current.tileShape,
+        boxedContentPadding = PaddingValues(
+            horizontal = LocalLinkpointDensity.current.listSpacing,
+            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+        ),
         modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
-    ) {
+    ) { contentPadding ->
         val frostedCs = MaterialTheme.colorScheme
         Column(
-            modifier =
-            Modifier.fillMaxWidth().padding(
-                horizontal = LocalLinkpointDensity.current.listSpacing,
-                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-            ),
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
@@ -1584,16 +1588,19 @@ private fun BuildStudioPreflightSummaryStrip(
     } else {
         stringResource(BuildStudioR.string.world_build_studio_preflight_status_attention)
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerLow,
+        boxedContentPadding = PaddingValues(
+            horizontal = density.listSpacing,
+            vertical = density.menuItemVerticalPadding,
+        ),
         modifier = Modifier.fillMaxWidth().testTag("contents_preflight_strip"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = density.listSpacing, vertical = density.menuItemVerticalPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
         ) {
             Row(

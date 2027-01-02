@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,6 +25,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.protolayout.types.LayoutColor
+import app.linkpoint.core.wear.WearColorVisionMode
 import java.util.Locale
 import androidx.wear.compose.material3.ColorScheme as WearComposeColorScheme
 import androidx.wear.protolayout.material3.ColorScheme as WearProtoLayoutColorScheme
@@ -172,9 +174,17 @@ fun wearProtoLayoutColorScheme(palette: WearResolvedPalette): WearProtoLayoutCol
 fun LinkpointWearTheme(
     paletteKey: String = GeneratedWearDesignTokens.DEFAULT_PALETTE_KEY,
     layoutPackKey: String = "",
+    highContrast: Boolean = false,
+    colorVisionMode: WearColorVisionMode = WearColorVisionMode.OFF,
     content: @Composable () -> Unit,
 ) {
-    val resolvedPalette = remember(paletteKey) { WearStatusPalette.resolve(paletteKey) }
+    val resolvedPalette = remember(paletteKey, highContrast, colorVisionMode) {
+        WearStatusPalette.resolve(
+            paletteKey = paletteKey,
+            highContrast = highContrast,
+            colorVisionMode = colorVisionMode,
+        )
+    }
     val chromeStyle = remember(layoutPackKey, resolvedPalette) {
         WearChromeStyle.resolve(layoutPackKey, resolvedPalette)
     }
@@ -209,12 +219,13 @@ internal fun WearSectionHeader(
         transformation = transformation,
     ) {
         if (chrome.isRuleRail) {
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.ROOT
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = title.uppercase(Locale.getDefault()),
+                    text = title.uppercase(activeLocale),
                     color = palette.primary,
                     letterSpacing = chrome.headerLetterSpacing,
                     textAlign = TextAlign.Center,

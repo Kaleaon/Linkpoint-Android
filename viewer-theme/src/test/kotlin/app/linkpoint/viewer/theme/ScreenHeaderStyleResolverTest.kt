@@ -79,6 +79,7 @@ class ScreenHeaderStyleResolverTest {
         assertEquals(HeadStyle.TITLEBAR, titlebar.headStyle)
         assertEquals(ScreenHeaderDividerStyle.NONE, titlebar.dividerStyle)
         assertTrue(titlebar.useRaisedBevel)
+        assertEquals(ScreenHeaderBevelStyle.SHARP_RETRO, titlebar.bevelStyle)
         assertEquals(FontWeight.Bold, titlebar.titleStyle.fontWeight)
         assertEquals(ScreenHeaderSubtitlePresentation.RECESSED_STRIP, titlebar.subtitlePresentation)
         assertEquals(cs.surfaceContainerHigh, titlebar.subtitleContainerColor)
@@ -86,6 +87,7 @@ class ScreenHeaderStyleResolverTest {
         val winamp = LookResolver.resolveScreenHeaderStyle(LayoutPacks.WINAMP, cs, defaultTypography)
         assertEquals(HeadStyle.STACK, winamp.headStyle)
         assertTrue(winamp.useRaisedBevel)
+        assertEquals(ScreenHeaderBevelStyle.SHARP_RETRO, winamp.bevelStyle)
         assertEquals(ScreenHeaderCasing.UPPERCASE, winamp.titleCasing)
         assertEquals(FontWeight.Bold, winamp.titleStyle.fontWeight)
         assertEquals(0.9.sp, winamp.titleStyle.letterSpacing)
@@ -103,6 +105,7 @@ class ScreenHeaderStyleResolverTest {
 
         val skeuomorph = LookResolver.resolveScreenHeaderStyle(LayoutPacks.SKEUOMORPH, cs, defaultTypography)
         assertFalse(skeuomorph.useRaisedBevel)
+        assertEquals(ScreenHeaderBevelStyle.ROUNDED_TACTILE, skeuomorph.bevelStyle)
         assertEquals(ScreenHeaderSubtitlePresentation.INLINE, skeuomorph.subtitlePresentation)
         assertFalse(skeuomorph.useFrostedBackdrop)
         assertFalse(skeuomorph.showLeadingDotIndicator)
@@ -149,6 +152,7 @@ class ScreenHeaderStyleResolverTest {
             LayoutPacks.PSP_XMB,
             LayoutPacks.RULE_RAIL,
             LayoutPacks.PRESS,
+            LayoutPacks.SKEUOMORPH,
             LayoutPacks.WIN95,
             LayoutPacks.WINAMP,
             LayoutPacks.STARGATE,
@@ -352,6 +356,66 @@ class ScreenHeaderStyleResolverTest {
                 resolved.chipLabelLetterSpacing,
             )
             assertEquals(resolved.hudChipLabelLetterSpacing, resolved.chipLabelLetterSpacing)
+        }
+    }
+
+    @Test
+    fun skeuomorphHeaderResolvesRoundedTactileBevelAndSuppressesItInHighContrast() {
+        val palette = Palettes.ALL.first()
+        val stdCs = buildLinkpointColorScheme(palette, layout = LayoutPacks.SKEUOMORPH, highContrast = false)
+        val hcCs = buildLinkpointColorScheme(palette, layout = LayoutPacks.SKEUOMORPH, highContrast = true)
+
+        val skeuoStd = LookResolver.resolveScreenHeaderStyle(
+            layout = LayoutPacks.SKEUOMORPH,
+            colorScheme = stdCs,
+            typography = defaultTypography,
+            highContrast = false,
+        )
+        assertFalse(skeuoStd.useRaisedBevel)
+        assertEquals(ScreenHeaderBevelStyle.ROUNDED_TACTILE, skeuoStd.bevelStyle)
+
+        val skeuoHc = LookResolver.resolveScreenHeaderStyle(
+            layout = LayoutPacks.SKEUOMORPH,
+            colorScheme = hcCs,
+            typography = defaultTypography,
+            highContrast = true,
+        )
+        assertFalse(skeuoHc.useRaisedBevel)
+        assertEquals(ScreenHeaderBevelStyle.NONE, skeuoHc.bevelStyle)
+
+        for (sharpPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            for (hc in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, layout = sharpPack, highContrast = hc)
+                val style = LookResolver.resolveScreenHeaderStyle(sharpPack, cs, defaultTypography, highContrast = hc)
+                assertTrue("${sharpPack.key} (hc=$hc) must keep useRaisedBevel=true", style.useRaisedBevel)
+                assertEquals(
+                    "${sharpPack.key} (hc=$hc) must resolve SHARP_RETRO bevelStyle",
+                    ScreenHeaderBevelStyle.SHARP_RETRO,
+                    style.bevelStyle,
+                )
+            }
+        }
+
+        val nonBevelPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LCARS,
+            LayoutPacks.METRO,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.PRESS,
+            LayoutPacks.STARGATE,
+            LayoutPacks.TERMINAL,
+        )
+        for (pack in nonBevelPacks) {
+            val cs = buildLinkpointColorScheme(palette, layout = pack, highContrast = false)
+            val style = LookResolver.resolveScreenHeaderStyle(pack, cs, defaultTypography, highContrast = false)
+            assertFalse("${pack.key} must keep useRaisedBevel=false", style.useRaisedBevel)
+            assertEquals(
+                "${pack.key} must resolve NONE bevelStyle",
+                ScreenHeaderBevelStyle.NONE,
+                style.bevelStyle,
+            )
         }
     }
 }

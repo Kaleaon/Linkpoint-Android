@@ -244,6 +244,7 @@ internal fun WorldCameraPassthroughOverlay(
                         null
                     },
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -302,6 +303,7 @@ internal fun WorldCameraPassthroughOverlay(
                         null
                     },
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()

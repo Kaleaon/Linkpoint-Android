@@ -1024,7 +1024,7 @@ fun GestureEditorDialogContent(
                 },
                 secondaryContent = { paneModifier ->
                     GestureEditorStepsPane(
-                        paneModifier = paneModifier,
+                        modifier = paneModifier,
                         twoColumn = twoColumn,
                         isCreate = isCreate,
                         isReadOnly = isReadOnly,
@@ -1212,6 +1212,7 @@ private fun GestureEditorSecondaryActions(
                 .testTag("gesture_editor_preview_button"),
             variant = if (previewing) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
             selected = previewing,
+            // ui-audio-quiet: gesture preview button avoids masking previewed gesture sound
             playInteractionSound = false,
         ) {
             Icon(
@@ -1249,7 +1250,7 @@ private fun GestureEditorSecondaryActions(
 
 @Composable
 private fun GestureEditorStepsPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     twoColumn: Boolean,
     isCreate: Boolean,
     isReadOnly: Boolean,
@@ -1265,7 +1266,7 @@ private fun GestureEditorStepsPane(
     val contentCs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
-        modifier = paneModifier.testTag("gesture_editor_steps_pane"),
+        modifier = modifier.testTag("gesture_editor_steps_pane"),
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         if (!twoColumn) {

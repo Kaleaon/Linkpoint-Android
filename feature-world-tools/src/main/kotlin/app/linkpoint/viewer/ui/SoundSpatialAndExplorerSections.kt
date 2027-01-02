@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -55,15 +56,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -171,14 +171,16 @@ fun LiveSpatialMixerSection(
                 )
                 val sliderStateDesc = if (isMuted) mutedBadgeLabel else "$gainPercent%"
 
-                ThemedCard(
+                ThemedAccordionBodyContainer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("live_mixer_row_$sourceKey"),
-                ) {
+                ) { contentPadding ->
                     val contentCs = MaterialTheme.colorScheme
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
                     ) {
                         Row(
@@ -204,6 +206,7 @@ fun LiveSpatialMixerSection(
                             }
                             ThemedIconButton(
                                 onClick = { onToggleSessionMute(sourceKey) },
+                                // ui-audio-quiet: live mixer mute toggle avoids emitting audio while muting source
                                 playInteractionSound = false,
                                 modifier = Modifier
                                     .defaultMinSize(48.dp, 48.dp)
@@ -474,17 +477,20 @@ fun SoundExplorerSection(
                     }
                 }
 
-                ThemedSurface(
+                ThemedAccordionBodyContainer(
                     containerColor = if (isExpanded) {
                         MaterialTheme.colorScheme.themedSurfaceTint(MaterialTheme.colorScheme.surfaceVariant, alpha = 0.45f)
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
                     shape = LocalLinkpointLook.current.tileShape,
+                    boxedContentPadding = PaddingValues(0.dp),
                     modifier = Modifier.fillMaxWidth(),
-                ) {
+                ) { contentPadding ->
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(contentPadding),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Row(
@@ -547,6 +553,7 @@ fun SoundExplorerSection(
                                 modifier = Modifier
                                     .defaultMinSize(48.dp, 48.dp)
                                     .testTag("sound_explorer_quick_preview_${entry.id}"),
+                                // ui-audio-quiet: sound explorer preview button avoids masking the previewed sound
                                 playInteractionSound = false,
                             ) {
                                 Icon(
@@ -598,6 +605,7 @@ fun SoundExplorerSection(
                                                 "sound_explorer_play_local_${entry.id}"
                                             },
                                         ),
+                                    // ui-audio-quiet: sound explorer local play button avoids masking the played sound
                                     playInteractionSound = false,
                                 ) {
                                     Icon(
