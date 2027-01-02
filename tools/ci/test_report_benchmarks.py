@@ -4273,6 +4273,7 @@ jobs:
                 "schemaVersion": 1,
                 "commit": {
                     "sha": "0123456789abcdef0123456789abcdef01234567",
+                    "ref": "refs/heads/main",
                 },
                 "defaults": {
                     "softThresholdPct": 20.0,
