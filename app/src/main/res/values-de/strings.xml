@@ -1201,6 +1201,7 @@
     <string name="phototools_backend_filament_full">Filament · Volle Parität</string>
     <string name="phototools_backend_gles2_direct">%1$s: Direktmodus</string>
     <string name="phototools_backend_gles_full">%1$s · Volle Parität</string>
+    <string name="phototools_backend_governor_conserve">%1$s · Sparmodus</string>
     <string name="phototools_backend_thermal_limit">%1$s · Thermisches Limit</string>
     <string name="phototools_backend_thermal_pre_throttle">%1$s · Thermische Vorbegrenzung</string>
     <string name="phototools_camera_rail_clear">Leeren</string>
@@ -1256,6 +1257,8 @@
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_constrained">Farbgrading, Tiefenschärfe und Vignette sind auf eingeschränkten Geräten pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_filament">Tiefenschärfe und Vignette sind im sparsamen Bildraten-Modus pausiert. Farbgrading, Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_governor_conserve_gles">Farbgrading, Tiefenschärfe und Vignette sind im sparsamen Bildraten-Modus pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal_pre_throttle">Farbgrading, Tiefenschärfe und Vignette sind während der thermischen Vorbegrenzung pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_show_hud_label">HUDs anzeigen</string>
@@ -1875,6 +1878,7 @@
     <string name="voice_error_missing_voice_capability">Sprache wird in dieser Region nicht unterstützt. Wechsle in eine Region mit Sprachfunktion und versuche es erneut.</string>
     <string name="voice_error_no_active_call">Kein aktiver Sprachanruf verfügbar. Starte oder nimm einen Anruf an und versuche es erneut.</string>
     <string name="voice_error_no_active_session">Kein aktiver Sprachkanal verbunden. Tritt zuerst einem Sprachkanal bei und versuche es erneut.</string>
+    <string name="voice_error_rlva_restricted">Sprachanrufe sind durch eine aktive RLVa-Einschränkung blockiert.</string>
     <string name="voice_error_signaling_http">Sprachsignalisierung fehlgeschlagen (HTTP %1$d). Warte kurz und versuche es erneut.</string>
     <string name="voice_error_signaling_network">Sprachsignalisierung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="voice_incoming_call_title">Eingehender Sprachanruf</string>

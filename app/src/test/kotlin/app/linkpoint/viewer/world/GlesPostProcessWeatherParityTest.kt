@@ -32,6 +32,7 @@ import app.linkpoint.viewer.world.gles.resolveEffectiveGlesCinematicGrade
 import app.linkpoint.viewer.world.gles.resolveEffectiveGlesRenderFilter
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
+import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -797,8 +798,99 @@ class GlesPostProcessWeatherParityTest {
                 thermalProtectionActive = false,
                 deviceTier = DeviceTier.STANDARD,
                 thermalPreThrottle = false,
+                governorBudgetTier = BudgetTier.CONSERVE,
             ).mode,
         )
+
+        // Governor CONSERVE ranks below GLES 2.0 and splits capability per backend:
+        // Filament keeps base LUT Color Grading unlocked while pausing optional DoF/Vignette;
+        // OpenGL ES 3.0 pauses all offscreen Look passes.
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 0,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.STANDARD,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = false,
+                governorConserveActive = true,
+            ),
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE,
+            resolvePostFxBlockReason(
+                renderBackendStatus = filamentStatus,
+                deviceTier = DeviceTier.STANDARD,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = false,
+                governorConserveActive = true,
+            ),
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_GOVERNOR_CONSERVE,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles3Status,
+                deviceTier = DeviceTier.STANDARD,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = false,
+                governorConserveActive = true,
+            ),
+        )
+        val filamentConserve = resolvePhototoolsBackendCapability(
+            status = filamentStatus,
+            batterySaverEnabled = false,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertEquals(PhototoolsCapabilityMode.GOVERNOR_CONSERVE, filamentConserve.mode)
+        assertEquals("Filament", filamentConserve.backendLabel)
+        assertTrue(filamentConserve.colorGradingEnabled)
+        assertFalse(filamentConserve.optionalPostFxEnabled)
+        assertFalse(filamentConserve.gradingAndDofEnabled)
+
+        val gles3Conserve = resolvePhototoolsBackendCapability(
+            status = gles3Status,
+            batterySaverEnabled = false,
+            governorBudgetTier = BudgetTier.CONSERVE,
+        )
+        assertEquals(PhototoolsCapabilityMode.GOVERNOR_CONSERVE, gles3Conserve.mode)
+        assertEquals("OpenGL ES 3.0", gles3Conserve.backendLabel)
+        assertFalse(gles3Conserve.colorGradingEnabled)
+        assertFalse(gles3Conserve.optionalPostFxEnabled)
+        assertFalse(gles3Conserve.gradingAndDofEnabled)
+
+        for (nonConserveTier in listOf(BudgetTier.FULL, BudgetTier.BALANCED)) {
+            val filamentActive = resolvePhototoolsBackendCapability(
+                status = filamentStatus,
+                batterySaverEnabled = false,
+                governorBudgetTier = nonConserveTier,
+            )
+            assertEquals(PhototoolsCapabilityMode.FILAMENT_FULL, filamentActive.mode)
+            assertTrue(filamentActive.colorGradingEnabled)
+            assertTrue(filamentActive.optionalPostFxEnabled)
+
+            val gles3Active = resolvePhototoolsBackendCapability(
+                status = gles3Status,
+                batterySaverEnabled = false,
+                governorBudgetTier = nonConserveTier,
+            )
+            assertEquals(PhototoolsCapabilityMode.GLES3_FULL, gles3Active.mode)
+            assertTrue(gles3Active.colorGradingEnabled)
+            assertTrue(gles3Active.optionalPostFxEnabled)
+        }
 
         // Verify PhototoolsDrawer observes both flows, renders capability chip, disables offscreen-only controls,
         // and keeps backdrop, avatar isolation, and weather interactive.
@@ -814,10 +906,13 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(drawerSrc.contains("R.string.phototools_backend_battery_saver"))
         assertTrue(drawerSrc.contains("R.string.phototools_backend_thermal_pre_throttle"))
         assertTrue(drawerSrc.contains("R.string.phototools_backend_constrained_tier"))
+        assertTrue(drawerSrc.contains("R.string.phototools_backend_governor_conserve"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_es2"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_battery_saver"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_thermal_pre_throttle"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_constrained"))
+        assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_governor_conserve_filament"))
+        assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_governor_conserve_gles"))
         assertTrue(drawerSrc.contains("R.string.phototools_dof_summary"))
         assertFalse(
             "PhototoolsDrawer must not hardcode Filament-only DoF summary",
@@ -830,10 +925,13 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(stringsXml.contains("name=\"phototools_backend_battery_saver\""))
         assertTrue(stringsXml.contains("name=\"phototools_backend_thermal_pre_throttle\""))
         assertTrue(stringsXml.contains("name=\"phototools_backend_constrained_tier\""))
+        assertTrue(stringsXml.contains("name=\"phototools_backend_governor_conserve\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_es2\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_battery_saver\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_thermal_pre_throttle\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_constrained\""))
+        assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_governor_conserve_filament\""))
+        assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_governor_conserve_gles\""))
         assertTrue(stringsXml.contains("name=\"phototools_dof_summary\""))
     }
 
