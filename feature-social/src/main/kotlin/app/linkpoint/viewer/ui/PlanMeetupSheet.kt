@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -274,6 +277,7 @@ fun PlanMeetupSheet(
         onDismissRequest = onDismiss,
         title = sheetTitle,
         subtitle = friendsSubtitle,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
         titleTestTag = "plan_meetup_sheet_title",
         subtitleTestTag = "plan_meetup_sheet_subtitle",
         closeTestTag = "plan_meetup_sheet_close",
@@ -536,7 +540,7 @@ private fun AvailabilityHeatmapCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -544,6 +548,7 @@ private fun AvailabilityHeatmapCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -729,8 +734,9 @@ private fun HeatmapHourBar(
     }
     val localLabel = FriendAvailabilityHeatmap.formatShortHour(slot.localHour, locale)
     val sltLabel = FriendAvailabilityHeatmap.formatShortHour(slot.sltHour, Locale.US)
-    val barCd = stringResource(
-        FeatureSocialR.string.social_meetup_hour_bar_cd,
+    val barCd = pluralStringResource(
+        FeatureSocialR.plurals.social_meetup_hour_bar_cd,
+        slot.totalFriends,
         localLabel,
         sltLabel,
         slot.roundedOnlineCount,
@@ -738,6 +744,7 @@ private fun HeatmapHourBar(
     )
     ThemedSurface(
         onClick = onClick,
+        selected = isSelected,
         containerColor = if (isSelected) cs.themedSurfaceTint(cs.primaryContainer, alpha = 0.22f) else cs.surface.copy(alpha = 0f),
         border = if (isSelected) look.borderStroke(color = cs.primary) else null,
         shape = look.badgeShape,
@@ -749,14 +756,14 @@ private fun HeatmapHourBar(
             }
             .testTag("plan_meetup_hour_bar_${slot.localHour}"),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier.fillMaxHeight(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(heightFraction)
+                    .height(maxHeight * heightFraction)
                     .clip(look.badgeShape)
                     .background(barColor),
             )

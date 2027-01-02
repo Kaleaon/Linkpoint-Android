@@ -284,6 +284,7 @@ fun WorldGesturesSoundboardView(
                         modifier = slotModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("world_gestures_soundboard_new_pack_chip"),
+                        playInteractionSound = false,
                     )
                 },
             )

@@ -30,6 +30,7 @@ enum class ThemedIconButtonSurfaceKind {
     FROSTED_OPAQUE_FALLBACK,
     AQUA_PORCELAIN,
     GLOSS,
+    GLOSS_NESTED_INSET,
     SKEUOMORPH_BEVEL,
     STANDARD,
 }
@@ -42,6 +43,7 @@ data class ThemedIconButtonSurfaceSpec(
     val nestedInsetFill: Color,
     val aquaGelStyle: MacAquaButtonGelStyle?,
     val applySkeuomorphBevel: Boolean,
+    val nestedAeroRimColor: Color = Color.Unspecified,
 )
 
 /**
@@ -62,6 +64,12 @@ fun resolveThemedIconButtonSurfaceSpec(
     specularHighlight: Color,
     isLight: Boolean,
     frostedBorderColor: Color = Color.Unspecified,
+    aeroMode: AeroControlSurfaceMode = resolveAeroControlSurfaceMode(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+        inAeroGlossHost = false,
+        isRetroBevel = look.usesRetroBevelChrome(),
+    ),
 ): ThemedIconButtonSurfaceSpec {
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -76,7 +84,12 @@ fun resolveThemedIconButtonSurfaceSpec(
         baseContainer.alpha > 0f
     val applyAeroGloss = !isRetroBevel &&
         enabled &&
-        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        aeroMode == AeroControlSurfaceMode.STANDALONE_GLOSS &&
+        hasContainer &&
+        baseContainer.alpha > 0f
+    val applyNestedAeroInset = !isRetroBevel &&
+        enabled &&
+        aeroMode == AeroControlSurfaceMode.NESTED_INSET &&
         hasContainer &&
         baseContainer.alpha > 0f
     val aquaGelStyle = if (applyAquaGel) {
@@ -115,10 +128,30 @@ fun resolveThemedIconButtonSurfaceSpec(
         null
     }
     val nestedFrostedIconButton = !isRetroBevel && useNestedFrostedInset
-    val nestedInsetFill = if (nestedFrostedIconButton) {
-        resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+    val nestedAeroFill = if (applyNestedAeroInset) {
+        resolveAeroNestedInsetContainerColor(
+            baseContainer = baseContainer,
+            hostSurface = look.cardSurface,
+            fallbackSurface = colorScheme.surface,
+        )
     } else {
         Color.Unspecified
+    }
+    val nestedAeroRimColor = if (applyNestedAeroInset) {
+        resolveAeroNestedInsetRimColor(
+            preferredRim = if (frostedBorderColor != Color.Unspecified) frostedBorderColor else colorScheme.primary,
+            insetContainer = nestedAeroFill,
+            hostSurface = look.cardSurface,
+            look = look,
+            specularHighlight = specularHighlight,
+        )
+    } else {
+        Color.Unspecified
+    }
+    val nestedInsetFill = when {
+        nestedFrostedIconButton -> resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+        applyNestedAeroInset -> nestedAeroFill
+        else -> Color.Unspecified
     }
     val isFrostedOpaqueFallback = !isRetroBevel &&
         hasContainer &&
@@ -131,6 +164,7 @@ fun resolveThemedIconButtonSurfaceSpec(
         frostedButtonSurface != null -> ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS
         nestedFrostedIconButton -> ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET
         applyAeroGloss -> ThemedIconButtonSurfaceKind.GLOSS
+        applyNestedAeroInset -> ThemedIconButtonSurfaceKind.GLOSS_NESTED_INSET
         aquaGelStyle != null -> ThemedIconButtonSurfaceKind.AQUA_PORCELAIN
         isFrostedOpaqueFallback -> ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK
         isSkeuomorphBevel -> ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL
@@ -177,6 +211,16 @@ fun resolveThemedIconButtonSurfaceSpec(
             ),
         )
 
+        ThemedIconButtonSurfaceKind.GLOSS_NESTED_INSET -> colors.copy(
+            containerColor = nestedAeroFill,
+            contentColor = resolveAeroNestedInsetForeground(
+                containerColor = nestedAeroFill,
+                preferred = colors.contentColor,
+                alternate = colorScheme.onSurface,
+                look = look,
+            ),
+        )
+
         ThemedIconButtonSurfaceKind.AQUA_PORCELAIN -> colors.copy(
             containerColor = Color.Transparent,
             contentColor = aquaGelStyle!!.contentColor ?: colors.contentColor,
@@ -207,6 +251,7 @@ fun resolveThemedIconButtonSurfaceSpec(
         nestedInsetFill = nestedInsetFill,
         aquaGelStyle = aquaGelStyle,
         applySkeuomorphBevel = isSkeuomorphBevel && hasContainer,
+        nestedAeroRimColor = nestedAeroRimColor,
     )
 }
 
@@ -237,6 +282,7 @@ internal fun rememberThemedIconButtonSurface(
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
+    val aeroMode = rememberAeroControlSurfaceMode(look = look, glassEnabled = glassEnabled)
     val bevelPolarity = rememberRetroBevelPolarity(
         look = look,
         interactionSource = interactionSource,
@@ -262,6 +308,7 @@ internal fun rememberThemedIconButtonSurface(
         specularHighlight = lp.specularHighlight,
         isLight = lp.isLight,
         frostedBorderColor = frostedBorderColor,
+        aeroMode = aeroMode,
     )
     val iconCornerSpec = resolveFrostedControlCornerSpec(
         shape = shape,
@@ -368,6 +415,30 @@ internal fun rememberThemedIconButtonSurface(
                         Modifier
                     },
                 )
+
+        ThemedIconButtonSurfaceKind.GLOSS_NESTED_INSET -> {
+            val insetBackground = spec.effectiveColors.containerColor
+            val rimColor = borderColor ?: spec.nestedAeroRimColor.takeIf { drawBevelRim && it != Color.Unspecified }
+            Modifier
+                .clip(shape)
+                .then(
+                    if (drawStandardBackgroundInModifier && insetBackground != Color.Transparent) {
+                        Modifier.background(insetBackground, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    rimColor?.let { rim ->
+                        Modifier.themedBorder(
+                            color = rim,
+                            width = borderWidth,
+                            shape = shape,
+                            enforceContrast = false,
+                        )
+                    } ?: Modifier,
+                )
+        }
 
         ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK,
         ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL,
