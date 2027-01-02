@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/form-factor-tokens-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
   "contentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
   "sourceContentHash": "sha256:842f78dd39b80a83de2f3ab4e02838318715d5c4aafe77c7ad33b001eb1b816f",
   "id": "linkpoint-form-factor-tokens-v1",

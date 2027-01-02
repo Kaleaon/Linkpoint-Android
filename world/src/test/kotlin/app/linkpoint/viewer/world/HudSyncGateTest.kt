@@ -1303,6 +1303,71 @@ class HudSyncGateTest {
     }
 
     @Test
+    fun `finishSync preserves texturesDirty when markTexturesDirty runs after observed generation snapshot`() {
+        val gate = HudSyncGate()
+        gate.finishSync(
+            structuralVersion = 1L,
+            hudStateRevision = 1L,
+            aspect = 1.6f,
+            visibleIds = listOf(1000L),
+            anyPendingHudAssets = false,
+        )
+        assertFalse(gate.texturesDirty)
+        val genBeforeSync = gate.textureDirtyGeneration
+
+        // Mid-sync texture invalidation advances textureDirtyGeneration.
+        gate.markTexturesDirty()
+        assertTrue(gate.texturesDirty)
+        assertEquals(genBeforeSync + 1L, gate.textureDirtyGeneration)
+
+        // Finishing sync with the pre-invalidation generation must keep texturesDirty set.
+        gate.finishSync(
+            structuralVersion = 1L,
+            hudStateRevision = 1L,
+            aspect = 1.6f,
+            visibleIds = listOf(1000L),
+            anyPendingHudAssets = false,
+            observedTextureDirtyGeneration = genBeforeSync,
+        )
+        assertTrue(gate.texturesDirty)
+        assertTrue(
+            gate.shouldRunSync(
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+                aspect = 1.6f,
+                mediaFrameCreated = false,
+                allowStreamPoll = false,
+                motionOverflow = false,
+                anyMotionHit = false,
+            ),
+        )
+        assertTrue(gate.texturesInvalidated)
+
+        // A subsequent clean sync observing the latest generation clears texturesDirty.
+        val cleanGen = gate.textureDirtyGeneration
+        gate.finishSync(
+            structuralVersion = 1L,
+            hudStateRevision = 1L,
+            aspect = 1.6f,
+            visibleIds = listOf(1000L),
+            anyPendingHudAssets = false,
+            observedTextureDirtyGeneration = cleanGen,
+        )
+        assertFalse(gate.texturesDirty)
+        assertFalse(
+            gate.shouldRunSync(
+                structuralVersion = 1L,
+                hudStateRevision = 1L,
+                aspect = 1.6f,
+                mediaFrameCreated = false,
+                allowStreamPoll = false,
+                motionOverflow = false,
+                anyMotionHit = false,
+            ),
+        )
+    }
+
+    @Test
     fun `markTexturesDirty is safe when no HUDs are attached and clears on recordIdleEmpty`() {
         val gate = HudSyncGate()
         gate.markTexturesDirty()

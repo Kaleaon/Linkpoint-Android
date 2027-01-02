@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/wear-companion-tokens-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
   "contentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
   "sourceContentHash": "sha256:faa1a9124f729bd2ecf115817607cecfaf198ed2440c12476f52d33f9b4af7c7",
   "id": "linkpoint-wear-companion-tokens-v1",

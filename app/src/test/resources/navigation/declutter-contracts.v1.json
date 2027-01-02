@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
   "contentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
   "sourceContentHash": "sha256:c0193f85b7891a06224921a4ff9a32e455dcfd4d0922860d113345b4fb1d4f61",
   "id": "linkpoint-declutter-contracts-v1",

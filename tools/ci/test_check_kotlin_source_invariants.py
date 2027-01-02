@@ -8129,6 +8129,108 @@ class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
             [],
         )
 
+    def test_raw_modal_surface_container_high_rule_blocks_modal_subtrees_and_enforces_allowlist(
+        self,
+    ) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_raw_modal_surface_container_high_violations,
+        )
+
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticModalSheet.kt"
+        bad_sheet = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadSheet() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        Box(Modifier.clip(look.cardShape).background(cs.surfaceContainerHigh)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        bad_dialog = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadDialog() {\n"
+            "    ThemedDialog(title = \"Save\", onDismissRequest = {}) {\n"
+            "        Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        bad_helper = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun SheetWithHelper() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        RowItem()\n"
+            "    }\n"
+            "}\n"
+            "@Composable private fun RowItem() {\n"
+            "    Box(Modifier.size(36.dp).background(cs.surfaceContainerHigh)) {}\n"
+            "}\n"
+        )
+        good_migrated = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodSheet() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "        ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.badgeShape) {\n"
+            "            Box(Modifier.fillMaxSize()) {}\n"
+            "        }\n"
+            "        Box(Modifier.background(cs.surfaceContainerHighest)) {}\n"
+            "        Box(Modifier.background(cs.themedSurfaceTint(cs.primary, 0.2f, ColorContrast.blend(cs.surfaceContainerHigh, cs.primary, 0.2f)))) {}\n"
+            "    }\n"
+            "}\n"
+            "@Composable fun NonModalBox() {\n"
+            "    Box(Modifier.background(cs.surfaceContainerHigh)) {}\n"
+            "}\n"
+        )
+
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_sheet, rel)), 1)
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_dialog, rel)), 1)
+        self.assertEqual(len(find_raw_modal_surface_container_high_violations(bad_helper, rel)), 1)
+        self.assertEqual(find_raw_modal_surface_container_high_violations(good_migrated, rel), [])
+        self.assertEqual(
+            find_raw_modal_surface_container_high_violations(
+                bad_sheet,
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+                rel_ui="components/ThemedBottomSheet.kt",
+            ),
+            [],
+        )
+
+        base_manifest = default_ui_token_exemption_manifest()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowlisted_manifest = UiTokenExemptionManifest(
+                **{
+                    **base_manifest.__dict__,
+                    "raw_modal_surface_container_high_allowlist": {
+                        "SyntheticModalSheet.kt": "Documented legacy exception.",
+                    },
+                }
+            )
+            allowed_hits = [
+                v
+                for v in check_ui_semantic_token_invariants(
+                    root,
+                    {"SyntheticModalSheet.kt": bad_sheet},
+                    allowlisted_manifest,
+                    strict_manifest_checks=False,
+                )
+                if "raw .background(...surfaceContainerHigh)" in v
+            ]
+            self.assertEqual(allowed_hits, [])
+
+            stale_hits = [
+                v
+                for v in check_ui_semantic_token_invariants(
+                    root,
+                    {"SyntheticModalSheet.kt": good_migrated},
+                    allowlisted_manifest,
+                    strict_manifest_checks=True,
+                )
+                if "stale raw_modal_surface_container_high_allowlist entry" in v
+            ]
+            self.assertEqual(len(stale_hits), 1, msg=f"Expected stale allowlist violation, got: {stale_hits}")
+
     def test_raw_brutalist_wireframe_gating_guardrail(self) -> None:
         from ui_semantic_token_invariants import (
             find_raw_brutalist_wireframe_gating_violations,
@@ -8246,6 +8348,99 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
             any(scene_sync_rel in v and "resolveFilamentSunShadowFar" in v for v in violations)
         )
         self.assertTrue(any(scene_sync_rel in v and "resolveSunShadowFar" in v for v in violations))
+
+    def test_lcars_resolver_dp_scaling_coverage_rejects_omitted_and_unscaled_dp_tokens(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+            find_lcars_resolver_dp_scaling_coverage_violations,
+        )
+
+        models_source = (
+            "package app.linkpoint.viewer.theme\n"
+            "data class LcarsChromeTokens(\n"
+            "    val elbowOuterRadius: Dp = 26.dp,\n"
+            "    val dragHandleGap: Dp = 4.dp,\n"
+            "    val progressCircularStrokeWidth: Dp = 4.dp,\n"
+            "    val activeTabIndicatorHeight: Dp = 3.dp,\n"
+            "    val hudChipInactiveAlpha: Float = 0.85f,\n"
+            "    val labelLetterSpacing: TextUnit = 0.8.sp,\n"
+            ")\n"
+        )
+        resolver_display = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookLcarsTokenResolver.kt"
+
+        valid_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        progressCircularStrokeWidth = 4.dp * scale,\n"
+            "        activeTabIndicatorHeight = 3.dp * scale,\n"
+            "        labelLetterSpacing = 0.8.sp,\n"
+            "    )\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_lcars_resolver_dp_scaling_coverage_violations(
+                models_source, valid_resolver, resolver_display
+            ),
+            [],
+        )
+
+        broken_resolver = (
+            "package app.linkpoint.viewer.theme\n"
+            "internal fun resolveLcarsTokens(layout: LayoutPack): LcarsChromeTokens {\n"
+            "    val density = LookResolver.densityTokensFor(layout)\n"
+            "    val scale = 1.0f\n"
+            "    return LcarsChromeTokens(\n"
+            "        elbowOuterRadius = 26.dp * scale,\n"
+            "        dragHandleGap = density.listSpacing * 0.5f,\n"
+            "        activeTabIndicatorHeight = 3.dp,\n"
+            "    )\n"
+            "}\n"
+        )
+        violations = find_lcars_resolver_dp_scaling_coverage_violations(
+            models_source, broken_resolver, resolver_display
+        )
+        self.assertEqual(len(violations), 2, violations)
+        self.assertTrue(
+            any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in violations),
+            msg=f"Expected omitted Dp violation, got: {violations}",
+        )
+        self.assertTrue(
+            any(
+                f"{resolver_display}:8:" in v
+                and "unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v
+                for v in violations
+            ),
+            msg=f"Expected unscaled Dp violation at line 8, got: {violations}",
+        )
+
+        # End-to-end check via check_ui_semantic_token_invariants.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            theme_dir = tmp_root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            (theme_dir / "LookTokenModels.kt").write_text(models_source, encoding="utf-8")
+            (theme_dir / "LookLcarsTokenResolver.kt").write_text(broken_resolver, encoding="utf-8")
+
+            e2e_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                {},
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            self.assertTrue(
+                any("omits LcarsChromeTokens Dp token 'progressCircularStrokeWidth'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end omitted Dp violation, got: {e2e_violations}",
+            )
+            self.assertTrue(
+                any("unscaled LcarsChromeTokens Dp token 'activeTabIndicatorHeight'" in v for v in e2e_violations),
+                msg=f"Expected end-to-end unscaled Dp violation, got: {e2e_violations}",
+            )
 
 
 if __name__ == "__main__":

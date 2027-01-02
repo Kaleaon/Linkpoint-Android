@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SimObject
@@ -24,13 +25,18 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesHudPass
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesPendingTextureIndex
 import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.collectActiveTextureIds
+import app.linkpoint.viewer.world.gles.collectActiveTextureIdsInto
+import app.linkpoint.viewer.world.gles.touchDrawnTextures
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -721,6 +727,142 @@ class GlesActiveTextureCollectorTest {
             harness.cache.resetAfterContextLoss()
             assertNull(harness.cache.collectActiveTextureIds)
             assertNull(harness.cache.collectActiveTextureIdsInto)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun neighborDrawnObjectProtectsAll17MaterialTextureArraysAcrossEvictionPathsAndReleasesOnRemoval() {
+        val harness = createCacheHarness()
+        try {
+            val unsafe = sun.misc.Unsafe::class.java
+                .getDeclaredField("theUnsafe")
+                .apply { isAccessible = true }
+                .get(null) as sun.misc.Unsafe
+            val renderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+            val drawnMap = HashMap<Long, GlesDrawnObject>()
+            val neighborMap = HashMap<RegionObjectKey, GlesDrawnObject>()
+            GlesWorldRenderer::class.java.getDeclaredField("drawn").apply { isAccessible = true }.set(renderer, drawnMap)
+            GlesWorldRenderer::class.java.getDeclaredField("neighborDrawn").apply { isAccessible = true }.set(renderer, neighborMap)
+            GlesWorldRenderer::class.java.getDeclaredField("particleBatches").apply { isAccessible = true }.set(renderer, ParticleBatchSet())
+            GlesWorldRenderer::class.java.getDeclaredField("activeProjectors").apply { isAccessible = true }.set(renderer, ArrayList<Any>())
+            GlesWorldRenderer::class.java.getDeclaredField("textures").apply { isAccessible = true }.set(renderer, harness.cache)
+
+            fun stubMeshBuffer(faceIndex: Int): GlesMeshBuffer = GlesMeshBuffer(
+                vbo = 0,
+                ibo = 0,
+                indexCount = 6,
+                indexType = 0x1403,
+                vertexCount = 4,
+                faceIndex = faceIndex,
+                isRigged = false,
+                boundsCenter = Vec3.ZERO,
+                boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+            )
+
+            // Neighbor object with 2 faces: face 0 has all 17 material texture arrays populated,
+            // while face 1 stays null across all 17 arrays to verify null slots are skipped safely.
+            val neighborIds = List(17) { UUID.randomUUID() }
+            val neighbor = GlesDrawnObject(
+                localId = 2001L,
+                signature = 1,
+                faces = listOf(stubMeshBuffer(0), stubMeshBuffer(1)),
+                apps = listOf(null, null),
+            ).apply {
+                appliedTextureIds[0] = neighborIds[0]
+                appliedNormalIds[0] = neighborIds[1]
+                appliedMrIds[0] = neighborIds[2]
+                appliedEmissiveIds[0] = neighborIds[3]
+                appliedOcclusionIds[0] = neighborIds[4]
+                appliedSpecularIds[0] = neighborIds[5]
+                appliedSpecularColorIds[0] = neighborIds[6]
+                appliedTransmissionIds[0] = neighborIds[7]
+                appliedThicknessIds[0] = neighborIds[8]
+                appliedClearcoatIds[0] = neighborIds[9]
+                appliedClearcoatRoughnessIds[0] = neighborIds[10]
+                appliedClearcoatNormalIds[0] = neighborIds[11]
+                appliedSheenColorIds[0] = neighborIds[12]
+                appliedSheenRoughnessIds[0] = neighborIds[13]
+                appliedAnisotropyIds[0] = neighborIds[14]
+                appliedDiffuseTransmissionIds[0] = neighborIds[15]
+                appliedDiffuseTransmissionColorIds[0] = neighborIds[16]
+            }
+            val emptyNeighbor = GlesDrawnObject(
+                localId = 2002L,
+                signature = 2,
+                faces = listOf(stubMeshBuffer(0)),
+                apps = listOf(null),
+            )
+            val neighborKey = RegionObjectKey(0x000003E9_000003E8L, 2001L)
+            val emptyNeighborKey = RegionObjectKey(0x000003E9_000003E8L, 2002L)
+            neighborMap[neighborKey] = neighbor
+            neighborMap[emptyNeighborKey] = emptyNeighbor
+
+            // Verify both collectActiveTextureIds() and collectActiveTextureIdsInto(...) return all 17 IDs.
+            val expectedNeighborSet = neighborIds.toSet()
+            assertEquals(expectedNeighborSet, renderer.collectActiveTextureIds())
+            val collectedInto = HashSet<UUID>()
+            renderer.collectActiveTextureIdsInto(collectedInto)
+            assertEquals(expectedNeighborSet, collectedInto)
+
+            val data = sampleRgbaTexture(size = 16)
+            val singleTexBytes = TextureEviction.gpuBytes(data)
+            val staleId = UUID.randomUUID()
+            val incomingId = UUID.randomUUID()
+            for (id in neighborIds + listOf(staleId, incomingId)) {
+                val _ = harness.pool.putTexture(id, data)
+            }
+
+            // Budget fits 18 textures (17 neighbor + 1 stale); uploading incomingId forces evictFor.
+            harness.cache.budgetBytes = singleTexBytes * 18L
+            harness.cache.collectActiveTextureIdsInto = renderer::collectActiveTextureIdsInto
+
+            for (id in neighborIds) {
+                harness.cache.beginFrame()
+                assertNotNull(harness.cache.get(id))
+            }
+            harness.cache.beginFrame()
+            assertNotNull(harness.cache.get(staleId))
+
+            // Advance past the 2-frame LRU protection window so only active-collector protection applies.
+            repeat(4) { harness.cache.beginFrame() }
+
+            // 1. Over-budget evictFor must protect all 17 neighbor textures and evict staleId.
+            assertNotNull(harness.cache.get(incomingId))
+            assertNull("Inactive stale texture must be evicted under budget pressure", harness.cache.peekResident(staleId))
+            for ((index, id) in neighborIds.withIndex()) {
+                assertNotNull("Neighbor material slot #$index must survive evictFor", harness.cache.peekResident(id))
+            }
+
+            // 2. Foreground memory trims must protect all 17 neighbor textures while evicting incomingId.
+            repeat(4) { harness.cache.beginFrame() }
+            harness.cache.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+            harness.cache.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = true)
+            harness.cache.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertNull("Unprotected incoming texture must be evicted by foreground trim", harness.cache.peekResident(incomingId))
+            for ((index, id) in neighborIds.withIndex()) {
+                assertNotNull("Neighbor material slot #$index must survive foreground trim", harness.cache.peekResident(id))
+            }
+
+            // 3. Region-change eviction must keep all 17 neighbor textures while neighbor remains drawn.
+            repeat(4) { harness.cache.beginFrame() }
+            harness.cache.evictInactiveOnRegionChange()
+            for ((index, id) in neighborIds.withIndex()) {
+                assertNotNull("Neighbor material slot #$index must survive evictInactiveOnRegionChange", harness.cache.peekResident(id))
+            }
+
+            // 4. Removing the neighbor object and touching its textures releases all 17 slots for eviction.
+            renderer.touchDrawnTextures(neighbor)
+            val _ = neighborMap.remove(neighborKey)
+            val _ = neighborMap.remove(emptyNeighborKey)
+            assertTrue("Removed neighbor must leave active set empty", renderer.collectActiveTextureIds().isEmpty())
+
+            repeat(4) { harness.cache.beginFrame() }
+            harness.cache.evictInactiveOnRegionChange()
+            for ((index, id) in neighborIds.withIndex()) {
+                assertNull("Removed neighbor material slot #$index must be evicted on region change", harness.cache.peekResident(id))
+            }
         } finally {
             harness.close()
         }

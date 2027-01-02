@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
   "contentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
   "sourceContentHash": "sha256:737f7e29b8e5f6346245ed9d06f8bb3fd2dc843bb0ed5b63e4c72610349e5a0a",
   "screens": [

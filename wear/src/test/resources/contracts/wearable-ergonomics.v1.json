@@ -1,7 +1,7 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/wearable-ergonomics-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "e668c0380d94deb2da12afc7e13301582eaf4231",
+  "sourceCommit": "454c4f4875f8443d608e73d2223ef91d5ed6765c",
   "contentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
   "sourceContentHash": "sha256:898c09b97c61534d34c5f6aa539eddf120095189c33091deb70c06d1bfaf7229",
   "id": "linkpoint-wearable-ergonomics-v1",
