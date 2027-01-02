@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -71,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -887,10 +889,11 @@ fun LslScriptDiagnosticsList(
                         tint = headerColor,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
+                    ThemedInlineStatusText(
                         text = headerTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = headerColor,
+                        liveRegionMode = if (warningsOnly) LiveRegionMode.Polite else LiveRegionMode.Assertive,
                     )
                 }
             },
@@ -1072,12 +1075,22 @@ fun LslScriptDiagnosticsList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.error,
-                    modifier = Modifier.weight(1f),
-                )
+                if (index == 0) {
+                    ThemedInlineStatusText(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        color = cs.error,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        color = cs.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Icon(
                     imageVector = LinkpointIcons.Nav.Forward,
                     contentDescription = null,
@@ -1085,6 +1098,13 @@ fun LslScriptDiagnosticsList(
                     modifier = Modifier.size(16.dp),
                 )
             }
+        } else if (index == 0) {
+            ThemedInlineStatusText(
+                text = err,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                color = cs.error,
+                liveRegionMode = LiveRegionMode.Assertive,
+            )
         } else {
             Text(
                 text = err,

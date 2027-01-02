@@ -1604,6 +1604,7 @@
     <string name="sound_ui_copy_uuid_cd">نسخ معرّف الصوت</string>
     <string name="sound_ui_event_alert">تنبيه العالم</string>
     <string name="sound_ui_event_chat_message">رسالة دردشة</string>
+    <string name="sound_ui_event_chat_typing">الكتابة في الدردشة القريبة</string>
     <string name="sound_ui_event_conference_chat_message">دردشة المؤتمر</string>
     <string name="sound_ui_event_friend_offline">صديق غير متصل</string>
     <string name="sound_ui_event_friend_online">صديق متصل</string>

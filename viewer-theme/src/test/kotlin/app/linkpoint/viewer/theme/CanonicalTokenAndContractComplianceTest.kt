@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.Locale
 
 class CanonicalTokenAndContractComplianceTest {
     private fun resolveDesignTokensDir(): File {
@@ -213,6 +214,142 @@ class CanonicalTokenAndContractComplianceTest {
                 0.dp,
                 paletteDesktopAdaptation.windowChrome.borderWidth,
             )
+        }
+    }
+
+    @Test(timeout = 10_000L)
+    fun allCanonicalPalettesAndTokensMeetStrictWcagAaContrastOnPrimarySurfaces() {
+        val foregroundKeys = listOf("ink", "ink2", "muted", "ok", "info", "err", "warn")
+        val surfaceKeys = listOf("bg", "surf", "surf2")
+        val allCheckedKeys = surfaceKeys + foregroundKeys
+        val minRatio = ColorContrast.WCAG_AA_TEXT
+
+        val bundle = loadJson("canonical-tokens.json")
+        val jsonPalettes = bundle.getValue("palettes").jsonArray.map { it.jsonObject }
+        assertEquals(
+            "CanonicalPalettes.ALL and canonical-tokens.json must contain the same number of palettes",
+            jsonPalettes.size,
+            CanonicalPalettes.ALL.size,
+        )
+        assertTrue("Expected at least 64 canonical palettes", CanonicalPalettes.ALL.size >= 64)
+
+        val generatedByKey = CanonicalPalettes.ALL.associateBy { it.key }
+        val jsonByKey = jsonPalettes.associateBy { it.getValue("androidKey").jsonPrimitive.content }
+        assertEquals(
+            "CanonicalPalettes.ALL keys must match canonical-tokens.json androidKey entries",
+            jsonByKey.keys,
+            generatedByKey.keys,
+        )
+
+        val violations = mutableListOf<String>()
+
+        for (palette in CanonicalPalettes.ALL) {
+            val jsonColors = jsonByKey.getValue(palette.key).getValue("colors").jsonObject
+
+            for (tokenKey in allCheckedKeys) {
+                val generatedArgb = requireNotNull(palette.c[tokenKey]) {
+                    "Generated palette '${palette.key}' is missing required color token '$tokenKey'"
+                }
+                val generatedHex = CustomThemeCodec.argbLongToHex(generatedArgb)
+                val jsonHex = jsonColors.getValue(tokenKey).jsonPrimitive.content.uppercase(Locale.US)
+                assertEquals(
+                    "Palette '${palette.key}' token '$tokenKey' must match between CanonicalPalettes.ALL and canonical-tokens.json",
+                    jsonHex,
+                    generatedHex,
+                )
+            }
+
+            for (surfaceKey in surfaceKeys) {
+                val generatedSurface = Color(palette.c.getValue(surfaceKey))
+                val generatedSurfaceHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(surfaceKey))
+                val jsonSurfaceHex = jsonColors.getValue(surfaceKey).jsonPrimitive.content.uppercase(Locale.US)
+                val jsonSurface = requireNotNull(CustomThemeCodec.parseHexToColor(jsonSurfaceHex)) {
+                    "Invalid hex '$jsonSurfaceHex' for ${palette.key}.$surfaceKey in canonical-tokens.json"
+                }
+
+                for (fgKey in foregroundKeys) {
+                    val generatedFg = Color(palette.c.getValue(fgKey))
+                    val generatedFgHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(fgKey))
+                    val generatedRatio = ColorContrast.contrastRatio(generatedFg, generatedSurface)
+                    if (generatedRatio < minRatio) {
+                        violations += String.format(
+                            Locale.US,
+                            "CanonicalPalettes.ALL[%s]: %s (%s) on %s (%s) = %.2f:1 < %.1f:1",
+                            palette.key,
+                            fgKey,
+                            generatedFgHex,
+                            surfaceKey,
+                            generatedSurfaceHex,
+                            generatedRatio,
+                            minRatio,
+                        )
+                    }
+
+                    val jsonFgHex = jsonColors.getValue(fgKey).jsonPrimitive.content.uppercase(Locale.US)
+                    val jsonFg = requireNotNull(CustomThemeCodec.parseHexToColor(jsonFgHex)) {
+                        "Invalid hex '$jsonFgHex' for ${palette.key}.$fgKey in canonical-tokens.json"
+                    }
+                    val jsonRatio = ColorContrast.contrastRatio(jsonFg, jsonSurface)
+                    if (jsonRatio < minRatio) {
+                        violations += String.format(
+                            Locale.US,
+                            "canonical-tokens.json[%s]: %s (%s) on %s (%s) = %.2f:1 < %.1f:1",
+                            palette.key,
+                            fgKey,
+                            jsonFgHex,
+                            surfaceKey,
+                            jsonSurfaceHex,
+                            jsonRatio,
+                            minRatio,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify synced D1392 metro_cyan fix is reflected in both canonical-tokens.json and generated palettes.
+        val metroCyan = generatedByKey.getValue("metro_cyan")
+        assertEquals("#7E9BAE", CustomThemeCodec.argbLongToHex(metroCyan.c.getValue("muted")))
+        assertEquals("#F46975", CustomThemeCodec.argbLongToHex(metroCyan.c.getValue("err")))
+
+        assertTrue(
+            "All canonical palettes must satisfy strict zero-waiver WCAG 2.1 AA 4.5:1 contrast on bg/surf/surf2. " +
+                "Found ${violations.size} violation(s):\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test(timeout = 10_000L)
+    fun themeStudioFallbackColorsAgreeWithUnmodifiedCanonicalPalettesAndPassRuntimeFloor() {
+        val foregroundKeys = listOf("ink", "ink2", "muted", "ok", "info", "err", "warn")
+        val surfaceKeys = listOf("bg", "surf", "surf2")
+        val editableCheckedKeys = listOf("bg", "surf", "surf2", "ink", "ink2", "muted", "ok", "warn", "err")
+
+        for (palette in CanonicalPalettes.ALL) {
+            val fallback = CustomThemeCodec.fallbackColorsForPalette(palette)
+            for (key in editableCheckedKeys) {
+                val expectedHex = CustomThemeCodec.argbLongToHex(palette.c.getValue(key))
+                assertEquals(
+                    "Theme Studio fallbackColorsForPalette('${palette.key}')['$key'] must match raw canonical token",
+                    expectedHex,
+                    fallback[key],
+                )
+            }
+
+            val surfaces = surfaceKeys.map { Color(palette.c.getValue(it)) }
+            for (fgKey in foregroundKeys) {
+                val rawFg = Color(palette.c.getValue(fgKey))
+                val clampedFg = ColorContrast.ensureMinContrastAgainstAll(
+                    fg = rawFg,
+                    backgrounds = surfaces,
+                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                )
+                assertEquals(
+                    "Unmodified canonical palette '${palette.key}' token '$fgKey' must pass 4.5:1 runtime clamping without alteration",
+                    CustomThemeCodec.colorToHex(rawFg),
+                    CustomThemeCodec.colorToHex(clampedFg),
+                )
+            }
         }
     }
 }

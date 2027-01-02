@@ -291,7 +291,17 @@ class GlesWorldRenderer(
     internal var currentTexAnimFrameIndex = 0L
     internal var currentTexAnimStepDivisor = app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy.FULL_STEP_DIVISOR
     internal var currentMaxTexAnimDistanceMeters = Float.POSITIVE_INFINITY
-    internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
+    internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader {
+            buf,
+            vertexCount,
+            positions,
+            normals,
+            uvs,
+            boundsMinMax,
+            indices,
+            tangentsScratch,
+            bitangentsScratch,
+        ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
             buffer = buf,
             vertexCount = vertexCount,
@@ -300,6 +310,9 @@ class GlesWorldRenderer(
             uvs = uvs,
             outBoundsMinMax = boundsMinMax,
             scratchPool = sharedPool.geometryScratchPool,
+            indices = indices,
+            tangentsScratch = tangentsScratch,
+            bitangentsScratch = bitangentsScratch,
         )
     }
     internal var readyAttachmentsVersion: Long = 0L
@@ -1140,6 +1153,9 @@ class GlesWorldRenderer(
                 normals: FloatArray,
                 uvs: FloatArray,
                 boundsMinMax: FloatArray,
+                indices: IntArray?,
+                tangentsScratch: FloatArray?,
+                bitangentsScratch: FloatArray?,
             )
         }
 

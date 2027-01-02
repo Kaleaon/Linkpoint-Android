@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -490,6 +491,11 @@ internal fun SettingsLovensePanel(
                 onValueChange = { state.lovenseHostText = it },
                 label = { Text(viewerStringResource("settings_lovense_host_label", "Companion Host (127.0.0.1 or LAN IP)")) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    capitalization = KeyboardCapitalization.None,
+                ),
                 modifier =
                 Modifier
                     .fillMaxWidth()
@@ -874,12 +880,20 @@ internal fun SettingsAdvancedRlvaPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_advanced_panel"),
     ) {
+        val rlvaBannerResident = activeResidentName.trim().ifBlank { "Resident" }
+        val rlvaBannerGrid = activeGrid.label.trim().ifBlank { "Second Life" }
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
             onResetForAccount = { host.resetRlvaSettingsForActiveAccount() },
             modifier = Modifier.testTag("rlva_account_scope_banner"),
             resetButtonTestTag = "rlva_account_scope_reset",
+            confirmResetTitle = stringResource(FeatureSettingsR.string.settings_rlva_reset_confirm_title),
+            confirmResetMessage = stringResource(
+                FeatureSettingsR.string.settings_rlva_reset_confirm_message,
+                rlvaBannerResident,
+                rlvaBannerGrid,
+            ),
         )
         ThemedSwitchRow(
             title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),

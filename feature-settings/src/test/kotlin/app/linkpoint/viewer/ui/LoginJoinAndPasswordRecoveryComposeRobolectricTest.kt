@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -135,13 +136,20 @@ class LoginJoinAndPasswordRecoveryComposeRobolectricTest {
                             onSaveProfile = {},
                             onSubmitLogin = {},
                             onOpenOfflineHub = {},
-                            onOpenOfflineBuildStudio = {},
                             onRequestCreateAccount = { createAccountClicks++ },
                         )
                     }
                 }
             }
         }
+
+        composeRule.onNodeWithTag("login_offline_build_studio_button").assertDoesNotExist()
+        val submitBounds = composeRule.onNodeWithTag("login_submit_button").getUnclippedBoundsInRoot()
+        val saveProfileBounds = composeRule.onNodeWithTag("login_save_profile_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected login_submit_button (${submitBounds.bottom}) above login_save_profile_button (${saveProfileBounds.top})",
+            submitBounds.bottom <= saveProfileBounds.top,
+        )
 
         composeRule.onNodeWithTag("login_create_account_button")
             .performScrollTo()
@@ -208,7 +216,6 @@ class LoginJoinAndPasswordRecoveryComposeRobolectricTest {
                         onSaveProfile = {},
                         onSubmitLogin = {},
                         onOpenOfflineHub = {},
-                        onOpenOfflineBuildStudio = {},
                     )
                 }
             }
